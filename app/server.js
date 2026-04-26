@@ -84,16 +84,21 @@ try {
     lazyConnect: true,
     maxRetriesPerRequest: 0,
     enableOfflineQueue: false,
-    retryStrategy: () => null,          // never retry
+    connectTimeout: 2000,               // 2s timeout
   });
-  // Suppress connection error events (we handle them via catch below)
   redisConn.on("error", () => { });
-  await redisConn.ping();
-  redisAvailable = true;
-  convertQueue = new Queue("imdaa-convert", { connection: { url: REDIS_URL } });
-  console.log("✅ Redis connected — BullMQ queue active.");
+  
+  // Test connection without blocking entire server startup long-term
+  redisConn.ping().then(() => {
+    redisAvailable = true;
+    convertQueue = new Queue("imdaa-convert", { connection: { url: REDIS_URL } });
+    console.log("✅ Redis connected — BullMQ queue active.");
+  }).catch(() => {
+    console.warn("⚠️  Redis not responding — falling back to in-process spawn.");
+  });
+
 } catch {
-  console.warn("⚠️  Redis not available — falling back to in-process spawn (no queue).");
+  console.warn("⚠️  Redis module or URL not available — falling back to in-process spawn.");
 }
 
 // ── App setup ─────────────────────────────────────────────────────────────
@@ -477,32 +482,24 @@ app.get("/api/status/:jobId", (req, res) => {
 // Note: Optional /:filename at the end helps some PWA browsers identify the extension correctly
 app.get(["/api/download/:jobId", "/api/download/:jobId/:filename"], (req, res) => {
   const { jobId } = req.params;
-  let job = jobs[jobId];
+  const job = jobs[jobId];
+  const targetPath = job ? job.outputPath : path.join(OUTPUT_DIR, `${jobId}_wide.csv`);
 
-  // Fallback: If server restarted and RAM was cleared, check disk directly
-  let targetPath = job ? job.outputPath : path.join(OUTPUT_DIR, `${jobId}_wide.csv`);
-
-  if (!targetPath || !fs.existsSync(targetPath)) {
-    return res.status(404).json({
-      error: "Output not found. If you restarted the server, please perform the conversion again."
-    });
+  if (!fs.existsSync(targetPath)) {
+    return res.status(404).json({ error: "Output not found." });
   }
 
-  const filename = `IMDAA_Processed_${jobId}.csv`;
-  const options = {
-    root: path.join(__dirname), // Ensuring relative to app folder
-    headers: {
-      'Content-Type': 'text/csv',
-      'Content-Disposition': `attachment; filename="${filename}"`
-    }
-  };
+  let downloadName = req.params.filename;
+  if (!downloadName && job && job.filename) {
+    downloadName = job.filename.replace(/\.[^/.]+$/, "") + ".csv";
+  }
+  if (!downloadName) {
+    downloadName = `${jobId}.csv`;
+  }
 
-  res.sendFile(`${jobId}_wide.csv`, { root: OUTPUT_DIR, headers: options.headers }, (err) => {
-    if (err) {
-      console.error("res.sendFile error:", err);
-      if (!res.headersSent) {
-        res.status(500).json({ error: "Failed to transmit file." });
-      }
+  res.download(targetPath, downloadName, (err) => {
+    if (err && !res.headersSent) {
+      res.status(500).json({ error: "Download failed." });
     }
   });
 });
