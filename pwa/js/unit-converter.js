@@ -16,10 +16,73 @@
     const ufcName         = $("ufcName");
     const ufcClear        = $("ufcClear");
     const btnConvertUnits = $("btnConvertUnits");
+    const btnLoadMyFiles  = $("btnLoadMyFiles");
+    const unitMyFilesList = $("unitMyFilesList");
 
     let originalCSVData = [];
     let headers = [];
     let selectedConversions = {}; // colIndex -> conversionKey
+
+    // ── Load from My Requests ───────────────────────────────────────────────
+    btnLoadMyFiles.addEventListener("click", async () => {
+        // We assume currentUser is available in global window scope from auth.js
+        if (!window.currentUser) {
+            return window.toast ? window.toast("Please sign in to access your files.", "warn") : alert("Please sign in.");
+        }
+
+        const db = firebase.database();
+        const snap = await db.ref(`jobs/${window.currentUser.uid}`).once('value');
+        const jobs = snap.val();
+
+        if (!jobs) {
+            return window.toast ? window.toast("No processed files found in your requests.", "info") : alert("No files found.");
+        }
+
+        const doneJobs = Object.entries(jobs).filter(([id, j]) => j.status === 'done');
+        if (doneJobs.length === 0) {
+            return window.toast ? window.toast("You don't have any completed processed files yet.", "info") : alert("No completed files.");
+        }
+
+        unitMyFilesList.innerHTML = doneJobs.map(([id, job]) => `
+            <div class="my-file-item" data-id="${id}" data-name="${job.filename || 'Processed_Data.csv'}" style="padding: 10px 15px; border-bottom: 1px solid var(--glass-border); cursor: pointer; display: flex; align-items: center; gap: 10px;">
+                <span style="font-size: 1.2rem;">📊</span>
+                <div style="flex: 1;">
+                    <div style="font-size: 0.85rem; font-weight: 500;">${job.filename || 'Processed_Data.csv'}</div>
+                    <div style="font-size: 0.7rem; color: var(--text-3);">${new Date(job.timestamp).toLocaleDateString()}</div>
+                </div>
+            </div>
+        `).join("");
+
+        unitMyFilesList.classList.remove("hidden");
+
+        // Add listeners to items
+        unitMyFilesList.querySelectorAll(".my-file-item").forEach(item => {
+            item.addEventListener("click", async () => {
+                const jobId = item.dataset.id;
+                const fileName = item.dataset.name.replace('.zip', '') + '.csv';
+                unitMyFilesList.classList.add("hidden");
+                
+                window.toast && window.toast(`Loading ${fileName}...`, "info");
+
+                try {
+                    // Fetch directly from server API
+                    const apiBase = window.currentMode === "offline" ? "http://localhost:3000" : "";
+                    const res = await fetch(`${apiBase}/api/download/${jobId}/${fileName}`);
+                    if (!res.ok) throw new Error("Failed to fetch file from server.");
+                    
+                    const text = await res.text();
+                    ufcName.textContent = fileName;
+                    unitFileChosen.classList.remove("hidden");
+                    unitDropZone.classList.add("hidden");
+                    btnLoadMyFiles.classList.add("hidden");
+                    
+                    parseCSV(text);
+                } catch (err) {
+                    window.toast && window.toast(err.message, "error");
+                }
+            });
+        });
+    });
 
     // Conversion Registry
     const CONVERSIONS = {
@@ -215,6 +278,8 @@
         cardUnitConfig.classList.add("hidden");
         unitFileChosen.classList.add("hidden");
         unitDropZone.classList.remove("hidden");
+        btnLoadMyFiles.classList.remove("hidden");
+        unitMyFilesList.classList.add("hidden");
         unitFileInput.value = "";
     }
 

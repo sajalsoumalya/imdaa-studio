@@ -216,6 +216,27 @@ function showCard(card) {
   card.scrollIntoView({ behavior: "smooth", block: "start" });
 }
 
+function updateQuotaBar(count) {
+    const qBar = $("quotaBar");
+    const qText = $("quotaText");
+    if (!qBar || !qText) return;
+
+    const pct = Math.min(100, (count / 5) * 100);
+    qBar.style.width = `${pct}%`;
+    qText.textContent = `${count} / 5 files used`;
+
+    if (count >= 5) {
+        qBar.style.background = "var(--error)";
+        qText.style.color = "var(--error)";
+    } else if (count >= 4) {
+        qBar.style.background = "var(--warn)";
+        qText.style.color = "var(--warn)";
+    } else {
+        qBar.style.background = "var(--accent)";
+        qText.style.color = "var(--accent-2)";
+    }
+}
+
 // ── Mode Management ───────────────────────────────────────────────────────
 async function probeLocalServer() {
   try {

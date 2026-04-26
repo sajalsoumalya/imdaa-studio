@@ -258,6 +258,18 @@
               <div class="step-sub">Real-time status from Cloud & Local Engines</div>
             </div>
           </div>
+
+          <!-- Quota Info -->
+          <div id="quotaSection" class="quota-section" style="margin-top: 15px; padding: 12px; background: var(--glass); border: 1px solid var(--glass-border); border-radius: 8px;">
+            <div style="display: flex; justify-content: space-between; font-size: 0.75rem; margin-bottom: 6px;">
+              <span style="color: var(--text-2);">Storage Quota</span>
+              <span id="quotaText" style="color: var(--accent-2); font-weight: 600;">0 / 5 files used</span>
+            </div>
+            <div style="height: 6px; background: rgba(255,255,255,0.05); border-radius: 3px; overflow: hidden;">
+              <div id="quotaBar" style="height: 100%; width: 0%; background: var(--accent); transition: width 0.3s ease;"></div>
+            </div>
+          </div>
+
           <div id="reqEmpty" style="padding: 60px 40px; text-align: center; color: var(--text-3);">
             <div style="font-size: 3rem; margin-bottom: 20px;">🏜️</div>
             No requests found. Use the Home tab to start one!
@@ -288,6 +300,20 @@
           <div class="dz-msg">Drop your CSV here or <span>browse</span></div>
           <input type="file" id="unitFileInput" accept=".csv" hidden>
         </div>
+
+        <div style="text-align: center; margin: 15px 0; color: var(--text-3); font-size: 0.8rem; font-weight: 600;">
+          — OR —
+        </div>
+
+        <button class="btn btn-ghost" id="btnLoadMyFiles" style="width: 100%; justify-content: center; gap: 8px;">
+          📁 Load from My Requests
+        </button>
+
+        <!-- Hidden List for My Files -->
+        <div id="unitMyFilesList" class="hidden" style="margin-top: 15px; max-height: 200px; overflow-y: auto; background: var(--glass); border-radius: 8px; border: 1px solid var(--glass-border);">
+           <!-- Populated by JS -->
+        </div>
+
         <div class="file-chosen hidden" id="unitFileChosen">
           <div style="display:flex; align-items:center; gap:12px;">
             <div class="fc-icon">📉</div>
