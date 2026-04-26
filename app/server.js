@@ -159,6 +159,9 @@ function spawnPython(args, onEvent, jobRef = null, jobId = null) {
       }
     };
 
+    const cmdListener = (cmd) => handleCommand(cmd);
+    engineBus.on(`cmd:${jobId}`, cmdListener);
+
     // Listen for commands from Firebase
     if (jobRef) {
       jobRef.child("command").on("value", (snap) => {
@@ -199,8 +202,18 @@ function spawnPython(args, onEvent, jobRef = null, jobId = null) {
     });
 
     proc.on("close", (code) => {
+      engineBus.off(`cmd:${jobId}`, cmdListener);
       if (jobRef) jobRef.child("command").off();
-      if (code === 0) resolve();
+      
+      if (code === 0) {
+        // Find final size and update Firebase
+        const csvPath = path.join(OUTPUT_DIR, `${jobId}_wide.csv`);
+        if (fs.existsSync(csvPath)) {
+          const stats = fs.statSync(csvPath);
+          if (jobRef) jobRef.update({ size: stats.size });
+        }
+        resolve();
+      }
       else reject(new Error(`Python exited with code ${code}`));
     });
   });
@@ -244,15 +257,30 @@ app.post("/api/cleanup", (req, res) => {
   }
 });
 
-// ── Per-user file quota ────────────────────────────────────────────────────
-const USER_FILE_LIMIT = 5;
+// ── Per-user storage quota (10 GB) ──────────────────────────────────────────
+const USER_STORAGE_LIMIT = 10 * 1024 * 1024 * 1024; 
 
-async function getUserDoneCount(uid) {
+async function getUserStorageUsage(uid) {
   if (!db || uid === 'anonymous') return 0;
-  const snap = await db.ref(`jobs/${uid}`).once('value');
-  const data = snap.val();
-  if (!data) return 0;
-  return Object.values(data).filter(j => j.status === 'done').length;
+  try {
+    const snap = await db.ref(`jobs/${uid}`).once("value");
+    const jobsData = snap.val();
+    if (!jobsData) return 0;
+
+    let totalSize = 0;
+    for (const jobId in jobsData) {
+      if (jobsData[jobId].status === 'done') {
+        const filePath = path.join(OUTPUT_DIR, `${jobId}_wide.csv`);
+        if (fs.existsSync(filePath)) {
+          totalSize += fs.statSync(filePath).size;
+        }
+      }
+    }
+    return totalSize;
+  } catch (e) {
+    console.error("Quota check error:", e);
+    return 0;
+  }
 }
 
 // Upload ZIP
@@ -260,12 +288,11 @@ app.post("/api/upload", async (req, res) => {
   const uid = req.headers['x-uid'] || 'anonymous';
   const filename = req.headers['x-filename'] || 'Untitled.zip';
 
-  // Quota check — reject if user already has 5 stored files
-  const doneCount = await getUserDoneCount(uid);
-  if (doneCount >= USER_FILE_LIMIT) {
-    return res.status(429).json({
-      error: `Storage limit reached (${USER_FILE_LIMIT} files). Please delete some completed jobs before uploading a new file.`,
-      quota: { used: doneCount, limit: USER_FILE_LIMIT }
+  // Quota check — reject if user exceeded 10GB limit
+  const storageUsed = await getUserStorageUsage(uid);
+  if (storageUsed >= USER_STORAGE_LIMIT) {
+    return res.status(403).json({ 
+        error: `Storage quota exceeded. Used: ${(storageUsed/(1024**3)).toFixed(2)} GB / 10 GB. Please delete old jobs.` 
     });
   }
 

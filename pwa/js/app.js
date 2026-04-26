@@ -187,6 +187,11 @@ window.addEventListener("user-ready", (e) => {
         const data = snapshot.val();
         renderDashboard(data);
 
+        // Ensure socket is connected for dashboard commands
+        if (!localSocket || !localSocket.connected) {
+            connectSocket("global_sync");
+        }
+
         // Auto-restore progress view on Home tab if a job is active
         if (data && !window._progressRestored) {
             const activeJobArr = Object.entries(data)
@@ -272,24 +277,25 @@ function showCard(card) {
   card.scrollIntoView({ behavior: "smooth", block: "start" });
 }
 
-function updateQuotaBar(count) {
+function updateQuotaBar(totalBytes) {
     const qBar = $("quotaBar");
     const qText = $("quotaText");
     if (!qBar || !qText) return;
 
-    const pct = Math.min(100, (count / 5) * 100);
+    const LIMIT = 10 * 1024 * 1024 * 1024; // 10 GB
+    const pct = Math.min(100, (totalBytes / LIMIT) * 100);
     qBar.style.width = `${pct}%`;
-    qText.textContent = `${count} / 5 files used`;
+    qText.textContent = `${fmtSize(totalBytes)} / 10 GB used`;
 
-    if (count >= 5) {
+    if (totalBytes >= LIMIT) {
         qBar.style.background = "var(--error)";
         qText.style.color = "var(--error)";
-    } else if (count >= 4) {
+    } else if (totalBytes >= LIMIT * 0.8) {
         qBar.style.background = "var(--warn)";
         qText.style.color = "var(--warn)";
     } else {
         qBar.style.background = "var(--accent)";
-        qText.style.color = "var(--accent-2)";
+        qText.style.color = "var(--accent)";
     }
 }
 
@@ -882,8 +888,11 @@ function renderDashboard(jobsData) {
     reqEmpty.style.display = "none";
 
     const jobs = Object.entries(jobsData).sort((a, b) => (b[1].timestamp || 0) - (a[1].timestamp || 0));
-    const doneCount = jobs.filter(([, j]) => j.status === 'done').length;
-    updateQuotaBar(doneCount);
+    
+    // Sum storage usage (10GB Limit)
+    let totalBytes = 0;
+    jobs.forEach(([, j]) => { if (j.status === 'done' && j.size) totalBytes += j.size; });
+    updateQuotaBar(totalBytes);
 
     globalJobFeed.innerHTML = jobs.map(([id, job]) => {
       const isComplete = job.status === 'done';
