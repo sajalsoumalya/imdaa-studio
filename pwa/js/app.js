@@ -141,6 +141,7 @@ if (btnRunBackground) {
 // ── User State Integration ────────────────────────────────────────────────
 window.addEventListener("user-ready", (e) => {
     currentUser = e.detail;
+    window.currentUser = currentUser; // Expose globally for other modules
     if (document.getElementById("accEmail")) {
         document.getElementById("accEmail").textContent = currentUser.email;
     }
