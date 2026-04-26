@@ -111,7 +111,7 @@ app.use(express.static(PWA_DIR));
 const MODE = process.env.MODE || "online";   // "online" | "offline"
 const MAX_FILE_SIZE = MODE === "offline"
   ? Infinity
-  : 1 * 1024 * 1024 * 1024;  // 1 GB
+  : 3 * 1024 * 1024 * 1024;  // 3 GB
 
 const storage = diskStorage({
   destination: (req, file, cb) => cb(null, UPLOAD_DIR),
@@ -319,11 +319,11 @@ app.post("/api/upload", async (req, res) => {
         mode: MODE,
         timestamp: Date.now(),
         percent: 0,
-        quota: { used: doneCount, limit: USER_FILE_LIMIT }
+        quota: { used: storageUsed, limit: USER_STORAGE_LIMIT }
       });
     }
 
-    res.json({ jobId, quota: { used: doneCount, limit: USER_FILE_LIMIT } });
+    res.json({ jobId, quota: { used: storageUsed, limit: USER_STORAGE_LIMIT } });
   });
 });
 

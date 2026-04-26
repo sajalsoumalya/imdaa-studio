@@ -156,16 +156,20 @@ if (btnRunBackground) {
     btnRunBackground.addEventListener("click", () => {
         toast("🏃‍♂️ Task moved to background. Monitor progress in 'My Requests'.", "info");
         
+        // Mark as backgrounded in Firebase so it doesn't auto-restore on Home
+        if (currentUser && window.jobId) {
+            getDB().ref(`jobs/${currentUser.uid}/${window.jobId}`).update({ backgrounded: true });
+        }
+
         // Navigate
         navigateTo("pageRequests", "/requests");
         
-        // Hide processing cards on Home page so it's clean
-        // We DON'T set jobId = null anymore so that Home page can still finish the task if user stays/returns
+        // Hide processing cards on Home page
         [cardPeek, cardVariants, cardProgress, diagWrap].forEach(c => {
             if (c) c.classList.add("hidden");
         });
         
-        // Reset Home state for a fresh job (only files, NOT jobId)
+        // Reset Home state for a fresh job
         selectedFile = null;
         if (fileInput) fileInput.value = "";
         if (fileChosen) fileChosen.classList.remove("show");
@@ -192,15 +196,14 @@ window.addEventListener("user-ready", (e) => {
             connectSocket("global_sync");
         }
 
-        // Auto-restore progress view on Home tab if a job is active
+        // Auto-restore progress view on Home tab if a job is active and NOT backgrounded
         if (data && !window._progressRestored) {
             const activeJobArr = Object.entries(data)
-                .filter(([id, j]) => (j.status === "converting" || j.status === "uploaded") && j.mode === currentMode)
+                .filter(([id, j]) => (j.status === "converting" || j.status === "uploaded") && j.mode === currentMode && !j.backgrounded)
                 .sort((a, b) => b[1].timestamp - a[1].timestamp);
             
             if (activeJobArr.length > 0) {
                 const [id, job] = activeJobArr[0];
-                // Only restore if it's recent (e.g. within last hour)
                 if (Date.now() - job.timestamp < 3600000) {
                     window.jobId = id;
                     window._progressRestored = true;
@@ -208,6 +211,10 @@ window.addEventListener("user-ready", (e) => {
                     connectSocket(id);
                     addLog(`Reconnected to active job: ${job.filename}`, "info");
                 }
+            } else {
+                // If no foreground job found, still check if we need to sync sockets for dashboard anyway
+                // (but don't show cards)
+                if (!localSocket || !localSocket.connected) connectSocket("global_sync");
             }
         }
     });
@@ -361,7 +368,7 @@ async function setMode(mode) {
     cardSetup.classList.add("hidden");
     cardPerf.classList.add("hidden"); 
     cardUpload.classList.remove("hidden");
-    if (dzLimit) dzLimit.textContent = "Online Mode · Max 1 GB";
+    if (dzLimit) dzLimit.textContent = "Online Mode · Max 3 GB";
   }
 }
 
@@ -439,8 +446,8 @@ function handleFile(file) {
     toast("Please select a .zip file.", "error");
     return;
   }
-  if (currentMode === "online" && file.size > 1073741824) {
-    toast("File exceeds 1 GB limit. Use Offline Mode for larger files.", "warn", 6000);
+  if (currentMode === "online" && file.size > 3221225472) {
+    toast("File exceeds 3 GB limit. Use Offline Mode for larger files.", "warn", 6000);
     return;
   }
   selectedFile = file;
