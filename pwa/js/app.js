@@ -412,12 +412,10 @@ function connectSocket(id) {
       const pct = evt.percent ?? Math.round(evt.done / evt.total * 100);
       updateProgressBar(pct, evt.done, evt.total);
 
-      // Cloud Bridge
+      // Cloud Bridge: Backup sync if Home is open
       if (currentUser && jobId === id) {
           getDB().ref(`jobs/${currentUser.uid}/${id}`).update({
               percent: pct,
-              done: evt.done,
-              total: evt.total,
               status: "converting"
           });
       }

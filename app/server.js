@@ -183,8 +183,7 @@ function spawnPython(args, onEvent, jobRef = null, jobId = null) {
     // Listen for commands from Local Socket.IO (Offline Bridge)
     // Managed via cmdListener above
 
-    let buffer = "";
-
+    let lastPercent = -1;
     proc.stdout.on("data", (chunk) => {
       buffer += chunk.toString();
       const lines = buffer.split("\n");
@@ -195,9 +194,12 @@ function spawnPython(args, onEvent, jobRef = null, jobId = null) {
         try {
           const evt = JSON.parse(trimmed);
           onEvent(evt);
-          if (jobRef) jobRef.update(evt); // Sync to Firebase RTDB
+          
+          // Sync to Firebase RTDB for Cloud Dashboard
+          if (jobRef && evt.event === "progress") {
+            jobRef.update({ ...evt, status: "converting", lastUpdate: Date.now() });
+          }
         } catch {
-          // non-JSON stdout line — treat as info
           onEvent({ event: "info", message: trimmed });
         }
       }
@@ -403,8 +405,11 @@ app.post("/api/convert/:jobId", async (req, res) => {
 
 async function runConvert(jobId, variants, outputPath, threads = 4) {
   const job = jobs[jobId];
-  const jobRef = db ? db.ref(`jobs/${job.uid}/${jobId}`) : null;
-  if (jobRef) jobRef.update({ status: "converting", threads });
+  const uid = job.uid || "anonymous";
+  const jobRef = db ? db.ref(`jobs/${uid}/${jobId}`) : null;
+  
+  console.log(`🚀 [Job ${jobId}] Starting conversion for UID: ${uid}`);
+  if (jobRef) jobRef.update({ status: "converting", threads, timestamp: Date.now() });
 
   try {
     const args = [
@@ -421,12 +426,8 @@ async function runConvert(jobId, variants, outputPath, threads = 4) {
         job.progress = evt.done;
         job.total = evt.total;
         
-        // Throttled Firebase Sync (Update every 1% to save bandwidth)
         const pct = Math.round((evt.done / evt.total) * 100);
-        if (jobRef && (!job._lastSyncedPct || pct > job._lastSyncedPct)) {
-          job._lastSyncedPct = pct;
-          jobRef.update({ percent: pct, done: evt.done, total: evt.total });
-        }
+        if (jobRef) jobRef.update({ percent: pct, done: evt.done, total: evt.total, status: "converting" });
       }
       if (evt.event === "done") {
         job.columns = evt.columns;
