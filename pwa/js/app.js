@@ -722,7 +722,7 @@ async function loadFileManager() {
 
         const filtered = fmCurrentTab === "processed"
             ? files.filter(f => f.hasCsv && f.status === "done")
-            : files.filter(f => f.hasZip && (f.status === "uploaded" || f.status === "peeked"));
+            : files; // Show all files in "All Files" tab
 
         if (filtered.length === 0) {
             fmFileGrid.innerHTML = "";
@@ -737,19 +737,25 @@ async function loadFileManager() {
         updateQuotaBar(totalBytes);
 
         fmFileGrid.innerHTML = filtered.map(f => {
-            const size = fmCurrentTab === "processed" ? f.csvSize : f.zipSize;
-            const icon = fmCurrentTab === "processed" ? "📊" : "📦";
+            const size = f.hasCsv ? f.csvSize : f.zipSize;
+            const icon = f.status === 'done' ? '📊' : f.status === 'converting' ? '⚙️' : f.status === 'error' ? '⚠️' : '📦';
             const dateStr = new Date(f.timestamp).toLocaleDateString([], { month: 'short', day: 'numeric', year: 'numeric' });
+            const statusBadge = f.status === 'done' ? 'badge-green' : f.status === 'converting' ? 'badge-blue' : f.status === 'error' ? 'badge-red' : f.status === 'cancelled' ? 'badge-red' : 'badge-orange';
 
             return `
             <div class="file-card">
                 <div class="fc-icon">${icon}</div>
                 <div class="fc-meta">
                     <div class="fc-name">${f.filename}</div>
-                    <div class="fc-detail">${fmtSize(size)} · ${dateStr} · <span class="badge ${f.status === 'done' ? 'badge-green' : 'badge-orange'}">${f.status}</span></div>
+                    <div class="fc-detail">
+                        ${fmtSize(size)} · ${dateStr} · 
+                        <span class="badge ${statusBadge}">${(f.status || 'unknown').toUpperCase()}</span>
+                        ${f.status === 'converting' ? ` · ${f.percent || 0}%` : ''}
+                    </div>
                 </div>
                 <div class="fc-actions">
-                    ${fmCurrentTab === "processed" ? `<button class="btn-icon" title="Load in Unit Converter" onclick="loadFileInUnits('${f.id}', '${f.filename}')">🌡️</button>` : ''}
+                    ${f.status === 'done' && f.hasCsv ? `<button class="btn-icon" title="Load in Unit Converter" onclick="loadFileInUnits('${f.id}', '${f.filename}')">🌡️</button>` : ''}
+                    ${f.status === 'done' ? `<button class="btn-icon" title="Download CSV" onclick="downloadJob('${f.id}')" style="color: var(--success);">💾</button>` : ''}
                     <button class="btn-icon cancel" title="Delete" onclick="deleteFileFromManager('${f.id}')">🗑️</button>
                 </div>
             </div>`;

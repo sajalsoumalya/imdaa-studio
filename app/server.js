@@ -195,11 +195,6 @@ function spawnPython(args, onEvent, jobRef = null, jobId = null) {
         try {
           const evt = JSON.parse(trimmed);
           onEvent(evt);
-          
-          // Sync to Firebase RTDB for Cloud Dashboard
-          if (jobRef && evt.event === "progress") {
-            jobRef.update({ ...evt, status: "converting", lastUpdate: Date.now() });
-          }
         } catch {
           onEvent({ event: "info", message: trimmed });
         }
