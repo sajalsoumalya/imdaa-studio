@@ -44,12 +44,14 @@
         }
 
         unitMyFilesList.innerHTML = doneJobs.map(([id, job]) => `
-            <div class="my-file-item" data-id="${id}" data-name="${job.filename || 'Processed_Data.csv'}" style="padding: 10px 15px; border-bottom: 1px solid var(--glass-border); cursor: pointer; display: flex; align-items: center; gap: 10px;">
-                <span style="font-size: 1.2rem;">📊</span>
+            <div class="my-file-item" data-id="${id}" data-name="${job.filename || 'Processed_Data.csv'}" 
+                 style="padding: 14px 20px; border-bottom: 1px solid var(--glass-border); cursor: pointer; display: flex; align-items: center; gap: 14px; transition: background 0.2s ease;">
+                <div style="width: 40px; height: 40px; background: hsla(214, 100%, 60%, 0.1); border-radius: 12px; display: flex; align-items: center; justify-content: center; font-size: 1.2rem;">📊</div>
                 <div style="flex: 1;">
-                    <div style="font-size: 0.85rem; font-weight: 500;">${job.filename || 'Processed_Data.csv'}</div>
-                    <div style="font-size: 0.7rem; color: var(--text-3);">${new Date(job.timestamp).toLocaleDateString()}</div>
+                    <div style="font-size: 0.9rem; font-weight: 700; color: #fff;">${job.filename || 'Processed_Data.csv'}</div>
+                    <div style="font-size: 0.72rem; color: var(--text-3); font-weight: 500;">Processed ${new Date(job.timestamp).toLocaleDateString()}</div>
                 </div>
+                <div style="color: var(--accent); font-size: 0.8rem; font-weight: 700;">FETCH</div>
             </div>
         `).join("");
 

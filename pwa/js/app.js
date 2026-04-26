@@ -837,33 +837,45 @@ function renderDashboard(jobsData) {
 
       return `
       <div class="job-item">
-        <div class="job-icon">${isComplete ? '✅' : job.status === 'converting' ? '⚙️' : '⏳'}</div>
-        <div class="job-meta">
-          <div class="job-title">${job.filename || 'Untitled Job'}</div>
-          <div style="font-size:0.65rem; color:var(--text-3)">Mode: ${(job.mode || '??').toUpperCase()} | Started: ${new Date(job.timestamp).toLocaleTimeString()}</div>
-          ${!isComplete ? `
-          <div class="job-progress-bg">
-            <div class="job-progress-bar" style="width: ${job.percent || 0}%"></div>
-          </div>` : ''}
+        <div class="job-meta-row">
+            <div class="job-icon">${isComplete ? '✅' : job.status === 'converting' ? '⚙️' : '⏳'}</div>
+            <div class="job-meta" style="flex: 1;">
+              <div class="job-title">${job.filename || 'Untitled Job'}</div>
+              <div style="font-size:0.7rem; color:var(--text-3); font-weight: 500;">
+                <span class="badge ${isOffline ? 'badge-blue' : 'badge-green'}">${(job.mode || '??').toUpperCase()}</span>
+                ${new Date(job.timestamp).toLocaleTimeString([], {hour: '2-digit', minute:'2-digit'})}
+              </div>
+            </div>
         </div>
-        <div class="job-controls">
+        
+        ${!isComplete ? `
+          <div class="job-progress-bg" style="height: 6px; background: rgba(255,255,255,0.05); border-radius: 100px; overflow: hidden; margin: 4px 0;">
+            <div class="job-progress-bar" style="width: ${job.percent || 0}%; height: 100%; background: var(--accent); transition: width 0.4s ease;"></div>
+          </div>
+          <div style="display: flex; justify-content: space-between; font-size: 0.65rem; color: var(--text-3);">
+            <span>${job.status.toUpperCase()}</span>
+            <span>${job.percent || 0}%</span>
+          </div>
+        ` : ''}
+
+        <div class="job-controls" style="margin-top: auto;">
           ${job.status === 'converting' ? `
             <button class="btn-icon" title="Pause" onclick="controlJob('${id}', 'pause')">⏸</button>
-            <button class="btn-icon cancel" title="Cancel" onclick="controlJob('${id}', 'cancel')">❌</button>
+            <button class="btn-icon cancel" title="Cancel" onclick="controlJob('${id}', 'cancel')">✕</button>
           ` : ''}
           ${job.status === 'paused' ? `
-            <button class="btn-icon" style="color:var(--success)" title="Resume" onclick="controlJob('${id}', 'resume')">▶️</button>
-            <button class="btn-icon cancel" title="Cancel" onclick="controlJob('${id}', 'cancel')">❌</button>
+            <button class="btn-icon" style="color:var(--success)" title="Resume" onclick="controlJob('${id}', 'resume')">▶</button>
+            <button class="btn-icon cancel" title="Cancel" onclick="controlJob('${id}', 'cancel')">✕</button>
           ` : ''}
           ${isComplete ? `
             ${canDownload ? 
-               `<button class="btn btn-success" style="padding: 5px 12px; font-size: 0.65rem;" onclick="downloadJob('${id}')">💾 Download</button>` :
-               `<span style="font-size:0.65rem; color:var(--error); align-self:center;">Remote file</span>`
+               `<button class="btn btn-primary" style="padding: 6px 14px; font-size: 0.7rem; text-transform: none;" onclick="downloadJob('${id}')">💾 Save CSV</button>` :
+               `<span style="font-size:0.65rem; color:var(--text-3); align-self:center;">Remote Device</span>`
             }
-            <button class="btn-icon cancel" title="Delete" onclick="deleteJob('${id}')">🗑️</button>
+            <button class="btn-icon cancel" title="Delete" onclick="deleteJob('${id}')" style="margin-left: auto;">🗑️</button>
           ` : ''}
           ${(!isComplete && job.status !== 'converting' && job.status !== 'paused') ? `
-            <button class="btn-icon cancel" title="Delete" onclick="deleteJob('${id}')">🗑️</button>
+            <button class="btn-icon cancel" title="Delete" onclick="deleteJob('${id}')" style="margin-left: auto;">🗑️</button>
           ` : ''}
         </div>
       </div>`;

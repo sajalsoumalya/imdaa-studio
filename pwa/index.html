@@ -52,11 +52,11 @@
     <div class="nav-container">
       <div class="nav-brand">IMDAA 🌧️</div>
       <div class="nav-links">
-        <a href="#" class="nav-link active" data-page="pageHome">🏠 Home</a>
-        <a href="#" class="nav-link" data-page="pageRequests">📋 Requests</a>
-        <a href="#" class="nav-link" data-page="pageUnits">🌡️ Units</a>
-        <a href="#" class="nav-link" data-page="pageAccount">👤 Account</a>
-        <a href="#" class="nav-link" data-page="pageAbout">ℹ️ About</a>
+        <a href="#" class="nav-link active" data-page="pageHome"><span>🏠</span> Home</a>
+        <a href="#" class="nav-link" data-page="pageRequests"><span>📋</span> Requests</a>
+        <a href="#" class="nav-link" data-page="pageUnits"><span>🌡️</span> Units</a>
+        <a href="#" class="nav-link" data-page="pageAccount"><span>👤</span> Account</a>
+        <a href="#" class="nav-link" data-page="pageAbout"><span>ℹ️</span> About</a>
       </div>
     </div>
   </nav>
@@ -250,32 +250,31 @@
 
     <!-- ── Page: Requests ──────────────────────────────────────────────── -->
     <div id="pageRequests" class="page-content">
-        <div class="card">
-          <div class="step-label">
-            <div class="step-num">📊</div>
-            <div>
-              <div class="step-title">My Tracked Requests</div>
-              <div class="step-sub">Real-time status from Cloud & Local Engines</div>
-            </div>
-          </div>
-
-          <!-- Quota Info -->
-          <div id="quotaSection" class="quota-section" style="margin-top: 15px; padding: 12px; background: var(--glass); border: 1px solid var(--glass-border); border-radius: 8px;">
-            <div style="display: flex; justify-content: space-between; font-size: 0.75rem; margin-bottom: 6px;">
-              <span style="color: var(--text-2);">Storage Quota</span>
-              <span id="quotaText" style="color: var(--accent-2); font-weight: 600;">0 / 5 files used</span>
-            </div>
-            <div style="height: 6px; background: rgba(255,255,255,0.05); border-radius: 3px; overflow: hidden;">
-              <div id="quotaBar" style="height: 100%; width: 0%; background: var(--accent); transition: width 0.3s ease;"></div>
-            </div>
-          </div>
-
-          <div id="reqEmpty" style="padding: 60px 40px; text-align: center; color: var(--text-3);">
-            <div style="font-size: 3rem; margin-bottom: 20px;">🏜️</div>
-            No requests found. Use the Home tab to start one!
-          </div>
-          <div class="job-list" id="globalJobFeed"></div>
+        <div class="card header" style="margin-bottom: 24px;">
+          <h1>My Requests</h1>
+          <p>Global cloud processing history & live status</p>
         </div>
+
+        <div class="card" style="padding: 12px; margin-bottom: 24px;">
+          <!-- Quota Info -->
+          <div id="quotaSection" class="quota-section" style="padding: 12px; background: hsla(0,0%,100%,0.03); border: 1px solid var(--glass-border); border-radius: 16px;">
+            <div style="display: flex; justify-content: space-between; font-size: 0.75rem; margin-bottom: 8px;">
+              <span style="color: var(--text-2); font-weight: 600;">☁️ Cloud Storage Usage</span>
+              <span id="quotaText" style="color: var(--accent); font-weight: 700;">0 / 5 files used</span>
+            </div>
+            <div style="height: 8px; background: rgba(255,255,255,0.05); border-radius: 100px; overflow: hidden;">
+              <div id="quotaBar" style="height: 100%; width: 0%; background: var(--accent); transition: width 0.4s ease;"></div>
+            </div>
+          </div>
+        </div>
+
+        <div id="reqEmpty" style="padding: 80px 40px; text-align: center; color: var(--text-3); background: var(--glass); border-radius: 32px; border: 1px dashed var(--glass-border);">
+          <div style="font-size: 4rem; margin-bottom: 20px;">🏜️</div>
+          <h3 style="color: #fff; margin-bottom: 8px;">No requests found</h3>
+          <p>Start a new conversion on the Home tab to see it here.</p>
+        </div>
+
+        <div class="job-list" id="globalJobFeed"></div>
     </div>
 
     <!-- ── Page: Unit Converter ─────────────────────────────────────────── -->
