@@ -294,14 +294,15 @@ modeOffline.addEventListener("click", () => setMode("offline"));
 modeOnline.addEventListener("keydown",  e => e.key === "Enter" && setMode("online"));
 modeOffline.addEventListener("keydown", e => e.key === "Enter" && setMode("offline"));
 
-// Local Socket.IO for fallback in Offline mode
+// Online + Offline Socket.IO for real-time events
 function connectSocket(id) {
   if (localSocket) { localSocket.disconnect(); }
-  if (currentMode !== "offline") return;
 
-  localSocket = io(LOCAL_API);
+  // In online mode connect to same-origin; in offline mode connect to localhost
+  const socketUrl = currentMode === "offline" ? LOCAL_API : window.location.origin;
+  localSocket = io(socketUrl);
   localSocket.emit("join", id);
-  
+
   localSocket.on("info",      evt => addLog(evt.message, "info"));
   localSocket.on("error",     evt => { addLog(evt.message, "error"); toast(evt.message, "error"); });
   localSocket.on("peek_result", evt => renderPeekTable(evt.rows));
@@ -383,6 +384,13 @@ async function uploadFile(file) {
     body: formData,
     headers: headers
   });
+
+  // If quota exceeded (HTTP 429), surface a clear message
+  if (res.status === 429) {
+    const data = await res.json();
+    throw new Error(data.error || "Storage limit reached.");
+  }
+
   return res;
 }
 
@@ -791,12 +799,15 @@ function renderDashboard(jobsData) {
     if (!jobsData || Object.keys(jobsData).length === 0) {
         reqEmpty.style.display = "block";
         globalJobFeed.innerHTML = "";
+        updateQuotaBar(0);
         return;
     }
     reqEmpty.style.display = "none";
 
     const jobs = Object.entries(jobsData).sort((a, b) => (b[1].timestamp || 0) - (a[1].timestamp || 0));
-    
+    const doneCount = jobs.filter(([, j]) => j.status === 'done').length;
+    updateQuotaBar(doneCount);
+
     globalJobFeed.innerHTML = jobs.map(([id, job]) => {
       const isComplete = job.status === 'done';
       const isOffline  = job.mode === 'offline';
@@ -851,11 +862,17 @@ window.controlJob = (id, cmd) => {
     toast(`Command sent: ${cmd}`, "info");
 };
 
-window.deleteJob = (id) => {
-    if (confirm("Delete this request record?")) {
-        getDB().ref(`jobs/${currentUser.uid}/${id}`).remove();
-        toast("Request deleted.", "info");
-    }
+window.deleteJob = async (id) => {
+    if (!confirm("Delete this job? The processed CSV will also be removed from the server.")) return;
+
+    // Remove CSV from server disk
+    try {
+        await fetch(`${API_BASE}/api/job/${id}`, { method: "DELETE" });
+    } catch { /* server may have restarted; continue anyway */ }
+
+    // Remove Firebase record
+    getDB().ref(`jobs/${currentUser.uid}/${id}`).remove();
+    toast("Job deleted. ✅", "info");
 };
 
 window.downloadJob = async (id) => {
