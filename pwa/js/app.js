@@ -63,6 +63,9 @@ const fcSize     = $("fcSize");
 const fcClear    = $("fcClear");
 const dzLimit    = $("dzLimit");
 const btnPeek    = $("btnPeek");
+const uploadProgress = $("uploadProgress");
+const uploadBar      = $("uploadBar");
+const uploadPctText  = $("uploadPctText");
 const peekSpinner = $("peekSpinner");
 
 const cardPeek     = $("cardPeek");
@@ -459,29 +462,51 @@ function handleFile(file) {
 }
 
 async function uploadFile(file) {
-  const formData = new FormData();
-  formData.append("file", file);
+  return new Promise((resolve, reject) => {
+    const formData = new FormData();
+    formData.append("file", file);
 
-  const headers = {};
-  if (currentUser) {
-      headers["x-uid"] = currentUser.uid;
-      headers["x-filename"] = file.name;
-      headers["x-device"] = deviceId;
-  }
+    const xhr = new XMLHttpRequest();
+    xhr.open("POST", `${API_BASE}/api/upload`);
 
-  const res = await fetch(`${API_BASE}/api/upload`, {
-    method: "POST",
-    body: formData,
-    headers: headers
+    // Headers
+    if (currentUser) xhr.setRequestHeader("x-uid", currentUser.uid);
+    xhr.setRequestHeader("x-filename", file.name);
+    xhr.setRequestHeader("x-device", deviceId);
+
+    // Show progress UI
+    if (uploadProgress) uploadProgress.classList.remove("hidden");
+    if (btnPeek) btnPeek.disabled = true;
+
+    xhr.upload.onprogress = (e) => {
+      if (e.lengthComputable) {
+        const pct = Math.round((e.loaded / e.total) * 100);
+        if (uploadBar) uploadBar.style.width = `${pct}%`;
+        if (uploadPctText) uploadPctText.textContent = `${pct}%`;
+      }
+    };
+
+    xhr.onload = () => {
+      if (xhr.status >= 200 && xhr.status < 300) {
+        try {
+          const res = JSON.parse(xhr.responseText);
+          resolve(res);
+        } catch (e) {
+          reject(new Error("Invalid server response"));
+        }
+      } else {
+        try {
+          const err = JSON.parse(xhr.responseText || "{}");
+          reject(new Error(err.error || "Upload failed"));
+        } catch (e) {
+          reject(new Error(`Server error: ${xhr.status}`));
+        }
+      }
+    };
+
+    xhr.onerror = () => reject(new Error("Network connection lost"));
+    xhr.send(formData);
   });
-
-  // If quota exceeded (HTTP 429), surface a clear message
-  if (res.status === 429) {
-    const data = await res.json();
-    throw new Error(data.error || "Storage limit reached.");
-  }
-
-  return res;
 }
 
 // Subscribe to Job State in RTDB
@@ -563,13 +588,17 @@ btnPeek.addEventListener("click", async () => {
   [cardPeek, cardVariants, cardProgress, cardDone].forEach(c => c.classList.add("hidden"));
 
   try {
-    addLog(`Uploading ${selectedFile.name} (${fmtSize(selectedFile.size)})…`, "info");
-    const upRes = await uploadFile(selectedFile);
-    const upData = await upRes.json();
+    addLog(`Initiating upload: ${selectedFile.name}...`, "info");
+    const upData = await uploadFile(selectedFile);
     if (!upData.jobId) throw new Error(upData.error || "Upload failed.");
 
     jobId = upData.jobId;
-    addLog(`Uploaded → job ${jobId}`, "success");
+    addLog(`Upload complete → JobID: ${jobId}`, "success");
+    
+    // Hide upload UI after success
+    if (uploadProgress) uploadProgress.classList.add("hidden");
+    if (fileChosen) fileChosen.classList.add("hidden");
+    if (dropZone) dropZone.classList.add("hidden");
 
     // Connect to global sync + local fallback
     subscribeToJob(jobId);
