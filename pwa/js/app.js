@@ -950,7 +950,7 @@ function renderDashboard(jobsData) {
             <div class="job-progress-bar" style="width: ${job.percent || 0}%; height: 100%; background: var(--accent); transition: width 0.4s ease;"></div>
           </div>
           <div style="display: flex; justify-content: space-between; font-size: 0.65rem; color: var(--text-3);">
-            <span>${job.status.toUpperCase()}</span>
+            <span>${(job.status || 'processing').toUpperCase()}</span>
             <span>${job.percent || 0}%</span>
           </div>
         ` : ''}
