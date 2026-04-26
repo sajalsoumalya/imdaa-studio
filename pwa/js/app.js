@@ -66,7 +66,6 @@ const btnPeek    = $("btnPeek");
 const uploadProgress = $("uploadProgress");
 const uploadBar      = $("uploadBar");
 const uploadPctText  = $("uploadPctText");
-const peekSpinner = $("peekSpinner");
 
 const cardPeek     = $("cardPeek");
 const cardVariants = $("cardVariants");
@@ -578,7 +577,6 @@ btnPeek.addEventListener("click", async () => {
   if (!currentUser) return toast("SignIn to continue", "warn");
 
   btnPeek.disabled  = true;
-  peekSpinner.style.display = "inline-block";
 
   // Reset state
   jobId = null;
@@ -622,7 +620,6 @@ btnPeek.addEventListener("click", async () => {
     addLog(err.message, "error");
   } finally {
     btnPeek.disabled  = false;
-    peekSpinner.style.display = "none";
   }
 });
 
