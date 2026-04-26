@@ -468,11 +468,23 @@ app.get(["/api/download/:jobId", "/api/download/:jobId/:filename"], (req, res) =
 app.delete("/api/job/:jobId", (req, res) => {
   const { jobId } = req.params;
   const job = jobs[jobId];
-  if (!job) return res.status(404).json({ error: "Job not found." });
-  if (job.zipPath && fs.existsSync(job.zipPath)) fs.unlinkSync(job.zipPath);
-  if (job.outputPath && fs.existsSync(job.outputPath)) fs.unlinkSync(job.outputPath);
-  delete jobs[jobId];
-  res.json({ ok: true });
+  
+  // 1. Delete source ZIP if it exists
+  const zipPath = job ? job.zipPath : path.join(UPLOAD_DIR, `${jobId}.zip`);
+  if (zipPath && fs.existsSync(zipPath)) {
+    try { fs.unlinkSync(zipPath); } catch(e) { console.error("Unlink zip error:", e); }
+  }
+
+  // 2. Delete output CSV if it exists
+  const csvPath = job ? job.outputPath : path.join(OUTPUT_DIR, `${jobId}_wide.csv`);
+  if (csvPath && fs.existsSync(csvPath)) {
+    try { fs.unlinkSync(csvPath); } catch(e) { console.error("Unlink csv error:", e); }
+  }
+
+  // 3. Clear from memory
+  if (job) delete jobs[jobId];
+  
+  res.json({ success: true, message: "Job files cleared from disk." });
 });
 
 // ── Socket.IO ─────────────────────────────────────────────────────────────
