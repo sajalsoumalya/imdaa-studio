@@ -19,23 +19,23 @@
  *   'diagnostic'  { columns, rows }
  */
 
-import express         from "express";
-import cors            from "cors";
-import * as multerPkg  from "multer";
+import express from "express";
+import cors from "cors";
+import * as multerPkg from "multer";
 import { createServer } from "http";
-import { Server }      from "socket.io";
-import { Queue }       from "bullmq";
+import { Server } from "socket.io";
+import { Queue } from "bullmq";
 import { v4 as uuidv4 } from "uuid";
-import path            from "path";
-import fs              from "fs";
-import os              from "os";
+import path from "path";
+import fs from "fs";
+import os from "os";
 import { fileURLToPath } from "url";
-import admin           from "firebase-admin";
-import { spawn }         from "child_process";
-import { EventEmitter }  from "events";
+import admin from "firebase-admin";
+import { spawn } from "child_process";
+import { EventEmitter } from "events";
 
-const __dirname  = path.dirname(fileURLToPath(import.meta.url));
-const engineBus  = new EventEmitter();
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const engineBus = new EventEmitter();
 
 // ── Firebase Admin Setup ──────────────────────────────────────────────────
 let db = null;
@@ -60,10 +60,10 @@ try {
 const multer = multerPkg.default ?? multerPkg;
 const { diskStorage } = multerPkg;
 
-const ROOT       = path.join(__dirname, "..");
+const ROOT = path.join(__dirname, "..");
 const UPLOAD_DIR = path.join(__dirname, "uploads");
 const OUTPUT_DIR = path.join(__dirname, "outputs");
-const PWA_DIR    = path.join(ROOT, "pwa");
+const PWA_DIR = path.join(ROOT, "pwa");
 
 // ── Ensure directories exist ──────────────────────────────────────────────
 [UPLOAD_DIR, OUTPUT_DIR].forEach(d => fs.mkdirSync(d, { recursive: true }));
@@ -76,7 +76,7 @@ const jobs = {};
 // ── Redis / BullMQ ────────────────────────────────────────────────────────
 const REDIS_URL = process.env.REDIS_URL || "redis://127.0.0.1:6379";
 let redisAvailable = false;
-let convertQueue   = null;
+let convertQueue = null;
 
 try {
   const Redis = (await import("ioredis")).default;
@@ -87,7 +87,7 @@ try {
     retryStrategy: () => null,          // never retry
   });
   // Suppress connection error events (we handle them via catch below)
-  redisConn.on("error", () => {});
+  redisConn.on("error", () => { });
   await redisConn.ping();
   redisAvailable = true;
   convertQueue = new Queue("imdaa-convert", { connection: { url: REDIS_URL } });
@@ -97,9 +97,9 @@ try {
 }
 
 // ── App setup ─────────────────────────────────────────────────────────────
-const app    = express();
+const app = express();
 const server = createServer(app);
-const io     = new Server(server, { cors: { origin: "*" } });
+const io = new Server(server, { cors: { origin: "*" } });
 
 app.use(cors());
 app.use(express.json());
@@ -108,16 +108,16 @@ app.use(express.json());
 app.use(express.static(PWA_DIR));
 
 // ── Multer (1 GB limit for online, no limit enforced for localhost) ────────
-const MODE          = process.env.MODE || "online";   // "online" | "offline"
+const MODE = process.env.MODE || "online";   // "online" | "offline"
 const MAX_FILE_SIZE = MODE === "offline"
   ? Infinity
   : 1 * 1024 * 1024 * 1024;  // 1 GB
 
 const storage = diskStorage({
   destination: (req, file, cb) => cb(null, UPLOAD_DIR),
-  filename:    (req, file, cb) => {
+  filename: (req, file, cb) => {
     // jobId is pre-assigned by the route handler before multer runs
-    const id  = req._imdaaJobId || uuidv4();
+    const id = req._imdaaJobId || uuidv4();
     const ext = path.extname(file.originalname) || ".zip";
     cb(null, `${id}${ext}`);
   },
@@ -138,7 +138,7 @@ const upload = multer({
 // ── Helper: spawn Python subprocess ──────────────────────────────────────
 
 const PYTHON_BIN = process.env.PYTHON_BIN || "python3";
-const WORKER_PY  = path.join(ROOT, "python", "worker_entry.py");
+const WORKER_PY = path.join(ROOT, "python", "worker_entry.py");
 
 function spawnPython(args, onEvent, jobRef = null, jobId = null) {
   return new Promise((resolve, reject) => {
@@ -147,29 +147,29 @@ function spawnPython(args, onEvent, jobRef = null, jobId = null) {
     });
 
     const handleCommand = (cmd) => {
-        if (cmd === "cancel") {
-            proc.kill("SIGTERM");
-            if (jobRef) jobRef.update({ status: "cancelled", command: null });
-        } else if (cmd === "pause") {
-            proc.kill("SIGSTOP");
-            if (jobRef) jobRef.update({ status: "paused", command: null });
-        } else if (cmd === "resume") {
-            proc.kill("SIGCONT");
-            if (jobRef) jobRef.update({ status: "converting", command: null });
-        }
+      if (cmd === "cancel") {
+        proc.kill("SIGTERM");
+        if (jobRef) jobRef.update({ status: "cancelled", command: null });
+      } else if (cmd === "pause") {
+        proc.kill("SIGSTOP");
+        if (jobRef) jobRef.update({ status: "paused", command: null });
+      } else if (cmd === "resume") {
+        proc.kill("SIGCONT");
+        if (jobRef) jobRef.update({ status: "converting", command: null });
+      }
     };
 
     // Listen for commands from Firebase
     if (jobRef) {
-        jobRef.child("command").on("value", (snap) => {
-            const cmd = snap.val();
-            if (cmd) handleCommand(cmd);
-        });
+      jobRef.child("command").on("value", (snap) => {
+        const cmd = snap.val();
+        if (cmd) handleCommand(cmd);
+      });
     }
 
     // Listen for commands from Local Socket.IO (Offline Bridge)
     if (jobId) {
-        engineBus.on(`cmd:${jobId}`, handleCommand);
+      engineBus.on(`cmd:${jobId}`, handleCommand);
     }
 
     let buffer = "";
@@ -214,7 +214,7 @@ app.get("/api/health", async (req, res) => {
   try {
     const { execSync } = await import("child_process");
     pyVersion = execSync(`${PYTHON_BIN} --version`).toString().trim();
-  } catch {}
+  } catch { }
 
   res.json({
     ok: true,
@@ -229,49 +229,49 @@ app.get("/api/health", async (req, res) => {
 
 // Bulk Cleanup (Experimental)
 app.post("/api/cleanup", (req, res) => {
-    try {
-        const uploads = fs.readdirSync(UPLOAD_DIR);
-        const outputs = fs.readdirSync(OUTPUT_DIR);
-        uploads.forEach(f => { if(f !== '.gitkeep') fs.unlinkSync(path.join(UPLOAD_DIR, f)); });
-        outputs.forEach(f => { if(f !== '.gitkeep') fs.unlinkSync(path.join(OUTPUT_DIR, f)); });
-        
-        // Wipe in-memory jobs too
-        Object.keys(jobs).forEach(k => delete jobs[k]);
-        
-        res.json({ ok: true, message: "Storage cleared successfully!" });
-    } catch (err) {
-        res.status(500).json({ error: err.message });
-    }
+  try {
+    const uploads = fs.readdirSync(UPLOAD_DIR);
+    const outputs = fs.readdirSync(OUTPUT_DIR);
+    uploads.forEach(f => { if (f !== '.gitkeep') fs.unlinkSync(path.join(UPLOAD_DIR, f)); });
+    outputs.forEach(f => { if (f !== '.gitkeep') fs.unlinkSync(path.join(OUTPUT_DIR, f)); });
+
+    // Wipe in-memory jobs too
+    Object.keys(jobs).forEach(k => delete jobs[k]);
+
+    res.json({ ok: true, message: "Storage cleared successfully!" });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
 });
 
 // Upload ZIP
 app.post("/api/upload", (req, res) => {
   const jobId = uuidv4();
-  req._imdaaJobId = jobId; 
+  req._imdaaJobId = jobId;
   const uid = req.headers['x-uid'] || 'anonymous';
   const filename = req.headers['x-filename'] || 'Untitled.zip';
-  
+
   upload.single("file")(req, res, (err) => {
     if (err) return res.status(400).json({ error: err.message });
     if (!req.file) return res.status(400).json({ error: "No file uploaded." });
 
-    jobs[jobId] = { 
-      status: "uploaded", 
-      zipPath: req.file.path, 
-      uid, 
-      filename, 
-      timestamp: Date.now() 
+    jobs[jobId] = {
+      status: "uploaded",
+      zipPath: req.file.path,
+      uid,
+      filename,
+      timestamp: Date.now()
     };
-    
+
     // Sync to Firebase if enabled
     if (db) {
-        db.ref(`jobs/${uid}/${jobId}`).set({
-            status: "uploaded",
-            filename,
-            mode: MODE,
-            timestamp: Date.now(),
-            percent: 0
-        });
+      db.ref(`jobs/${uid}/${jobId}`).set({
+        status: "uploaded",
+        filename,
+        mode: MODE,
+        timestamp: Date.now(),
+        percent: 0
+      });
     }
 
     res.json({ jobId });
@@ -302,7 +302,7 @@ async function runPeek(jobId) {
       io.to(jobId).emit(evt.event, evt);
       if (evt.event === "peek_result") {
         job.peekRows = evt.rows;
-        job.status   = "peeked";
+        job.status = "peeked";
         if (jobRef) jobRef.update({ status: "peeked", peekRows: evt.rows });
       }
       if (evt.event === "error") {
@@ -312,8 +312,8 @@ async function runPeek(jobId) {
       }
     }, jobRef, jobId);
     if (job.status !== "error") {
-        job.status = "peeked";
-        if (jobRef) jobRef.update({ status: "peeked" });
+      job.status = "peeked";
+      if (jobRef) jobRef.update({ status: "peeked" });
     }
   } catch (err) {
     job.status = "error";
@@ -335,9 +335,9 @@ app.post("/api/convert/:jobId", async (req, res) => {
     return res.status(400).json({ error: "Select at least one variant." });
 
   const outputPath = path.join(OUTPUT_DIR, `${jobId}_wide.csv`);
-  job.outputPath   = outputPath;
-  job.status       = "converting";
-  job.variants     = variants;
+  job.outputPath = outputPath;
+  job.status = "converting";
+  job.variants = variants;
 
   res.json({ ok: true, jobId });
 
@@ -351,28 +351,28 @@ async function runConvert(jobId, variants, outputPath, threads = 4) {
 
   try {
     const args = [
-      "--mode",     "convert",
-      "--zip",      job.zipPath,
+      "--mode", "convert",
+      "--zip", job.zipPath,
       "--variants", variants.join(","),
-      "--output",   outputPath,
-      "--threads",  threads.toString()
+      "--output", outputPath,
+      "--threads", threads.toString()
     ];
     await spawnPython(args, (evt) => {
       io.to(jobId).emit(evt.event, evt);
-      if (evt.event === "start")      { job.total   = evt.total; }
-      if (evt.event === "progress")   { 
-          job.progress = evt.done; 
-          job.total = evt.total; 
+      if (evt.event === "start") { job.total = evt.total; }
+      if (evt.event === "progress") {
+        job.progress = evt.done;
+        job.total = evt.total;
       }
-      if (evt.event === "done") { 
-          job.columns = evt.columns; 
-          job.errors = evt.errors || []; 
-          if (jobRef) jobRef.update({ status: "done", percent: 100 });
+      if (evt.event === "done") {
+        job.columns = evt.columns;
+        job.errors = evt.errors || [];
+        if (jobRef) jobRef.update({ status: "done", percent: 100 });
       }
-      if (evt.event === "error") { 
-          job.status = "error";
-          job.errors.push(evt.message); 
-          if (jobRef) jobRef.update({ status: "error", error: evt.message });
+      if (evt.event === "error") {
+        job.status = "error";
+        job.errors.push(evt.message);
+        if (jobRef) jobRef.update({ status: "error", error: evt.message });
       }
     }, jobRef, jobId);
     job.status = "done";
@@ -391,12 +391,12 @@ app.get("/api/status/:jobId", (req, res) => {
   if (!job) return res.status(404).json({ error: "Job not found." });
   res.json({
     jobId,
-    status:       job.status,
-    progress:     job.progress,
-    total:        job.total,
-    errors:       job.errors,
-    columns:      job.columns,
-    peekRows:     job.peekRows,
+    status: job.status,
+    progress: job.progress,
+    total: job.total,
+    errors: job.errors,
+    columns: job.columns,
+    peekRows: job.peekRows,
     diagnosticCols: job.diagnosticCols,
   });
 });
@@ -406,13 +406,13 @@ app.get("/api/status/:jobId", (req, res) => {
 app.get(["/api/download/:jobId", "/api/download/:jobId/:filename"], (req, res) => {
   const { jobId } = req.params;
   let job = jobs[jobId];
-  
+
   // Fallback: If server restarted and RAM was cleared, check disk directly
   let targetPath = job ? job.outputPath : path.join(OUTPUT_DIR, `${jobId}_wide.csv`);
-  
+
   if (!targetPath || !fs.existsSync(targetPath)) {
-    return res.status(404).json({ 
-        error: "Output not found. If you restarted the server, please perform the conversion again." 
+    return res.status(404).json({
+      error: "Output not found. If you restarted the server, please perform the conversion again."
     });
   }
 
@@ -440,7 +440,7 @@ app.delete("/api/job/:jobId", (req, res) => {
   const { jobId } = req.params;
   const job = jobs[jobId];
   if (!job) return res.status(404).json({ error: "Job not found." });
-  if (job.zipPath    && fs.existsSync(job.zipPath))    fs.unlinkSync(job.zipPath);
+  if (job.zipPath && fs.existsSync(job.zipPath)) fs.unlinkSync(job.zipPath);
   if (job.outputPath && fs.existsSync(job.outputPath)) fs.unlinkSync(job.outputPath);
   delete jobs[jobId];
   res.json({ ok: true });
@@ -451,8 +451,8 @@ io.on("connection", (socket) => {
   socket.on("join", (jobId) => socket.join(jobId));
   socket.on("leave", (jobId) => socket.leave(jobId));
   socket.on("command", ({ jobId, cmd }) => {
-      console.log(`[Socket] Command for ${jobId}: ${cmd}`);
-      engineBus.emit(`cmd:${jobId}`, cmd);
+    console.log(`[Socket] Command for ${jobId}: ${cmd}`);
+    engineBus.emit(`cmd:${jobId}`, cmd);
   });
 });
 
@@ -464,10 +464,11 @@ app.use((err, req, res, _next) => {
 
 // ── Start ─────────────────────────────────────────────────────────────────
 const PORT = process.env.PORT || 3000;
-server.listen(PORT, () => {
+
+server.listen(PORT, "0.0.0.0", () => {
   console.log(`\n🌧️  IMDAA Converter API`);
   console.log(`   Mode  : ${MODE}`);
-  console.log(`   Port  : http://localhost:${PORT}`);
+  console.log(`   Port  : http://0.0.0.0:${PORT}`);
   console.log(`   PWA   : ${PWA_DIR}`);
   console.log(`   Python: ${PYTHON_BIN}  ${WORKER_PY}\n`);
 });
