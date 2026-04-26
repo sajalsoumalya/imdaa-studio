@@ -147,9 +147,28 @@ window.addEventListener("user-ready", (e) => {
     }
     
     // Listen to user's heartbeat feed for Requests page
-    const userJobsRef = getDB().ref(`jobs/${currentUser.uid}`);
-    userJobsRef.on("value", (snapshot) => {
-        renderDashboard(snapshot.val());
+    const userJobsRef = getDB().ref("jobs/" + currentUser.uid).on("value", snapshot => {
+        const data = snapshot.val();
+        renderDashboard(data);
+
+        // Auto-restore progress view on Home tab if a job is active
+        if (data && !window._progressRestored) {
+            const activeJobArr = Object.entries(data)
+                .filter(([id, j]) => (j.status === "converting" || j.status === "uploaded") && j.mode === currentMode)
+                .sort((a, b) => b[1].timestamp - a[1].timestamp);
+            
+            if (activeJobArr.length > 0) {
+                const [id, job] = activeJobArr[0];
+                // Only restore if it's recent (e.g. within last hour)
+                if (Date.now() - job.timestamp < 3600000) {
+                    window.jobId = id;
+                    window._progressRestored = true;
+                    showCard(cardProgress);
+                    connectSocket(id);
+                    addLog(`Reconnected to active job: ${job.filename}`, "info");
+                }
+            }
+        }
     });
 });
 function fmtSize(bytes) {

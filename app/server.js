@@ -385,6 +385,13 @@ async function runConvert(jobId, variants, outputPath, threads = 4) {
       if (evt.event === "progress") {
         job.progress = evt.done;
         job.total = evt.total;
+        
+        // Throttled Firebase Sync (Update every 1% to save bandwidth)
+        const pct = Math.round((evt.done / evt.total) * 100);
+        if (jobRef && (!job._lastSyncedPct || pct > job._lastSyncedPct)) {
+          job._lastSyncedPct = pct;
+          jobRef.update({ percent: pct, done: evt.done, total: evt.total });
+        }
       }
       if (evt.event === "done") {
         job.columns = evt.columns;
