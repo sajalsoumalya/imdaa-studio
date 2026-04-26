@@ -175,7 +175,7 @@ if (btnRunBackground) {
         // Reset Home state for a fresh job
         selectedFile = null;
         if (fileInput) fileInput.value = "";
-        if (fileChosen) fileChosen.classList.remove("show");
+        if (fileChosen) fileChosen.classList.add("hidden");
         if (dropZone) dropZone.classList.remove("hidden");
         btnPeek.disabled = true;
     });
@@ -438,7 +438,7 @@ fileInput.addEventListener("change", () => {
 });
 fcClear.addEventListener("click", () => {
   selectedFile = null;
-  fileChosen.classList.remove("show");
+  fileChosen.classList.add("hidden");
   dropZone.classList.remove("hidden");
   fileInput.value = "";
   btnPeek.disabled = true;
@@ -456,7 +456,7 @@ function handleFile(file) {
   selectedFile = file;
   fcName.textContent = file.name;
   fcSize.textContent = fmtSize(file.size);
-  fileChosen.classList.add("show");
+  fileChosen.classList.remove("hidden");
   dropZone.classList.add("hidden");
   btnPeek.disabled = false;
 }
