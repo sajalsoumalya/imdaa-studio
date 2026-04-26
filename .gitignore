@@ -2,7 +2,6 @@ app/node_modules/
 app/uploads/
 app/outputs/
 app/firebase-service-key.json
-pwa/js/firebase-config.js
 *.env
 .DS_Store
 node_modules/
