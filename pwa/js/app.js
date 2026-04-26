@@ -101,19 +101,55 @@ const navLinks = document.querySelectorAll(".nav-link");
 const pages    = document.querySelectorAll(".page-content");
 const btnRunBackground = $("btnRunBackground");
 
-// ── Navigation ────────────────────────────────────────────────────────────
-function navigateTo(pageId) {
+// ── Routing Module ───────────────────────────────────────────────────────
+const ROUTE_MAP = {
+    "/":         "pageHome",
+    "/login":     "pageHome",
+    "/requests": "pageRequests",
+    "/units":    "pageUnits",
+    "/account":  "pageAccount",
+    "/about":    "pageAbout"
+};
+
+function handleRouting(path) {
+    const pageId = ROUTE_MAP[path] || "pageHome";
+    
+    // Auth logic for /login
+    if (path === "/login") {
+        if (typeof showAuthOverlay === "function") showAuthOverlay(true);
+    }
+
+    // Direct page visibility logic
     pages.forEach(p => p.classList.toggle("active", p.id === pageId));
-    navLinks.forEach(l => l.classList.toggle("active", l.dataset.page === pageId));
+    navLinks.forEach(l => {
+        const linkPath = "/" + l.dataset.page.replace("page", "").toLowerCase();
+        const finalLinkPath = linkPath === "/home" ? "/" : linkPath;
+        l.classList.toggle("active", finalLinkPath === path);
+    });
+    
+    window.scrollTo({ top: 0, behavior: "smooth" });
 }
 
+function navigateTo(pageId, path) {
+    if (window.location.pathname === path) return;
+    window.history.pushState({ pageId }, "", path);
+    handleRouting(path);
+}
+
+// Global popstate for back/forward
+window.addEventListener("popstate", (e) => {
+    handleRouting(window.location.pathname);
+});
+
+// Update Link Click Handlers
 navLinks.forEach(link => {
-    if (link) {
-        link.addEventListener("click", (e) => {
-            e.preventDefault();
-            navigateTo(link.dataset.page);
-        });
-    }
+  link.addEventListener("click", e => {
+    e.preventDefault();
+    const pageId = link.dataset.page;
+    const path   = "/" + pageId.replace("page", "").toLowerCase();
+    const finalPath = path === "/home" ? "/" : path;
+    navigateTo(pageId, finalPath);
+  });
 });
 
 if (btnRunBackground) {
@@ -121,7 +157,7 @@ if (btnRunBackground) {
         toast("🏃‍♂️ Task moved to background. Monitor progress in 'My Requests'.", "info");
         
         // Navigate
-        navigateTo("pageRequests");
+        navigateTo("pageRequests", "/requests");
         
         // Hide processing cards on Home page so it's clean
         // We DON'T set jobId = null anymore so that Home page can still finish the task if user stays/returns
@@ -971,4 +1007,7 @@ async function init() {
 }
 
 // Start
-init();
+init().then(() => {
+    // Initial route
+    handleRouting(window.location.pathname);
+});

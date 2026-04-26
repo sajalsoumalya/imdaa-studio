@@ -494,6 +494,13 @@ app.delete("/api/job/:jobId", (req, res) => {
   res.json({ success: true, message: "Job files cleared from disk." });
 });
 
+// ── Client-Side Routing Support ───────────────────────────────────────────
+// Serve index.html for all non-API requests to support History API routing
+app.get("*", (req, res, next) => {
+  if (req.path.startsWith("/api")) return next();
+  res.sendFile(path.join(PWA_DIR, "index.html"));
+});
+
 // ── Socket.IO ─────────────────────────────────────────────────────────────
 io.on("connection", (socket) => {
   socket.on("join", (jobId) => socket.join(jobId));
