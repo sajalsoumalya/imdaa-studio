@@ -285,4 +285,25 @@
         unitFileInput.value = "";
     }
 
+    // Global API for File Manager integration
+    window.loadRemoteCsvForUnits = async function(jobId, filename) {
+        try {
+            const apiBase = window.currentMode === "offline" ? "http://localhost:3000" : "";
+            const cleanName = (filename || "data").replace('.zip', '') + '.csv';
+            const res = await fetch(`${apiBase}/api/download/${jobId}/${cleanName}`);
+            if (!res.ok) throw new Error("Failed to fetch CSV.");
+            
+            const text = await res.text();
+            ufcName.textContent = cleanName;
+            unitFileChosen.classList.remove("hidden");
+            unitDropZone.classList.add("hidden");
+            btnLoadMyFiles.classList.add("hidden");
+            
+            parseCSV(text);
+            window.toast && window.toast(`Loaded ${cleanName} successfully!`, "success");
+        } catch (err) {
+            window.toast && window.toast(err.message, "error");
+        }
+    };
+
 })();

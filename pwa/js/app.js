@@ -1,26 +1,20 @@
 /**
- * IMDAA Converter — Main Application Controller
- * ================================================
- * Handles:
- *  - Online / Offline mode detection & switching
- *  - File drag-and-drop + input
- *  - API orchestration (upload → peek → convert → download)
- *  - Socket.IO real-time progress + log rendering
- *  - Peek table & variant chip rendering
- *  - Diagnostic table rendering
- *  - Toast notifications
- *  - PWA Service Worker registration
+ * IMDAA Converter — Main Application Controller (Production v3)
+ * ================================================================
+ * Clean auto-background architecture:
+ *   Home: Upload → Analyze → Select → Submit (auto-redirect)
+ *   Requests: Live progress, Cancel, Download
+ *   Files: Manage uploaded/processed files
  */
 
 // ── API Base URL ─────────────────────────────────────────────────────────
-const CLOUD_API  = "";           // empty = same origin (served by Express)
+const CLOUD_API  = "";           // empty = same origin
 const LOCAL_API  = "http://localhost:3000";
 
 let API_BASE = CLOUD_API;
-let currentMode = "online";      // "online" | "offline"
+let currentMode = "online";
 let jobId       = null;
 let selectedFile = null;
-let downloadUrl = null;
 
 // Firebase Context
 const getDB = () => firebase.database();
@@ -46,7 +40,6 @@ const btnCheckAgain = $("btnCheckAgain");
 const cardPerf      = $("cardPerf");
 const threadRange   = $("threadRange");
 const threadVal     = $("threadVal");
-const btnDownload   = $("btnDownload");
 const btnCleanup    = $("btnCleanup");
 const cardUpload    = $("cardUpload");
 
@@ -69,8 +62,6 @@ const uploadPctText  = $("uploadPctText");
 
 const cardPeek     = $("cardPeek");
 const cardVariants = $("cardVariants");
-const cardProgress = $("cardProgress");
-const cardDone     = $("cardDone");
 
 const peekBody   = $("peekBody");
 const variantGrid = $("variantGrid");
@@ -79,49 +70,49 @@ const btnSelAll   = $("btnSelAll");
 const btnSelNone  = $("btnSelNone");
 const btnConvert  = $("btnConvert");
 const convertSpinner = $("convertSpinner");
-const btnBack     = $("btnBack") || { addEventListener: ()=>{} };
-
-const progFill     = $("progFill");
-const progText     = $("progText");
-const progPct      = $("progPct");
-const progSubLabel = $("progSubLabel");
-const offlineBannerSafe = $("offlineBanner") || { classList: { add:()=>{}, remove:()=>{} } };
-const diagWrap     = $("diagWrap");
-const diagBody     = $("diagBody");
-const diagExpect   = $("diagExpect");
-const logPanel     = $("logPanel");
-
-const dlSub       = $("dlSub");
-const dlRows      = $("dlRows");
-const dlCols      = $("dlCols");
-const dlErrors    = $("dlErrors");
-const errorSummary = $("errorSummary");
 
 const toastWrap = $("toastWrap");
-
 const navLinks = document.querySelectorAll(".nav-link");
 const pages    = document.querySelectorAll(".page-content");
-const btnRunBackground = $("btnRunBackground");
+
+// New elements
+const trackBanner     = $("trackBanner");
+const trackBannerSub  = $("trackBannerSub");
+const cardConvStarted = $("cardConvStarted");
+const btnGoToRequests = $("btnGoToRequests");
+
+// Requests page
+const globalJobFeed   = $("globalJobFeed");
+const reqEmpty        = $("reqEmpty");
+const quotaText       = $("quotaText");
+const quotaBar        = $("quotaBar");
+
+// Files page
+const fmFileGrid      = $("fmFileGrid");
+const fmEmpty         = $("fmEmpty");
+const fmQuotaText     = $("fmQuotaText");
+const fmQuotaBar      = $("fmQuotaBar");
+const fmTabProcessed  = $("fmTabProcessed");
+const fmTabUploaded   = $("fmTabUploaded");
 
 // ── Routing Module ───────────────────────────────────────────────────────
 const ROUTE_MAP = {
-    "/":         "pageHome",
+    "/":          "pageHome",
     "/login":     "pageHome",
-    "/requests": "pageRequests",
-    "/units":    "pageUnits",
-    "/account":  "pageAccount",
-    "/about":    "pageAbout"
+    "/requests":  "pageRequests",
+    "/files":     "pageFiles",
+    "/units":     "pageUnits",
+    "/account":   "pageAccount",
+    "/about":     "pageAbout"
 };
 
 function handleRouting(path) {
     const pageId = ROUTE_MAP[path] || "pageHome";
     
-    // Auth logic for /login
     if (path === "/login") {
         if (typeof showAuthOverlay === "function") showAuthOverlay(true);
     }
 
-    // Direct page visibility logic
     pages.forEach(p => p.classList.toggle("active", p.id === pageId));
     navLinks.forEach(l => {
         const linkPath = "/" + l.dataset.page.replace("page", "").toLowerCase();
@@ -129,6 +120,11 @@ function handleRouting(path) {
         l.classList.toggle("active", finalLinkPath === path);
     });
     
+    // Load file manager data when navigating to Files
+    if (pageId === "pageFiles" && currentUser) {
+        loadFileManager();
+    }
+
     window.scrollTo({ top: 0, behavior: "smooth" });
 }
 
@@ -138,12 +134,8 @@ function navigateTo(pageId, path) {
     handleRouting(path);
 }
 
-// Global popstate for back/forward
-window.addEventListener("popstate", (e) => {
-    handleRouting(window.location.pathname);
-});
+window.addEventListener("popstate", () => handleRouting(window.location.pathname));
 
-// Update Link Click Handlers
 navLinks.forEach(link => {
   link.addEventListener("click", e => {
     e.preventDefault();
@@ -154,249 +146,131 @@ navLinks.forEach(link => {
   });
 });
 
-if (btnRunBackground) {
-    btnRunBackground.addEventListener("click", () => {
-        toast("🏃‍♂️ Task moved to background. Monitor progress in 'My Requests'.", "info");
-        
-        // Mark as backgrounded in Firebase so it doesn't auto-restore on Home
-        if (currentUser && window.jobId) {
-            getDB().ref(`jobs/${currentUser.uid}/${window.jobId}`).update({ backgrounded: true });
-        }
+// Track Banner click → go to Requests
+if (trackBanner) {
+    trackBanner.addEventListener("click", () => navigateTo("pageRequests", "/requests"));
+}
 
-        // Navigate
+// "Track Your Progress" button on confirmation card
+if (btnGoToRequests) {
+    btnGoToRequests.addEventListener("click", () => {
+        cardConvStarted.classList.add("hidden");
         navigateTo("pageRequests", "/requests");
-        
-        // Hide processing cards on Home page
-        [cardPeek, cardVariants, cardProgress, diagWrap].forEach(c => {
-            if (c) c.classList.add("hidden");
-        });
-        
-        // Reset Home state for a fresh job
-        selectedFile = null;
-        if (fileInput) fileInput.value = "";
-        if (fileChosen) fileChosen.classList.add("hidden");
-        if (dropZone) dropZone.classList.remove("hidden");
-        btnPeek.disabled = true;
     });
 }
 
-// ── User State Integration ────────────────────────────────────────────────
+// ── User State ────────────────────────────────────────────────────────────
 window.addEventListener("user-ready", (e) => {
     currentUser = e.detail;
-    window.currentUser = currentUser; // Expose globally for other modules
-    if (document.getElementById("accEmail")) {
-        document.getElementById("accEmail").textContent = currentUser.email;
-    }
+    window.currentUser = currentUser;
+    if ($("accEmail")) $("accEmail").textContent = currentUser.email;
     
-    // Listen to user's heartbeat feed for Requests page
-    const userJobsRef = getDB().ref("jobs/" + currentUser.uid).on("value", snapshot => {
+    // Connect socket for dashboard commands
+    if (!localSocket || !localSocket.connected) connectSocket("global_sync");
+
+    // Listen to user's job feed
+    getDB().ref("jobs/" + currentUser.uid).on("value", snapshot => {
         const data = snapshot.val();
         renderDashboard(data);
-
-        // Ensure socket is connected for dashboard commands
-        if (!localSocket || !localSocket.connected) {
-            connectSocket("global_sync");
-        }
-
-        // Auto-restore progress view on Home tab if a job is active and NOT backgrounded
-        if (data && !window._progressRestored) {
-            const activeJobArr = Object.entries(data)
-                .filter(([id, j]) => (j.status === "converting" || j.status === "uploaded") && j.mode === currentMode && !j.backgrounded)
-                .sort((a, b) => b[1].timestamp - a[1].timestamp);
-            
-            if (activeJobArr.length > 0) {
-                const [id, job] = activeJobArr[0];
-                if (Date.now() - job.timestamp < 3600000) {
-                    window.jobId = id;
-                    window._progressRestored = true;
-                    showCard(cardProgress);
-                    connectSocket(id);
-                    addLog(`Reconnected to active job: ${job.filename}`, "info");
-                }
-            } else {
-                // If no foreground job found, still check if we need to sync sockets for dashboard anyway
-                // (but don't show cards)
-                if (!localSocket || !localSocket.connected) connectSocket("global_sync");
-            }
-        }
+        updateTrackBanner(data);
     });
 });
+
+// ── Utilities ─────────────────────────────────────────────────────────────
 function fmtSize(bytes) {
+  if (!bytes || bytes === 0) return "0 B";
   if (bytes < 1024) return `${bytes} B`;
   if (bytes < 1024 ** 2) return `${(bytes / 1024).toFixed(1)} KB`;
   if (bytes < 1024 ** 3) return `${(bytes / 1024 ** 2).toFixed(1)} MB`;
   return `${(bytes / 1024 ** 3).toFixed(2)} GB`;
 }
 
-// ── Utility: timestamp ───────────────────────────────────────────────────
 function ts() {
   return new Date().toLocaleTimeString("en-GB", { hour12: false });
 }
 
-// ── Thread range sync ──────────────────────────────────────────────────
+// ── Toast ─────────────────────────────────────────────────────────────────
+function toast(msg, type = "info", dur = 4000) {
+  const el = document.createElement("div");
+  el.className = "toast";
+  el.style.borderLeft = `4px solid var(--${type === "error" ? "error" : type === "warn" ? "warn" : type === "success" ? "success" : "accent"})`;
+  el.textContent = msg;
+  toastWrap.appendChild(el);
+  setTimeout(() => { el.style.opacity = "0"; setTimeout(() => el.remove(), 400); }, dur);
+}
+
+// ── Log Panel (lightweight) ───────────────────────────────────────────────
+function addLog(msg, type = "info") {
+  console.log(`[${type}] ${msg}`);
+}
+function clearLog() {}
+
+// ── Thread Range ──────────────────────────────────────────────────────────
 threadRange.addEventListener("input", () => {
     const val = parseInt(threadRange.value);
     threadVal.textContent = val;
-    
-    // Show resource warning for high thread counts
-    if (val > 8) {
-        threadVal.style.color = "var(--warn)";
-        toast("High thread count may exhaust disk space or RAM.", "warn", 2000);
-    } else {
-        threadVal.style.color = "var(--success)";
-    }
+    threadVal.style.color = val > 8 ? "var(--warn)" : "var(--success)";
 });
 
-// ── Toast ─────────────────────────────────────────────────────────────────
-function toast(msg, type = "info", ms = 3500) {
-  const icons = { success: "✅", error: "❌", warn: "⚠️", info: "ℹ️" };
-  const el = document.createElement("div");
-  el.className = `toast ${type}`;
-  el.innerHTML = `<span>${icons[type] || "ℹ️"}</span><span>${msg}</span>`;
-  toastWrap.appendChild(el);
-  setTimeout(() => el.remove(), ms);
-}
-
-// ── Log panel ─────────────────────────────────────────────────────────────
-function addLog(msg, type = "info") {
-  const line = document.createElement("div");
-  line.className = `log-line ${type}`;
-  line.innerHTML = `<span class="ltime">${ts()}</span><span class="lmsg">${msg}</span>`;
-  logPanel.appendChild(line);
-  logPanel.scrollTop = logPanel.scrollHeight;
-}
-
-function clearLog() {
-  logPanel.innerHTML = "";
-}
-
-// ── Show / hide cards ─────────────────────────────────────────────────────
-function showCard(card) {
-  [cardUpload, cardPeek, cardVariants, cardProgress, cardDone].forEach(c => {
-    c.classList.toggle("hidden", c !== card && c !== cardUpload);
-  });
-  // Card upload is always visible unless we're on done
-  if (card === cardDone) {
-    cardUpload.classList.add("hidden");
-    cardPeek.classList.add("hidden");
-    cardVariants.classList.add("hidden");
-    cardProgress.classList.add("hidden");
-  }
-  card.classList.remove("hidden");
-  card.scrollIntoView({ behavior: "smooth", block: "start" });
-}
-
-function updateQuotaBar(totalBytes) {
-    const qBar = $("quotaBar");
-    const qText = $("quotaText");
-    if (!qBar || !qText) return;
-
-    const LIMIT = 10 * 1024 * 1024 * 1024; // 10 GB
-    const pct = Math.min(100, (totalBytes / LIMIT) * 100);
-    qBar.style.width = `${pct}%`;
-    qText.textContent = `${fmtSize(totalBytes)} / 10 GB used`;
-
-    if (totalBytes >= LIMIT) {
-        qBar.style.background = "var(--error)";
-        qText.style.color = "var(--error)";
-    } else if (totalBytes >= LIMIT * 0.8) {
-        qBar.style.background = "var(--warn)";
-        qText.style.color = "var(--warn)";
-    } else {
-        qBar.style.background = "var(--accent)";
-        qText.style.color = "var(--accent)";
-    }
-}
-
-// ── Mode Management ───────────────────────────────────────────────────────
+// ── Mode Toggle ──────────────────────────────────────────────────────────
 async function probeLocalServer() {
   try {
-    const res = await fetch(`${LOCAL_API}/api/health`, { signal: AbortSignal.timeout(2500) });
-    const data = await res.json();
-    return data.ok ? data : false;
-  } catch {
-    return false;
+    const c = new AbortController();
+    setTimeout(() => c.abort(), 1500);
+    const r = await fetch(`${LOCAL_API}/api/health`, { signal: c.signal });
+    return r.ok;
+  } catch { return false; }
+}
+
+function showCard(card) {
+  [cardUpload, cardPeek, cardVariants].forEach(c => {
+    if (c) c.classList.toggle("hidden", c !== card && c !== cardUpload);
+  });
+  if (card !== cardUpload) {
+    cardUpload.classList.add("hidden");
   }
 }
 
-async function setMode(mode) {
-  currentMode = mode;
+async function setMode(m) {
+  currentMode = m;
+  modeOnline.classList.toggle("active", m === "online");
+  modeOffline.classList.toggle("active", m === "offline");
+  API_BASE = m === "offline" ? LOCAL_API : CLOUD_API;
 
-  modeOnline.classList.toggle("active",  mode === "online");
-  modeOffline.classList.toggle("active", mode === "offline");
-  modeOnline.setAttribute("aria-checked",  String(mode === "online"));
-  modeOffline.setAttribute("aria-checked", String(mode === "offline"));
-
-  if (mode === "offline") {
-    API_BASE = LOCAL_API;
-    // offlineBanner no longer exists - using Navbar indicators
-    if (dzLimit) dzLimit.textContent = "Offline Mode · Unlimited file size";
-
-    if (localStatus) localStatus.textContent = "⏳ Checking local server at localhost:3000…";
+  if (m === "offline") {
     const alive = await probeLocalServer();
-    if (alive) {
-      if (localStatus) localStatus.innerHTML = `🟢 Local Engine Active (v${alive.version || "?.?"})`;
-      cardSetup.classList.add("hidden");
-      cardPerf.classList.remove("hidden");
-      
-      // Dynamic threads based on hardware
-      if (alive.cores) {
-          threadRange.max = alive.cores * 2; 
-          threadRange.value = Math.min(alive.cores, 8);
-          threadVal.textContent = threadRange.value;
-      }
-      
-      toast("Local server detected ✅", "success");
-    } else {
-      localStatus.innerHTML = "❌ Local engine not found. Setup required.";
-      cardSetup.classList.remove("hidden");
+    if (!alive) {
       cardUpload.classList.add("hidden");
-      
-      // OS Detection for instructions
-      const platform = navigator.platform.toLowerCase();
-      const isWin = platform.includes("win");
-      setupWin.classList.toggle("hidden", !isWin);
-      setupMac.classList.toggle("hidden", isWin);
-
-      toast("Local server not detected. Prepare your system.", "warn");
-      
-      // Update setup command relative to where they opened the app
-      const origin = window.location.origin;
-      setupCmd.textContent = `curl -sSL ${origin}/setup_mac.sh | bash`;
+      cardSetup.classList.remove("hidden");
+      if (navigator.userAgent.includes("Win")) { setupWin.classList.remove("hidden"); setupMac.classList.add("hidden"); }
+      else { setupMac.classList.remove("hidden"); setupWin.classList.add("hidden"); }
+      return;
     }
+    cardSetup.classList.add("hidden");
+    cardPerf.classList.remove("hidden");
+    cardUpload.classList.remove("hidden");
+    if (dzLimit) dzLimit.textContent = "Offline Mode · Unlimited";
   } else {
-    API_BASE = CLOUD_API;
-    // offlineBanner removed
     cardSetup.classList.add("hidden");
     cardPerf.classList.add("hidden"); 
     cardUpload.classList.remove("hidden");
-    if (dzLimit) dzLimit.textContent = "Online Mode · Max 3 GB";
+    if (dzLimit) dzLimit.textContent = "NetCDF archive (.zip) · Max 3 GB";
   }
 }
 
-btnCopySetup.addEventListener("click", () => {
-  navigator.clipboard.writeText(setupCmd.textContent);
-  toast("Command copied to clipboard! 📋", "success");
-});
-
 btnCheckAgain.addEventListener("click", () => setMode("offline"));
-
 modeOnline.addEventListener("click",  () => setMode("online"));
 modeOffline.addEventListener("click", () => setMode("offline"));
-modeOnline.addEventListener("keydown",  e => e.key === "Enter" && setMode("online"));
-modeOffline.addEventListener("keydown", e => e.key === "Enter" && setMode("offline"));
 
-// Online + Offline Socket.IO for real-time events
+// ── Socket.IO ─────────────────────────────────────────────────────────────
 function connectSocket(id) {
   const socketUrl = currentMode === "offline" ? LOCAL_API : window.location.origin;
   
-  // Reuse existing socket if same URL and connected
   if (localSocket && localSocket.connected && localSocket.io.uri === socketUrl) {
       if (id) localSocket.emit("join", id);
       return;
   }
 
-  // If different mode or disconnected, clean up and reconnect
   if (localSocket) localSocket.disconnect();
 
   localSocket = io(socketUrl);
@@ -410,9 +284,7 @@ function connectSocket(id) {
   localSocket.on("peek_result", evt => renderPeekTable(evt.rows));
   localSocket.on("progress",  evt => {
       const pct = evt.percent ?? Math.round(evt.done / evt.total * 100);
-      updateProgressBar(pct, evt.done, evt.total);
-
-      // Cloud Bridge: Backup sync if Home is open
+      // Cloud Bridge backup sync
       if (currentUser && jobId === id) {
           getDB().ref(`jobs/${currentUser.uid}/${id}`).update({
               percent: pct,
@@ -421,14 +293,14 @@ function connectSocket(id) {
       }
   });
   localSocket.on("done",  evt => {
-      renderDoneCard(evt);
       if (currentUser && jobId === id) {
           getDB().ref(`jobs/${currentUser.uid}/${id}`).update({ status: "done" });
       }
+      toast("✅ Conversion complete! Check My Requests for your CSV.", "success", 6000);
   });
 }
 
-// ── File Drag & Drop ──────────────────────────────────────────────────────
+// ── File Upload (XHR with progress) ───────────────────────────────────────
 dropZone.addEventListener("click", () => fileInput.click());
 dropZone.addEventListener("keydown", e => e.key === "Enter" && fileInput.click());
 dropZone.addEventListener("dragover", e => { e.preventDefault(); dropZone.classList.add("drag-over"); });
@@ -436,11 +308,10 @@ dropZone.addEventListener("dragleave", () => dropZone.classList.remove("drag-ove
 dropZone.addEventListener("drop", e => {
   e.preventDefault();
   dropZone.classList.remove("drag-over");
-  const file = e.dataTransfer.files[0];
-  if (file) handleFile(file);
+  if (e.dataTransfer.files.length) handleFile(e.dataTransfer.files[0]);
 });
 fileInput.addEventListener("change", () => {
-  if (fileInput.files[0]) handleFile(fileInput.files[0]);
+  if (fileInput.files.length) handleFile(fileInput.files[0]);
 });
 fcClear.addEventListener("click", () => {
   selectedFile = null;
@@ -475,12 +346,10 @@ async function uploadFile(file) {
     const xhr = new XMLHttpRequest();
     xhr.open("POST", `${API_BASE}/api/upload`);
 
-    // Headers
     if (currentUser) xhr.setRequestHeader("x-uid", currentUser.uid);
     xhr.setRequestHeader("x-filename", file.name);
     xhr.setRequestHeader("x-device", deviceId);
 
-    // Show progress UI
     if (uploadProgress) uploadProgress.classList.remove("hidden");
     if (btnPeek) btnPeek.disabled = true;
 
@@ -494,19 +363,11 @@ async function uploadFile(file) {
 
     xhr.onload = () => {
       if (xhr.status >= 200 && xhr.status < 300) {
-        try {
-          const res = JSON.parse(xhr.responseText);
-          resolve(res);
-        } catch (e) {
-          reject(new Error("Invalid server response"));
-        }
+        try { resolve(JSON.parse(xhr.responseText)); }
+        catch (e) { reject(new Error("Invalid server response")); }
       } else {
-        try {
-          const err = JSON.parse(xhr.responseText || "{}");
-          reject(new Error(err.error || "Upload failed"));
-        } catch (e) {
-          reject(new Error(`Server error: ${xhr.status}`));
-        }
+        try { reject(new Error(JSON.parse(xhr.responseText || "{}").error || "Upload failed")); }
+        catch (e) { reject(new Error(`Server error: ${xhr.status}`)); }
       }
     };
 
@@ -515,101 +376,31 @@ async function uploadFile(file) {
   });
 }
 
-// Subscribe to Job State in RTDB
-function subscribeToJob(id) {
-    if (activeJobRef) activeJobRef.off();
-    if (!currentUser) return;
-
-    activeJobRef = getDB().ref(`jobs/${currentUser.uid}/${id}`);
-    activeJobRef.on("value", (snap) => {
-        const data = snap.val();
-        if (!data) return;
-
-        // Reactive UI updates
-        if (data.status === "peeking") {
-            addLog("Preparing peek...", "info");
-        }
-        if (data.status === "peeked" && data.peekRows) {
-            renderPeekTable(data.peekRows);
-        }
-        if (data.status === "converting") {
-            cardProgress.classList.remove("hidden");
-        }
-        if (data.percent) {
-            updateProgressBar(data.percent, data.done, data.total);
-        }
-        if (data.status === "done") {
-            renderDoneCard(data);
-        }
-        if (data.error) {
-            addLog(data.error, "error");
-            toast(data.error, "error");
-        }
-    });
-
-    // Also listen to logs sub-collection
-    activeJobRef.child("logs").limitToLast(10).on("child_added", (snap) => {
-        const log = snap.val();
-        addLog(log.msg, log.type || "info");
-    });
-}
-
-let jobStartTime = null;
-
-function updateProgressBar(pct, done, total) {
-    progFill.style.width = `${pct}%`;
-    progPct.textContent  = `${pct}%`;
-    if (done !== undefined) {
-        progText.textContent = `${done} / ${total} time-steps`;
-    }
-    
-    if (pct > 0 && !jobStartTime) jobStartTime = Date.now();
-    let etaStr = "";
-    if (jobStartTime && pct > 0 && pct < 100) {
-        const elapsed = (Date.now() - jobStartTime) / 1000;
-        const totalEst = (elapsed / pct) * 100;
-        const remaining = Math.round(totalEst - elapsed);
-        const min = Math.floor(remaining / 60);
-        const sec = remaining % 60;
-        etaStr = `<br><span style="color:var(--accent-2); font-size:0.75rem;">⏱️ Est. remaining: ${min > 0 ? min+'m ' : ''}${sec}s</span>`;
-    }
-
-    // Custom user message
-    progSubLabel.innerHTML = `Thank you for using this tool! <br> Your data is getting processed: <b>${pct}%</b> ${etaStr} <br> Check your Requests above.`;
-}
-
 // ── Peek ─────────────────────────────────────────────────────────────────
 btnPeek.addEventListener("click", async () => {
   if (!selectedFile) return;
-  if (!currentUser) return toast("SignIn to continue", "warn");
+  if (!currentUser) return toast("Sign in to continue", "warn");
 
-  btnPeek.disabled  = true;
+  btnPeek.disabled = true;
 
-  // Reset state
   jobId = null;
-  jobStartTime = null;
-  peekBody.innerHTML  = "";
+  peekBody.innerHTML = "";
   variantGrid.innerHTML = "";
-  [cardPeek, cardVariants, cardProgress, cardDone].forEach(c => c.classList.add("hidden"));
+  [cardPeek, cardVariants].forEach(c => c.classList.add("hidden"));
 
   try {
-    addLog(`Initiating upload: ${selectedFile.name}...`, "info");
+    addLog(`Uploading ${selectedFile.name}...`, "info");
     const upData = await uploadFile(selectedFile);
     if (!upData.jobId) throw new Error(upData.error || "Upload failed.");
 
     jobId = upData.jobId;
-    addLog(`Upload complete → JobID: ${jobId}`, "success");
     
-    // Hide upload UI after success
     if (uploadProgress) uploadProgress.classList.add("hidden");
     if (fileChosen) fileChosen.classList.add("hidden");
     if (dropZone) dropZone.classList.add("hidden");
 
-    // Connect to global sync + local fallback
-    subscribeToJob(jobId);
     connectSocket(jobId);
 
-    // 3. Trigger peek
     const headers = {};
     if (currentUser) headers["x-uid"] = currentUser.uid;
 
@@ -618,24 +409,19 @@ btnPeek.addEventListener("click", async () => {
         headers: headers
     });
     if (!pkRes.ok) throw new Error("Peek request failed.");
-
-    addLog("Peeking components…", "info");
-    progSubLabel.textContent = "Peeking…";
+    addLog("Analyzing archive components…", "info");
 
   } catch (err) {
     toast(err.message, "error");
     addLog(err.message, "error");
   } finally {
-    btnPeek.disabled  = false;
+    btnPeek.disabled = false;
   }
 });
 
 // ── Render Peek Table ─────────────────────────────────────────────────────
 function renderPeekTable(rows) {
-  if (!rows || rows.length === 0) {
-    toast("No data vars found.", "warn");
-    return;
-  }
+  if (!rows || rows.length === 0) { toast("No data vars found.", "warn"); return; }
 
   peekBody.innerHTML = "";
   const variants = new Set();
@@ -646,15 +432,12 @@ function renderPeekTable(rows) {
     }
 
     const hasHeight = row.height_labels && row.height_labels.length > 0;
-
     const heightCell = hasHeight
       ? `<span class="badge badge-orange">${row.height_dim} · ${row.height_labels.length} level${row.height_labels.length > 1 ? "s" : ""}</span><br>
          <span style="color:var(--text-3);font-size:.72em">${row.height_labels.join(", ")}</span>`
       : `<span style="color:var(--text-3)">— no height dim</span>`;
 
-    const colBadges = (row.csv_columns || [])
-      .map(c => `<span class="col-badge">${c}</span>`)
-      .join("");
+    const colBadges = (row.csv_columns || []).map(c => `<span class="col-badge">${c}</span>`).join("");
 
     const tr = document.createElement("tr");
     tr.innerHTML = `
@@ -672,15 +455,12 @@ function renderPeekTable(rows) {
 
   cardPeek.classList.remove("hidden");
   cardPeek.scrollIntoView({ behavior: "smooth" });
-
-  // Build variant chips
   buildVariantChips([...variants]);
 }
 
 // ── Variant Chips ─────────────────────────────────────────────────────────
 function buildVariantChips(variants) {
   variantGrid.innerHTML = "";
-
   variants.forEach(fv => {
     const chip = document.createElement("div");
     chip.className = "variant-chip selected";
@@ -690,13 +470,9 @@ function buildVariantChips(variants) {
       <span>${fv}</span>
       <span class="vc-check">✓</span>
     `;
-    chip.addEventListener("click", () => {
-      chip.classList.toggle("selected");
-      updateSelCount();
-    });
+    chip.addEventListener("click", () => { chip.classList.toggle("selected"); updateSelCount(); });
     variantGrid.appendChild(chip);
   });
-
   updateSelCount();
   cardVariants.classList.remove("hidden");
   cardVariants.scrollIntoView({ behavior: "smooth" });
@@ -717,25 +493,14 @@ btnSelNone.addEventListener("click", () => {
   updateSelCount();
 });
 
-// ── Convert ───────────────────────────────────────────────────────────────
+// ── Convert (Auto-Background) ─────────────────────────────────────────────
 btnConvert.addEventListener("click", async () => {
   const selectedVariants = [...variantGrid.querySelectorAll(".variant-chip.selected")]
     .map(c => c.dataset.fv);
   if (!selectedVariants.length) { toast("Select at least one variant.", "warn"); return; }
 
   btnConvert.disabled = true;
-  convertSpinner.style.display = "inline-block";
-
-  clearLog();
-  diagWrap.classList.add("hidden");
-  progFill.style.width = "0%";
-  progPct.textContent  = "0%";
-  progText.textContent = "0 / 0 time-steps";
-  progSubLabel.innerHTML = "Thank you for using this tool! <br> Starting your request… <br> Check your Requests above.";
-
-  cardProgress.classList.remove("hidden");
-  cardProgress.scrollIntoView({ behavior: "smooth" });
-  cardDone.classList.add("hidden");
+  if (convertSpinner) convertSpinner.style.display = "inline-block";
 
   connectSocket(jobId);
 
@@ -745,16 +510,15 @@ btnConvert.addEventListener("click", async () => {
 
     const res = await fetch(`${API_BASE}/api/convert/${jobId}`, {
       method: "POST",
-      headers: headers,
+      headers,
       body: JSON.stringify({ 
         variants: selectedVariants,
         threads: parseInt(threadRange.value)
       })
     });
     if (!res.ok) throw new Error((await res.json()).error || "Convert request failed.");
-    addLog(`Convert started for: ${selectedVariants.join(", ")}`, "info");
-    
-    // Ensure cloud tracking is active immediately
+
+    // Update Firebase immediately
     if (currentUser && jobId) {
         getDB().ref(`jobs/${currentUser.uid}/${jobId}`).update({
             status: "converting",
@@ -763,222 +527,143 @@ btnConvert.addEventListener("click", async () => {
             mode: currentMode
         });
     }
+
+    // Show confirmation and auto-redirect
+    [cardUpload, cardPeek, cardVariants].forEach(c => c.classList.add("hidden"));
+    if (cardConvStarted) {
+        cardConvStarted.classList.remove("hidden");
+        cardConvStarted.classList.add("conversion-started");
+    }
+
+    toast("🚀 Conversion started! Processing in background...", "success", 5000);
+
+    // Auto-redirect to Requests after 2.5s
+    setTimeout(() => {
+        cardConvStarted.classList.add("hidden");
+        resetHomeForNewJob();
+        navigateTo("pageRequests", "/requests");
+    }, 2500);
+
   } catch (err) {
     toast(err.message, "error");
-    addLog(err.message, "error");
     btnConvert.disabled = false;
-    convertSpinner.style.display = "none";
+    if (convertSpinner) convertSpinner.style.display = "none";
   }
 });
 
-// Back button removed in favor of Navbar
+function resetHomeForNewJob() {
+    selectedFile = null;
+    jobId = null;
+    if (fileInput) fileInput.value = "";
+    if (fileChosen) fileChosen.classList.add("hidden");
+    if (dropZone) dropZone.classList.remove("hidden");
+    if (btnPeek) btnPeek.disabled = true;
+    if (btnConvert) { btnConvert.disabled = false; }
+    if (convertSpinner) convertSpinner.style.display = "none";
+    [cardPeek, cardVariants].forEach(c => { if (c) c.classList.add("hidden"); });
+    cardUpload.classList.remove("hidden");
+}
 
-// ── Diagnostic Table ──────────────────────────────────────────────────────
-function renderDiagnostic(evt) {
-  diagBody.innerHTML = "";
-  (evt.rows || []).forEach(row => {
-    const tr = document.createElement("tr");
-    if (row.error) {
-      tr.innerHTML = `<td><b>${row.fv}</b></td><td colspan="3" style="color:var(--error)">${row.error}</td>`;
+// ── Track Banner (Home Page) ─────────────────────────────────────────────
+function updateTrackBanner(jobsData) {
+    if (!jobsData || !trackBanner) return;
+    
+    const activeJobs = Object.entries(jobsData)
+        .filter(([, j]) => j.status === "converting" || j.status === "uploaded")
+        .length;
+    
+    if (activeJobs > 0) {
+        trackBanner.classList.remove("hidden");
+        trackBannerSub.textContent = `${activeJobs} active job${activeJobs > 1 ? 's' : ''} running on our servers.`;
     } else {
-      tr.innerHTML = `
-        <td><b>${row.fv}</b></td>
-        <td>${row.iv}</td>
-        <td>${row.height ?? "—"}</td>
-        <td class="diag-col-name">${row.column}</td>
-      `;
+        trackBanner.classList.add("hidden");
     }
-    diagBody.appendChild(tr);
-  });
-
-  if (evt.columns?.length) {
-    diagExpect.innerHTML =
-      `Expected final columns: <b>time | lat | lon | ${evt.columns.join("  |  ")}</b>`;
-  }
-
-  diagWrap.classList.remove("hidden");
 }
 
-// ── Conversion Done ───────────────────────────────────────────────────────
-function renderDoneCard(evt) {
-  progFill.style.width = "100%";
-  progPct.textContent  = "100%";
-  progSubLabel.textContent = "Complete!";
-  
-  if (evt.status === "done") {
-      addLog("✅ Conversion complete!", "success");
-  }
+// ── Quota Bar ─────────────────────────────────────────────────────────────
+const QUOTA_LIMIT = 10 * 1024 * 1024 * 1024; // 10 GB
 
-  // Show done card
-  dlCols.textContent   = evt.columns?.length ?? "—";
-  dlErrors.textContent = evt.errors?.length ?? 0;
-  dlSub.textContent    = "Your CSV is ready. Columns: " + (evt.columns || []).join(" | ");
+function updateQuotaBar(totalBytes) {
+    const pct = Math.min(100, (totalBytes / QUOTA_LIMIT) * 100);
+    const label = `${fmtSize(totalBytes)} / 10 GB`;
+    
+    if (quotaBar) { quotaBar.style.width = `${pct}%`; }
+    if (quotaText) { quotaText.textContent = label; }
+    if (fmQuotaBar) { fmQuotaBar.style.width = `${pct}%`; }
+    if (fmQuotaText) { fmQuotaText.textContent = label; }
 
-  if (evt.errors?.length) {
-    errorSummary.classList.remove("hidden");
-    errorSummary.innerHTML = `<div class="badge badge-orange">⚠ ${evt.errors.length} warnings</div>`;
-  }
-
-  // Smart Download Check
-  const isOffline = evt.mode === "offline";
-  const isSameDevice = evt.deviceId === deviceId;
-  const canDownload = !isOffline || isSameDevice;
-
-  if (canDownload) {
-      downloadUrl = `${API_BASE}/api/download/${jobId}/IMDAA_Processed_Data.csv`;
-      btnDownload.classList.remove("hidden");
-      btnDownload.disabled = false;
-      addLog("Download button enabled.", "info");
-  } else {
-      downloadUrl = null;
-      btnDownload.classList.add("hidden");
-      addLog("🔒 Download restricted to processing machine.", "warn");
-      toast("Download locked. Access this from the computer used for processing.", "info");
-  }
-
-  cardDone.classList.remove("hidden");
-  cardDone.scrollIntoView({ behavior: "smooth" });
-
-  convertSpinner.style.display = "none";
-  btnConvert.disabled = false;
+    const color = pct > 90 ? "var(--error)" : pct > 70 ? "var(--warn)" : "var(--accent)";
+    if (quotaBar) quotaBar.style.background = color;
+    if (fmQuotaBar) fmQuotaBar.style.background = color;
 }
 
-// ── Download ──────────────────────────────────────────────────────────────
-btnDownload.addEventListener("click", () => {
-  if (!downloadUrl) return;
-  toast("Downloading to your default folder...", "success");
-  
-  const link = document.createElement("a");
-  link.href = downloadUrl;
-  // This attribute hints to the browser to download instead of navigate
-  link.setAttribute("download", `IMDAA_Processed_${jobId}.csv`);
-  link.style.display = "none";
-  document.body.appendChild(link);
-  link.click();
-  
-  // Cleanup
-  setTimeout(() => {
-      document.body.removeChild(link);
-  }, 100);
-});
-
-btnCleanup.addEventListener("click", async () => {
-  if (!confirm("This will permanently delete ALL uploaded ZIPs and generated CSVs from your local disk. Continue?")) return;
-  try {
-    const res = await fetch(`${API_BASE}/api/cleanup`, { method: "POST" });
-    if (res.ok) {
-        toast("Disk storage cleared! ✅", "success");
-        setTimeout(() => location.reload(), 1000);
-    }
-  } catch (err) {
-    toast("Cleanup failed.", "error");
-  }
-});
-
-// ── New Job ───────────────────────────────────────────────────────────────
-btnNewJob.addEventListener("click", async () => {
-  // Cleanup old job on server
-  if (jobId) {
-    fetch(`${API_BASE}/api/job/${jobId}`, { method: "DELETE" }).catch(() => {});
-  }
-  jobId = null;
-  selectedFile = null;
-  fileInput.value = "";
-  fileChosen.classList.remove("show");
-  btnPeek.disabled = true;
-  errorSummary.classList.add("hidden");
-  [cardPeek, cardVariants, cardProgress, cardDone].forEach(c => c.classList.add("hidden"));
-  cardUpload.classList.remove("hidden");
-  cardUpload.scrollIntoView({ behavior: "smooth" });
-});
-
-// ── PWA Service Worker ────────────────────────────────────────────────────
-if ("serviceWorker" in navigator) {
-  window.addEventListener("load", () => {
-    navigator.serviceWorker.register("/sw.js").then(reg => {
-      console.log("SW registered:", reg.scope);
-    }).catch(e => console.warn("SW registration failed:", e));
-  });
-}
-
-// ── Setup Wizard ────────────────────────────────────────────────────────
-btnCopySetup.addEventListener("click", () => {
-    const isWin = !setupWin.classList.contains("hidden");
-    const cmd = isWin ? "launch.bat" : "bash launch.sh";
-    navigator.clipboard.writeText(cmd);
-    toast("Command copied to clipboard!", "success");
-});
-
-btnCheckAgain.addEventListener("click", () => {
-    setMode("offline");
-});
-
-// ── Realtime Sync Dashboard ───────────────────────────────────────────────
-
-const globalJobFeed   = $("globalJobFeed");
-const reqEmpty        = $("reqEmpty");
-
+// ── Dashboard (Requests Page) ─────────────────────────────────────────────
 function renderDashboard(jobsData) {
     if (!jobsData || Object.keys(jobsData).length === 0) {
-        reqEmpty.style.display = "block";
-        globalJobFeed.innerHTML = "";
+        if (reqEmpty) reqEmpty.style.display = "block";
+        if (globalJobFeed) globalJobFeed.innerHTML = "";
         updateQuotaBar(0);
         return;
     }
-    reqEmpty.style.display = "none";
+    if (reqEmpty) reqEmpty.style.display = "none";
 
     const jobs = Object.entries(jobsData).sort((a, b) => (b[1].timestamp || 0) - (a[1].timestamp || 0));
     
-    // Sum storage usage (10GB Limit)
     let totalBytes = 0;
     jobs.forEach(([, j]) => { if (j.status === 'done' && j.size) totalBytes += j.size; });
     updateQuotaBar(totalBytes);
 
+    if (!globalJobFeed) return;
+
     globalJobFeed.innerHTML = jobs.map(([id, job]) => {
       const isComplete = job.status === 'done';
+      const isCancelled = job.status === 'cancelled';
+      const isError = job.status === 'error';
+      const isActive = job.status === 'converting';
+      const isUploaded = job.status === 'uploaded';
       const isOffline  = job.mode === 'offline';
       const canDownload = !isOffline || job.deviceId === deviceId;
+
+      const statusIcon = isComplete ? '✅' : isActive ? '⚙️' : isCancelled ? '❌' : isError ? '⚠️' : isUploaded ? '📦' : '⏳';
+      const statusBadge = isComplete ? 'badge-green' : isActive ? 'badge-blue' : isCancelled ? 'badge-red' : isError ? 'badge-red' : 'badge-orange';
 
       return `
       <div class="job-item">
         <div class="job-meta-row">
-            <div class="job-icon">${isComplete ? '✅' : job.status === 'converting' ? '⚙️' : '⏳'}</div>
+            <div class="job-icon">${statusIcon}</div>
             <div class="job-meta" style="flex: 1;">
               <div class="job-title">${job.filename || 'Untitled Job'}</div>
               <div style="font-size:0.7rem; color:var(--text-3); font-weight: 500;">
-                <span class="badge ${isOffline ? 'badge-blue' : 'badge-green'}">${(job.mode || '??').toUpperCase()}</span>
-                ${new Date(job.timestamp).toLocaleTimeString([], {hour: '2-digit', minute:'2-digit'})}
+                <span class="badge ${statusBadge}">${(job.status || 'unknown').toUpperCase()}</span>
+                ${new Date(job.timestamp || 0).toLocaleString([], {month:'short', day:'numeric', hour:'2-digit', minute:'2-digit'})}
               </div>
             </div>
         </div>
         
-        ${!isComplete ? `
-          <div class="job-progress-bg" style="height: 6px; background: rgba(255,255,255,0.05); border-radius: 100px; overflow: hidden; margin: 4px 0;">
-            <div class="job-progress-bar" style="width: ${job.percent || 0}%; height: 100%; background: var(--accent); transition: width 0.4s ease;"></div>
+        ${isActive ? `
+          <div style="height: 6px; background: rgba(255,255,255,0.05); border-radius: 100px; overflow: hidden; margin: 4px 0;">
+            <div style="width: ${job.percent || 0}%; height: 100%; background: var(--accent); transition: width 0.4s ease;"></div>
           </div>
           <div style="display: flex; justify-content: space-between; font-size: 0.65rem; color: var(--text-3);">
-            <span>${(job.status || 'processing').toUpperCase()}</span>
+            <span>CONVERTING</span>
             <span>${job.percent || 0}%</span>
           </div>
         ` : ''}
 
         <div class="job-controls" style="margin-top: auto;">
-          ${job.status === 'converting' ? `
-            <button class="btn-icon" title="Pause" onclick="controlJob('${id}', 'pause')">⏸</button>
-            <button class="btn-icon cancel" title="Cancel" onclick="controlJob('${id}', 'cancel')">✕</button>
+          ${isActive ? `
+            <button class="btn-icon cancel" title="Cancel" onclick="controlJob('${id}', 'cancel')">✕ Cancel</button>
           ` : ''}
-          ${job.status === 'paused' ? `
-            <button class="btn-icon" style="color:var(--success)" title="Resume" onclick="controlJob('${id}', 'resume')">▶</button>
-            <button class="btn-icon cancel" title="Cancel" onclick="controlJob('${id}', 'cancel')">✕</button>
+          ${isUploaded ? `
+            <button class="btn-icon cancel" title="Cancel Upload" onclick="controlJob('${id}', 'cancel')">✕ Cancel</button>
           ` : ''}
           ${isComplete ? `
             ${canDownload ? 
                `<button class="btn btn-primary" style="padding: 6px 14px; font-size: 0.7rem; text-transform: none;" onclick="downloadJob('${id}')">💾 Save CSV</button>` :
-               `<span style="font-size:0.65rem; color:var(--text-3); align-self:center;">Remote Device</span>`
+               `<span style="font-size:0.65rem; color:var(--text-3);">Remote Device</span>`
             }
-            <button class="btn-icon cancel" title="Delete" onclick="deleteJob('${id}')" style="margin-left: auto;">🗑️</button>
           ` : ''}
-          ${(!isComplete && job.status !== 'converting' && job.status !== 'paused') ? `
+          ${(isComplete || isCancelled || isError || isUploaded) ? `
             <button class="btn-icon cancel" title="Delete" onclick="deleteJob('${id}')" style="margin-left: auto;">🗑️</button>
           ` : ''}
         </div>
@@ -986,88 +671,150 @@ function renderDashboard(jobsData) {
     }).join("");
 }
 
+// ── Job Actions ───────────────────────────────────────────────────────────
 window.controlJob = (id, cmd) => {
-    // Cloud command
     if (currentUser) {
         getDB().ref(`jobs/${currentUser.uid}/${id}`).update({ command: cmd });
     }
-    
-    // Local Socket.IO command (Instant local feedback)
     if (localSocket && localSocket.connected) {
         localSocket.emit("command", { jobId: id, cmd });
     }
-
-    // UI Feedback: If cancelling on Home tab, clean up immediately
-    if (cmd === "cancel" && window.jobId === id) {
-        [cardPeek, cardVariants, cardProgress, diagWrap].forEach(c => {
-            if (c) c.classList.add("hidden");
-        });
-        selectedFile = null;
-        if (fileInput) fileInput.value = "";
-        dropZone.classList.remove("hidden");
-        btnPeek.disabled = true;
-    }
-
-    toast(`Command sent: ${cmd}`, "info");
+    toast(`Job ${cmd === 'cancel' ? 'cancelled' : cmd}.`, "info");
 };
 
 window.deleteJob = async (id) => {
-    if (!confirm("Delete this job? The processed CSV will also be removed from the server.")) return;
-
-    // Remove CSV from server disk
-    try {
-        await fetch(`${API_BASE}/api/job/${id}`, { method: "DELETE" });
-    } catch { /* server may have restarted; continue anyway */ }
-
-    // Remove Firebase record
-    getDB().ref(`jobs/${currentUser.uid}/${id}`).remove();
+    if (!confirm("Delete this job and its files?")) return;
+    try { await fetch(`${API_BASE}/api/job/${id}`, { method: "DELETE" }); } catch {}
+    if (currentUser) getDB().ref(`jobs/${currentUser.uid}/${id}`).remove();
     toast("Job deleted. ✅", "info");
 };
 
 window.downloadJob = async (id) => {
+    if (!currentUser) return;
     const snap = await getDB().ref(`jobs/${currentUser.uid}/${id}`).once('value');
     const job = snap.val();
     if (!job) return;
-
     const base = job.mode === "offline" ? LOCAL_API : API_BASE;
-    const cleanName = (job.filename || `IMDAA_Job_${id}`).replace('.zip', '') + '.csv';
+    const cleanName = (job.filename || `Job_${id}`).replace('.zip', '') + '.csv';
     window.location.href = `${base}/api/download/${id}/${cleanName}`;
 };
 
-window.viewResults = async (id) => {
-    // Logic to show the result card for an old job
-    const snap = await getDB().ref(`jobs/${currentUser.uid}/${id}`).once('value');
-    const job = snap.val();
-    if (job) {
-        jobId = id;
-        renderDoneCard(job);
+// ── File Manager (Files Page) ─────────────────────────────────────────────
+let fmCurrentTab = "processed";
+
+if (fmTabProcessed) fmTabProcessed.addEventListener("click", () => setFmTab("processed"));
+if (fmTabUploaded) fmTabUploaded.addEventListener("click", () => setFmTab("uploaded"));
+
+function setFmTab(tab) {
+    fmCurrentTab = tab;
+    if (fmTabProcessed) fmTabProcessed.classList.toggle("active", tab === "processed");
+    if (fmTabUploaded) fmTabUploaded.classList.toggle("active", tab === "uploaded");
+    loadFileManager();
+}
+
+async function loadFileManager() {
+    if (!currentUser || !fmFileGrid) return;
+
+    try {
+        const res = await fetch(`${API_BASE}/api/files/${currentUser.uid}`);
+        const data = await res.json();
+        const files = data.files || [];
+
+        const filtered = fmCurrentTab === "processed"
+            ? files.filter(f => f.hasCsv && f.status === "done")
+            : files.filter(f => f.hasZip && (f.status === "uploaded" || f.status === "peeked"));
+
+        if (filtered.length === 0) {
+            fmFileGrid.innerHTML = "";
+            fmEmpty.classList.remove("hidden");
+            return;
+        }
+        fmEmpty.classList.add("hidden");
+
+        // Calculate quota from processed files
+        let totalBytes = 0;
+        files.forEach(f => { if (f.hasCsv) totalBytes += f.csvSize; });
+        updateQuotaBar(totalBytes);
+
+        fmFileGrid.innerHTML = filtered.map(f => {
+            const size = fmCurrentTab === "processed" ? f.csvSize : f.zipSize;
+            const icon = fmCurrentTab === "processed" ? "📊" : "📦";
+            const dateStr = new Date(f.timestamp).toLocaleDateString([], { month: 'short', day: 'numeric', year: 'numeric' });
+
+            return `
+            <div class="file-card">
+                <div class="fc-icon">${icon}</div>
+                <div class="fc-meta">
+                    <div class="fc-name">${f.filename}</div>
+                    <div class="fc-detail">${fmtSize(size)} · ${dateStr} · <span class="badge ${f.status === 'done' ? 'badge-green' : 'badge-orange'}">${f.status}</span></div>
+                </div>
+                <div class="fc-actions">
+                    ${fmCurrentTab === "processed" ? `<button class="btn-icon" title="Load in Unit Converter" onclick="loadFileInUnits('${f.id}', '${f.filename}')">🌡️</button>` : ''}
+                    <button class="btn-icon cancel" title="Delete" onclick="deleteFileFromManager('${f.id}')">🗑️</button>
+                </div>
+            </div>`;
+        }).join("");
+    } catch (err) {
+        console.error("File manager load error:", err);
+        toast("Failed to load files.", "error");
+    }
+}
+
+window.deleteFileFromManager = async (id) => {
+    if (!confirm("Delete this file permanently?")) return;
+    try { await fetch(`${API_BASE}/api/job/${id}`, { method: "DELETE" }); } catch {}
+    if (currentUser) getDB().ref(`jobs/${currentUser.uid}/${id}`).remove();
+    toast("File deleted. ✅", "info");
+    setTimeout(loadFileManager, 500);
+};
+
+window.loadFileInUnits = (id, filename) => {
+    // Navigate to Unit Converter and trigger file load from server
+    navigateTo("pageUnits", "/units");
+    toast(`Loading ${filename} into Unit Converter...`, "info");
+    
+    // Trigger the "Load from My Requests" logic in unit-converter.js
+    if (typeof window.loadRemoteCsvForUnits === "function") {
+        window.loadRemoteCsvForUnits(id, filename);
     }
 };
 
-// Initial listener moved to top for consistency
+// ── Cleanup ───────────────────────────────────────────────────────────────
+btnCleanup.addEventListener("click", async () => {
+  if (!confirm("Clear ALL local disk storage?")) return;
+  try {
+    const res = await fetch(`${API_BASE}/api/cleanup`, { method: "POST" });
+    if (res.ok) { toast("Disk cleared! ✅", "success"); setTimeout(() => location.reload(), 1000); }
+  } catch { toast("Cleanup failed.", "error"); }
+});
+
+// ── Setup Wizard ──────────────────────────────────────────────────────────
+btnCopySetup.addEventListener("click", () => {
+    const isWin = !setupWin.classList.contains("hidden");
+    navigator.clipboard.writeText(isWin ? "launch.bat" : "bash launch.sh");
+    toast("Command copied!", "success");
+});
+
+// ── PWA Service Worker ────────────────────────────────────────────────────
+if ("serviceWorker" in navigator) {
+  window.addEventListener("load", () => {
+    navigator.serviceWorker.register("/sw.js").then(reg => {
+      console.log("SW registered:", reg.scope);
+    }).catch(e => console.warn("SW failed:", e));
+  });
+}
 
 // ── Init ──────────────────────────────────────────────────────────────────
 async function init() {
   const isStandalone = window.matchMedia("(display-mode: standalone)").matches;
-
   if (isStandalone) {
-    // If installed, try to default to Offline if the local server is alive
     const alive = await probeLocalServer();
-    if (alive) {
-      setMode("offline");
-      addLog("🚀 Running in Standalone Mode — Local Engine active.", "success");
-    } else {
-      setMode("online");
-    }
+    if (alive) { setMode("offline"); addLog("Standalone Mode — Local Engine active.", "success"); }
+    else { setMode("online"); }
   } else {
-    // In regular browser tab, always force online
     setMode("online");
     console.log("Browser Mode: Mode toggle restricted to installed PWA.");
   }
 }
 
-// Start
-init().then(() => {
-    // Initial route
-    handleRouting(window.location.pathname);
-});
+init().then(() => handleRouting(window.location.pathname));

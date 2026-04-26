@@ -165,13 +165,8 @@ function spawnPython(args, onEvent, jobRef = null, jobId = null) {
         }
 
         if (jobRef) jobRef.update({ status: "cancelled", command: null });
-      } else if (cmd === "pause") {
-        proc.kill("SIGSTOP");
-        if (jobRef) jobRef.update({ status: "paused", command: null });
-      } else if (cmd === "resume") {
-        proc.kill("SIGCONT");
-        if (jobRef) jobRef.update({ status: "converting", command: null });
       }
+      // Pause/Resume removed — production only supports Cancel
     };
 
     const cmdListener = (cmd) => handleCommand(cmd);
@@ -460,6 +455,45 @@ async function runConvert(jobId, variants, outputPath, threads = 4) {
     if (jobRef) jobRef.update({ status: "error", error: err.message });
   }
 }
+
+// File Manager API — returns user's file inventory with disk sizes
+app.get("/api/files/:uid", async (req, res) => {
+  const { uid } = req.params;
+  if (!db) return res.json({ files: [] });
+
+  try {
+    const snap = await db.ref(`jobs/${uid}`).once("value");
+    const jobsData = snap.val();
+    if (!jobsData) return res.json({ files: [] });
+
+    const files = Object.entries(jobsData).map(([id, job]) => {
+      const csvPath = path.join(OUTPUT_DIR, `${id}_wide.csv`);
+      const zipPath = job.zipPath || path.join(UPLOAD_DIR, `${id}.zip`);
+      
+      let csvSize = 0, zipSize = 0;
+      if (fs.existsSync(csvPath)) csvSize = fs.statSync(csvPath).size;
+      if (fs.existsSync(zipPath)) zipSize = fs.statSync(zipPath).size;
+
+      return {
+        id,
+        filename: job.filename || "Untitled",
+        status: job.status || "unknown",
+        timestamp: job.timestamp || 0,
+        mode: job.mode || "online",
+        percent: job.percent || 0,
+        csvSize,
+        zipSize,
+        hasCsv: csvSize > 0,
+        hasZip: zipSize > 0
+      };
+    });
+
+    res.json({ files });
+  } catch (err) {
+    console.error("Files API error:", err);
+    res.status(500).json({ error: err.message });
+  }
+});
 
 // Job status
 app.get("/api/status/:jobId", (req, res) => {

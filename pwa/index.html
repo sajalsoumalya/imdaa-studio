@@ -54,6 +54,7 @@
       <div class="nav-links">
         <a href="#" class="nav-link active" data-page="pageHome"><span>🏠</span> Home</a>
         <a href="#" class="nav-link" data-page="pageRequests"><span>📋</span> Requests</a>
+        <a href="#" class="nav-link" data-page="pageFiles"><span>📁</span> Files</a>
         <a href="#" class="nav-link" data-page="pageUnits"><span>🌡️</span> Units</a>
         <a href="#" class="nav-link" data-page="pageAccount"><span>👤</span> Account</a>
         <a href="#" class="nav-link" data-page="pageAbout"><span>ℹ️</span> About</a>
@@ -202,60 +203,23 @@
         </div>
       </div>
 
-      <!-- Progress Card -->
-      <div class="card hidden" id="cardProgress">
-        <div class="step-label">
-          <div class="step-num">⚙️</div>
-          <div style="flex:1">
-            <div class="step-title">Processing...</div>
-            <div id="progText" class="step-sub">0 / 0 time-steps</div>
-          </div>
-          <div class="prog-pct" id="progPct">0%</div>
+      <!-- Track Progress Banner (shown when active jobs exist) -->
+      <div id="trackBanner" class="track-banner hidden">
+        <div class="track-info">
+          <div class="track-title">🚀 Conversion in Progress</div>
+          <div class="track-sub" id="trackBannerSub">Your data is being processed on our cloud servers.</div>
         </div>
-        <div class="prog-bar-bg">
-          <div class="prog-bar-fill" id="progFill"></div>
-        </div>
-        
-        <div class="progress-info">
-          <label id="progSubLabel">Starting request…</label>
-          <button class="btn btn-ghost" id="btnRunBackground" style="margin-top: 15px; width: 100%; justify-content: center;">🏃‍♂️ Run in Background</button>
-        </div>
-
-        <div class="diag-wrap hidden" id="diagWrap" style="margin-top: 20px;">
-           <div class="step-sub" style="margin-bottom:10px;">Python Core Diagnostics:</div>
-           <div class="table-wrap">
-             <table>
-               <thead>
-                 <tr><th>Var</th><th>Internal</th><th>Lvl</th><th>Col Name</th></tr>
-               </thead>
-               <tbody id="diagBody"></tbody>
-             </table>
-           </div>
-           <div id="diagExpect" style="font-size: 0.7rem; color: var(--text-3); margin-top: 10px;"></div>
-        </div>
-
-        <div class="log-panel" id="logPanel" style="margin-top: 20px;"></div>
+        <div class="track-arrow">→</div>
       </div>
 
-      <!-- Done Card -->
-      <div class="card hidden" id="cardDone">
-        <div class="step-label">
-          <div class="step-num">✨</div>
-          <div>
-            <div class="step-title">Conversion Complete!</div>
-            <div id="dlSub" class="step-sub">Your CSV is ready.</div>
-          </div>
-        </div>
-        <div class="dl-stats" style="display:flex; justify-content:space-around; margin:20px 0; text-align:center;">
-           <div><div id="dlCols" style="font-size:1.8rem; font-weight:800; color:var(--accent);">—</div><div style="font-size:.7rem; color:var(--text-3);">Cols</div></div>
-           <div><div id="dlErrors" style="font-size:1.8rem; font-weight:800; color:var(--error);">0</div><div style="font-size:.7rem; color:var(--text-3);">Issues</div></div>
-        </div>
-        <div id="errorSummary" class="hidden"></div>
-        <div style="display:flex; gap:12px; margin-top:20px;">
-           <button class="btn btn-primary" id="btnDownload" style="flex:1; justify-content:center;">💾 Download CSV</button>
-           <button class="btn btn-ghost" id="btnNewJob">🔄 New Job</button>
-        </div>
+      <!-- Conversion Started Confirmation (momentarily shown) -->
+      <div id="cardConvStarted" class="card hidden" style="text-align: center; padding: 40px;">
+        <div style="font-size: 3rem; margin-bottom: 16px;">✅</div>
+        <h2 style="margin-bottom: 8px;">Conversion Submitted!</h2>
+        <p style="color: var(--text-2); margin-bottom: 24px;">Your job is now processing on our cloud servers.<br>You can safely close this tab.</p>
+        <button class="btn btn-primary" id="btnGoToRequests" style="margin: 0 auto; padding: 14px 32px;">📋 Track Your Progress</button>
       </div>
+
     </div> <!-- End pageHome -->
 
     <!-- ── Page: Requests ──────────────────────────────────────────────── -->
@@ -285,6 +249,42 @@
         </div>
 
         <div class="job-list" id="globalJobFeed"></div>
+    </div>
+
+    <!-- ── Page: Files ───────────────────────────────────────────────── -->
+    <div id="pageFiles" class="page-content">
+      <div class="card header" style="margin-bottom: 24px;">
+        <h1>File Manager</h1>
+        <p>Manage your uploaded archives and processed datasets</p>
+      </div>
+
+      <!-- Storage Quota -->
+      <div class="card" style="padding: 16px; margin-bottom: 24px;">
+        <div id="fmQuotaSection" style="padding: 12px; background: hsla(0,0%,100%,0.03); border: 1px solid var(--glass-border); border-radius: 16px;">
+          <div style="display: flex; justify-content: space-between; font-size: 0.75rem; margin-bottom: 8px;">
+            <span style="color: var(--text-2); font-weight: 600;">☁️ Cloud Storage</span>
+            <span id="fmQuotaText" style="color: var(--accent); font-weight: 700;">0 / 10 GB</span>
+          </div>
+          <div style="height: 8px; background: rgba(255,255,255,0.05); border-radius: 100px; overflow: hidden;">
+            <div id="fmQuotaBar" style="height: 100%; width: 0%; background: var(--accent); transition: width 0.4s ease;"></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Tab Switcher -->
+      <div class="fm-tabs">
+        <button class="fm-tab active" data-fm-tab="processed" id="fmTabProcessed">📊 Processed CSVs</button>
+        <button class="fm-tab" data-fm-tab="uploaded" id="fmTabUploaded">📦 Uploaded Archives</button>
+      </div>
+
+      <!-- File Grid -->
+      <div id="fmFileGrid" class="file-grid"></div>
+
+      <!-- Empty State -->
+      <div id="fmEmpty" class="fm-empty hidden">
+        <div class="fm-empty-icon">📂</div>
+        <p>No files found in this category.</p>
+      </div>
     </div>
 
     <!-- ── Page: Unit Converter ─────────────────────────────────────────── -->
