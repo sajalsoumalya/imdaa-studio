@@ -244,12 +244,33 @@ app.post("/api/cleanup", (req, res) => {
   }
 });
 
+// ── Per-user file quota ────────────────────────────────────────────────────
+const USER_FILE_LIMIT = 5;
+
+async function getUserDoneCount(uid) {
+  if (!db || uid === 'anonymous') return 0;
+  const snap = await db.ref(`jobs/${uid}`).once('value');
+  const data = snap.val();
+  if (!data) return 0;
+  return Object.values(data).filter(j => j.status === 'done').length;
+}
+
 // Upload ZIP
-app.post("/api/upload", (req, res) => {
-  const jobId = uuidv4();
-  req._imdaaJobId = jobId;
+app.post("/api/upload", async (req, res) => {
   const uid = req.headers['x-uid'] || 'anonymous';
   const filename = req.headers['x-filename'] || 'Untitled.zip';
+
+  // Quota check — reject if user already has 5 stored files
+  const doneCount = await getUserDoneCount(uid);
+  if (doneCount >= USER_FILE_LIMIT) {
+    return res.status(429).json({
+      error: `Storage limit reached (${USER_FILE_LIMIT} files). Please delete some completed jobs before uploading a new file.`,
+      quota: { used: doneCount, limit: USER_FILE_LIMIT }
+    });
+  }
+
+  const jobId = uuidv4();
+  req._imdaaJobId = jobId;
 
   upload.single("file")(req, res, (err) => {
     if (err) return res.status(400).json({ error: err.message });
@@ -270,11 +291,12 @@ app.post("/api/upload", (req, res) => {
         filename,
         mode: MODE,
         timestamp: Date.now(),
-        percent: 0
+        percent: 0,
+        quota: { used: doneCount, limit: USER_FILE_LIMIT }
       });
     }
 
-    res.json({ jobId });
+    res.json({ jobId, quota: { used: doneCount, limit: USER_FILE_LIMIT } });
   });
 });
 
@@ -376,6 +398,13 @@ async function runConvert(jobId, variants, outputPath, threads = 4) {
       }
     }, jobRef, jobId);
     job.status = "done";
+
+    // Auto-delete the source ZIP to free disk space
+    if (job.zipPath && fs.existsSync(job.zipPath)) {
+      fs.unlinkSync(job.zipPath);
+      job.zipPath = null;
+      console.log(`[cleanup] Deleted source ZIP for job ${jobId}`);
+    }
   } catch (err) {
     job.status = "error";
     job.errors.push(err.message);
