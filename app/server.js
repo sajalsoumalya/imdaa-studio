@@ -184,6 +184,7 @@ function spawnPython(args, onEvent, jobRef = null, jobId = null) {
     // Managed via cmdListener above
 
     let lastPercent = -1;
+    let buffer = "";
     proc.stdout.on("data", (chunk) => {
       buffer += chunk.toString();
       const lines = buffer.split("\n");
