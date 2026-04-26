@@ -149,6 +149,16 @@ function spawnPython(args, onEvent, jobRef = null, jobId = null) {
     const handleCommand = (cmd) => {
       if (cmd === "cancel") {
         proc.kill("SIGTERM");
+        
+        // Immediate Cleanup: Delete the source ZIP to reclaim quota
+        const job = jobs[jobId];
+        if (job && job.zipPath && fs.existsSync(job.zipPath)) {
+          try {
+            fs.unlinkSync(job.zipPath);
+            console.log(`[Cleanup] Deleted ZIP for cancelled job: ${jobId}`);
+          } catch (e) { console.error("Cancel cleanup error:", e); }
+        }
+
         if (jobRef) jobRef.update({ status: "cancelled", command: null });
       } else if (cmd === "pause") {
         proc.kill("SIGSTOP");
@@ -171,9 +181,7 @@ function spawnPython(args, onEvent, jobRef = null, jobId = null) {
     }
 
     // Listen for commands from Local Socket.IO (Offline Bridge)
-    if (jobId) {
-      engineBus.on(`cmd:${jobId}`, handleCommand);
-    }
+    // Managed via cmdListener above
 
     let buffer = "";
 

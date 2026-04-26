@@ -388,12 +388,22 @@ modeOffline.addEventListener("keydown", e => e.key === "Enter" && setMode("offli
 
 // Online + Offline Socket.IO for real-time events
 function connectSocket(id) {
-  if (localSocket) { localSocket.disconnect(); }
-
-  // In online mode connect to same-origin; in offline mode connect to localhost
   const socketUrl = currentMode === "offline" ? LOCAL_API : window.location.origin;
+  
+  // Reuse existing socket if same URL and connected
+  if (localSocket && localSocket.connected && localSocket.io.uri === socketUrl) {
+      if (id) localSocket.emit("join", id);
+      return;
+  }
+
+  // If different mode or disconnected, clean up and reconnect
+  if (localSocket) localSocket.disconnect();
+
   localSocket = io(socketUrl);
-  localSocket.emit("join", id);
+  
+  localSocket.on("connect", () => {
+      if (id) localSocket.emit("join", id);
+  });
 
   localSocket.on("info",      evt => addLog(evt.message, "info"));
   localSocket.on("error",     evt => { addLog(evt.message, "error"); toast(evt.message, "error"); });
@@ -402,14 +412,13 @@ function connectSocket(id) {
       const pct = evt.percent ?? Math.round(evt.done / evt.total * 100);
       updateProgressBar(pct, evt.done, evt.total);
 
-      // Cloud Bridge: Sync local progress to Firebase for "My Requests"
+      // Cloud Bridge
       if (currentUser && jobId === id) {
           getDB().ref(`jobs/${currentUser.uid}/${id}`).update({
               percent: pct,
               done: evt.done,
               total: evt.total,
-              status: "converting",
-              timestamp: Date.now()
+              status: "converting"
           });
       }
   });
@@ -988,6 +997,17 @@ window.controlJob = (id, cmd) => {
     // Local Socket.IO command (Instant local feedback)
     if (localSocket && localSocket.connected) {
         localSocket.emit("command", { jobId: id, cmd });
+    }
+
+    // UI Feedback: If cancelling on Home tab, clean up immediately
+    if (cmd === "cancel" && window.jobId === id) {
+        [cardPeek, cardVariants, cardProgress, diagWrap].forEach(c => {
+            if (c) c.classList.add("hidden");
+        });
+        selectedFile = null;
+        if (fileInput) fileInput.value = "";
+        dropZone.classList.remove("hidden");
+        btnPeek.disabled = true;
     }
 
     toast(`Command sent: ${cmd}`, "info");
