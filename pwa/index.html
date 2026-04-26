@@ -1,0 +1,378 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>IMDAA | Global Cloud Processing</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Outfit:wght@400;500;600;700;800&family=JetBrains+Mono&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="css/style.css">
+  <link rel="manifest" href="manifest.json">
+  <meta name="theme-color" content="#0f172a">
+  
+  <!-- Firebase SDKs (Compat Mode) -->
+  <script src="https://www.gstatic.com/firebasejs/10.7.1/firebase-app-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.7.1/firebase-auth-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.7.1/firebase-database-compat.js"></script>
+  
+  <!-- Socket.IO Fallback -->
+  <script src="/socket.io/socket.io.js"></script>
+</head>
+<body>
+
+  <!-- ── Authentication Overlay ────────────────────────────────────── -->
+  <div id="authOverlay" class="auth-overlay">
+    <div class="auth-card">
+      <div class="logo-icon" style="margin: 0 auto 20px;">🌧️</div>
+      <h2 id="authTitle">Sign In to IMDAA</h2>
+      <p id="authSub">Access cross-device sync & offline engine</p>
+      
+      <form id="authForm">
+        <div class="auth-fields">
+          <input type="email" id="authEmail" placeholder="Email Address" required autocomplete="username">
+          <input type="password" id="authPass" placeholder="Password" required autocomplete="current-password">
+        </div>
+
+        <button type="submit" class="btn btn-primary" id="btnAuthAction" style="width: 100%; justify-content: center; margin-top: 15px;">Sign In</button>
+      </form>
+      
+      <div class="auth-toggle">
+        <span id="toggleText">New user?</span> 
+        <a href="#" id="btnToggleAuth">Create Account</a>
+      </div>
+      
+      <div style="margin-top: 10px; font-size: 0.75rem;">
+        <a href="#" id="btnResetPass" style="color: var(--text-3); text-decoration: none;">Forgot password?</a>
+      </div>
+    </div>
+  </div>
+
+  <nav class="navbar">
+    <div class="nav-container">
+      <div class="nav-brand">IMDAA 🌧️</div>
+      <div class="nav-links">
+        <a href="#" class="nav-link active" data-page="pageHome">🏠 Home</a>
+        <a href="#" class="nav-link" data-page="pageRequests">📋 Requests</a>
+        <a href="#" class="nav-link" data-page="pageUnits">🌡️ Units</a>
+        <a href="#" class="nav-link" data-page="pageAccount">👤 Account</a>
+        <a href="#" class="nav-link" data-page="pageAbout">ℹ️ About</a>
+      </div>
+    </div>
+  </nav>
+
+  <div class="app-wrap">
+    
+    <!-- ── Page: Home ────────────────────────────────────────────────── -->
+    <div id="pageHome" class="page-content active">
+      <div class="card header">
+        <div class="header-main">
+          <h1>IMDAA Converter</h1>
+          <p id="localStatus">Global Standardized NetCDF to CSV Processing</p>
+        </div>
+        
+        <div class="mode-toggle" id="modeToggle">
+          <button class="mode-btn active" id="modeOnline">🌐 Online</button>
+          <button class="mode-btn" id="modeOffline">📴 Offline</button>
+          <button class="btn btn-ghost" id="btnCleanup" title="Clear disk space" style="padding: 5px 12px; font-size: 0.7rem;">🧹 Clear Disk</button>
+        </div>
+      </div>
+
+      <!-- Setup Card -->
+      <div class="card hidden" id="cardSetup">
+        <div class="step-label">
+          <div class="step-num">!</div>
+          <div>
+            <div class="step-title">Power Up for Offline Mode</div>
+            <div class="step-sub">Localized processing required for unlimited files</div>
+          </div>
+        </div>
+        <div id="setupMac" class="hidden">
+           <p style="font-size:.85rem; color:var(--text-2); margin-bottom:18px;">Run this in Terminal:</p>
+           <code style="display:block; background:rgba(0,0,0,0.3); padding:12px; border-radius:8px; font-family:monospace; margin-bottom:20px;" id="setupCmd">curl...</code>
+        </div>
+        <div id="setupWin" class="hidden">
+           <p style="font-size:.85rem; color:var(--text-2); margin-bottom:18px;">Run this in Command Prompt:</p>
+           <code style="display:block; background:rgba(0,0,0,0.3); padding:12px; border-radius:8px; font-family:monospace; margin-bottom:20px;">launch.bat</code>
+        </div>
+        <button class="btn btn-primary" id="btnCopySetup" style="width:100%; justify-content:center;">📋 Copy Setup Command</button>
+        <button class="btn btn-ghost" id="btnCheckAgain" style="width:100%; justify-content:center; margin-top:10px;">🔄 I have started the Engine</button>
+      </div>
+
+      <!-- Performance Settings -->
+      <div class="card hidden" id="cardPerf">
+         <div class="step-label">
+            <div class="step-num">⚡</div>
+            <div>
+                <div class="step-title">Performance Settings</div>
+                <div class="step-sub">Boost processing speed using parallel CPU threads</div>
+            </div>
+         </div>
+         <div style="display:flex; align-items:center; gap:20px; margin-top:10px;">
+           <input type="range" id="threadRange" min="1" max="16" value="4" style="flex:1; cursor:pointer;">
+           <div id="threadVal" style="font-size:1.5rem; font-weight:800; color:var(--success); min-width:30px;">4</div>
+         </div>
+      </div>
+
+      <!-- Upload Card -->
+      <div class="card" id="cardUpload">
+        <div class="step-label">
+          <div class="step-num">1</div>
+          <div>
+            <div class="step-title">Upload Archive</div>
+            <div id="dzLimit" class="step-sub">Online Mode · Max 1 GB</div>
+          </div>
+        </div>
+        <div class="drop-zone" id="dropZone" tabindex="0">
+          <div class="dz-icon">📦</div>
+          <div class="dz-msg">Drop your ZIP here or <span>browse</span></div>
+          <input type="file" id="fileInput" accept=".zip" hidden>
+        </div>
+        <div class="file-chosen hidden" id="fileChosen">
+          <div style="display:flex; align-items:center; gap:12px;">
+            <div class="fc-icon">📄</div>
+            <div style="flex:1">
+              <div class="fc-name" id="fcName">-</div>
+              <div class="fc-size" id="fcSize">0 MB</div>
+            </div>
+          </div>
+          <button class="fc-clear" id="fcClear">✕</button>
+        </div>
+        <button class="btn btn-primary" id="btnPeek" disabled style="width: 100%; justify-content: center; margin-top: 15px;">
+          <span class="spinner" id="peekSpinner" style="display: none;"></span>
+          🔍 Peek Components
+        </button>
+      </div>
+
+      <!-- Peek Card -->
+      <div class="card hidden" id="cardPeek">
+        <div class="step-label">
+          <div class="step-num">2</div>
+          <div>
+            <div class="step-title">Inspect Structure</div>
+            <div class="step-sub">Detected NetCDF variables and dimensions</div>
+          </div>
+        </div>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Variable</th>
+                <th>Internal ID</th>
+                <th>Description</th>
+                <th>Levels</th>
+                <th>Output Cols</th>
+              </tr>
+            </thead>
+            <tbody id="peekBody"></tbody>
+          </table>
+        </div>
+      </div>
+
+      <!-- Variants Card -->
+      <div class="card hidden" id="cardVariants">
+        <div class="step-label">
+          <div class="step-num">3</div>
+          <div style="flex:1">
+            <div class="step-title">Select Outputs</div>
+            <div class="step-sub">Choose variables to include in the final CSV</div>
+          </div>
+          <div style="display:flex; gap:8px;">
+            <button class="btn btn-ghost" id="btnSelAll" style="padding:4px 10px; font-size:.65rem">All</button>
+            <button class="btn btn-ghost" id="btnSelNone" style="padding:4px 10px; font-size:.65rem">None</button>
+          </div>
+        </div>
+        <div class="variant-grid" id="variantGrid"></div>
+        <div style="margin-top: 20px; display:flex; align-items:center; justify-content:space-between;">
+          <div class="sel-count" id="selCount">0 selected</div>
+          <button class="btn btn-primary" id="btnConvert" disabled>
+            <span class="spinner" id="convertSpinner" style="display: none;"></span>
+            ⚙️ Start Conversion
+          </button>
+        </div>
+      </div>
+
+      <!-- Progress Card -->
+      <div class="card hidden" id="cardProgress">
+        <div class="step-label">
+          <div class="step-num">⚙️</div>
+          <div style="flex:1">
+            <div class="step-title">Processing...</div>
+            <div id="progText" class="step-sub">0 / 0 time-steps</div>
+          </div>
+          <div class="prog-pct" id="progPct">0%</div>
+        </div>
+        <div class="prog-bar-bg">
+          <div class="prog-bar-fill" id="progFill"></div>
+        </div>
+        
+        <div class="progress-info">
+          <label id="progSubLabel">Starting request…</label>
+          <button class="btn btn-ghost" id="btnRunBackground" style="margin-top: 15px; width: 100%; justify-content: center;">🏃‍♂️ Run in Background</button>
+        </div>
+
+        <div class="diag-wrap hidden" id="diagWrap" style="margin-top: 20px;">
+           <div class="step-sub" style="margin-bottom:10px;">Python Core Diagnostics:</div>
+           <div class="table-wrap">
+             <table>
+               <thead>
+                 <tr><th>Var</th><th>Internal</th><th>Lvl</th><th>Col Name</th></tr>
+               </thead>
+               <tbody id="diagBody"></tbody>
+             </table>
+           </div>
+           <div id="diagExpect" style="font-size: 0.7rem; color: var(--text-3); margin-top: 10px;"></div>
+        </div>
+
+        <div class="log-panel" id="logPanel" style="margin-top: 20px;"></div>
+      </div>
+
+      <!-- Done Card -->
+      <div class="card hidden" id="cardDone">
+        <div class="step-label">
+          <div class="step-num">✨</div>
+          <div>
+            <div class="step-title">Conversion Complete!</div>
+            <div id="dlSub" class="step-sub">Your CSV is ready.</div>
+          </div>
+        </div>
+        <div class="dl-stats" style="display:flex; justify-content:space-around; margin:20px 0; text-align:center;">
+           <div><div id="dlCols" style="font-size:1.8rem; font-weight:800; color:var(--accent);">—</div><div style="font-size:.7rem; color:var(--text-3);">Cols</div></div>
+           <div><div id="dlErrors" style="font-size:1.8rem; font-weight:800; color:var(--error);">0</div><div style="font-size:.7rem; color:var(--text-3);">Issues</div></div>
+        </div>
+        <div id="errorSummary" class="hidden"></div>
+        <div style="display:flex; gap:12px; margin-top:20px;">
+           <button class="btn btn-primary" id="btnDownload" style="flex:1; justify-content:center;">💾 Download CSV</button>
+           <button class="btn btn-ghost" id="btnNewJob">🔄 New Job</button>
+        </div>
+      </div>
+    </div> <!-- End pageHome -->
+
+    <!-- ── Page: Requests ──────────────────────────────────────────────── -->
+    <div id="pageRequests" class="page-content">
+        <div class="card">
+          <div class="step-label">
+            <div class="step-num">📊</div>
+            <div>
+              <div class="step-title">My Tracked Requests</div>
+              <div class="step-sub">Real-time status from Cloud & Local Engines</div>
+            </div>
+          </div>
+          <div id="reqEmpty" style="padding: 60px 40px; text-align: center; color: var(--text-3);">
+            <div style="font-size: 3rem; margin-bottom: 20px;">🏜️</div>
+            No requests found. Use the Home tab to start one!
+          </div>
+          <div class="job-list" id="globalJobFeed"></div>
+        </div>
+    </div>
+
+    <!-- ── Page: Unit Converter ─────────────────────────────────────────── -->
+    <div id="pageUnits" class="page-content">
+      <div class="card header">
+        <div class="header-main">
+          <h1>Unit Converter</h1>
+          <p>Re-standardize your processed CSV data</p>
+        </div>
+      </div>
+
+      <div class="card" id="cardUnitUpload">
+        <div class="step-label">
+          <div class="step-num">1</div>
+          <div>
+            <div class="step-title">Upload Processed CSV</div>
+            <div class="step-sub">Select the CSV file you downloaded from this app</div>
+          </div>
+        </div>
+        <div class="drop-zone" id="unitDropZone" tabindex="0">
+          <div class="dz-icon">📊</div>
+          <div class="dz-msg">Drop your CSV here or <span>browse</span></div>
+          <input type="file" id="unitFileInput" accept=".csv" hidden>
+        </div>
+        <div class="file-chosen hidden" id="unitFileChosen">
+          <div style="display:flex; align-items:center; gap:12px;">
+            <div class="fc-icon">📉</div>
+            <div style="flex:1">
+              <div class="fc-name" id="ufcName">-</div>
+            </div>
+          </div>
+          <button class="fc-clear" id="ufcClear">✕</button>
+        </div>
+      </div>
+
+      <div class="card hidden" id="cardUnitConfig">
+        <div class="step-label">
+          <div class="step-num">2</div>
+          <div>
+            <div class="step-title">Configure Conversions</div>
+            <div class="step-sub">Detecting columns and units...</div>
+          </div>
+        </div>
+        
+        <div class="peek-scroll">
+          <table class="peek-table">
+            <thead>
+              <tr>
+                <th>Column</th>
+                <th>Current Unit</th>
+                <th>Convert To</th>
+                <th>Active Formula</th>
+              </tr>
+            </thead>
+            <tbody id="unitTableBody"></tbody>
+          </table>
+        </div>
+
+        <button class="btn btn-primary" id="btnConvertUnits" style="width: 100%; justify-content: center; margin-top: 20px;">
+          🚀 Apply & Download CSV
+        </button>
+      </div>
+    </div>
+
+    <!-- ── Page: Account ────────────────────────────────────────────────── -->
+    <div id="pageAccount" class="page-content">
+        <div class="card" style="text-align: center; padding: 60px 40px;">
+          <div class="logo-icon" style="margin: 0 auto 30px; font-size: 3rem;">👤</div>
+          <h2 id="accEmail">user@example.com</h2>
+          <p style="color: var(--text-3); margin-bottom: 40px;">IMDAA Global Member</p>
+          
+          <div style="display: flex; flex-direction: column; gap: 15px; max-width: 300px; margin: 0 auto;">
+              <button class="btn btn-ghost" id="btnResetPassAlt">🔒 Reset Password</button>
+              <button class="btn btn-primary" id="btnAccLogout" style="background:var(--error); border-color:var(--error); justify-content:center;">🚪 Sign Out</button>
+          </div>
+        </div>
+    </div>
+
+    <!-- ── Page: About ──────────────────────────────────────────────────── -->
+    <div id="pageAbout" class="page-content">
+        <div class="card" style="padding: 40px;">
+          <div class="nav-brand" style="font-size: 2rem; margin-bottom: 20px;">IMDAA 🌧️</div>
+          <p style="line-height: 1.6; color: var(--text-2); margin-bottom: 25px;">
+              IMDAA Cloud Processing is a state-of-the-art solution for high-performance NetCDF to CSV conversion. 
+              Designed for meteorologists and data scientists, it leverages multi-threaded Python engines 
+              to process massive atmospheric datasets in minutes.
+          </p>
+          <div style="display: flex; flex-wrap: wrap; gap: 10px; margin-bottom: 30px;">
+              <span class="badge badge-blue">Built for IMDAA NC</span>
+              <span class="badge badge-green">PWA Ready</span>
+              <span class="badge badge-orange">Edge Optimized</span>
+              <span class="badge badge-blue">Firebase Realtime</span>
+          </div>
+          <hr style="border:0; border-top:1px solid var(--glass-border); margin: 30px 0;">
+          <div style="font-size: 0.8rem; color: var(--text-3); display:flex; justify-content:space-between;">
+              <span>Version 2.4.0 (Stable)</span>
+              <span>© 2024 IMDAA Team</span>
+          </div>
+        </div>
+    </div>
+
+  </div> <!-- End app-wrap -->
+
+  <div id="toastWrap" class="toast-wrap"></div>
+
+  <!-- App Logic -->
+  <script src="js/firebase-config.js"></script>
+  <script src="js/auth.js"></script>
+  <script src="js/app.js"></script>
+  <script src="js/unit-converter.js"></script>
+</body>
+</html>

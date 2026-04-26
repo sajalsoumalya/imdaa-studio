@@ -1,0 +1,489 @@
+from __future__ import annotations
+"""
+IMDAA NetCDF → CSV  |  Core Processing Library
+================================================
+All logic ported directly from the Colab notebook (v6.1).
+No Colab/widget/IPython dependencies — pure Python + xarray/pandas.
+
+Progress is reported via JSON lines to stdout so the Node.js worker
+can parse and forward them over Socket.IO.
+"""
+
+import xarray as xr
+import pandas as pd
+import zipfile
+import os
+import tempfile
+import re
+import json
+import sys
+import shutil
+from collections import defaultdict
+from pathlib import Path
+from concurrent.futures import ProcessPoolExecutor, as_completed
+
+# ── Paths ────────────────────────────────────────────────────────────────────
+APP_ROOT = Path(__file__).parent.parent
+TEMP_DIR = APP_ROOT / "python" / "temp_nc"
+TEMP_DIR.mkdir(exist_ok=True)
+
+# ── Constants ────────────────────────────────────────────────────────────────
+AUX_NAME_KW = [
+    "lat", "lon", "time", "bnds", "bounds",
+    "valid_time", "number", "realization",
+]
+SPATIAL_DIMS = {"lat", "latitude", "lon", "longitude", "x", "y", "nx", "ny"}
+KEY_COORDS   = ["time", "lat", "lon"]
+HEIGHT_DIMS  = {
+    "height", "lev", "level", "plev", "pressure", "depth",
+    "isobaricinhpa", "sigma", "hybrid",
+}
+
+
+# ── Progress reporting ────────────────────────────────────────────────────────
+def emit(event: str, **kwargs):
+    """Write a JSON progress event to stdout (one line = one event)."""
+    payload = {"event": event, **kwargs}
+    print(json.dumps(payload), flush=True)
+
+
+# ── Helper utilities ─────────────────────────────────────────────────────────
+def safe_col(s: str) -> str:
+    """Clean any string to a valid column identifier."""
+    return re.sub(r"[^a-zA-Z0-9]+", "_", str(s)).strip("_")
+
+
+def get_fname_var(nc_path: str) -> str:
+    return re.split(r"_\d{8,}", Path(nc_path).stem)[0]
+
+
+def get_ts_key(nc_path: str) -> str:
+    m = re.search(r"_(\d{8,})", Path(nc_path).stem)
+    return m.group(1) if m else Path(nc_path).stem
+
+
+def get_data_vars(ds: xr.Dataset) -> list:
+    """
+    Return only genuine gridded data vars.
+    Rejects:
+      • vars whose name exactly matches an aux keyword
+      • vars with NO spatial dimension (pure scalars)
+    Height/level dims are allowed — handled in nc_to_df().
+    """
+    out = []
+    for v in ds.data_vars:
+        vl = v.lower()
+        if any(k == vl for k in AUX_NAME_KW):
+            continue
+        if not {d.lower() for d in ds[v].dims} & SPATIAL_DIMS:
+            continue
+        out.append(v)
+    return out
+
+
+def col_base_name(fv: str, iv: str) -> str:
+    """
+    Column base = internal var name (safe).
+    Fall back to fname_var only if internal var is a cryptic 'param8.1.0' style.
+    """
+    if re.match(r"^param\d", iv, re.I):
+        return safe_col(fv)
+    return safe_col(iv)
+
+
+# ── Core file → DataFrame ────────────────────────────────────────────────────
+def nc_to_df(tmp_path: str, fv: str):
+    """
+    Open one .nc file.
+    For each data var:
+      • No height dim  →  one column  <base>
+      • Has height dim →  one column per unique height  <base>_<H><units>
+
+    Returns (DataFrame | None, mapping_list).
+    mapping_list: [(internal_var, col_name, height_val_or_None), ...]
+    """
+    ds    = xr.open_dataset(tmp_path)
+    dvars = get_data_vars(ds)
+
+    if not dvars:
+        ds.close()
+        return None, []
+
+    all_chunks = []
+    mapping    = []
+
+    for iv in dvars:
+        base  = col_base_name(fv, iv)
+        h_dim = next(
+            (d for d in ds[iv].dims if d.lower() in HEIGHT_DIMS), None
+        )
+
+        if h_dim and ds[iv].sizes[h_dim] >= 1:
+            h_coord  = ds[h_dim]
+            h_units  = h_coord.attrs.get("units", "m")
+            h_values = h_coord.values
+
+            for h_val in h_values:
+                try:
+                    h_label = f"{int(float(h_val))}{h_units}"
+                except Exception:
+                    h_label = safe_col(str(h_val))
+
+                col_name = f"{base}_{h_label}"
+                mapping.append((iv, col_name, h_val))
+
+                sliced = (
+                    ds[iv]
+                    .sel({h_dim: h_val}, method="nearest")
+                    .drop_vars([h_dim], errors="ignore")
+                )
+                chunk = sliced.to_dataframe(name=col_name).reset_index()
+                keep  = [c for c in chunk.columns
+                         if c in KEY_COORDS or c == col_name]
+                chunk = chunk[keep].copy()
+
+                if "lat" in chunk.columns:
+                    chunk["lat"] = chunk["lat"].round(4)
+                if "lon" in chunk.columns:
+                    chunk["lon"] = chunk["lon"].round(4)
+
+                all_chunks.append(chunk)
+
+        else:
+            col_name = base
+            mapping.append((iv, col_name, None))
+
+            chunk = ds[[iv]].rename({iv: col_name}).to_dataframe().reset_index()
+            keep  = [c for c in chunk.columns
+                     if c in KEY_COORDS or c == col_name]
+            chunk = chunk[keep].copy()
+
+            if "lat" in chunk.columns:
+                chunk["lat"] = chunk["lat"].round(4)
+            if "lon" in chunk.columns:
+                chunk["lon"] = chunk["lon"].round(4)
+
+            all_chunks.append(chunk)
+
+    ds.close()
+
+    if not all_chunks:
+        return None, mapping
+
+    result = all_chunks[0]
+    for extra in all_chunks[1:]:
+        kc = [c for c in KEY_COORDS
+              if c in result.columns and c in extra.columns]
+        new_cols = [c for c in extra.columns
+                    if c not in kc and c not in result.columns]
+        if new_cols:
+            result = pd.merge(result, extra[kc + new_cols], on=kc, how="outer")
+
+    return result, mapping
+
+
+# ── Peek ─────────────────────────────────────────────────────────────────────
+def peek_components(zip_path: str) -> list:
+    """
+    Scan one file per filename-variant.
+    Returns a list of row-dicts suitable for JSON serialisation.
+    """
+    with zipfile.ZipFile(zip_path, "r") as zf:
+        nc_names = sorted(
+            n for n in zf.namelist()
+            if n.endswith(".nc") and not os.path.basename(n).startswith("._")
+        )
+
+    if not nc_names:
+        emit("error", message="No .nc files found in ZIP.")
+        return []
+
+    total = len(nc_names)
+    emit("info", message=f"{total} .nc files found in ZIP.")
+
+    var_to_file: dict = {}
+    for n in nc_names:
+        fv = get_fname_var(n)
+        if fv and fv not in var_to_file:
+            var_to_file[fv] = n
+
+    emit("info",
+         message=f"{len(var_to_file)} filename variant(s) detected.",
+         variants=sorted(var_to_file.keys()))
+
+    rows = []
+
+    with zipfile.ZipFile(zip_path, "r") as zf:
+        for fv, nc_name in sorted(var_to_file.items()):
+            tmp_path = None
+            try:
+                with zf.open(nc_name) as f:
+                    tmp = tempfile.NamedTemporaryFile(suffix=".nc", delete=False)
+                    tmp.write(f.read())
+                    tmp.close()
+                    tmp_path = tmp.name
+
+                ds    = xr.open_dataset(tmp_path)
+                dvars = get_data_vars(ds)
+
+                if dvars:
+                    for iv in dvars:
+                        attrs = ds[iv].attrs
+                        ln    = attrs.get("long_name",
+                                attrs.get("standard_name", iv))
+                        u     = attrs.get("units", "—")
+                        dims  = list(ds[iv].dims)
+                        base  = col_base_name(fv, iv)
+                        h_dim = next(
+                            (d for d in dims if d.lower() in HEIGHT_DIMS), None
+                        )
+
+                        if h_dim:
+                            h_units   = ds[h_dim].attrs.get("units", "m")
+                            h_vals    = list(ds[h_dim].values)
+                            h_labels  = []
+                            col_names = []
+                            for hv in h_vals:
+                                try:
+                                    hl = f"{int(float(hv))}{h_units}"
+                                except Exception:
+                                    hl = safe_col(str(hv))
+                                h_labels.append(hl)
+                                col_names.append(f"{base}_{hl}")
+                            rows.append({
+                                "fname_var": fv,
+                                "internal_var": iv,
+                                "long_name": ln,
+                                "units": u,
+                                "dims": dims,
+                                "height_dim": h_dim,
+                                "height_labels": h_labels,
+                                "csv_columns": col_names,
+                            })
+                        else:
+                            rows.append({
+                                "fname_var": fv,
+                                "internal_var": iv,
+                                "long_name": ln,
+                                "units": u,
+                                "dims": dims,
+                                "height_dim": None,
+                                "height_labels": [],
+                                "csv_columns": [base],
+                            })
+                else:
+                    rows.append({
+                        "fname_var": fv,
+                        "internal_var": None,
+                        "long_name": "(no gridded data vars)",
+                        "units": "—",
+                        "dims": [],
+                        "height_dim": None,
+                        "height_labels": [],
+                        "csv_columns": [],
+                    })
+
+                ds.close()
+
+            except Exception as exc:
+                rows.append({
+                    "fname_var": fv,
+                    "internal_var": "error",
+                    "long_name": str(exc),
+                    "units": "—",
+                    "dims": [],
+                    "height_dim": None,
+                    "height_labels": [],
+                    "csv_columns": [],
+                })
+            finally:
+                if tmp_path and os.path.exists(tmp_path):
+                    os.unlink(tmp_path)
+
+    return rows
+
+
+# ── Parallel Worker ──────────────────────────────────────────────────────────
+def process_ts_chunk(ts_key: str, fv_to_nc: dict, sel_fvs: list, zip_path: str):
+    """Worker function to process all variants for a single time-step."""
+    tmp_paths = []
+    variant_dfs = []
+    errors = []
+    
+    try:
+        with zipfile.ZipFile(zip_path, "r") as zf:
+            for fv in sel_fvs:
+                nc_name = fv_to_nc.get(fv)
+                if not nc_name:
+                    errors.append(f"ts={ts_key}: missing variant {fv}")
+                    continue
+
+                # Use a project-local temp directory to avoid /var/tmp space issues
+                fd, tpath = tempfile.mkstemp(suffix=".nc", dir=str(TEMP_DIR))
+                with os.fdopen(fd, 'wb') as tmp:
+                    with zf.open(nc_name) as f:
+                        shutil.copyfileobj(f, tmp)
+                
+                tmp_paths.append(tpath)
+
+                chunk, _ = nc_to_df(tpath, fv)
+                if chunk is not None:
+                    variant_dfs.append(chunk)
+
+        if not variant_dfs:
+            return None, errors
+
+        merged = variant_dfs[0]
+        for vdf in variant_dfs[1:]:
+            kc = [c for c in KEY_COORDS if c in merged.columns and c in vdf.columns]
+            new_cols = [c for c in vdf.columns if c not in kc and c not in merged.columns]
+            if new_cols:
+                merged = pd.merge(merged, vdf[kc + new_cols], on=kc, how="outer")
+        
+        return merged, errors
+
+    except Exception as exc:
+        return None, [f"ts={ts_key}: EXCEPTION — {exc}"]
+    finally:
+        for p in tmp_paths:
+            if os.path.exists(p):
+                os.unlink(p)
+
+
+# ── Converter ─────────────────────────────────────────────────────────────────
+def convert_imdaa(zip_path: str, output_csv: str,
+                  selected_fname_vars: list | None = None,
+                  threads: int = 4) -> dict:
+    """
+    Convert a ZIP of IMDAA .nc files to a wide CSV.
+
+    Emits JSON events to stdout during execution.
+    Returns a summary dict.
+    """
+    zip_path   = Path(zip_path)
+    output_csv = Path(output_csv)
+
+    with zipfile.ZipFile(zip_path, "r") as zf:
+        all_nc = sorted(
+            n for n in zf.namelist()
+            if n.endswith(".nc") and not os.path.basename(n).startswith("._")
+        )
+
+    # Group:  ts_map[ts_key][fname_var] = nc_path_in_zip
+    ts_map: dict = defaultdict(dict)
+    for n in all_nc:
+        fv = get_fname_var(n)
+        if selected_fname_vars and fv not in selected_fname_vars:
+            continue
+        ts_map[get_ts_key(n)][fv] = n
+
+    if not ts_map:
+        emit("error", message="No matching files for selected variants.")
+        return {"success": False, "error": "No matching files."}
+
+    all_ts   = sorted(ts_map.keys())
+    total_ts = len(all_ts)
+    sel_fvs  = selected_fname_vars or sorted({get_fname_var(n) for n in all_nc})
+
+    emit("start", total=total_ts, variants=sel_fvs,
+         message=f"{total_ts} time-steps × {len(sel_fvs)} variants to process.")
+
+    # ── Diagnostic pass (first timestep) ─────────────────────────────────────
+    first_ts    = all_ts[0]
+    expect_cols = []
+    diag_rows   = []
+
+    with zipfile.ZipFile(zip_path, "r") as zf:
+        for fv in sel_fvs:
+            nc_name = ts_map[first_ts].get(fv)
+            if not nc_name:
+                diag_rows.append({"fv": fv, "error": f"missing for ts={first_ts}"})
+                continue
+            tmp_path = None
+            try:
+                with zf.open(nc_name) as f:
+                    tmp = tempfile.NamedTemporaryFile(suffix=".nc", delete=False)
+                    tmp.write(f.read())
+                    tmp.close()
+                    tmp_path = tmp.name
+
+                _, mapping = nc_to_df(tmp_path, fv)
+                for iv, col, hval in mapping:
+                    expect_cols.append(col)
+                    diag_rows.append({
+                        "fv": fv, "iv": iv,
+                        "height": str(hval) if hval is not None else None,
+                        "column": col,
+                    })
+            except Exception as exc:
+                diag_rows.append({"fv": fv, "error": str(exc)})
+            finally:
+                if tmp_path and os.path.exists(tmp_path):
+                    os.unlink(tmp_path)
+
+    emit("diagnostic", columns=expect_cols, rows=diag_rows)
+
+    # ── Main processing loop (Parallel) ───────────────────────────────────────
+    csv_written = False
+    header_cols: list = []
+    error_log:   list = []
+    
+    # We use a ProcessPool for true parallel CPU/Memory isolation
+    # NetCDF4/HDF5 is NOT thread-safe, so separate processes are required.
+    with ProcessPoolExecutor(max_workers=max(1, int(threads))) as executor:
+        future_to_ts = {
+            executor.submit(process_ts_chunk, tk, ts_map[tk], sel_fvs, str(zip_path)): tk 
+            for tk in all_ts
+        }
+        
+        for i, future in enumerate(as_completed(future_to_ts)):
+            ts_key = future_to_ts[future]
+            try:
+                merged, errors = future.result()
+                if errors: error_log.extend(errors)
+                
+                if merged is not None:
+                    # On the very first successful chunk, establish the column order
+                    if not header_cols:
+                        header_cols = list(merged.columns)
+                    
+                    if not csv_written:
+                        # Write with header
+                        merged.to_csv(output_csv, index=False, mode="w", header=True)
+                        csv_written = True
+                    else:
+                        # Align existing chunk to the established header before appending
+                        merged = merged.reindex(columns=header_cols)
+                        merged.to_csv(output_csv, index=False, mode="a", header=False)
+                
+                del merged
+            except Exception as exc:
+                error_log.append(f"ts={ts_key}: Future error — {exc}")
+
+            emit("progress",
+                 done=i + 1,
+                 total=total_ts,
+                 percent=round((i + 1) / total_ts * 100, 1),
+                 ts_key=ts_key)
+
+    # ── Summary ───────────────────────────────────────────────────────────────
+    if csv_written:
+        emit("done",
+             output=str(output_csv),
+             columns=header_cols,
+             expected_columns=expect_cols,
+             errors=error_log,
+             message="Conversion complete.")
+        return {
+            "success": True,
+            "output": str(output_csv),
+            "columns": header_cols,
+            "errors": error_log,
+        }
+    else:
+        emit("error", message="No data written. Check diagnostic output.", errors=error_log)
+        return {
+            "success": False,
+            "error": "No data written.",
+            "errors": error_log,
+        }

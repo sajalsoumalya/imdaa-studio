@@ -1,0 +1,5 @@
+xarray==2024.2.0
+pandas>=2.0.0
+numpy>=1.24.0
+netCDF4>=1.6.0
+scipy>=1.10.0
