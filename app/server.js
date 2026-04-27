@@ -23,6 +23,7 @@ import { fileURLToPath } from "url";
 import admin from "firebase-admin";
 import { spawn } from "child_process";
 import { EventEmitter } from "events";
+import { createVerify } from "crypto";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.join(__dirname, "..");
@@ -37,6 +38,8 @@ const MAX_FILE_SIZE = MODE === "offline"
   : 3 * 1024 * 1024 * 1024;
 const USER_STORAGE_LIMIT = 10 * 1024 * 1024 * 1024;
 const ALLOW_INSECURE_LOCAL_AUTH = process.env.ALLOW_INSECURE_LOCAL_AUTH === "true";
+const FIREBASE_CERTS_URL =
+  "https://www.googleapis.com/robot/v1/metadata/x509/securetoken@system.gserviceaccount.com";
 
 const engineBus = new EventEmitter();
 
@@ -68,6 +71,143 @@ try {
 }
 
 const FIREBASE_ADMIN_READY = Boolean(db);
+const firebaseTokenCache = {
+  certs: null,
+  expiresAt: 0,
+};
+
+function resolveFirebaseProjectId() {
+  if (process.env.FIREBASE_PROJECT_ID?.trim()) {
+    return process.env.FIREBASE_PROJECT_ID.trim();
+  }
+
+  if (admin.apps.length > 0) {
+    const options = admin.app().options || {};
+    if (typeof options.projectId === "string" && options.projectId.trim()) {
+      return options.projectId.trim();
+    }
+
+    if (typeof options.databaseURL === "string") {
+      const dbMatch = options.databaseURL.match(/https:\/\/([^.]+)-default-rtdb\.firebaseio\.com/i);
+      if (dbMatch?.[1]) {
+        return dbMatch[1];
+      }
+    }
+  }
+
+  try {
+    const firebaseConfigPath = path.join(ROOT, "pwa", "js", "firebase-config.js");
+    const source = fs.readFileSync(firebaseConfigPath, "utf8");
+    const match = source.match(/projectId:\s*"([^"]+)"/);
+    if (match?.[1]) {
+      return match[1].trim();
+    }
+  } catch {
+    // Ignore config parsing failures.
+  }
+
+  return null;
+}
+
+const FIREBASE_PROJECT_ID = resolveFirebaseProjectId();
+const FIREBASE_TOKEN_VERIFICATION_READY = Boolean(FIREBASE_PROJECT_ID);
+
+function decodeBase64Url(input) {
+  const normalized = input.replace(/-/g, "+").replace(/_/g, "/");
+  const padded = normalized + "=".repeat((4 - normalized.length % 4) % 4);
+  return Buffer.from(padded, "base64");
+}
+
+function parseMaxAge(header) {
+  if (!header) return 3600;
+  const match = header.match(/max-age=(\d+)/i);
+  return match ? Math.max(60, parseInt(match[1], 10) || 3600) : 3600;
+}
+
+async function getFirebasePublicCerts() {
+  const nowMs = Date.now();
+  if (firebaseTokenCache.certs && firebaseTokenCache.expiresAt > nowMs) {
+    return firebaseTokenCache.certs;
+  }
+
+  const response = await fetch(FIREBASE_CERTS_URL);
+  if (!response.ok) {
+    throw makeAuthError(503, "Unable to verify your sign-in right now. Please try again.");
+  }
+
+  const certs = await response.json();
+  const maxAge = parseMaxAge(response.headers.get("cache-control"));
+  firebaseTokenCache.certs = certs;
+  firebaseTokenCache.expiresAt = nowMs + maxAge * 1000;
+  return certs;
+}
+
+async function verifyFirebaseTokenWithPublicCerts(token) {
+  if (!FIREBASE_TOKEN_VERIFICATION_READY) {
+    throw makeAuthError(
+      503,
+      "Server auth is not configured. Set FIREBASE_PROJECT_ID or provide firebase-service-key.json."
+    );
+  }
+
+  const parts = token.split(".");
+  if (parts.length !== 3) {
+    throw makeAuthError(401, "Invalid sign-in token.");
+  }
+
+  let header;
+  let payload;
+  try {
+    header = JSON.parse(decodeBase64Url(parts[0]).toString("utf8"));
+    payload = JSON.parse(decodeBase64Url(parts[1]).toString("utf8"));
+  } catch {
+    throw makeAuthError(401, "Invalid sign-in token.");
+  }
+
+  if (header.alg !== "RS256" || !header.kid) {
+    throw makeAuthError(401, "Invalid sign-in token.");
+  }
+
+  const certs = await getFirebasePublicCerts();
+  const cert = certs[header.kid];
+  if (!cert) {
+    firebaseTokenCache.certs = null;
+    firebaseTokenCache.expiresAt = 0;
+    throw makeAuthError(401, "Sign-in token is no longer valid. Please sign in again.");
+  }
+
+  const verifier = createVerify("RSA-SHA256");
+  verifier.update(`${parts[0]}.${parts[1]}`);
+  verifier.end();
+
+  const signature = decodeBase64Url(parts[2]);
+  const verified = verifier.verify(cert, signature);
+  if (!verified) {
+    throw makeAuthError(401, "Invalid sign-in token.");
+  }
+
+  const nowSec = Math.floor(Date.now() / 1000);
+  const expectedIss = `https://securetoken.google.com/${FIREBASE_PROJECT_ID}`;
+  if (
+    payload.aud !== FIREBASE_PROJECT_ID ||
+    payload.iss !== expectedIss ||
+    typeof payload.sub !== "string" ||
+    !payload.sub.trim() ||
+    typeof payload.iat !== "number" ||
+    typeof payload.exp !== "number" ||
+    payload.iat > nowSec + 300 ||
+    payload.exp <= nowSec
+  ) {
+    throw makeAuthError(401, "Sign-in token is invalid or expired.");
+  }
+
+  return {
+    uid: payload.user_id || payload.sub,
+    email: payload.email || null,
+    authType: "firebase",
+    deviceId: null,
+  };
+}
 
 // ── Multer setup ──────────────────────────────────────────────────────────
 const multer = multerPkg.default ?? multerPkg;
@@ -144,23 +284,21 @@ function makeAuthError(status, message) {
 }
 
 async function verifyFirebaseToken(token) {
-  if (!FIREBASE_ADMIN_READY) {
-    throw makeAuthError(
-      503,
-      "Server auth is not configured. Add firebase-service-key.json to enable online jobs."
-    );
+  if (FIREBASE_ADMIN_READY) {
+    try {
+      const decoded = await admin.auth().verifyIdToken(token);
+      return {
+        uid: decoded.uid,
+        email: decoded.email || null,
+        authType: "firebase",
+        deviceId: null,
+      };
+    } catch {
+      throw makeAuthError(401, "Your session expired. Please sign in again.");
+    }
   }
-  try {
-    const decoded = await admin.auth().verifyIdToken(token);
-    return {
-      uid: decoded.uid,
-      email: decoded.email || null,
-      authType: "firebase",
-      deviceId: null,
-    };
-  } catch {
-    throw makeAuthError(401, "Your session expired. Please sign in again.");
-  }
+
+  return verifyFirebaseTokenWithPublicCerts(token);
 }
 
 async function resolveRequestUser(req) {
@@ -200,7 +338,7 @@ async function resolveRequestUser(req) {
   if (!FIREBASE_ADMIN_READY && MODE !== "offline") {
     throw makeAuthError(
       503,
-      "Server auth is not configured. Add firebase-service-key.json to enable online jobs."
+      "Server auth is not configured. Set FIREBASE_PROJECT_ID or provide firebase-service-key.json."
     );
   }
 
@@ -727,7 +865,11 @@ app.get("/api/health", async (_req, res) => {
     node: process.version,
     python: pyVersion,
     cores: os.cpus().length,
-    authConfigured: MODE === "offline" || FIREBASE_ADMIN_READY || ALLOW_INSECURE_LOCAL_AUTH,
+    authConfigured:
+      MODE === "offline" ||
+      FIREBASE_ADMIN_READY ||
+      FIREBASE_TOKEN_VERIFICATION_READY ||
+      ALLOW_INSECURE_LOCAL_AUTH,
   });
 });
 
@@ -1049,5 +1191,17 @@ server.listen(PORT, "0.0.0.0", () => {
   console.log(`   Port  : http://0.0.0.0:${PORT}`);
   console.log(`   PWA   : ${PWA_DIR}`);
   console.log(`   Python: ${PYTHON_BIN} ${WORKER_PY}`);
-  console.log(`   Auth  : ${MODE === "offline" ? "device-local" : FIREBASE_ADMIN_READY ? "firebase-admin" : ALLOW_INSECURE_LOCAL_AUTH ? "insecure-local-override" : "disabled"}\n`);
+  console.log(
+    `   Auth  : ${
+      MODE === "offline"
+        ? "device-local"
+        : FIREBASE_ADMIN_READY
+          ? "firebase-admin"
+          : FIREBASE_TOKEN_VERIFICATION_READY
+            ? `firebase-public-certs (${FIREBASE_PROJECT_ID})`
+            : ALLOW_INSECURE_LOCAL_AUTH
+              ? "insecure-local-override"
+              : "disabled"
+    }\n`
+  );
 });
