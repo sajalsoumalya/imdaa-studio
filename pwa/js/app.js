@@ -913,9 +913,10 @@ function generateJobSummary() {
     const area = document.getElementById("jobSummaryArea");
     if (!area) return;
     
+    const thresholdVal = document.getElementById("inputThreshold")?.value || 50;
     const vars = [...variantGrid.querySelectorAll(".variant-chip.selected")].map(c => c.dataset.fv);
     const filterText = spatialFilters.length > 0 
-        ? `${spatialFilters.length} points within ${distanceThreshold}km` 
+        ? `${spatialFilters.length} points within ${thresholdVal}km` 
         : "None (Global)";
     
     area.innerHTML = `

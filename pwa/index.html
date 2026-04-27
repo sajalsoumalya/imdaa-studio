@@ -271,6 +271,14 @@
                 </div>
               </div>
               <div class="variant-grid" id="variantGrid"></div>
+
+              <div style="margin-top: 18px;">
+                <label for="outputNameInput" class="input-label">OUTPUT CSV NAME</label>
+                <input id="outputNameInput" type="text" placeholder="example_output.csv" class="tui-input" style="width: 100%;">
+                <div style="font-size:0.65rem; color: var(--text-3); margin-top:6px;">
+                  Defaults to the source ZIP name. You can rename it before conversion.
+                </div>
+              </div>
               
               <div id="homeStep3Action" class="hidden" style="margin-top: 20px; border-top: 1px solid var(--border); padding-top: 20px;">
                 <button class="btn btn-primary" onclick="homeWizard.next()" style="width: 100%; justify-content: center; gap: 8px;">
@@ -345,11 +353,6 @@
 
               <div id="jobSummaryArea" style="background: rgba(0,0,0,0.2); border: 1px solid var(--border); border-radius: 8px; padding: 16px; font-family: 'JetBrains Mono', monospace; font-size: 0.8rem; line-height: 1.6;">
                 <!-- Populated by JS -->
-              </div>
-
-              <div style="margin-top: 18px;">
-                <label for="outputNameInput" class="input-label">OUTPUT CSV NAME</label>
-                <input id="outputNameInput" type="text" placeholder="example_output.csv" class="tui-input" style="width: 100%;">
               </div>
 
               <div style="margin-top: 24px; display:flex; align-items:center; justify-content:space-between;">
