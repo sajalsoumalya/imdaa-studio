@@ -238,12 +238,9 @@ async function verifyFirebaseTokenWithPublicCerts(token) {
   };
 }
 
-const multer = require("multer");
-const path = require("path");
-
-const storage = multer.diskStorage({
+const storage = multerPkg.diskStorage({
   destination: function (req, file, cb) {
-    cb(null, "/app/app/uploads");
+    cb(null, UPLOAD_DIR);
   },
   filename: function (req, file, cb) {
     const safeName = file.originalname.replace(/[^\w.-]/g, "_");
@@ -251,10 +248,15 @@ const storage = multer.diskStorage({
   },
 });
 
-const upload = multer({
+const upload = multerPkg.default ? multerPkg.default({
   storage,
   limits: {
-    fileSize: 100 * 1024 * 1024 * 1024, // 100GB (Matches your storage disk)
+    fileSize: 100 * 1024 * 1024 * 1024, // 100GB
+  },
+}) : multerPkg({
+  storage,
+  limits: {
+    fileSize: 100 * 1024 * 1024 * 1024,
   },
 });
 
