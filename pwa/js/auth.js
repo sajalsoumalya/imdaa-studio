@@ -104,5 +104,6 @@ auth.onAuthStateChanged((user) => {
     } else {
         // Logged Out
         authModal.classList.add("show");
+        window.dispatchEvent(new CustomEvent("user-logout"));
     }
 });

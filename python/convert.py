@@ -218,7 +218,11 @@ def peek_components(zip_path: str) -> list:
             tmp_path = None
             try:
                 with zf.open(nc_name) as f:
-                    tmp = tempfile.NamedTemporaryFile(suffix=".nc", delete=False)
+                    tmp = tempfile.NamedTemporaryFile(
+                        suffix=".nc",
+                        delete=False,
+                        dir=str(TEMP_DIR),
+                    )
                     tmp.write(f.read())
                     tmp.close()
                     tmp_path = tmp.name
@@ -402,7 +406,11 @@ def convert_imdaa(zip_path: str, output_csv: str,
             tmp_path = None
             try:
                 with zf.open(nc_name) as f:
-                    tmp = tempfile.NamedTemporaryFile(suffix=".nc", delete=False)
+                    tmp = tempfile.NamedTemporaryFile(
+                        suffix=".nc",
+                        delete=False,
+                        dir=str(TEMP_DIR),
+                    )
                     tmp.write(f.read())
                     tmp.close()
                     tmp_path = tmp.name
@@ -424,66 +432,90 @@ def convert_imdaa(zip_path: str, output_csv: str,
     emit("diagnostic", columns=expect_cols, rows=diag_rows)
 
     # ── Main processing loop (Parallel) ───────────────────────────────────────
-    csv_written = False
-    header_cols: list = []
-    error_log:   list = []
-    
-    # We use a ProcessPool for true parallel CPU/Memory isolation
-    # NetCDF4/HDF5 is NOT thread-safe, so separate processes are required.
-    with ProcessPoolExecutor(max_workers=max(1, int(threads))) as executor:
-        future_to_ts = {
-            executor.submit(process_ts_chunk, tk, ts_map[tk], sel_fvs, str(zip_path)): tk 
-            for tk in all_ts
-        }
-        
-        for i, future in enumerate(as_completed(future_to_ts)):
-            ts_key = future_to_ts[future]
-            try:
-                merged, errors = future.result()
-                if errors: error_log.extend(errors)
-                
-                if merged is not None:
-                    # On the very first successful chunk, establish the column order
-                    if not header_cols:
-                        header_cols = list(merged.columns)
-                    
-                    if not csv_written:
-                        # Write with header
-                        merged.to_csv(output_csv, index=False, mode="w", header=True)
-                        csv_written = True
-                    else:
-                        # Align existing chunk to the established header before appending
-                        merged = merged.reindex(columns=header_cols)
-                        merged.to_csv(output_csv, index=False, mode="a", header=False)
-                
-                del merged
-            except Exception as exc:
-                error_log.append(f"ts={ts_key}: Future error — {exc}")
+    error_log: list = []
+    chunk_dir = Path(tempfile.mkdtemp(prefix="chunk_frames_", dir=str(TEMP_DIR)))
+    chunk_files: dict[str, Path] = {}
+    present_key_cols: set[str] = set()
+    discovered_value_cols: set[str] = set()
 
-            emit("progress",
-                 done=i + 1,
-                 total=total_ts,
-                 percent=round((i + 1) / total_ts * 100, 1),
-                 ts_key=ts_key)
+    try:
+        # We use a ProcessPool for true parallel CPU/Memory isolation.
+        # NetCDF4/HDF5 is not thread-safe, so separate processes are required.
+        with ProcessPoolExecutor(max_workers=max(1, int(threads))) as executor:
+            future_to_ts = {
+                executor.submit(process_ts_chunk, tk, ts_map[tk], sel_fvs, str(zip_path)): tk
+                for tk in all_ts
+            }
 
-    # ── Summary ───────────────────────────────────────────────────────────────
-    if csv_written:
-        emit("done",
-             output=str(output_csv),
-             columns=header_cols,
-             expected_columns=expect_cols,
-             errors=error_log,
-             message="Conversion complete.")
-        return {
-            "success": True,
-            "output": str(output_csv),
-            "columns": header_cols,
-            "errors": error_log,
-        }
-    else:
+            for i, future in enumerate(as_completed(future_to_ts)):
+                ts_key = future_to_ts[future]
+                merged = None
+                try:
+                    merged, errors = future.result()
+                    if errors:
+                        error_log.extend(errors)
+
+                    if merged is not None:
+                        present_key_cols.update(c for c in KEY_COORDS if c in merged.columns)
+                        discovered_value_cols.update(
+                            c for c in merged.columns if c not in KEY_COORDS
+                        )
+
+                        chunk_path = chunk_dir / f"{safe_col(ts_key) or 'chunk'}.pkl"
+                        merged.to_pickle(chunk_path)
+                        chunk_files[ts_key] = chunk_path
+                except Exception as exc:
+                    error_log.append(f"ts={ts_key}: Future error — {exc}")
+
+                emit("progress",
+                     done=i + 1,
+                     total=total_ts,
+                     percent=round((i + 1) / total_ts * 100, 1),
+                     ts_key=ts_key)
+
+        header_cols = (
+            [c for c in KEY_COORDS if c in present_key_cols]
+            + sorted(discovered_value_cols)
+        )
+
+        csv_written = False
+        output_csv.parent.mkdir(parents=True, exist_ok=True)
+
+        for ts_key in all_ts:
+            chunk_path = chunk_files.get(ts_key)
+            if not chunk_path:
+                continue
+
+            frame = pd.read_pickle(chunk_path)
+            frame = frame.reindex(columns=header_cols)
+            frame.to_csv(
+                output_csv,
+                index=False,
+                mode="w" if not csv_written else "a",
+                header=not csv_written,
+            )
+            csv_written = True
+
+        # ── Summary ───────────────────────────────────────────────────────────
+        if csv_written:
+            emit("done",
+                 output=str(output_csv),
+                 columns=header_cols,
+                 expected_columns=expect_cols,
+                 errors=error_log,
+                 message="Conversion complete.")
+            return {
+                "success": True,
+                "output": str(output_csv),
+                "columns": header_cols,
+                "errors": error_log,
+            }
+
         emit("error", message="No data written. Check diagnostic output.", errors=error_log)
         return {
             "success": False,
             "error": "No data written.",
             "errors": error_log,
         }
+    finally:
+        shutil.rmtree(chunk_dir, ignore_errors=True)

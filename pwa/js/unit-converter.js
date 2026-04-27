@@ -25,65 +25,67 @@
 
     // ── Load from My Requests ───────────────────────────────────────────────
     btnLoadMyFiles.addEventListener("click", async () => {
-        // We assume currentUser is available in global window scope from auth.js
         if (!window.currentUser) {
             return window.toast ? window.toast("Please sign in to access your files.", "warn") : alert("Please sign in.");
         }
 
-        const db = firebase.database();
-        const snap = await db.ref(`jobs/${window.currentUser.uid}`).once('value');
-        const jobs = snap.val();
+        try {
+            const res = await window.apiFetch("/api/files");
+            if (!res.ok) throw new Error((await res.json()).error || "Failed to load files.");
+            const data = await res.json();
+            const jobs = data.files || [];
 
-        if (!jobs) {
-            return window.toast ? window.toast("No processed files found in your requests.", "info") : alert("No files found.");
-        }
+            if (!jobs.length) {
+                return window.toast ? window.toast("No processed files found in your requests.", "info") : alert("No files found.");
+            }
 
-        const doneJobs = Object.entries(jobs).filter(([id, j]) => j.status === 'done');
-        if (doneJobs.length === 0) {
-            return window.toast ? window.toast("You don't have any completed processed files yet.", "info") : alert("No completed files.");
-        }
+            const doneJobs = jobs.filter(job => job.status === "done" && job.hasCsv);
+            if (doneJobs.length === 0) {
+                return window.toast ? window.toast("You don't have any completed processed files yet.", "info") : alert("No completed files.");
+            }
 
-        unitMyFilesList.innerHTML = doneJobs.map(([id, job]) => `
-            <div class="my-file-item" data-id="${id}" data-name="${job.filename || 'Processed_Data.csv'}" 
-                 style="padding: 14px 20px; border-bottom: 1px solid var(--glass-border); cursor: pointer; display: flex; align-items: center; gap: 14px; transition: background 0.2s ease;">
-                <div style="width: 40px; height: 40px; background: hsla(214, 100%, 60%, 0.1); border-radius: 12px; display: flex; align-items: center; justify-content: center; font-size: 1.2rem;">📊</div>
-                <div style="flex: 1;">
-                    <div style="font-size: 0.9rem; font-weight: 700; color: #fff;">${job.filename || 'Processed_Data.csv'}</div>
-                    <div style="font-size: 0.72rem; color: var(--text-3); font-weight: 500;">Processed ${new Date(job.timestamp).toLocaleDateString()}</div>
+            unitMyFilesList.innerHTML = doneJobs.map(job => `
+                <div class="my-file-item" data-id="${job.id}" data-name="${job.filename || 'Processed_Data.csv'}" 
+                     style="padding: 14px 20px; border-bottom: 1px solid var(--glass-border); cursor: pointer; display: flex; align-items: center; gap: 14px; transition: background 0.2s ease;">
+                    <div style="width: 40px; height: 40px; background: hsla(214, 100%, 60%, 0.1); border-radius: 12px; display: flex; align-items: center; justify-content: center; font-size: 1.2rem;">📊</div>
+                    <div style="flex: 1;">
+                        <div style="font-size: 0.9rem; font-weight: 700; color: #fff;">${job.filename || 'Processed_Data.csv'}</div>
+                        <div style="font-size: 0.72rem; color: var(--text-3); font-weight: 500;">Processed ${new Date(job.updatedAt || job.timestamp).toLocaleDateString()}</div>
+                    </div>
+                    <div style="color: var(--accent); font-size: 0.8rem; font-weight: 700;">FETCH</div>
                 </div>
-                <div style="color: var(--accent); font-size: 0.8rem; font-weight: 700;">FETCH</div>
-            </div>
-        `).join("");
+            `).join("");
 
-        unitMyFilesList.classList.remove("hidden");
+            unitMyFilesList.classList.remove("hidden");
 
-        // Add listeners to items
-        unitMyFilesList.querySelectorAll(".my-file-item").forEach(item => {
-            item.addEventListener("click", async () => {
-                const jobId = item.dataset.id;
-                const fileName = item.dataset.name.replace('.zip', '') + '.csv';
-                unitMyFilesList.classList.add("hidden");
-                
-                window.toast && window.toast(`Loading ${fileName}...`, "info");
-
-                try {
-                    // Fetch directly from server API
-                    const apiBase = window.currentMode === "offline" ? "http://localhost:3000" : "";
-                    const res = await fetch(`${apiBase}/api/download/${jobId}/${fileName}`);
-                    if (!res.ok) throw new Error("Failed to fetch file from server.");
+            // Add listeners to items
+            unitMyFilesList.querySelectorAll(".my-file-item").forEach(item => {
+                item.addEventListener("click", async () => {
+                    const jobId = item.dataset.id;
+                    const fileName = item.dataset.name.replace(".zip", "") + ".csv";
+                    unitMyFilesList.classList.add("hidden");
                     
-                    const text = await res.text();
-                    ufcName.textContent = fileName;
-                    unitFileChosen.classList.remove("hidden");
-                    unitDropZone.classList.add("hidden");
-                    btnLoadMyFiles.classList.add("hidden");
-                    
-                    parseCSV(text);
-                } catch (err) {
-                    window.toast && window.toast(err.message, "error");
-                }
+                    window.toast && window.toast(`Loading ${fileName}...`, "info");
+
+                    try {
+                        const res = await window.apiFetch(`/api/download/${jobId}/${encodeURIComponent(fileName)}`);
+                        if (!res.ok) throw new Error((await res.json()).error || "Failed to fetch file from server.");
+                        
+                        const text = await res.text();
+                        ufcName.textContent = fileName;
+                        unitFileChosen.classList.remove("hidden");
+                        unitDropZone.classList.add("hidden");
+                        btnLoadMyFiles.classList.add("hidden");
+                        
+                        parseCSV(text);
+                    } catch (err) {
+                        window.toast && window.toast(err.message, "error");
+                    }
+                });
             });
-        });
+        } catch (err) {
+            window.toast && window.toast(err.message, "error");
+        }
     });
 
     // Conversion Registry
@@ -288,10 +290,9 @@
     // Global API for File Manager integration
     window.loadRemoteCsvForUnits = async function(jobId, filename) {
         try {
-            const apiBase = window.currentMode === "offline" ? "http://localhost:3000" : "";
-            const cleanName = (filename || "data").replace('.zip', '') + '.csv';
-            const res = await fetch(`${apiBase}/api/download/${jobId}/${cleanName}`);
-            if (!res.ok) throw new Error("Failed to fetch CSV.");
+            const cleanName = (filename || "data").replace(".zip", "") + ".csv";
+            const res = await window.apiFetch(`/api/download/${jobId}/${encodeURIComponent(cleanName)}`);
+            if (!res.ok) throw new Error((await res.json()).error || "Failed to fetch CSV.");
             
             const text = await res.text();
             ufcName.textContent = cleanName;

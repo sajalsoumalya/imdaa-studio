@@ -16,11 +16,11 @@ let currentMode = "online";
 let jobId       = null;
 let selectedFile = null;
 
-// Firebase Context
-const getDB = () => firebase.database();
 let currentUser = null;
-let activeJobRef = null;
 let localSocket = null;
+let jobsPollTimer = null;
+let joinedJobRooms = new Set();
+let dashboardJobs = {};
 
 // Unique Device ID for Offline Mode Download Guard
 let deviceId = localStorage.getItem("imdaa_device_id");
@@ -95,6 +95,8 @@ const fmQuotaBar      = $("fmQuotaBar");
 const fmTabProcessed  = $("fmTabProcessed");
 const fmTabUploaded   = $("fmTabUploaded");
 
+window.currentMode = currentMode;
+
 // ── Routing Module ───────────────────────────────────────────────────────
 const ROUTE_MAP = {
     "/":          "pageHome",
@@ -123,6 +125,9 @@ function handleRouting(path) {
     // Load file manager data when navigating to Files
     if (pageId === "pageFiles" && currentUser) {
         loadFileManager();
+    }
+    if (pageId === "pageRequests" && currentUser) {
+        refreshJobs({ quiet: true });
     }
 
     window.scrollTo({ top: 0, behavior: "smooth" });
@@ -159,23 +164,6 @@ if (btnGoToRequests) {
     });
 }
 
-// ── User State ────────────────────────────────────────────────────────────
-window.addEventListener("user-ready", (e) => {
-    currentUser = e.detail;
-    window.currentUser = currentUser;
-    if ($("accEmail")) $("accEmail").textContent = currentUser.email;
-    
-    // Connect socket for dashboard commands
-    if (!localSocket || !localSocket.connected) connectSocket("global_sync");
-
-    // Listen to user's job feed
-    getDB().ref("jobs/" + currentUser.uid).on("value", snapshot => {
-        const data = snapshot.val();
-        renderDashboard(data);
-        updateTrackBanner(data);
-    });
-});
-
 // ── Utilities ─────────────────────────────────────────────────────────────
 function fmtSize(bytes) {
   if (!bytes || bytes === 0) return "0 B";
@@ -197,6 +185,130 @@ function toast(msg, type = "info", dur = 4000) {
   el.textContent = msg;
   toastWrap.appendChild(el);
   setTimeout(() => { el.style.opacity = "0"; setTimeout(() => el.remove(), 400); }, dur);
+}
+
+window.toast = toast;
+
+function getJobList() {
+  return Object.values(dashboardJobs).sort((a, b) => (b.updatedAt || b.timestamp || 0) - (a.updatedAt || a.timestamp || 0));
+}
+
+function setJobStore(jobs) {
+  dashboardJobs = {};
+  jobs.forEach(job => {
+    if (job && job.id) dashboardJobs[job.id] = job;
+  });
+  refreshJobViews();
+}
+
+function upsertJob(job) {
+  if (!job || !job.id) return;
+  dashboardJobs[job.id] = { ...(dashboardJobs[job.id] || {}), ...job };
+  refreshJobViews();
+}
+
+function removeJobFromStore(id) {
+  if (!id || !dashboardJobs[id]) return;
+  delete dashboardJobs[id];
+  refreshJobViews();
+}
+
+function refreshJobViews() {
+  renderDashboard(dashboardJobs);
+  updateTrackBanner(dashboardJobs);
+  renderFileManager();
+}
+
+async function buildAuthHeaders(extra = {}) {
+  const headers = new Headers(extra);
+  headers.set("x-device", deviceId);
+
+  const firebaseUser = firebase?.auth?.().currentUser;
+  if (firebaseUser) {
+    const token = await firebaseUser.getIdToken();
+    if (token) headers.set("Authorization", `Bearer ${token}`);
+  }
+
+  return headers;
+}
+
+async function apiFetch(url, options = {}) {
+  const target = url.startsWith("http") ? url : `${API_BASE}${url}`;
+  const headers = await buildAuthHeaders(options.headers || {});
+  return fetch(target, { ...options, headers });
+}
+
+window.apiFetch = apiFetch;
+
+async function refreshJobs({ quiet = true } = {}) {
+  if (!currentUser) return;
+
+  try {
+    const res = await apiFetch("/api/files");
+    if (!res.ok) {
+      const payload = await res.json().catch(() => ({}));
+      throw new Error(payload.error || "Failed to load jobs.");
+    }
+    const data = await res.json();
+    setJobStore(data.files || []);
+  } catch (err) {
+    console.error("Job refresh failed:", err);
+    if (!quiet) toast(err.message, "error");
+  }
+}
+
+function startJobsPolling() {
+  if (jobsPollTimer) clearInterval(jobsPollTimer);
+  jobsPollTimer = setInterval(() => {
+    const hasActiveJobs = getJobList().some(job =>
+      ["uploaded", "peeking", "peeked", "converting"].includes(job.status)
+    );
+    if (hasActiveJobs) {
+      refreshJobs({ quiet: true });
+    }
+  }, 5000);
+}
+
+// ── User State ────────────────────────────────────────────────────────────
+async function activateUserSession(user) {
+  if (!user) return;
+  currentUser = user;
+  window.currentUser = currentUser;
+  if ($("accEmail")) $("accEmail").textContent = currentUser.email;
+
+  await connectSocket();
+  await refreshJobs({ quiet: false });
+  startJobsPolling();
+}
+
+window.addEventListener("user-ready", async (e) => {
+  await activateUserSession(e.detail);
+});
+
+window.addEventListener("user-logout", () => {
+  currentUser = null;
+  window.currentUser = null;
+  dashboardJobs = {};
+  if (jobsPollTimer) {
+    clearInterval(jobsPollTimer);
+    jobsPollTimer = null;
+  }
+  if (localSocket) {
+    localSocket.disconnect();
+    localSocket = null;
+    joinedJobRooms = new Set();
+  }
+  refreshJobViews();
+});
+
+async function syncCurrentAuthSession() {
+  const firebaseUser = firebase?.auth?.().currentUser;
+  if (firebaseUser) {
+    await activateUserSession({
+      uid: firebaseUser.uid,
+      email: firebaseUser.email,
+    });
+  }
 }
 
 // ── Log Panel (TUI Console) ──────────────────────────────────────────────
@@ -255,6 +367,7 @@ function showCard(card) {
 
 async function setMode(m) {
   currentMode = m;
+  window.currentMode = currentMode;
   modeOnline.classList.toggle("active", m === "online");
   modeOffline.classList.toggle("active", m === "offline");
   API_BASE = m === "offline" ? LOCAL_API : CLOUD_API;
@@ -283,6 +396,11 @@ async function setMode(m) {
     if (localStatus) localStatus.textContent = "[ READY_FOR_UPLINK ]";
     addLog("CONNECTED TO CLOUD STATION", "info");
   }
+
+  if (currentUser) {
+    await connectSocket(jobId);
+    await refreshJobs({ quiet: true });
+  }
 }
 
 btnCheckAgain.addEventListener("click", () => setMode("offline"));
@@ -290,34 +408,74 @@ modeOnline.addEventListener("click",  () => setMode("online"));
 modeOffline.addEventListener("click", () => setMode("offline"));
 
 // ── Socket.IO ─────────────────────────────────────────────────────────────
-function connectSocket(id) {
+function joinJobRoom(id) {
+  if (!localSocket || !localSocket.connected || !id || joinedJobRooms.has(id)) return;
+  localSocket.emit("join_job", id);
+  joinedJobRooms.add(id);
+}
+
+async function connectSocket(id) {
   const socketUrl = currentMode === "offline" ? LOCAL_API : window.location.origin;
-  
-  if (localSocket && localSocket.connected && localSocket.io.uri === socketUrl) {
-      if (id) localSocket.emit("join", id);
-      return;
+  const auth = { deviceId };
+
+  const firebaseUser = firebase?.auth?.().currentUser;
+  if (firebaseUser) {
+    auth.token = await firebaseUser.getIdToken();
   }
 
-  if (localSocket) localSocket.disconnect();
+  if (localSocket && localSocket.connected && localSocket.io.uri === socketUrl) {
+    if (id) joinJobRoom(id);
+    return;
+  }
 
-  localSocket = io(socketUrl);
-  
+  if (localSocket) {
+    localSocket.disconnect();
+    joinedJobRooms = new Set();
+  }
+
+  localSocket = io(socketUrl, {
+    auth,
+    transports: ["websocket", "polling"],
+  });
+
   localSocket.on("connect", () => {
-      if (id) localSocket.emit("join", id);
+    const roomsToRejoin = [...joinedJobRooms];
+    joinedJobRooms = new Set();
+    addLog("REALTIME_LINK_ACTIVE", "success");
+    roomsToRejoin.forEach(joinJobRoom);
+    if (id) joinJobRoom(id);
   });
 
-  localSocket.on("info",      evt => addLog(evt.message, "info"));
-  localSocket.on("error",     evt => { addLog(evt.message, "error"); toast(evt.message, "error"); });
-  localSocket.on("peek_result", evt => renderPeekTable(evt.rows));
-  localSocket.on("progress",  evt => {
-      // Logic removed: Server handles DB updates for status/progress.
-      // We only need to ensure the local UI is responsive if needed, 
-      // but renderDashboard is already listening to the DB.
+  localSocket.on("connect_error", err => {
+    addLog(err.message || "Realtime connection failed", "error");
   });
-  localSocket.on("done",  evt => {
-      // Logic removed: Server handles the transition to 'done'.
-      addLog("CONVERSION_COMPLETE", "success");
-      toast("✅ Conversion complete! Check My Requests for your CSV.", "success", 6000);
+
+  localSocket.on("info", evt => {
+    if (evt?.message) addLog(evt.message, "info");
+  });
+
+  localSocket.on("error", evt => {
+    if (!evt?.message) return;
+    addLog(evt.message, "error");
+    toast(evt.message, "error");
+  });
+
+  localSocket.on("job_update", job => {
+    upsertJob(job);
+  });
+
+  localSocket.on("job_removed", evt => {
+    if (evt?.id) removeJobFromStore(evt.id);
+  });
+
+  localSocket.on("peek_result", evt => {
+    if (evt?.rows) renderPeekTable(evt.rows);
+  });
+
+  localSocket.on("done", () => {
+    addLog("CONVERSION_COMPLETE", "success");
+    toast("Conversion complete. Check My Requests or Files for your CSV.", "success", 6000);
+    refreshJobs({ quiet: true });
   });
 }
 
@@ -361,39 +519,40 @@ function handleFile(file) {
 
 async function uploadFile(file) {
   return new Promise((resolve, reject) => {
-    const formData = new FormData();
-    formData.append("file", file);
+    (async () => {
+      const formData = new FormData();
+      formData.append("file", file);
 
-    const xhr = new XMLHttpRequest();
-    xhr.open("POST", `${API_BASE}/api/upload`);
+      const xhr = new XMLHttpRequest();
+      xhr.open("POST", `${API_BASE}/api/upload`);
 
-    if (currentUser) xhr.setRequestHeader("x-uid", currentUser.uid);
-    xhr.setRequestHeader("x-filename", file.name);
-    xhr.setRequestHeader("x-device", deviceId);
+      const headers = await buildAuthHeaders({ "x-filename": file.name });
+      headers.forEach((value, key) => xhr.setRequestHeader(key, value));
 
-    if (uploadProgress) uploadProgress.classList.remove("hidden");
-    if (btnPeek) btnPeek.disabled = true;
+      if (uploadProgress) uploadProgress.classList.remove("hidden");
+      if (btnPeek) btnPeek.disabled = true;
 
-    xhr.upload.onprogress = (e) => {
-      if (e.lengthComputable) {
-        const pct = Math.round((e.loaded / e.total) * 100);
-        if (uploadBar) uploadBar.style.width = `${pct}%`;
-        if (uploadPctText) uploadPctText.textContent = `${pct}%`;
-      }
-    };
+      xhr.upload.onprogress = (e) => {
+        if (e.lengthComputable) {
+          const pct = Math.round((e.loaded / e.total) * 100);
+          if (uploadBar) uploadBar.style.width = `${pct}%`;
+          if (uploadPctText) uploadPctText.textContent = `${pct}%`;
+        }
+      };
 
-    xhr.onload = () => {
-      if (xhr.status >= 200 && xhr.status < 300) {
-        try { resolve(JSON.parse(xhr.responseText)); }
-        catch (e) { reject(new Error("Invalid server response")); }
-      } else {
-        try { reject(new Error(JSON.parse(xhr.responseText || "{}").error || "Upload failed")); }
-        catch (e) { reject(new Error(`Server error: ${xhr.status}`)); }
-      }
-    };
+      xhr.onload = () => {
+        if (xhr.status >= 200 && xhr.status < 300) {
+          try { resolve(JSON.parse(xhr.responseText)); }
+          catch (_e) { reject(new Error("Invalid server response")); }
+        } else {
+          try { reject(new Error(JSON.parse(xhr.responseText || "{}").error || "Upload failed")); }
+          catch (_e) { reject(new Error(`Server error: ${xhr.status}`)); }
+        }
+      };
 
-    xhr.onerror = () => reject(new Error("Network connection lost"));
-    xhr.send(formData);
+      xhr.onerror = () => reject(new Error("Network connection lost"));
+      xhr.send(formData);
+    })().catch(err => reject(err));
   });
 }
 
@@ -415,27 +574,29 @@ btnPeek.addEventListener("click", async () => {
     if (!upData.jobId) throw new Error(upData.error || "Upload failed.");
 
     jobId = upData.jobId;
+    if (upData.job) upsertJob(upData.job);
     
     if (uploadProgress) uploadProgress.classList.add("hidden");
     if (fileChosen) fileChosen.classList.add("hidden");
     if (dropZone) dropZone.classList.add("hidden");
 
-    connectSocket(jobId);
+    await connectSocket(jobId);
 
-    const headers = {};
-    if (currentUser) headers["x-uid"] = currentUser.uid;
-
-    const pkRes = await fetch(`${API_BASE}/api/peek/${jobId}`, { 
-        method: "POST",
-        headers: headers
-    });
-    if (!pkRes.ok) throw new Error("Peek request failed.");
+    const pkRes = await apiFetch(`/api/peek/${jobId}`, { method: "POST" });
+    if (!pkRes.ok) {
+      const payload = await pkRes.json().catch(() => ({}));
+      throw new Error(payload.error || "Peek request failed.");
+    }
     addLog("Analyzing archive components…", "info");
+    refreshJobs({ quiet: true });
 
   } catch (err) {
     toast(err.message, "error");
     addLog(err.message, "error");
   } finally {
+    if (uploadProgress) uploadProgress.classList.add("hidden");
+    if (uploadBar) uploadBar.style.width = "0%";
+    if (uploadPctText) uploadPctText.textContent = "0%";
     btnPeek.disabled = false;
   }
 });
@@ -523,34 +684,23 @@ btnConvert.addEventListener("click", async () => {
   btnConvert.disabled = true;
   if (convertSpinner) convertSpinner.style.display = "inline-block";
 
-  connectSocket(jobId);
+  await connectSocket(jobId);
 
   try {
-    const headers = { "Content-Type": "application/json" };
-    if (currentUser) headers["x-uid"] = currentUser.uid;
-
-    const res = await fetch(`${API_BASE}/api/convert/${jobId}`, {
+    const res = await apiFetch(`/api/convert/${jobId}`, {
       method: "POST",
-      headers,
+      headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ 
         variants: selectedVariants,
         threads: parseInt(threadRange.value)
       })
     });
     if (!res.ok) throw new Error((await res.json()).error || "Convert request failed.");
+    const payload = await res.json().catch(() => ({}));
+    if (payload.job) upsertJob(payload.job);
 
     addLog(`INIT_TRANSFORM [ID:${jobId.slice(0,8)}]`, "info");
     addLog(`THREADS_ALLOCATED: ${threadRange.value}`, "info");
-
-    // Update Firebase immediately
-    if (currentUser && jobId) {
-        getDB().ref(`jobs/${currentUser.uid}/${jobId}`).update({
-            status: "converting",
-            timestamp: Date.now(),
-            filename: selectedFile ? selectedFile.name : "Active Job",
-            mode: currentMode
-        });
-    }
 
     // Show confirmation and auto-redirect
     [cardUpload, cardPeek, cardVariants].forEach(c => c.classList.add("hidden"));
@@ -568,6 +718,7 @@ btnConvert.addEventListener("click", async () => {
         addLog("SYSTEM_IDLE", "info");
         navigateTo("pageRequests", "/requests");
     }, 2500);
+    refreshJobs({ quiet: true });
 
   } catch (err) {
     toast(err.message, "error");
@@ -594,12 +745,12 @@ function updateTrackBanner(jobsData) {
     if (!jobsData || !trackBanner) return;
     
     const activeJobs = Object.entries(jobsData)
-        .filter(([, j]) => j.status === "converting" || j.status === "uploaded")
+        .filter(([, j]) => ["uploaded", "peeking", "peeked", "converting"].includes(j.status))
         .length;
     
     if (activeJobs > 0) {
         trackBanner.classList.remove("hidden");
-        trackBannerSub.textContent = `${activeJobs} active job${activeJobs > 1 ? 's' : ''} running on our servers.`;
+        trackBannerSub.textContent = `${activeJobs} active job${activeJobs > 1 ? "s" : ""} currently processing.`;
     } else {
         trackBanner.classList.add("hidden");
     }
@@ -632,10 +783,10 @@ function renderDashboard(jobsData) {
     }
     if (reqEmpty) reqEmpty.style.display = "none";
 
-    const jobs = Object.entries(jobsData).sort((a, b) => (b[1].timestamp || 0) - (a[1].timestamp || 0));
+    const jobs = Object.entries(jobsData).sort((a, b) => (b[1].updatedAt || b[1].timestamp || 0) - (a[1].updatedAt || a[1].timestamp || 0));
     
     let totalBytes = 0;
-    jobs.forEach(([, j]) => { if (j.status === 'done' && j.size) totalBytes += j.size; });
+    jobs.forEach(([, j]) => { totalBytes += j.totalSize || 0; });
     updateQuotaBar(totalBytes);
 
     if (!globalJobFeed) return;
@@ -644,13 +795,17 @@ function renderDashboard(jobsData) {
       const isComplete = job.status === 'done';
       const isCancelled = job.status === 'cancelled';
       const isError = job.status === 'error';
-      const isActive = job.status === 'converting';
+      const isConverting = job.status === 'converting';
+      const isPeeking = job.status === 'peeking';
+      const isPeeked = job.status === 'peeked';
+      const isActive = isConverting || isPeeking;
       const isUploaded = job.status === 'uploaded';
       const isOffline  = job.mode === 'offline';
       const canDownload = !isOffline || job.deviceId === deviceId;
 
-      const statusIcon = isComplete ? '✅' : isActive ? '⚙️' : isCancelled ? '❌' : isError ? '⚠️' : isUploaded ? '📦' : '⏳';
+      const statusIcon = isComplete ? '✅' : isConverting ? '⚙️' : isPeeking ? '🔍' : isPeeked ? '🧪' : isCancelled ? '❌' : isError ? '⚠️' : isUploaded ? '📦' : '⏳';
       const statusBadge = isComplete ? 'badge-green' : isActive ? 'badge-blue' : isCancelled ? 'badge-red' : isError ? 'badge-red' : 'badge-orange';
+      const progressLabel = isPeeking ? 'ANALYZING' : isConverting ? 'CONVERTING' : 'UPLOADED';
 
       return `
       <div class="job-item">
@@ -670,8 +825,8 @@ function renderDashboard(jobsData) {
             <div style="width: ${job.percent || 0}%; height: 100%; background: var(--accent); transition: width 0.4s ease;"></div>
           </div>
           <div style="display: flex; justify-content: space-between; font-size: 0.65rem; color: var(--text-3);">
-            <span>CONVERTING</span>
-            <span>${job.percent || 0}%</span>
+            <span>${progressLabel}</span>
+            <span>${job.total ? `${job.percent || 0}%` : 'WORKING'}</span>
           </div>
         ` : ''}
 
@@ -679,8 +834,8 @@ function renderDashboard(jobsData) {
           ${isActive ? `
             <button class="btn-icon cancel" title="Cancel" onclick="controlJob('${id}', 'cancel')">✕ Cancel</button>
           ` : ''}
-          ${isUploaded ? `
-            <button class="btn-icon cancel" title="Cancel Upload" onclick="controlJob('${id}', 'cancel')">✕ Cancel</button>
+          ${isUploaded || isPeeked ? `
+            <button class="btn-icon cancel" title="Delete" onclick="deleteJob('${id}')">🗑️ Remove</button>
           ` : ''}
           ${isComplete ? `
             ${canDownload ? 
@@ -688,7 +843,7 @@ function renderDashboard(jobsData) {
                `<span style="font-size:0.65rem; color:var(--text-3);">Remote Device</span>`
             }
           ` : ''}
-          ${(isComplete || isCancelled || isError || isUploaded) ? `
+          ${(isComplete || isCancelled || isError) ? `
             <button class="btn-icon cancel" title="Delete" onclick="deleteJob('${id}')" style="margin-left: auto;">🗑️</button>
           ` : ''}
         </div>
@@ -697,35 +852,53 @@ function renderDashboard(jobsData) {
 }
 
 // ── Job Actions ───────────────────────────────────────────────────────────
-window.controlJob = (id, cmd) => {
-    if (currentUser) {
-        getDB().ref(`jobs/${currentUser.uid}/${id}`).update({ command: cmd });
+window.controlJob = async (id, cmd) => {
+    try {
+        const res = await apiFetch(`/api/job/${id}/cancel`, { method: "POST" });
+        if (!res.ok) throw new Error((await res.json()).error || "Failed to cancel job.");
+        toast("Cancellation requested.", "info");
+        refreshJobs({ quiet: true });
+    } catch (err) {
+        toast(err.message, "error");
     }
-    if (localSocket && localSocket.connected) {
-        localSocket.emit("command", { jobId: id, cmd });
-    }
-    toast(`Job ${cmd === 'cancel' ? 'cancelled' : cmd}.`, "info");
 };
 
 window.deleteJob = async (id) => {
     if (!confirm("Delete this job and its files?")) return;
-    try { await fetch(`${API_BASE}/api/job/${id}`, { method: "DELETE" }); } catch {}
-    if (currentUser) getDB().ref(`jobs/${currentUser.uid}/${id}`).remove();
-    toast("Job deleted. ✅", "info");
+    try {
+        const res = await apiFetch(`/api/job/${id}`, { method: "DELETE" });
+        if (!res.ok) throw new Error((await res.json()).error || "Delete failed.");
+        removeJobFromStore(id);
+        toast("Job deleted.", "info");
+    } catch (err) {
+        toast(err.message, "error");
+    }
 };
 
 window.downloadJob = async (id) => {
-    if (!currentUser) return;
-    const snap = await getDB().ref(`jobs/${currentUser.uid}/${id}`).once('value');
-    const job = snap.val();
+    const job = dashboardJobs[id];
     if (!job) return;
-    const base = job.mode === "offline" ? LOCAL_API : API_BASE;
-    const cleanName = (job.filename || `Job_${id}`).replace('.zip', '') + '.csv';
-    window.location.href = `${base}/api/download/${id}/${cleanName}`;
+    const cleanName = (job.filename || `Job_${id}`).replace(".zip", "") + ".csv";
+
+    try {
+        const res = await apiFetch(`/api/download/${id}/${encodeURIComponent(cleanName)}`);
+        if (!res.ok) throw new Error((await res.json()).error || "Download failed.");
+        const blob = await res.blob();
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement("a");
+        a.href = url;
+        a.download = cleanName;
+        document.body.appendChild(a);
+        a.click();
+        document.body.removeChild(a);
+        URL.revokeObjectURL(url);
+    } catch (err) {
+        toast(err.message, "error");
+    }
 };
 
 // ── File Manager (Files Page) ─────────────────────────────────────────────
-let fmCurrentTab = "processed";
+let fmCurrentTab = "uploaded";
 
 if (fmTabProcessed) fmTabProcessed.addEventListener("click", () => setFmTab("processed"));
 if (fmTabUploaded) fmTabUploaded.addEventListener("click", () => setFmTab("uploaded"));
@@ -734,69 +907,81 @@ function setFmTab(tab) {
     fmCurrentTab = tab;
     if (fmTabProcessed) fmTabProcessed.classList.toggle("active", tab === "processed");
     if (fmTabUploaded) fmTabUploaded.classList.toggle("active", tab === "uploaded");
-    loadFileManager();
+    renderFileManager();
 }
 
 async function loadFileManager() {
     if (!currentUser || !fmFileGrid) return;
+    await refreshJobs({ quiet: true });
+    renderFileManager();
+}
 
-    try {
-        const res = await fetch(`${API_BASE}/api/files/${currentUser.uid}`);
-        const data = await res.json();
-        const files = data.files || [];
+function renderFileManager() {
+    if (!fmFileGrid) return;
 
-        const filtered = fmCurrentTab === "processed"
-            ? files.filter(f => f.hasCsv && f.status === "done")
-            : files; // Show all files in "All Files" tab
+    const files = getJobList();
+    let totalBytes = 0;
+    files.forEach(f => { totalBytes += f.totalSize || 0; });
+    updateQuotaBar(totalBytes);
 
-        if (filtered.length === 0) {
-            fmFileGrid.innerHTML = "";
-            fmEmpty.classList.remove("hidden");
-            return;
-        }
-        fmEmpty.classList.add("hidden");
+    const filtered = fmCurrentTab === "processed"
+        ? files.filter(f => f.hasCsv && f.status === "done")
+        : files.filter(f => f.hasZip || ["uploaded", "peeking", "peeked", "converting", "error", "cancelled"].includes(f.status));
 
-        // Calculate quota from processed files
-        let totalBytes = 0;
-        files.forEach(f => { if (f.hasCsv) totalBytes += f.csvSize; });
-        updateQuotaBar(totalBytes);
-
-        fmFileGrid.innerHTML = filtered.map(f => {
-            const size = f.hasCsv ? f.csvSize : f.zipSize;
-            const icon = f.status === 'done' ? '📊' : f.status === 'converting' ? '⚙️' : f.status === 'error' ? '⚠️' : '📦';
-            const dateStr = new Date(f.timestamp).toLocaleDateString([], { month: 'short', day: 'numeric', year: 'numeric' });
-            const statusBadge = f.status === 'done' ? 'badge-green' : f.status === 'converting' ? 'badge-blue' : f.status === 'error' ? 'badge-red' : f.status === 'cancelled' ? 'badge-red' : 'badge-orange';
-
-            return `
-            <div class="file-card">
-                <div class="fc-icon">${icon}</div>
-                <div class="fc-meta">
-                    <div class="fc-name">${f.filename}</div>
-                    <div class="fc-detail">
-                        ${fmtSize(size)} · ${dateStr} · 
-                        <span class="badge ${statusBadge}">${(f.status || 'unknown').toUpperCase()}</span>
-                        ${f.status === 'converting' ? ` · ${f.percent || 0}%` : ''}
-                    </div>
-                </div>
-                <div class="fc-actions">
-                    ${f.status === 'done' && f.hasCsv ? `<button class="btn-icon" title="Load in Unit Converter" onclick="loadFileInUnits('${f.id}', '${f.filename}')">🌡️</button>` : ''}
-                    ${f.status === 'done' ? `<button class="btn-icon" title="Download CSV" onclick="downloadJob('${f.id}')" style="color: var(--success);">💾</button>` : ''}
-                    <button class="btn-icon cancel" title="Delete" onclick="deleteFileFromManager('${f.id}')">🗑️</button>
-                </div>
-            </div>`;
-        }).join("");
-    } catch (err) {
-        console.error("File manager load error:", err);
-        toast("Failed to load files.", "error");
+    if (filtered.length === 0) {
+        fmFileGrid.innerHTML = "";
+        if (fmEmpty) fmEmpty.classList.remove("hidden");
+        return;
     }
+    if (fmEmpty) fmEmpty.classList.add("hidden");
+
+    fmFileGrid.innerHTML = filtered.map(f => {
+        const size = fmCurrentTab === "processed"
+            ? f.csvSize
+            : (f.hasZip ? f.zipSize : f.csvSize);
+        const icon = f.status === 'done'
+            ? '📊'
+            : f.status === 'converting'
+                ? '⚙️'
+                : f.status === 'peeking'
+                    ? '🔍'
+                    : f.status === 'error'
+                        ? '⚠️'
+                        : '📦';
+        const dateStr = new Date(f.updatedAt || f.timestamp).toLocaleDateString([], { month: 'short', day: 'numeric', year: 'numeric' });
+        const statusBadge = f.status === 'done' ? 'badge-green' : f.status === 'converting' || f.status === 'peeking' ? 'badge-blue' : f.status === 'error' ? 'badge-red' : f.status === 'cancelled' ? 'badge-red' : 'badge-orange';
+
+        return `
+        <div class="file-card">
+            <div class="fc-icon">${icon}</div>
+            <div class="fc-meta">
+                <div class="fc-name">${f.filename}</div>
+                <div class="fc-detail">
+                    ${fmtSize(size)} · ${dateStr} · 
+                    <span class="badge ${statusBadge}">${(f.status || 'unknown').toUpperCase()}</span>
+                    ${f.status === 'converting' ? ` · ${f.percent || 0}%` : ''}
+                </div>
+            </div>
+            <div class="fc-actions">
+                ${f.status === 'done' && f.hasCsv ? `<button class="btn-icon" title="Load in Unit Converter" onclick="loadFileInUnits('${f.id}', '${f.filename}')">🌡️</button>` : ''}
+                ${f.status === 'done' && f.hasCsv ? `<button class="btn-icon" title="Download CSV" onclick="downloadJob('${f.id}')" style="color: var(--success);">💾</button>` : ''}
+                <button class="btn-icon cancel" title="Delete" onclick="deleteFileFromManager('${f.id}')">🗑️</button>
+            </div>
+        </div>`;
+    }).join("");
 }
 
 window.deleteFileFromManager = async (id) => {
     if (!confirm("Delete this file permanently?")) return;
-    try { await fetch(`${API_BASE}/api/job/${id}`, { method: "DELETE" }); } catch {}
-    if (currentUser) getDB().ref(`jobs/${currentUser.uid}/${id}`).remove();
-    toast("File deleted. ✅", "info");
-    setTimeout(loadFileManager, 500);
+    try {
+        const res = await apiFetch(`/api/job/${id}`, { method: "DELETE" });
+        if (!res.ok) throw new Error((await res.json()).error || "Delete failed.");
+        removeJobFromStore(id);
+        toast("File deleted.", "info");
+        setTimeout(loadFileManager, 300);
+    } catch (err) {
+        toast(err.message, "error");
+    }
 };
 
 window.loadFileInUnits = (id, filename) => {
@@ -812,11 +997,16 @@ window.loadFileInUnits = (id, filename) => {
 
 // ── Cleanup ───────────────────────────────────────────────────────────────
 btnCleanup.addEventListener("click", async () => {
-  if (!confirm("Clear ALL local disk storage?")) return;
+  if (!confirm("Clear all files stored for your account on this server?")) return;
   try {
-    const res = await fetch(`${API_BASE}/api/cleanup`, { method: "POST" });
-    if (res.ok) { toast("Disk cleared! ✅", "success"); setTimeout(() => location.reload(), 1000); }
-  } catch { toast("Cleanup failed.", "error"); }
+    const res = await apiFetch(`/api/cleanup`, { method: "POST" });
+    if (!res.ok) throw new Error((await res.json()).error || "Cleanup failed.");
+    dashboardJobs = {};
+    refreshJobViews();
+    toast("Your server storage was cleared.", "success");
+  } catch (err) {
+    toast(err.message, "error");
+  }
 });
 
 // ── Setup Wizard ──────────────────────────────────────────────────────────
@@ -837,6 +1027,7 @@ if ("serviceWorker" in navigator) {
 
 // ── Init ──────────────────────────────────────────────────────────────────
 async function init() {
+  setFmTab(fmCurrentTab);
   const isStandalone = window.matchMedia("(display-mode: standalone)").matches;
   if (isStandalone) {
     const alive = await probeLocalServer();
@@ -848,4 +1039,7 @@ async function init() {
   }
 }
 
-init().then(() => handleRouting(window.location.pathname));
+init().then(async () => {
+  await syncCurrentAuthSession();
+  handleRouting(window.location.pathname);
+});
