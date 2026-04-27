@@ -238,7 +238,9 @@ async function verifyFirebaseTokenWithPublicCerts(token) {
   };
 }
 
-const storage = multerPkg.diskStorage({
+const multer = multerPkg.default || multerPkg;
+
+const storage = multer.diskStorage({
   destination: function (req, file, cb) {
     cb(null, UPLOAD_DIR);
   },
@@ -248,15 +250,10 @@ const storage = multerPkg.diskStorage({
   },
 });
 
-const upload = multerPkg.default ? multerPkg.default({
+const upload = multer({
   storage,
   limits: {
     fileSize: 100 * 1024 * 1024 * 1024, // 100GB
-  },
-}) : multerPkg({
-  storage,
-  limits: {
-    fileSize: 100 * 1024 * 1024 * 1024,
   },
 });
 
