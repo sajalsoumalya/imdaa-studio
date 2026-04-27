@@ -260,7 +260,7 @@
           <div class="wizard-step" id="stepHome3">
             <div class="card" id="cardVariants">
               <div class="step-label">
-                <div class="step-num current">3</div>
+                <div class="step-num">3</div>
                 <div style="flex:1">
                   <div class="step-title">Select Outputs</div>
                   <div class="step-sub">Choose variables to include in the final CSV</div>
@@ -271,20 +271,92 @@
                 </div>
               </div>
               <div class="variant-grid" id="variantGrid"></div>
-              <div style="margin-top: 18px;">
-                <label for="outputNameInput" style="display:block; font-size:0.72rem; color: var(--fg-dim); font-weight:700; margin-bottom:8px;">
-                  OUTPUT CSV NAME
-                </label>
-                <input id="outputNameInput" type="text" placeholder="example_output.csv" style="width: 100%; padding: 12px 14px; border-radius: 10px; border: 1px solid var(--glass-border); background: rgba(255,255,255,0.04); color: #fff; font-size: 0.9rem;">
-                <div style="font-size:0.7rem; color: var(--text-3); margin-top:6px;">
-                  Defaults to the source ZIP name. You can rename it before conversion.
+              
+              <div id="homeStep3Action" class="hidden" style="margin-top: 20px; border-top: 1px solid var(--border); padding-top: 20px;">
+                <button class="btn btn-primary" onclick="homeWizard.next()" style="width: 100%; justify-content: center; gap: 8px;">
+                  CONTINUE TO SPATIAL FILTERING ➔
+                </button>
+              </div>
+            </div>
+          </div>
+
+          <!-- Step 4: Spatial Filtering -->
+          <div class="wizard-step" id="stepHome4">
+            <div class="card" id="cardFilter">
+              <div class="step-label">
+                <div class="step-num">4</div>
+                <div style="flex:1">
+                  <div class="step-title">Spatial Filtering (Optional)</div>
+                  <div class="step-sub">Filter data by specific Lat/Lon coordinates</div>
                 </div>
               </div>
-              <div style="margin-top: 20px; display:flex; align-items:center; justify-content:space-between;">
+              
+              <div style="display: flex; gap: 10px; margin-bottom: 20px; align-items: flex-end;">
+                <div style="flex: 1;">
+                  <label class="input-label">LATITUDE</label>
+                  <input type="number" id="inputLat" step="any" placeholder="45.33" class="tui-input">
+                </div>
+                <div style="flex: 1;">
+                  <label class="input-label">LONGITUDE</label>
+                  <input type="number" id="inputLon" step="any" placeholder="76.88" class="tui-input">
+                </div>
+                <button class="btn btn-ghost" id="btnAddFilter" style="height: 42px;">ADD_POINT</button>
+              </div>
+
+              <div class="table-wrap" style="max-height: 150px; margin-bottom: 20px;">
+                <table style="font-size: 0.8rem;">
+                  <thead>
+                    <tr>
+                      <th>Latitude</th>
+                      <th>Longitude</th>
+                      <th width="40"></th>
+                    </tr>
+                  </thead>
+                  <tbody id="filterBody">
+                    <tr><td colspan="3" style="text-align: center; color: var(--fg-dark);">No points added. All data will be included.</td></tr>
+                  </tbody>
+                </table>
+              </div>
+
+              <div style="margin-bottom: 20px;">
+                <label class="input-label">DISTANCE THRESHOLD (KM)</label>
+                <input type="number" id="inputThreshold" value="50" class="tui-input" style="width: 100px;">
+                <div style="font-size: 0.65rem; color: var(--fg-dark); margin-top: 4px;">Max distance from target points to include.</div>
+              </div>
+
+              <div style="margin-top: 20px; border-top: 1px solid var(--border); padding-top: 20px;">
+                <button class="btn btn-primary" onclick="homeWizard.next()" style="width: 100%; justify-content: center;">
+                  PREVIEW JOB SUMMARY ➔
+                </button>
+              </div>
+            </div>
+          </div>
+
+          <!-- Step 5: Preview -->
+          <div class="wizard-step" id="stepHome5">
+            <div class="card" id="cardPreview">
+              <div class="step-label">
+                <div class="step-num">5</div>
+                <div style="flex:1">
+                  <div class="step-title">Job Preview</div>
+                  <div class="step-sub">Final overview before starting conversion</div>
+                </div>
+              </div>
+
+              <div id="jobSummaryArea" style="background: rgba(0,0,0,0.2); border: 1px solid var(--border); border-radius: 8px; padding: 16px; font-family: 'JetBrains Mono', monospace; font-size: 0.8rem; line-height: 1.6;">
+                <!-- Populated by JS -->
+              </div>
+
+              <div style="margin-top: 18px;">
+                <label for="outputNameInput" class="input-label">OUTPUT CSV NAME</label>
+                <input id="outputNameInput" type="text" placeholder="example_output.csv" class="tui-input" style="width: 100%;">
+              </div>
+
+              <div style="margin-top: 24px; display:flex; align-items:center; justify-content:space-between;">
                 <div class="sel-count" id="selCount">0 selected</div>
-                <button class="btn btn-primary" id="btnConvert" disabled>
+                <button class="btn btn-primary" id="btnConvert" style="padding: 14px 28px;">
                   <span class="spinner" id="convertSpinner" style="display: none;"></span>
-                  ⚙️ Start Conversion
+                  ⚙️ START_CONVERSION
                 </button>
               </div>
             </div>

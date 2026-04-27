@@ -987,6 +987,34 @@ tr:hover td { background: var(--surface); }
   to   { transform: translateX(0); opacity: 1; }
 }
 
+.tui-input {
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid var(--border);
+  color: #fff;
+  padding: 10px 14px;
+  border-radius: 8px;
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 0.85rem;
+  transition: var(--t);
+}
+
+.tui-input:focus {
+  outline: none;
+  border-color: var(--cyan);
+  background: rgba(255, 255, 255, 0.08);
+  box-shadow: 0 0 8px var(--cyan-dim);
+}
+
+.input-label {
+  display: block;
+  font-size: 0.65rem;
+  color: var(--fg-dark);
+  font-weight: 800;
+  letter-spacing: 1.5px;
+  margin-bottom: 6px;
+  text-transform: uppercase;
+}
+
 .nav-arrow.active.pulse-highlight {
   animation: pulseCyan 1.5s infinite;
 }

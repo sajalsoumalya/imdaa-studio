@@ -30,6 +30,9 @@ if (!deviceId) {
     localStorage.setItem("imdaa_device_id", deviceId);
 }
 
+let spatialFilters = [];
+let distanceThreshold = 50;
+
 // ── DOM refs ──────────────────────────────────────────────────────────────
 const $ = id => document.getElementById(id);
 
@@ -881,6 +884,51 @@ function buildVariantChips(variants) {
   updateSelCount();
   cardVariants.classList.remove("hidden");
   if (homeWizard) homeWizard.goTo(2);
+  const step3Action = document.getElementById("homeStep3Action");
+  if (step3Action) step3Action.classList.remove("hidden");
+}
+
+function renderFilterTable() {
+    const body = document.getElementById("filterBody");
+    if (!body) return;
+    if (spatialFilters.length === 0) {
+        body.innerHTML = '<tr><td colspan="3" style="text-align:center; color:var(--fg-dark);">No points added. All data will be included.</td></tr>';
+        return;
+    }
+    body.innerHTML = spatialFilters.map((p, i) => `
+        <tr>
+            <td>${p.lat.toFixed(4)}</td>
+            <td>${p.lon.toFixed(4)}</td>
+            <td><button class="btn-icon" onclick="removeFilter(${i})" style="color:var(--error)">✕</button></td>
+        </tr>
+    `).join("");
+}
+
+window.removeFilter = function(index) {
+    spatialFilters.splice(index, 1);
+    renderFilterTable();
+};
+
+function generateJobSummary() {
+    const area = document.getElementById("jobSummaryArea");
+    if (!area) return;
+    
+    const vars = [...variantGrid.querySelectorAll(".variant-chip.selected")].map(c => c.dataset.fv);
+    const filterText = spatialFilters.length > 0 
+        ? `${spatialFilters.length} points within ${distanceThreshold}km` 
+        : "None (Global)";
+    
+    area.innerHTML = `
+        <div style="color:var(--cyan); margin-bottom:10px;">[ JOB_MANIFEST ]</div>
+        <div>SOURCE: ${selectedFile ? selectedFile.name : selectedRemoteArchive.filename}</div>
+        <div>OUTPUT: ${outputNameInput.value || "auto_generated.csv"}</div>
+        <div style="margin-top:10px; color:var(--fg-dim);">VARIABLES:</div>
+        <div style="padding-left:12px; color:var(--fg-dark);">${vars.join(", ") || "None selected"}</div>
+        <div style="margin-top:10px; color:var(--fg-dim);">SPATIAL_FILTER:</div>
+        <div style="padding-left:12px; color:var(--fg-dark);">${filterText}</div>
+        <div style="margin-top:10px; color:var(--fg-dim);">SYSTEM:</div>
+        <div style="padding-left:12px; color:var(--fg-dark);">THREADS=${threadRange.value} | MODE=${currentMode}</div>
+    `;
 }
 
 function updateSelCount() {
@@ -920,7 +968,9 @@ btnConvert.addEventListener("click", async () => {
       body: JSON.stringify({ 
         variants: selectedVariants,
         threads: parseInt(threadRange.value),
-        outputName
+        outputName,
+        spatialFilters,
+        distanceThreshold: parseInt(document.getElementById("inputThreshold")?.value || 50)
       })
     });
     if (!res.ok) throw new Error((await res.json()).error || "Convert request failed.");
@@ -967,6 +1017,8 @@ function resetHomeForNewJob() {
     if (btnPeek) btnPeek.disabled = true;
     if (btnConvert) { btnConvert.disabled = false; }
     if (convertSpinner) convertSpinner.style.display = "none";
+    spatialFilters = [];
+    renderFilterTable();
     if (homeWizard) {
         homeWizard.container.classList.remove("hidden");
         homeWizard.goTo(0);
@@ -1299,14 +1351,32 @@ init().then(async () => {
     titleId: "homeStepTitle",
     btnPrev: "btnPrevHome",
     btnNext: "btnNextHome",
-    titles: ["DATA_ACQUISITION", "INSPECT_STRUCTURE", "SELECT_OUTPUTS"],
+    titles: ["DATA_ACQUISITION", "INSPECT_STRUCTURE", "SELECT_OUTPUTS", "SPATIAL_FILTERING", "JOB_PREVIEW"],
+    onStepChange: (idx) => {
+        if (idx === 4) generateJobSummary();
+    },
     validate: (idx) => {
       if (idx === 0) return !!(selectedFile || selectedRemoteArchive);
-      if (idx === 1) return true; // Always can go to variants if analyzed
+      if (idx === 1) return true; 
       if (idx === 2) return [...variantGrid.querySelectorAll(".variant-chip.selected")].length > 0;
+      if (idx === 3) return true; // Optional
       return true;
     }
   });
+
+  const btnAddFilter = document.getElementById("btnAddFilter");
+  if (btnAddFilter) {
+      btnAddFilter.addEventListener("click", () => {
+          const lat = parseFloat(document.getElementById("inputLat").value);
+          const lon = parseFloat(document.getElementById("inputLon").value);
+          if (!isNaN(lat) && !isNaN(lon)) {
+              spatialFilters.push({ lat, lon });
+              renderFilterTable();
+              document.getElementById("inputLat").value = "";
+              document.getElementById("inputLon").value = "";
+          }
+      });
+  }
 
   const btnSkipPeek = document.getElementById("btnSkipPeek");
   if (btnSkipPeek) {

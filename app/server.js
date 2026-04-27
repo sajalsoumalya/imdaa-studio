@@ -856,7 +856,7 @@ async function runPeek(jobId) {
   }
 }
 
-async function runConvert(jobId, variants, outputPath, threads = 4) {
+async function runConvert(jobId, variants, outputPath, threads = 4, spatialFilters = null, distanceThreshold = 50.0) {
   const job = jobs[jobId];
   if (!job) return;
 
@@ -864,6 +864,8 @@ async function runConvert(jobId, variants, outputPath, threads = 4) {
     status: "converting",
     variants,
     outputPath,
+    spatialFilters,
+    distanceThreshold,
     done: 0,
     total: 0,
     percent: 0,
@@ -872,14 +874,21 @@ async function runConvert(jobId, variants, outputPath, threads = 4) {
   emitJobUpdate(jobId);
 
   try {
+    const pythonArgs = [
+      "--mode", "convert",
+      "--zip", getZipPath(jobId, job),
+      "--variants", variants.join(","),
+      "--output", outputPath,
+      "--threads", String(Math.max(1, Number(threads) || 1)),
+    ];
+
+    if (spatialFilters && spatialFilters.length > 0) {
+      pythonArgs.push("--filters", JSON.stringify(spatialFilters));
+      pythonArgs.push("--threshold", String(distanceThreshold || 50.0));
+    }
+
     const result = await spawnPython(
-      [
-        "--mode", "convert",
-        "--zip", getZipPath(jobId, job),
-        "--variants", variants.join(","),
-        "--output", outputPath,
-        "--threads", String(Math.max(1, Number(threads) || 1)),
-      ],
+      pythonArgs,
       (evt) => {
         const currentJob = jobs[jobId];
         if (!currentJob) return;
@@ -1188,7 +1197,14 @@ app.post("/api/convert/:jobId", requireAuth, async (req, res) => {
   emitJobUpdate(jobId);
 
   res.json({ ok: true, jobId, job: serializeJob(jobId, jobs[jobId]) });
-  void runConvert(jobId, variants, outputPath, req.body.threads);
+  void runConvert(
+    jobId, 
+    variants, 
+    outputPath, 
+    req.body.threads,
+    req.body.spatialFilters,
+    req.body.distanceThreshold
+  );
 });
 
 // ── Live job status ───────────────────────────────────────────────────────

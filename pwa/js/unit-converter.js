@@ -16,6 +16,7 @@
     const unitFileChosen  = $("unitFileChosen");
     const ufcName         = $("ufcName");
     const ufcClear        = $("ufcClear");
+    const unitStep1Action = $("unitStep1Action");
     const btnConvertUnits = $("btnConvertUnits");
     const btnLoadMyFiles  = $("btnLoadMyFiles");
     const unitMyFilesList = $("unitMyFilesList");
@@ -298,6 +299,7 @@
         unitFileInput.value = "";
         
         if (unitWizard) unitWizard.goTo(0);
+        if (unitStep1Action) unitStep1Action.classList.add("hidden");
     }
 
     // Global API for File Manager integration

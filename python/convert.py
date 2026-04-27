@@ -21,6 +21,7 @@ import shutil
 from collections import defaultdict
 from pathlib import Path
 from concurrent.futures import ProcessPoolExecutor, as_completed
+import numpy as np
 
 # ── Paths ────────────────────────────────────────────────────────────────────
 APP_ROOT = Path(__file__).parent.parent
@@ -89,6 +90,36 @@ def col_base_name(fv: str, iv: str) -> str:
     if re.match(r"^param\d", iv, re.I):
         return safe_col(fv)
     return safe_col(iv)
+
+
+def haversine_vectorized(lats, lons, points):
+    """
+    Calculate the minimum distance from each (lat, lon) pair to any point in 'points'.
+    lats, lons are numpy arrays. points is a list of {'lat', 'lon'} dicts.
+    Returns a numpy array of distances in km.
+    """
+    R = 6371.0  # Earth radius in km
+    
+    # Initialize with infinity
+    min_dist = np.full(lats.shape, np.inf)
+    
+    rad_lats = np.radians(lats)
+    rad_lons = np.radians(lons)
+    
+    for p in points:
+        p_lat = np.radians(p['lat'])
+        p_lon = np.radians(p['lon'])
+        
+        dlat = rad_lats - p_lat
+        dlon = rad_lons - p_lon
+        
+        a = np.sin(dlat / 2)**2 + np.cos(rad_lats) * np.cos(p_lat) * np.sin(dlon / 2)**2
+        c = 2 * np.arctan2(np.sqrt(a), np.sqrt(1 - a))
+        dist = R * c
+        
+        min_dist = np.minimum(min_dist, dist)
+        
+    return min_dist
 
 
 # ── Core file → DataFrame ────────────────────────────────────────────────────
@@ -308,7 +339,9 @@ def peek_components(zip_path: str) -> list:
 
 
 # ── Parallel Worker ──────────────────────────────────────────────────────────
-def process_ts_chunk(ts_key: str, fv_to_nc: dict, sel_fvs: list, zip_path: str):
+def process_ts_chunk(ts_key: str, fv_to_nc: dict, sel_fvs: list, zip_path: str,
+                    spatial_filters: list | None = None,
+                    threshold: float = 50.0):
     """Worker function to process all variants for a single time-step."""
     tmp_paths = []
     variant_dfs = []
@@ -322,7 +355,6 @@ def process_ts_chunk(ts_key: str, fv_to_nc: dict, sel_fvs: list, zip_path: str):
                     errors.append(f"ts={ts_key}: missing variant {fv}")
                     continue
 
-                # Use a project-local temp directory to avoid /var/tmp space issues
                 fd, tpath = tempfile.mkstemp(suffix=".nc", dir=str(TEMP_DIR))
                 with os.fdopen(fd, 'wb') as tmp:
                     with zf.open(nc_name) as f:
@@ -332,6 +364,13 @@ def process_ts_chunk(ts_key: str, fv_to_nc: dict, sel_fvs: list, zip_path: str):
 
                 chunk, _ = nc_to_df(tpath, fv)
                 if chunk is not None:
+                    # Apply Spatial Filter if requested
+                    if spatial_filters and "lat" in chunk.columns and "lon" in chunk.columns:
+                        lats = chunk["lat"].values
+                        lons = chunk["lon"].values
+                        dists = haversine_vectorized(lats, lons, spatial_filters)
+                        chunk = chunk[dists <= threshold].copy()
+
                     variant_dfs.append(chunk)
 
         if not variant_dfs:
@@ -357,7 +396,9 @@ def process_ts_chunk(ts_key: str, fv_to_nc: dict, sel_fvs: list, zip_path: str):
 # ── Converter ─────────────────────────────────────────────────────────────────
 def convert_imdaa(zip_path: str, output_csv: str,
                   selected_fname_vars: list | None = None,
-                  threads: int = 4) -> dict:
+                  threads: int = 4,
+                  spatial_filters: list | None = None,
+                  threshold: float = 50.0) -> dict:
     """
     Convert a ZIP of IMDAA .nc files to a wide CSV.
 
@@ -443,7 +484,9 @@ def convert_imdaa(zip_path: str, output_csv: str,
         # NetCDF4/HDF5 is not thread-safe, so separate processes are required.
         with ProcessPoolExecutor(max_workers=max(1, int(threads))) as executor:
             future_to_ts = {
-                executor.submit(process_ts_chunk, tk, ts_map[tk], sel_fvs, str(zip_path)): tk
+                executor.submit(process_ts_chunk, tk, ts_map[tk], sel_fvs, str(zip_path),
+                                spatial_filters=spatial_filters,
+                                threshold=threshold): tk
                 for tk in all_ts
             }
 

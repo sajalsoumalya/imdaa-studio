@@ -34,6 +34,8 @@ def main():
     parser.add_argument("--output",   default=None,
                         help="Output CSV path (convert mode, default: <zip_stem>_wide.csv)")
     parser.add_argument("--threads",  type=int, default=4)
+    parser.add_argument("--filters",  default=None, help="JSON string of spatial filter points")
+    parser.add_argument("--threshold", type=float, default=50.0)
     args = parser.parse_args()
 
     zip_path = Path(args.zip)
@@ -54,7 +56,22 @@ def main():
         if not output:
             output = str(zip_path.parent / (zip_path.stem + "_wide.csv"))
 
-        result = convert_imdaa(str(zip_path), output, selected, threads=args.threads)
+        spatial_filters = None
+        if args.filters:
+            try:
+                spatial_filters = json.loads(args.filters)
+            except Exception as e:
+                emit("error", message=f"Invalid spatial filters JSON: {e}")
+                sys.exit(1)
+
+        result = convert_imdaa(
+            str(zip_path), 
+            output, 
+            selected, 
+            threads=args.threads,
+            spatial_filters=spatial_filters,
+            threshold=args.threshold
+        )
         if not result["success"]:
             sys.exit(1)
 
