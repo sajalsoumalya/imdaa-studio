@@ -25,8 +25,10 @@ services:
       REDIS_URL: redis://redis:6379
       PYTHON_BIN: python3
     volumes:
-      - uploads:/app/app/uploads
-      - outputs:/app/app/outputs
+      - /mnt/imdaa-storage/uploads:/app/app/uploads
+      - /mnt/imdaa-storage/outputs:/app/app/outputs
+      - /mnt/imdaa-storage/modules:/app/app/modules
+      - /mnt/imdaa-storage/settings:/app/app/settings
     depends_on:
       redis:
         condition: service_healthy
@@ -51,7 +53,4 @@ services:
       # NOTE: In Coolify UI, you MUST also manually:
       # - Set "Client Max Body Size" to 3000M
       # - Disable "Proxy Buffering" if possible
-
-volumes:
-  uploads:
-  outputs:
+      # - Ensure /mnt/imdaa-storage subdirectories exist (uploads, outputs, modules, settings)
