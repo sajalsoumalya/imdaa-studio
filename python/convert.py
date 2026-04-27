@@ -113,6 +113,9 @@ def haversine_vectorized(lats, lons, points):
         dlat = rad_lats - p_lat
         dlon = rad_lons - p_lon
         
+        # Handle longitude wrap-around
+        dlon = (dlon + np.pi) % (2 * np.pi) - np.pi
+        
         a = np.sin(dlat / 2)**2 + np.cos(rad_lats) * np.cos(p_lat) * np.sin(dlon / 2)**2
         c = 2 * np.arctan2(np.sqrt(a), np.sqrt(1 - a))
         dist = R * c
@@ -139,6 +142,14 @@ def nc_to_df(tmp_path: str, fv: str):
     if not dvars:
         ds.close()
         return None, []
+
+    # Map actual dimension names to standard KEY_COORDS
+    lat_alias = next((d for d in ds.dims if d.lower() in {"lat", "latitude"}), "lat")
+    lon_alias = next((d for d in ds.dims if d.lower() in {"lon", "longitude"}), "lon")
+    time_alias = next((d for d in ds.dims if d.lower() in {"time", "valid_time"}), "time")
+    
+    rename_map = {lat_alias: "lat", lon_alias: "lon", time_alias: "time"}
+    actual_keys = [lat_alias, lon_alias, time_alias]
 
     all_chunks = []
     mapping    = []
@@ -169,6 +180,8 @@ def nc_to_df(tmp_path: str, fv: str):
                     .drop_vars([h_dim], errors="ignore")
                 )
                 chunk = sliced.to_dataframe(name=col_name).reset_index()
+                chunk = chunk.rename(columns=rename_map)
+                
                 keep  = [c for c in chunk.columns
                          if c in KEY_COORDS or c == col_name]
                 chunk = chunk[keep].copy()
@@ -185,6 +198,8 @@ def nc_to_df(tmp_path: str, fv: str):
             mapping.append((iv, col_name, None))
 
             chunk = ds[[iv]].rename({iv: col_name}).to_dataframe().reset_index()
+            chunk = chunk.rename(columns=rename_map)
+            
             keep  = [c for c in chunk.columns
                      if c in KEY_COORDS or c == col_name]
             chunk = chunk[keep].copy()
@@ -431,7 +446,8 @@ def convert_imdaa(zip_path: str, output_csv: str,
     sel_fvs  = selected_fname_vars or sorted({get_fname_var(n) for n in all_nc})
 
     emit("start", total=total_ts, variants=sel_fvs,
-         message=f"{total_ts} time-steps × {len(sel_fvs)} variants to process.")
+         message=f"{total_ts} time-steps × {len(sel_fvs)} variants to process." + 
+                 (f" [Spatial Filter: {len(spatial_filters)} pts, {threshold}km]" if spatial_filters else ""))
 
     # ── Diagnostic pass (first timestep) ─────────────────────────────────────
     first_ts    = all_ts[0]
