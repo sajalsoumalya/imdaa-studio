@@ -30,6 +30,27 @@ services:
     depends_on:
       redis:
         condition: service_healthy
+    labels:
+      - "traefik.enable=true"
+      - "traefik.http.routers.imdaa.rule=Host(`mynetcdf.soumalya.in`)"
+      - "traefik.http.routers.imdaa.entrypoints=websecure"
+      - "traefik.http.routers.imdaa.tls=true"
+      - "traefik.http.routers.imdaa.tls.certresolver=letsencrypt"
+      - "traefik.http.services.imdaa.loadbalancer.server.port=3000"
+      
+      # 1. Enable flushing for long-lived responses
+      - "traefik.http.services.imdaa.loadbalancer.responseForwarding.flushInterval=100ms"
+      
+      # 2. Sticky sessions for stable WebSockets
+      - "traefik.http.services.imdaa.loadbalancer.sticky.cookie=true"
+      - "traefik.http.services.imdaa.loadbalancer.sticky.cookie.name=imdaa_session"
+      
+      # 3. Increase timeouts (If supported via labels in your version)
+      - "traefik.http.routers.imdaa.service=imdaa"
+      
+      # NOTE: In Coolify UI, you MUST also manually:
+      # - Set "Client Max Body Size" to 3000M
+      # - Disable "Proxy Buffering" if possible
 
 volumes:
   uploads:

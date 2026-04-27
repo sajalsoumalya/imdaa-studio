@@ -263,7 +263,10 @@ const upload = multer({
 // ── App setup ─────────────────────────────────────────────────────────────
 const app = express();
 const server = createServer(app);
-const io = new Server(server, { cors: { origin: "*" } });
+const io = new Server(server, { 
+  cors: { origin: "*" },
+  maxHttpBufferSize: 1e9 // 1 GB
+});
 
 // Extend timeouts to handle very large file uploads (up to 3 GB) through
 // a reverse proxy (Coolify/Traefik). Without this, Node's default keep-alive
