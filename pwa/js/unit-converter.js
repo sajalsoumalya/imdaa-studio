@@ -255,6 +255,20 @@
                         </select>
                     </div>
                 </div>
+
+                <div style="margin-top:16px; border-top:1px dashed rgba(255,255,255,0.1); padding-top:12px; display:flex; justify-content:space-between; align-items:center;">
+                    <div style="display:flex; flex-direction:column; gap:4px;">
+                        <span class="processing-status" data-col="${idx}" style="font-size:0.6rem; font-weight:800; color:var(--text-3);">READY_FOR_CALC</span>
+                        <div class="result-link hidden" data-col="${idx}" style="font-size:0.65rem;">
+                            <a href="#" class="download-link" style="color:var(--green); text-decoration:none; display:flex; align-items:center; gap:4px;">
+                                📥 DOWNLOAD_RESULT
+                            </a>
+                        </div>
+                    </div>
+                    <button class="btn btn-primary btn-sm btn-apply-single" data-col="${idx}" style="padding: 4px 10px; font-size:0.65rem;">
+                        <span>🚀 APPLY</span>
+                    </button>
+                </div>
             `;
             correctionGrid.appendChild(card);
         });
@@ -273,6 +287,117 @@
                 updateTheory(type);
             });
         });
+
+        correctionGrid.querySelectorAll(".btn-apply-single").forEach(btn => {
+            btn.addEventListener("click", () => {
+                const colIdx = btn.dataset.col;
+                applyCorrectionToSingle(colIdx);
+            });
+        });
+    }
+
+    async function applyCorrectionToSingle(colIdx) {
+        const idx = parseInt(colIdx);
+        const cfg = variableConfigs[colIdx];
+        const statusEl = correctionGrid.querySelector(`.processing-status[data-col="${colIdx}"]`);
+        const resultLink = correctionGrid.querySelector(`.result-link[data-col="${colIdx}"]`);
+        const btn = correctionGrid.querySelector(`.btn-apply-single[data-col="${colIdx}"]`);
+        const freq = selectFrequency.value;
+
+        if (cfg.correctionType === 'none' && !cfg.targetUnit) {
+            return window.toast?.("Select a correction or unit first.", "warn");
+        }
+
+        statusEl.textContent = "⌛ UPLINKING...";
+        statusEl.style.color = "var(--yellow)";
+        resultLink.classList.add("hidden");
+        btn.disabled = true;
+
+        try {
+            const isDynamic = CORRECTION_METHODS[cfg.correctionType]?.isDynamic;
+
+            let finalBlob = null;
+            let fileName = "";
+
+            if (isDynamic) {
+                // Server-side Python
+                window.toast?.(`Uplinking ${headers[idx]}...`, "info");
+                const res = await window.apiFetch("/api/corrections/apply", {
+                    method: "POST",
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify({
+                        moduleId: cfg.correctionType,
+                        frequency: freq,
+                        csvData: originalCSVData.join("\n")
+                    })
+                });
+
+                if (!res.ok) {
+                    const errData = await res.json();
+                    throw new Error(errData.error || "Server error.");
+                }
+
+                finalBlob = await res.blob();
+                fileName = `${headers[idx]}_Processed_${new Date().getTime()}.zip`;
+            } else {
+                // Client-side JS
+                const result = processLocalCorrection(idx, cfg, freq);
+                finalBlob = new Blob([result], { type: "text/csv" });
+                fileName = `${headers[idx]}_Corrected.csv`;
+            }
+
+            // Update UI with Download link
+            const url = URL.createObjectURL(finalBlob);
+            const a = resultLink.querySelector("a");
+            a.href = url;
+            a.download = fileName;
+            resultLink.classList.remove("hidden");
+
+            // Auto-trigger download too
+            const tempA = document.createElement("a");
+            tempA.href = url;
+            tempA.download = fileName;
+            document.body.appendChild(tempA);
+            tempA.click();
+            document.body.removeChild(tempA);
+
+            window.toast?.(`${headers[idx]} complete!`, "success");
+            statusEl.textContent = "✅ SUCCESS";
+            statusEl.style.color = "var(--green)";
+        } catch (err) {
+            statusEl.textContent = "❌ FAILED";
+            statusEl.style.color = "var(--red)";
+            console.error("Aggregation Error:", err);
+            window.toast?.("Error: " + err.message, "error");
+        } finally {
+            btn.disabled = false;
+        }
+    }
+
+    function processLocalCorrection(colIdx, cfg, freq) {
+        return originalCSVData.map((row, rIdx) => {
+            const cols = row.split(",");
+            if (rIdx === 0) {
+                let name = cols[colIdx];
+                if (cfg.targetUnit) name = name.replace(/\(.*\)/, `(${cfg.targetUnit})`);
+                if (cfg.correctionType !== 'none') name += `_${cfg.correctionType.toUpperCase().slice(0,6)}`;
+                cols[colIdx] = name;
+                return cols.join(",");
+            }
+
+            let val = parseFloat(cols[colIdx]);
+            if (!isNaN(val)) {
+                if (cfg.correctionType !== 'none' && CORRECTION_METHODS[cfg.correctionType].fn) {
+                    val = CORRECTION_METHODS[cfg.correctionType].fn(val, freq);
+                }
+                if (cfg.targetUnit) {
+                    const convKey = `${cfg.currentUnit}_to_${cfg.targetUnit}`;
+                    if (UNIT_CONVERTERS[convKey]) val = UNIT_CONVERTERS[convKey](val);
+                }
+                cols[colIdx] = val.toFixed(4);
+            }
+            return cols.join(",");
+        }).join("\n");
     }
 
     async function updateTheory(type) {
@@ -296,102 +421,6 @@
         }
     }
 
-    // ── Processing ───────────────────────────────────────────────────────────
-    btnApplyCorrections.addEventListener("click", async () => {
-        const freq = selectFrequency.value;
-        const activeCols = Object.keys(variableConfigs).filter(col => 
-            variableConfigs[col].correctionType !== 'none' || variableConfigs[col].targetUnit !== ''
-        );
-
-        if (activeCols.length === 0) {
-            return window.toast?.("No corrections selected.", "warn");
-        }
-
-        // Check if ANY selected correction is a dynamic Python module
-        const dynamicModule = activeCols.find(col => CORRECTION_METHODS[variableConfigs[col].correctionType]?.isDynamic);
-
-        correctionSpinner.style.display = "inline-block";
-        btnApplyCorrections.disabled = true;
-
-        if (dynamicModule) {
-            // SERVER-SIDE PROCESSING (Python)
-            const moduleId = variableConfigs[dynamicModule].correctionType;
-            try {
-                window.toast?.("Uplinking data for scientific aggregation...", "info");
-                const res = await window.apiFetch("/api/corrections/apply", {
-                    method: "POST",
-                    headers: { "Content-Type": "application/json" },
-                    body: JSON.stringify({
-                        moduleId,
-                        frequency: freq,
-                        csvData: originalCSVData.join("\n")
-                    })
-                });
-
-                if (!res.ok) throw new Error(await res.text());
-
-                const blob = await res.blob();
-                const url = URL.createObjectURL(blob);
-                const a = document.createElement("a");
-                a.href = url;
-                a.download = `Aggregated_Results_${new Date().getTime()}.zip`;
-                document.body.appendChild(a);
-                a.click();
-                document.body.removeChild(a);
-                window.toast?.("Aggregation complete! ZIP downloaded.", "success");
-
-            } catch (err) {
-                console.error(err);
-                alert("Aggregation Failed: " + err.message);
-            } finally {
-                correctionSpinner.style.display = "none";
-                btnApplyCorrections.disabled = false;
-            }
-            return;
-        }
-
-        // CLIENT-SIDE PROCESSING (Legacy JS math)
-        setTimeout(() => {
-            const convertedRows = originalCSVData.map((row, rIdx) => {
-                const cols = row.split(",");
-                if (rIdx === 0) {
-                    activeCols.forEach(colIdx => {
-                        const idx = parseInt(colIdx);
-                        const cfg = variableConfigs[colIdx];
-                        let name = cols[idx];
-                        if (cfg.targetUnit) name = name.replace(/\(.*\)/, `(${cfg.targetUnit})`);
-                        if (cfg.correctionType !== 'none') name += `_${cfg.correctionType.toUpperCase().slice(0,6)}`;
-                        cols[idx] = name;
-                    });
-                    return cols.join(",");
-                }
-
-                activeCols.forEach(colIdx => {
-                    const idx = parseInt(colIdx);
-                    const cfg = variableConfigs[colIdx];
-                    let val = parseFloat(cols[idx]);
-                    if (isNaN(val)) return;
-
-                    // 1. Correct (JS math only)
-                    if (cfg.correctionType !== 'none' && CORRECTION_METHODS[cfg.correctionType].fn) {
-                        val = CORRECTION_METHODS[cfg.correctionType].fn(val, freq);
-                    }
-
-                    // 2. Convert Unit
-                    if (cfg.targetUnit) {
-                        const convKey = `${cfg.currentUnit}_to_${cfg.targetUnit}`;
-                        if (UNIT_CONVERTERS[convKey]) val = UNIT_CONVERTERS[convKey](val);
-                    }
-                    cols[idx] = val.toFixed(4);
-                });
-                return cols.join(",");
-            });
-
-            downloadCSV(convertedRows.join("\n"), ufcName.textContent.replace(".csv", "_CORRECTED.csv"));
-            correctionSpinner.style.display = "none";
-            btnApplyCorrections.disabled = false;
-        }, 800);
-    });
 
     btnNoCorrections.addEventListener("click", () => {
         downloadCSV(originalCSVData.join("\n"), ufcName.textContent.replace(".csv", "_RAW.csv"));

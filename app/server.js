@@ -305,7 +305,8 @@ server.keepAliveTimeout = UPLOAD_TIMEOUT_MS;
 server.headersTimeout = UPLOAD_TIMEOUT_MS + 5000; // must be > keepAliveTimeout
 
 app.use(cors());
-app.use(express.json());
+app.use(express.json({ limit: "100mb" }));
+app.use(express.urlencoded({ limit: "100mb", extended: true }));
 
 // API routes will be registered here later in the file, 
 // but we ensure they are prioritized over static files.
@@ -1391,23 +1392,30 @@ app.delete("/api/settings/units/:id", requireAuth, (req, res) => {
 const moduleStorage = diskStorage({
   destination: (_req, _file, cb) => cb(null, MODULES_DIR),
   filename: (req, file, cb) => {
-    const id = req.body.moduleId || uuidv4();
+    const id = req.generatedModuleId || uuidv4();
     const ext = path.extname(file.originalname);
     cb(null, `${id}${ext}`);
   },
 });
 const uploadModule = multer({ storage: moduleStorage });
 
-app.post("/api/settings/modules", requireAuth, uploadModule.fields([
+app.post("/api/settings/modules", requireAuth, (req, res, next) => {
+  // Generate the ID once and attach to req for multer to use
+  req.generatedModuleId = uuidv4();
+  next();
+}, uploadModule.fields([
   { name: "script", maxCount: 1 },
   { name: "theory", maxCount: 1 }
 ]), (req, res) => {
   const { label } = req.body;
   if (!label) return res.status(400).json({ error: "Label is required." });
 
-  const id = uuidv4();
+  const id = req.generatedModuleId;
   const scriptFile = req.files["script"]?.[0];
   const theoryFile = req.files["theory"]?.[0];
+
+  // The filenames are already set to {id}.py/md in the diskStorage configuration
+  // because we update it to use req.generatedModuleId
 
   if (scriptFile) {
     const scriptPath = path.join(MODULES_DIR, `${id}.py`);
