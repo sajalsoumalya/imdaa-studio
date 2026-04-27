@@ -319,8 +319,8 @@ server.keepAliveTimeout = UPLOAD_TIMEOUT_MS;
 server.headersTimeout = UPLOAD_TIMEOUT_MS + 5000; // must be > keepAliveTimeout
 
 app.use(cors());
-app.use(express.json({ limit: "100mb" }));
-app.use(express.urlencoded({ limit: "100mb", extended: true }));
+app.use(express.json({ limit: "10mb" }));
+app.use(express.urlencoded({ limit: "10mb", extended: true }));
 
 // API routes will be registered here later in the file, 
 // but we ensure they are prioritized over static files.
@@ -1470,7 +1470,10 @@ app.get("/api/settings/theory/:id", (req, res) => {
   res.sendFile(p);
 });
 
-app.post("/api/corrections/apply", requireAuth, async (req, res) => {
+// Large JSON limit for corrections (uplinking CSV data)
+const largeJson = express.json({ limit: "200mb" });
+
+app.post("/api/corrections/apply", requireAuth, largeJson, async (req, res) => {
   const { moduleId, csvData, frequency, unitFormula, colIdx } = req.body;
   if (!moduleId || !csvData) return res.status(400).json({ error: "Missing moduleId or csvData." });
 
