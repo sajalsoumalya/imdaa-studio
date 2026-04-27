@@ -164,6 +164,7 @@ def nc_to_df(tmp_path: str, fv: str):
 
     for iv in dvars:
         base  = col_base_name(fv, iv)
+        u     = ds[iv].attrs.get("units", "—")
         h_dim = next(
             (d for d in ds[iv].dims if d.lower() in HEIGHT_DIMS), None
         )
@@ -179,7 +180,7 @@ def nc_to_df(tmp_path: str, fv: str):
                 except Exception:
                     h_label = safe_col(str(h_val))
 
-                col_name = f"{base}_{h_label}"
+                col_name = f"{base}_{h_label} ({u})"
                 mapping.append((iv, col_name, h_val))
 
                 sliced = (
@@ -202,7 +203,7 @@ def nc_to_df(tmp_path: str, fv: str):
                 all_chunks.append(chunk)
 
         else:
-            col_name = base
+            col_name = f"{base} ({u})"
             mapping.append((iv, col_name, None))
 
             chunk = ds[[iv]].rename({iv: col_name}).to_dataframe().reset_index()
