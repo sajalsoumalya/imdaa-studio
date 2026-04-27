@@ -62,7 +62,8 @@
         <a href="#" class="nav-link active" data-page="pageHome"><span>[H]</span> Home</a>
         <a href="#" class="nav-link" data-page="pageRequests"><span>[R]</span> Requests</a>
         <a href="#" class="nav-link" data-page="pageFiles"><span>[F]</span> Files</a>
-        <a href="#" class="nav-link" data-page="pageUnits"><span>[C]</span> Corrections</a>
+        <a href="#" class="nav-link" data-page="pageCorrections"><span>[C]</span> Corrections</a>
+        <a href="#" class="nav-link" data-page="pageSettings"><span>[S]</span> Settings</a>
         <a href="#" class="nav-link" data-page="pageAccount"><span>[A]</span> Account</a>
         <a href="#" class="nav-link" data-page="pageAbout"><span>[?]</span> About</a>
       </div>
@@ -451,8 +452,8 @@
       </div>
     </div>
 
-    <!-- ── Page: Unit Converter ─────────────────────────────────────────── -->
-    <div id="pageUnits" class="page-content">
+    <!-- ── Page: Corrections ─────────────────────────────────────────── -->
+    <div id="pageCorrections" class="page-content">
       <div class="card header" style="border-left: 3px solid var(--yellow);">
         <div class="header-main">
           <h1>DATA_CORRECTIONS</h1>
@@ -516,7 +517,7 @@
               </div>
 
               <div id="unitStep1Action" class="hidden" style="margin-top: 20px; border-top: 1px solid var(--border); padding-top: 20px;">
-                <button class="btn btn-primary" onclick="unitWizard.next()" style="width: 100%; justify-content: center; gap: 8px;">
+                <button class="btn btn-primary" id="btnGoToConfig" style="width: 100%; justify-content: center; gap: 8px;">
                   PROCEED TO CONFIGURATION ➔
                 </button>
               </div>
@@ -577,6 +578,101 @@
       </div>
     </div>
 
+    <!-- ── Page: Settings (Admin) ────────────────────────────────────────── -->
+    <div id="pageSettings" class="page-content">
+      <div class="card header" style="border-left: 3px solid var(--accent-2);">
+        <div class="header-main">
+          <h1>SYSTEM_CONTROL</h1>
+          <p>ENGINE_CONFIGURATION_AND_MODULE_MANAGEMENT</p>
+        </div>
+      </div>
+
+      <div class="card" style="padding: 0; overflow: hidden; margin-top: 24px;">
+        <div class="fm-tabs">
+          <button class="fm-tab active" data-set-tab="units">[ UNIT_REGISTRY ]</button>
+          <button class="fm-tab" data-set-tab="corrections">[ CORRECTION_ENGINE ]</button>
+        </div>
+
+        <div id="setTabUnits" class="set-tab-content" style="padding: 24px;">
+          <div style="margin-bottom: 24px;">
+            <h3 style="color: var(--fg); margin-bottom: 8px;">Manage Unit Conversions</h3>
+            <p style="color: var(--fg-dark); font-size: 0.75rem;">Add new mathematical transformations for IMDAA variables.</p>
+          </div>
+
+          <!-- Add Unit Form -->
+          <div class="card" style="background: rgba(255,255,255,0.02); border: 1px solid var(--border); padding: 20px; margin-bottom: 24px;">
+            <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin-bottom: 16px;">
+              <div>
+                <label class="input-label">LABEL (e.g. Kelvin to Celsius)</label>
+                <input type="text" id="inUnitLabel" class="tui-input" style="width: 100%;">
+              </div>
+              <div>
+                <label class="input-label">FORMULA (JS syntax, use 'x')</label>
+                <input type="text" id="inUnitFormula" class="tui-input" style="width: 100%;" placeholder="x - 273.15">
+              </div>
+            </div>
+            <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin-bottom: 16px;">
+              <div>
+                <label class="input-label">SOURCE UNIT</label>
+                <input type="text" id="inUnitSource" class="tui-input" style="width: 100%;" placeholder="K">
+              </div>
+              <div>
+                <label class="input-label">TARGET UNIT</label>
+                <input type="text" id="inUnitTarget" class="tui-input" style="width: 100%;" placeholder="Celsius">
+              </div>
+            </div>
+            <button class="btn btn-primary" id="btnAddUnit" style="width: 100%; justify-content: center;">➕ ADD_UNIT_TRANSFORMATION</button>
+          </div>
+
+          <div class="table-wrap" style="max-height: 400px; overflow-y: auto;">
+            <table style="font-size: 0.75rem;">
+              <thead>
+                <tr>
+                  <th>Label</th>
+                  <th>Source</th>
+                  <th>Target</th>
+                  <th>Formula</th>
+                  <th>Action</th>
+                </tr>
+              </thead>
+              <tbody id="listUnits"></tbody>
+            </table>
+          </div>
+        </div>
+
+        <div id="setTabCorrections" class="set-tab-content hidden" style="padding: 24px;">
+          <div style="margin-bottom: 24px;">
+            <h3 style="color: var(--fg); margin-bottom: 8px;">Correction Engine Modules</h3>
+            <p style="color: var(--fg-dark); font-size: 0.75rem;">Upload Python logic and Scientific Theory for custom corrections.</p>
+          </div>
+
+          <div class="card" style="background: rgba(255,255,255,0.02); border: 1px solid var(--border); padding: 20px; margin-bottom: 24px;">
+            <div style="margin-bottom: 16px;">
+              <label class="input-label">MODULE LABEL (e.g. Bias Correction v2)</label>
+              <input type="text" id="inCorrLabel" class="tui-input" style="width: 100%;">
+            </div>
+            
+            <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin-bottom: 20px;">
+              <div>
+                <label class="input-label">PYTHON SCRIPT (.py)</label>
+                <input type="file" id="inCorrScript" accept=".py" class="tui-input" style="width: 100%;">
+              </div>
+              <div>
+                <label class="input-label">THEORY DOCUMENT (.md)</label>
+                <input type="file" id="inCorrTheory" accept=".md" class="tui-input" style="width: 100%;">
+              </div>
+            </div>
+            
+            <button class="btn btn-primary" id="btnUploadModule" style="width: 100%; justify-content: center;">🚀 UPLOAD_SCIENTIFIC_MODULE</button>
+          </div>
+
+          <div id="listCorrections" class="file-grid">
+            <!-- Populated by JS -->
+          </div>
+        </div>
+      </div>
+    </div>
+
     <!-- ── Page: Account ────────────────────────────────────────────────── -->
     <div id="pageAccount" class="page-content">
         <div class="card" style="text-align: center; padding: 60px 40px;">
@@ -623,5 +719,6 @@
   <script src="js/auth.js"></script>
   <script src="js/app.js"></script>
   <script src="js/unit-converter.js"></script>
+  <script src="js/settings.js"></script>
 </body>
 </html>

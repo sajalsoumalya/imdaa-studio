@@ -31,6 +31,8 @@ const UPLOAD_DIR = path.join(__dirname, "uploads");
 const OUTPUT_DIR = path.join(__dirname, "outputs");
 const PWA_DIR = path.join(ROOT, "pwa");
 const JOB_STORE_PATH = path.join(__dirname, "job-store.json");
+const SETTINGS_PATH = path.join(__dirname, "settings.json");
+const MODULES_DIR = path.join(__dirname, "modules");
 const PYTHON_BIN = process.env.PYTHON_BIN || "python3";
 const WORKER_PY = path.join(ROOT, "python", "worker_entry.py");
 const MODE = process.env.MODE || "online";
@@ -233,11 +235,35 @@ async function verifyFirebaseTokenWithPublicCerts(token) {
   };
 }
 
-// ── Multer setup ──────────────────────────────────────────────────────────
 const multer = multerPkg.default ?? multerPkg;
 const { diskStorage } = multerPkg;
 
-[UPLOAD_DIR, OUTPUT_DIR].forEach((dir) => fs.mkdirSync(dir, { recursive: true }));
+[UPLOAD_DIR, OUTPUT_DIR, MODULES_DIR].forEach((dir) => fs.mkdirSync(dir, { recursive: true }));
+
+// ── Settings Management ───────────────────────────────────────────────────
+function loadSettings() {
+  try {
+    if (!fs.existsSync(SETTINGS_PATH)) {
+      const initial = { units: [], corrections: [] };
+      fs.writeFileSync(SETTINGS_PATH, JSON.stringify(initial, null, 2));
+      return initial;
+    }
+    return JSON.parse(fs.readFileSync(SETTINGS_PATH, "utf8"));
+  } catch (err) {
+    console.error("Failed to load settings:", err.message);
+    return { units: [], corrections: [] };
+  }
+}
+
+const sysSettings = loadSettings();
+
+function saveSettings() {
+  try {
+    fs.writeFileSync(SETTINGS_PATH, JSON.stringify(sysSettings, null, 2));
+  } catch (err) {
+    console.error("Failed to save settings:", err.message);
+  }
+}
 
 const storage = diskStorage({
   destination: (_req, _file, cb) => cb(null, UPLOAD_DIR),
@@ -1330,6 +1356,88 @@ app.post("/api/cleanup", requireAuth, async (req, res) => {
     message: "Your storage was cleared successfully.",
     removed: removed.length,
   });
+});
+
+// ── Settings API ──────────────────────────────────────────────────────────
+app.get("/api/settings", (req, res) => {
+  res.json({ ok: true, settings: sysSettings });
+});
+
+app.post("/api/settings/units", requireAuth, (req, res) => {
+  const { label, source, target, formula } = req.body;
+  if (!label || !source || !target || !formula) {
+    return res.status(400).json({ error: "Missing required unit fields." });
+  }
+  const id = uuidv4();
+  sysSettings.units.push({ id, label, source, target, formula });
+  saveSettings();
+  res.json({ ok: true, settings: sysSettings });
+});
+
+app.delete("/api/settings/units/:id", requireAuth, (req, res) => {
+  sysSettings.units = sysSettings.units.filter(u => u.id !== req.params.id);
+  saveSettings();
+  res.json({ ok: true, settings: sysSettings });
+});
+
+const moduleStorage = diskStorage({
+  destination: (_req, _file, cb) => cb(null, MODULES_DIR),
+  filename: (req, file, cb) => {
+    const id = req.body.moduleId || uuidv4();
+    const ext = path.extname(file.originalname);
+    cb(null, `${id}${ext}`);
+  },
+});
+const uploadModule = multer({ storage: moduleStorage });
+
+app.post("/api/settings/modules", requireAuth, uploadModule.fields([
+  { name: "script", maxCount: 1 },
+  { name: "theory", maxCount: 1 }
+]), (req, res) => {
+  const { label } = req.body;
+  if (!label) return res.status(400).json({ error: "Label is required." });
+  
+  const id = uuidv4();
+  const scriptFile = req.files["script"]?.[0];
+  const theoryFile = req.files["theory"]?.[0];
+
+  if (scriptFile) {
+      const scriptPath = path.join(MODULES_DIR, `${id}.py`);
+      fs.renameSync(scriptFile.path, scriptPath);
+  }
+  if (theoryFile) {
+      const theoryPath = path.join(MODULES_DIR, `${id}.md`);
+      fs.renameSync(theoryFile.path, theoryPath);
+  }
+
+  sysSettings.corrections.push({
+      id,
+      label,
+      hasScript: !!scriptFile,
+      hasTheory: !!theoryFile,
+      timestamp: Date.now()
+  });
+  saveSettings();
+  res.json({ ok: true, settings: sysSettings });
+});
+
+app.delete("/api/settings/modules/:id", requireAuth, (req, res) => {
+  const id = req.params.id;
+  sysSettings.corrections = sysSettings.corrections.filter(c => c.id !== id);
+  
+  ["py", "md"].forEach(ext => {
+      const p = path.join(MODULES_DIR, `${id}.${ext}`);
+      if (fs.existsSync(p)) fs.unlinkSync(p);
+  });
+
+  saveSettings();
+  res.json({ ok: true, settings: sysSettings });
+});
+
+app.get("/api/settings/theory/:id", (req, res) => {
+  const p = path.join(MODULES_DIR, `${req.params.id}.md`);
+  if (!fs.existsSync(p)) return res.status(404).json({ error: "Theory not found." });
+  res.sendFile(p);
 });
 
 // ── Client-side routing support ───────────────────────────────────────────

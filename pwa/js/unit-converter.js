@@ -17,6 +17,7 @@
     const ufcName          = $("ufcName");
     const ufcClear         = $("ufcClear");
     const unitStep1Action  = $("unitStep1Action");
+    const btnGoToConfig    = $("btnGoToConfig");
     const btnLoadMyFiles   = $("btnLoadMyFiles");
     const unitMyFilesList  = $("unitMyFilesList");
     const selectFrequency  = $("selectFrequency");
@@ -79,6 +80,42 @@
         "fraction_to_%": x => x * 100
     };
 
+    // ── Settings Sync ────────────────────────────────────────────────────────
+    async function loadDynamicSettings() {
+        try {
+            const res = await window.apiFetch("/api/settings");
+            const data = await res.json();
+            const settings = data.settings || {};
+
+            // Merge Units
+            (settings.units || []).forEach(u => {
+                if (!UNIT_REGISTRY[u.source]) UNIT_REGISTRY[u.source] = [];
+                if (!UNIT_REGISTRY[u.source].includes(u.target)) UNIT_REGISTRY[u.source].push(u.target);
+                
+                const key = `${u.source}_to_${u.target}`;
+                try {
+                    UNIT_CONVERTERS[key] = new Function('x', `return ${u.formula}`);
+                } catch(e) { console.error("Invalid dynamic unit formula:", u.formula); }
+            });
+
+            // Merge Corrections
+            (settings.corrections || []).forEach(c => {
+                CORRECTION_METHODS[c.id] = {
+                    label: c.label,
+                    theory: "Loading module theory...",
+                    isDynamic: true,
+                    hasTheory: c.hasTheory,
+                    hasScript: c.hasScript
+                };
+            });
+        } catch (e) { console.warn("Failed to sync dynamic settings:", e); }
+    }
+
+    window.addEventListener("settingsUpdated", (e) => {
+        // Re-load if settings changed in Admin
+        loadDynamicSettings();
+    });
+
     function ensureCsvName(name) {
         const raw = String(name || "data").trim();
         if (raw.toLowerCase().endsWith(".csv")) return raw;
@@ -129,6 +166,7 @@
                         unitFileChosen.classList.remove("hidden");
                         unitDropZone.classList.add("hidden");
                         btnLoadMyFiles.classList.add("hidden");
+                        unitStep1Action.classList.remove("hidden");
                         parseCSV(text);
                     } catch (err) { window.toast?.(err.message, "error"); }
                 });
@@ -142,6 +180,12 @@
         if (unitFileInput.files[0]) handleUnitFile(unitFileInput.files[0]);
     });
     ufcClear.addEventListener("click", () => resetUnitConverter());
+
+    if (btnGoToConfig) {
+        btnGoToConfig.addEventListener("click", () => {
+            if (unitWizard) unitWizard.next();
+        });
+    }
 
     function handleUnitFile(file) {
         if (!file.name.endsWith(".csv")) return alert("Upload a .csv file.");
@@ -231,14 +275,25 @@
         });
     }
 
-    function updateTheory(type) {
+    async function updateTheory(type) {
         if (!type || type === "none") {
             theoryCollapsible.classList.add("hidden");
             return;
         }
         theoryCollapsible.classList.remove("hidden");
         theoryContent.classList.remove("hidden");
-        theoryContent.innerHTML = CORRECTION_METHODS[type].theory;
+
+        const cfg = CORRECTION_METHODS[type];
+        if (cfg.isDynamic && cfg.hasTheory) {
+            theoryContent.innerHTML = "Fetching scientific theory...";
+            try {
+                const res = await fetch(`/api/settings/theory/${type}`);
+                const text = await res.text();
+                theoryContent.innerHTML = `<div style="white-space: pre-wrap;">${text}</div>`;
+            } catch(e) { theoryContent.innerHTML = "Failed to load theory."; }
+        } else {
+            theoryContent.innerHTML = cfg.theory;
+        }
     }
 
     // ── Processing ───────────────────────────────────────────────────────────
@@ -248,7 +303,6 @@
         btnApplyCorrections.disabled = true;
 
         setTimeout(() => {
-            // Check which columns have corrections
             const activeCols = Object.keys(variableConfigs).filter(col => 
                 variableConfigs[col].correctionType !== 'none' || variableConfigs[col].targetUnit !== ''
             );
@@ -259,25 +313,16 @@
                 btnApplyCorrections.disabled = false;
                 return;
             }
-
-            // We generate ONE combined CSV for the primary download, 
-            // but we can loop if multiple are requested.
-            // For now, let's do the intelligent combined output with renamed headers.
             
             const convertedRows = originalCSVData.map((row, rIdx) => {
                 const cols = row.split(",");
                 if (rIdx === 0) {
-                    // Update headers
                     activeCols.forEach(colIdx => {
                         const idx = parseInt(colIdx);
                         const cfg = variableConfigs[colIdx];
                         let name = cols[idx];
-                        if (cfg.targetUnit) {
-                            name = name.replace(/\(.*\)/, `(${cfg.targetUnit})`);
-                        }
-                        if (cfg.correctionType !== 'none') {
-                            name += `_${cfg.correctionType.toUpperCase()}`;
-                        }
+                        if (cfg.targetUnit) name = name.replace(/\(.*\)/, `(${cfg.targetUnit})`);
+                        if (cfg.correctionType !== 'none') name += `_${cfg.correctionType.toUpperCase().slice(0,6)}`;
                         cols[idx] = name;
                     });
                     return cols.join(",");
@@ -289,26 +334,27 @@
                     let val = parseFloat(cols[idx]);
                     if (isNaN(val)) return;
 
-                    // 1. Correct
+                    // 1. Correct (Dynamic Python corrections are handled by the server in a real app, 
+                    //    but here we provide a skeleton or skip if only Python script exists)
                     if (cfg.correctionType !== 'none' && CORRECTION_METHODS[cfg.correctionType].fn) {
                         val = CORRECTION_METHODS[cfg.correctionType].fn(val, freq);
+                    } else if (cfg.correctionType !== 'none' && CORRECTION_METHODS[cfg.correctionType].isDynamic) {
+                        // Note: In a production app, custom Python logic would require 
+                        // sending the CSV to the server. For this TUI demo, we show the 
+                        // metadata but skip the transformation if no local JS function exists.
                     }
 
                     // 2. Convert Unit
                     if (cfg.targetUnit) {
                         const convKey = `${cfg.currentUnit}_to_${cfg.targetUnit}`;
-                        if (UNIT_CONVERTERS[convKey]) {
-                            val = UNIT_CONVERTERS[convKey](val);
-                        }
+                        if (UNIT_CONVERTERS[convKey]) val = UNIT_CONVERTERS[convKey](val);
                     }
-
                     cols[idx] = val.toFixed(4);
                 });
                 return cols.join(",");
             });
 
             downloadCSV(convertedRows.join("\n"), ufcName.textContent.replace(".csv", "_CORRECTED.csv"));
-            
             correctionSpinner.style.display = "none";
             btnApplyCorrections.disabled = false;
         }, 800);
@@ -345,7 +391,6 @@
         unitStep1Action.classList.add("hidden");
     }
 
-    // Global API
     window.loadRemoteCsvForUnits = async function(jobId, filename) {
         try {
             const cleanName = ensureCsvName(filename);
@@ -355,11 +400,9 @@
             unitFileChosen.classList.remove("hidden");
             unitDropZone.classList.add("hidden");
             btnLoadMyFiles.classList.add("hidden");
+            unitStep1Action.classList.remove("hidden");
             parseCSV(text);
-            if (unitWizard) {
-                unitWizard.updateUI();
-                unitStep1Action.classList.remove("hidden");
-            }
+            if (unitWizard) unitWizard.updateUI();
         } catch (err) { window.toast?.(err.message, "error"); }
     };
 
@@ -373,6 +416,7 @@
             titles: ["SOURCE_SELECTION", "CORRECTION_CONFIG"],
             validate: (idx) => idx === 0 ? !!(originalCSVData.length > 0) : true
         });
+        loadDynamicSettings();
     }
 
     if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", initUnitWizard);
