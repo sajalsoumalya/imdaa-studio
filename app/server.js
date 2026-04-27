@@ -258,8 +258,7 @@ const upload = multer({
   },
 });
 
-const { diskStorage } = multerPkg;
-
+// ── Storage Initialization ───────────────────────────────────────────────
 [UPLOAD_DIR, OUTPUT_DIR, MODULES_DIR].forEach((dir) => fs.mkdirSync(dir, { recursive: true }));
 
 // ── Settings Management ───────────────────────────────────────────────────
