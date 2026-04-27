@@ -36,48 +36,24 @@
         "none": {
             label: "No Correction",
             theory: "Data remains unchanged from its source IMDAA output."
-        },
-        "bias_linear": {
-            label: "Linear Bias Correction",
-            theory: "<b>Formula: y = ax + b</b><br>Applies a linear shift to account for systematic model bias. Useful for Temperature (Kelvin) and Pressure (Pa).",
-            fn: (x, freq) => x * 1.02 + 0.5 // Example constants
-        },
-        "precip_scaling": {
-            label: "Precipitation Rescaling",
-            theory: "<b>Formula: P_corr = P * (S_obs / S_mod)</b><br>Rescales model precipitation to match observed climatology. Varies based on selected frequency (Daily/Hourly).",
-            fn: (x, freq) => {
-                const scale = freq === 'daily' ? 1.15 : 1.05;
-                return x * scale;
-            }
-        },
-        "log_transform": {
-            label: "Logarithmic Scaling",
-            theory: "<b>Formula: y = ln(x + 1)</b><br>Used for highly skewed datasets like rainfall intensities or aerosol concentration to normalize distribution.",
-            fn: (x) => Math.log(x + 1)
-        },
-        "wind_vec_correction": {
-            label: "Anemometer Height Adjustment",
-            theory: "<b>Formula: v2 = v1 * (z2/z1)^alpha</b><br>Adjusts wind speed from model height (typically 10m) to a custom reference height using the power law.",
-            fn: (x) => x * Math.pow(2.0/10.0, 0.14) // Example 10m to 2m
         }
     };
 
     const UNIT_REGISTRY = {
         "K": ["Celsius", "Fahrenheit"],
-        "Pa": ["hPa (mb)", "kPa", "atm"],
-        "m/s": ["km/h", "knots", "mph"],
-        "kg/m2": ["mm", "inches"],
-        "fraction": ["%", "fraction"]
+        "fraction": ["%"]
     };
 
     const UNIT_CONVERTERS = {
         "K_to_Celsius": x => x - 273.15,
         "K_to_Fahrenheit": x => (x - 273.15) * 1.8 + 32,
-        "Pa_to_hPa (mb)": x => x / 100,
-        "m/s_to_km/h": x => x * 3.6,
-        "m/s_to_knots": x => x * 1.94384,
-        "kg/m2_to_mm": x => x, // 1 kg/m2 = 1 mm
         "fraction_to_%": x => x * 100
+    };
+
+    const UNIT_CONVERTERS_RAW = {
+        "K_to_Celsius": "x - 273.15",
+        "K_to_Fahrenheit": "(x - 273.15) * 1.8 + 32",
+        "fraction_to_%": "x * 100"
     };
 
     // ── Settings Sync ────────────────────────────────────────────────────────
@@ -93,6 +69,8 @@
                 if (!UNIT_REGISTRY[u.source].includes(u.target)) UNIT_REGISTRY[u.source].push(u.target);
                 
                 const key = `${u.source}_to_${u.target}`;
+                // Store raw formula for server-side use
+                UNIT_CONVERTERS_RAW[key] = u.formula; 
                 try {
                     UNIT_CONVERTERS[key] = new Function('x', `return ${u.formula}`);
                 } catch(e) { console.error("Invalid dynamic unit formula:", u.formula); }
@@ -322,14 +300,26 @@
             if (isDynamic) {
                 // Server-side Python
                 window.toast?.(`Uplinking ${headers[idx]}...`, "info");
+                
+                const payload = {
+                    moduleId: cfg.correctionType,
+                    frequency: freq,
+                    csvData: originalCSVData.join("\n")
+                };
+
+                // Add unit conversion if selected
+                if (cfg.targetUnit) {
+                    const convKey = `${cfg.currentUnit}_to_${cfg.targetUnit}`;
+                    if (UNIT_CONVERTERS_RAW[convKey]) {
+                        payload.unitFormula = UNIT_CONVERTERS_RAW[convKey];
+                        payload.colIdx = idx;
+                    }
+                }
+
                 const res = await window.apiFetch("/api/corrections/apply", {
                     method: "POST",
                     headers: { "Content-Type": "application/json" },
-                    body: JSON.stringify({
-                        moduleId: cfg.correctionType,
-                        frequency: freq,
-                        csvData: originalCSVData.join("\n")
-                    })
+                    body: JSON.stringify(payload)
                 });
 
                 if (!res.ok) {
@@ -387,13 +377,17 @@
 
             let val = parseFloat(cols[colIdx]);
             if (!isNaN(val)) {
-                if (cfg.correctionType !== 'none' && CORRECTION_METHODS[cfg.correctionType].fn) {
-                    val = CORRECTION_METHODS[cfg.correctionType].fn(val, freq);
-                }
+                // 1. UNIT CONVERSION FIRST
                 if (cfg.targetUnit) {
                     const convKey = `${cfg.currentUnit}_to_${cfg.targetUnit}`;
                     if (UNIT_CONVERTERS[convKey]) val = UNIT_CONVERTERS[convKey](val);
                 }
+
+                // 2. CORRECTION SECOND
+                if (cfg.correctionType !== 'none' && CORRECTION_METHODS[cfg.correctionType]?.fn) {
+                    val = CORRECTION_METHODS[cfg.correctionType].fn(val, freq);
+                }
+                
                 cols[colIdx] = val.toFixed(4);
             }
             return cols.join(",");

@@ -31,8 +31,11 @@ const ROOT = path.join(__dirname, "..");
 const UPLOAD_DIR = path.join(__dirname, "uploads");
 const OUTPUT_DIR = path.join(__dirname, "outputs");
 const PWA_DIR = path.join(ROOT, "pwa");
-const JOB_STORE_PATH = path.join(__dirname, "job-store.json");
-const SETTINGS_PATH = path.join(__dirname, "settings.json");
+const PERSIST_DIR = path.join(__dirname, "settings");
+if (!fs.existsSync(PERSIST_DIR)) fs.mkdirSync(PERSIST_DIR, { recursive: true });
+
+const JOB_STORE_PATH = path.join(PERSIST_DIR, "job-store.json");
+const SETTINGS_PATH = path.join(PERSIST_DIR, "settings.json");
 const MODULES_DIR = path.join(__dirname, "modules");
 const PYTHON_BIN = process.env.PYTHON_BIN || "python3";
 const WORKER_PY = path.join(ROOT, "python", "worker_entry.py");
@@ -246,7 +249,18 @@ const { diskStorage } = multerPkg;
 function loadSettings() {
   try {
     if (!fs.existsSync(SETTINGS_PATH)) {
-      const initial = { units: [], corrections: [] };
+      const initial = { 
+        units: [
+          { id: uuidv4(), label: "Kelvin to Celsius", source: "K", target: "C", formula: "x - 273.15" },
+          { id: uuidv4(), label: "Fraction to %", source: "fraction", target: "%", formula: "x * 100" },
+          { id: uuidv4(), label: "m to mm", source: "m", target: "mm", formula: "x * 1000" }
+        ], 
+        corrections: [
+          { id: "linear_bias", label: "Linear Bias Correction", hasScript: false, hasTheory: false },
+          { id: "precip_rescale", label: "Precipitation Rescaling", hasScript: false, hasTheory: false },
+          { id: "log_transform", label: "Logarithmic Transform", hasScript: false, hasTheory: false }
+        ] 
+      };
       fs.writeFileSync(SETTINGS_PATH, JSON.stringify(initial, null, 2));
       return initial;
     }
@@ -1457,7 +1471,7 @@ app.get("/api/settings/theory/:id", (req, res) => {
 });
 
 app.post("/api/corrections/apply", requireAuth, async (req, res) => {
-  const { moduleId, csvData, frequency } = req.body;
+  const { moduleId, csvData, frequency, unitFormula, colIdx } = req.body;
   if (!moduleId || !csvData) return res.status(400).json({ error: "Missing moduleId or csvData." });
 
   const modulePath = path.join(MODULES_DIR, `${moduleId}.py`);
@@ -1479,6 +1493,11 @@ app.post("/api/corrections/apply", requireAuth, async (req, res) => {
       "--output_dir", outDir,
       "--frequency", frequency || "daily"
     ];
+
+    if (unitFormula && colIdx !== undefined) {
+      args.push("--unit_formula", unitFormula);
+      args.push("--target_col_idx", colIdx);
+    }
 
     const proc = spawn(PYTHON_BIN, args);
     let stdout = "";

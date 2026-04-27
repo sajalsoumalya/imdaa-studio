@@ -10,7 +10,8 @@ def main():
     parser.add_argument("--module_path", required=True)
     parser.add_argument("--input_csv", required=True)
     parser.add_argument("--output_dir", required=True)
-    parser.add_argument("--frequency", default="daily")
+    parser.add_argument("--unit_formula", help="JS-style formula for unit conversion")
+    parser.add_argument("--target_col_idx", type=int, help="Index of the column to apply unit conversion to")
     args = parser.parse_args()
 
     if not os.path.exists(args.output_dir):
@@ -33,7 +34,20 @@ def main():
         print(json.dumps({"error": f"Failed to read CSV: {str(e)}"}))
         return
 
-    # 3. Execute Correction
+    # 3. Apply Unit Conversion FIRST (if requested)
+    if args.unit_formula and args.target_col_idx is not None:
+        try:
+            col_name = df.columns[args.target_col_idx]
+            # Replace 'x' with the column reference
+            # Simple Python eval (danger but standard for these scientific tools)
+            # We replace 'x' with 'df[col_name]' in the formula
+            formula = args.unit_formula.replace("x", f"df['{col_name}']")
+            df[col_name] = eval(formula)
+        except Exception as e:
+            print(json.dumps({"error": f"Unit conversion failed: {str(e)}"}))
+            return
+
+    # 4. Execute Correction
     try:
         # We pass frequency as a kwarg
         results = user_module.apply_correction(df, frequency=args.frequency)

@@ -151,3 +151,9 @@ docker-compose up --build
 | Progress bar | Real-time via Socket.IO |
 | Error log | Live log panel |
 | CSV download | Streaming download button |
+
+
+
+```javascript
+applyCoordPreset("KANGSABATI");
+```
