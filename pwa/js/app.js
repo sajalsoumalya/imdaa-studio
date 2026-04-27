@@ -1136,26 +1136,64 @@ function renderDashboard(jobsData) {
           </div>
         ` : ''}
 
-        <div class="job-controls" style="margin-top: auto;">
-          ${isActive ? `
-            <button class="btn-icon cancel" title="Cancel" onclick="controlJob('${id}', 'cancel')">✕ Cancel</button>
-          ` : ''}
-          ${isUploaded || isPeeked ? `
-            <button class="btn-icon cancel" title="Delete" onclick="deleteJob('${id}')">🗑️ Remove</button>
-          ` : ''}
-          ${isComplete ? `
-            ${canDownload ? 
-               `<button class="btn btn-primary" style="padding: 6px 14px; font-size: 0.7rem; text-transform: none;" onclick="downloadJob('${id}')">💾 Save CSV</button>` :
-               `<span style="font-size:0.65rem; color:var(--text-3);">Remote Device</span>`
-            }
-          ` : ''}
-          ${(isComplete || isCancelled || isError) ? `
-            <button class="btn-icon cancel" title="Delete" onclick="deleteJob('${id}')" style="margin-left: auto;">🗑️</button>
-          ` : ''}
+        <div class="job-controls" style="margin-top: 10px;">
+          <button class="btn-detail-toggle" onclick="toggleJobDetails('${id}')">📋 DETAILS</button>
+          
+          <div style="margin-left: auto; display: flex; gap: 8px;">
+            ${isActive ? `
+              <button class="btn-icon cancel" title="Cancel" onclick="controlJob('${id}', 'cancel')">✕ Cancel</button>
+            ` : ''}
+            ${isUploaded || isPeeked ? `
+              <button class="btn-icon cancel" title="Delete" onclick="deleteJob('${id}')">🗑️ Remove</button>
+            ` : ''}
+            ${isComplete ? `
+              ${canDownload ? 
+                 `<button class="btn btn-primary" style="padding: 6px 14px; font-size: 0.7rem; text-transform: none;" onclick="downloadJob('${id}')">💾 Save CSV</button>` :
+                 `<span style="font-size:0.65rem; color:var(--text-3);">Remote Device</span>`
+              }
+            ` : ''}
+            ${(isComplete || isCancelled || isError) ? `
+              <button class="btn-icon cancel" title="Delete" onclick="deleteJob('${id}')">🗑️</button>
+            ` : ''}
+          </div>
+        </div>
+
+        <div id="details-${id}" class="job-details hidden">
+          <div class="job-details-grid">
+            <div class="job-details-item">
+              <div class="job-details-label">SOURCE_FILE</div>
+              <div class="job-details-val">${job.filename || '—'}</div>
+            </div>
+            <div class="job-details-item">
+              <div class="job-details-label">OUTPUT_NAME</div>
+              <div class="job-details-val">${job.outputFilename || '—'}</div>
+            </div>
+            <div class="job-details-item">
+              <div class="job-details-label">VARIABLES</div>
+              <div class="job-details-val">
+                ${(job.variants || []).map(v => `<span class="variant-tag">${v}</span>`).join('') || '<span style="color:var(--fg-dark)">Global/All</span>'}
+              </div>
+            </div>
+            <div class="job-details-item">
+              <div class="job-details-label">SPATIAL_FILTER</div>
+              <div class="job-details-val">
+                ${(job.spatialFilters || []).length > 0 ? 
+                    (job.spatialFilters || []).map(p => `<span class="coord-tag">${p.lat.toFixed(2)}, ${p.lon.toFixed(2)}</span>`).join('') : 
+                    '<span style="color:var(--fg-dark)">None (Global)</span>'}
+                ${(job.spatialFilters || []).length > 0 ? `<div style="margin-top:4px; font-size:0.6rem; color:var(--cyan)">Threshold: ${job.distanceThreshold || 50}km</div>` : ''}
+              </div>
+            </div>
+          </div>
         </div>
       </div>`;
     }).join("");
 }
+
+// ── Details Toggle ───────────────────────────────────────────────────────
+window.toggleJobDetails = (id) => {
+    const el = document.getElementById(`details-${id}`);
+    if (el) el.classList.toggle("hidden");
+};
 
 // ── Job Actions ───────────────────────────────────────────────────────────
 window.controlJob = async (id, cmd) => {

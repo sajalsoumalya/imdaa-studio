@@ -497,6 +497,8 @@ function hydratePersistedJob(jobId, persisted, user) {
     peekRows: Array.isArray(persisted.peekRows) ? persisted.peekRows : null,
     diagnosticCols: cloneArray(persisted.diagnosticCols),
     sourceJobId: persisted.sourceJobId || null,
+    spatialFilters: Array.isArray(persisted.spatialFilters) ? persisted.spatialFilters : [],
+    distanceThreshold: persisted.distanceThreshold || 50,
   };
 }
 
@@ -586,6 +588,8 @@ function serializeJob(jobId, jobLike) {
     errors: cloneArray(jobLike.errors),
     columns: cloneArray(jobLike.columns),
     variants: cloneArray(jobLike.variants),
+    spatialFilters: Array.isArray(jobLike.spatialFilters) ? jobLike.spatialFilters : [],
+    distanceThreshold: jobLike.distanceThreshold || 50,
   };
 }
 
@@ -613,6 +617,8 @@ async function persistJobSnapshot(jobId) {
     errors: cloneArray(job.errors),
     columns: cloneArray(job.columns),
     variants: cloneArray(job.variants),
+    spatialFilters: Array.isArray(job.spatialFilters) ? job.spatialFilters : [],
+    distanceThreshold: job.distanceThreshold || 50,
     peekRows: Array.isArray(job.peekRows) ? job.peekRows : null,
     diagnosticCols: cloneArray(job.diagnosticCols),
     sourceJobId: job.sourceJobId || null,

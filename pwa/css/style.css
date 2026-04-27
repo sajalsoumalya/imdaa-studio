@@ -1133,3 +1133,86 @@ tr:hover td { background: var(--surface); }
   font-size: 1.5rem;
   color: var(--green);
 }
+
+/* ── Job Details Collapsible ───────────────────────────────────────────── */
+.job-details {
+  background: rgba(0, 0, 0, 0.2);
+  border-top: 1px dashed var(--border);
+  margin-top: 12px;
+  padding: 12px;
+  font-size: 0.72rem;
+  font-family: 'JetBrains Mono', monospace;
+  animation: slideDown 0.3s ease;
+}
+
+.job-details.hidden {
+  display: none !important;
+}
+
+.job-details-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+  gap: 16px;
+}
+
+.job-details-item {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.job-details-label {
+  color: var(--fg-dark);
+  font-weight: 800;
+  font-size: 0.6rem;
+  letter-spacing: 1px;
+  text-transform: uppercase;
+}
+
+.job-details-val {
+  color: var(--fg);
+  word-break: break-all;
+}
+
+.variant-tag {
+  display: inline-block;
+  background: rgba(80, 200, 200, 0.1);
+  color: var(--cyan);
+  padding: 2px 6px;
+  border-radius: 4px;
+  margin: 2px;
+  font-size: 0.65rem;
+  border: 1px solid rgba(80, 200, 200, 0.2);
+}
+
+.coord-tag {
+  display: inline-block;
+  background: rgba(255, 255, 255, 0.05);
+  padding: 2px 6px;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  margin: 2px;
+}
+
+.btn-detail-toggle {
+  background: none;
+  border: 1px solid var(--border);
+  color: var(--fg-dark);
+  font-size: 0.65rem;
+  padding: 4px 10px;
+  cursor: pointer;
+  margin-top: 10px;
+  transition: var(--t);
+  font-family: inherit;
+  text-transform: uppercase;
+}
+
+.btn-detail-toggle:hover {
+  border-color: var(--cyan);
+  color: var(--cyan);
+}
+
+@keyframes slideDown {
+  from { opacity: 0; transform: translateY(-10px); }
+  to { opacity: 1; transform: translateY(0); }
+}
