@@ -247,17 +247,17 @@ const { diskStorage } = multerPkg;
 function loadSettings() {
   try {
     if (!fs.existsSync(SETTINGS_PATH)) {
-      const initial = { 
+      const initial = {
         units: [
           { id: uuidv4(), label: "Kelvin to Celsius", source: "K", target: "C", formula: "x - 273.15" },
           { id: uuidv4(), label: "Fraction to %", source: "fraction", target: "%", formula: "x * 100" },
           { id: uuidv4(), label: "m to mm", source: "m", target: "mm", formula: "x * 1000" }
-        ], 
+        ],
         corrections: [
           { id: "linear_bias", label: "Linear Bias Correction", hasScript: false, hasTheory: false },
           { id: "precip_rescale", label: "Precipitation Rescaling", hasScript: false, hasTheory: false },
           { id: "log_transform", label: "Logarithmic Transform", hasScript: false, hasTheory: false }
-        ] 
+        ]
       };
       fs.writeFileSync(SETTINGS_PATH, JSON.stringify(initial, null, 2));
       return initial;
@@ -313,6 +313,7 @@ const io = new Server(server, {
 // of 5 s causes the proxy to receive a 502 mid-upload for large files.
 const UPLOAD_TIMEOUT_MS = 6 * 60 * 60 * 1000; // 6 hours
 server.setTimeout(UPLOAD_TIMEOUT_MS);
+server.requestTimeout = UPLOAD_TIMEOUT_MS; // Explicitly set for newer Node versions
 server.keepAliveTimeout = UPLOAD_TIMEOUT_MS;
 server.headersTimeout = UPLOAD_TIMEOUT_MS + 5000; // must be > keepAliveTimeout
 
@@ -1511,9 +1512,9 @@ app.post("/api/corrections/apply", requireAuth, largeJson, async (req, res) => {
       try {
         const result = JSON.parse(stdout.trim() || "{}");
         if (code !== 0 || result.error) {
-          return res.status(500).json({ 
+          return res.status(500).json({
             error: result.error || "Python execution failed.",
-            details: stderr 
+            details: stderr
           });
         }
 

@@ -5,28 +5,28 @@
  * and bias correction for IMDAA datasets.
  */
 
-(function() {
+(function () {
     const $ = id => document.getElementById(id);
     let unitWizard;
 
-    const correctionGrid   = $("correctionGrid");
-    const cardUnitConfig   = $("cardUnitConfig");
-    const unitFileInput    = $("unitFileInput");
-    const unitDropZone     = $("unitDropZone");
-    const unitFileChosen   = $("unitFileChosen");
-    const ufcName          = $("ufcName");
-    const ufcClear         = $("ufcClear");
-    const unitStep1Action  = $("unitStep1Action");
-    const btnGoToConfig    = $("btnGoToConfig");
-    const btnLoadMyFiles   = $("btnLoadMyFiles");
-    const unitMyFilesList  = $("unitMyFilesList");
-    const selectFrequency  = $("selectFrequency");
+    const correctionGrid = $("correctionGrid");
+    const cardUnitConfig = $("cardUnitConfig");
+    const unitFileInput = $("unitFileInput");
+    const unitDropZone = $("unitDropZone");
+    const unitFileChosen = $("unitFileChosen");
+    const ufcName = $("ufcName");
+    const ufcClear = $("ufcClear");
+    const unitStep1Action = $("unitStep1Action");
+    const btnGoToConfig = $("btnGoToConfig");
+    const btnLoadMyFiles = $("btnLoadMyFiles");
+    const unitMyFilesList = $("unitMyFilesList");
+    const selectFrequency = $("selectFrequency");
     const theoryCollapsible = $("theoryCollapsible");
-    const theoryContent    = $("theoryContent");
-    const btnToggleTheory  = $("btnToggleTheory");
+    const theoryContent = $("theoryContent");
+    const btnToggleTheory = $("btnToggleTheory");
     const btnApplyCorrections = $("btnApplyCorrections");
-    const btnNoCorrections    = $("btnNoCorrections");
-    const correctionSpinner   = $("correctionSpinner");
+    const btnNoCorrections = $("btnNoCorrections");
+    const correctionSpinner = $("correctionSpinner");
 
     let originalCSVData = [];
     let headers = [];
@@ -67,13 +67,13 @@
             (settings.units || []).forEach(u => {
                 if (!UNIT_REGISTRY[u.source]) UNIT_REGISTRY[u.source] = [];
                 if (!UNIT_REGISTRY[u.source].includes(u.target)) UNIT_REGISTRY[u.source].push(u.target);
-                
+
                 const key = `${u.source}_to_${u.target}`;
                 // Store raw formula for server-side use
-                UNIT_CONVERTERS_RAW[key] = u.formula; 
+                UNIT_CONVERTERS_RAW[key] = u.formula;
                 try {
                     UNIT_CONVERTERS[key] = new Function('x', `return ${u.formula}`);
-                } catch(e) { console.error("Invalid dynamic unit formula:", u.formula); }
+                } catch (e) { console.error("Invalid dynamic unit formula:", u.formula); }
             });
 
             // Merge Corrections
@@ -214,7 +214,7 @@
             const card = document.createElement("div");
             card.className = "card";
             card.style = "padding: 16px; border: 1px solid var(--border); background: rgba(255,255,255,0.02);";
-            
+
             const targetUnits = UNIT_REGISTRY[currentUnit] || [];
 
             card.innerHTML = `
@@ -305,7 +305,7 @@
             if (isDynamic) {
                 // Server-side Python
                 window.toast?.(`Uplinking ${headers[idx]}...`, "info");
-                
+
                 const payload = {
                     moduleId: cfg.correctionType,
                     frequency: freq,
@@ -375,7 +375,7 @@
             if (rIdx === 0) {
                 let name = cols[colIdx];
                 if (cfg.targetUnit) name = name.replace(/\(.*\)/, `(${cfg.targetUnit})`);
-                if (cfg.correctionType !== 'none') name += `_${cfg.correctionType.toUpperCase().slice(0,6)}`;
+                if (cfg.correctionType !== 'none') name += `_${cfg.correctionType.toUpperCase().slice(0, 6)}`;
                 cols[colIdx] = name;
                 return cols.join(",");
             }
@@ -392,7 +392,7 @@
                 if (cfg.correctionType !== 'none' && CORRECTION_METHODS[cfg.correctionType]?.fn) {
                     val = CORRECTION_METHODS[cfg.correctionType].fn(val, freq);
                 }
-                
+
                 cols[colIdx] = val.toFixed(4);
             }
             return cols.join(",");
@@ -414,7 +414,7 @@
                 const res = await fetch(`/api/settings/theory/${type}`);
                 const text = await res.text();
                 theoryContent.innerHTML = `<div style="white-space: pre-wrap;">${text}</div>`;
-            } catch(e) { theoryContent.innerHTML = "Failed to load theory."; }
+            } catch (e) { theoryContent.innerHTML = "Failed to load theory."; }
         } else {
             theoryContent.innerHTML = cfg.theory;
         }
@@ -427,9 +427,9 @@
 
     function downloadCSV(content, filename) {
         const blob = new Blob([content], { type: "text/csv" });
-        const url  = URL.createObjectURL(blob);
-        const a    = document.createElement("a");
-        a.href     = url;
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement("a");
+        a.href = url;
         a.download = filename;
         document.body.appendChild(a);
         a.click();
@@ -452,7 +452,7 @@
         unitStep1Action.classList.add("hidden");
     }
 
-    window.loadRemoteCsvForUnits = async function(jobId, filename) {
+    window.loadRemoteCsvForUnits = async function (jobId, filename) {
         try {
             const cleanName = ensureCsvName(filename);
             const res = await window.apiFetch(`/api/download/${jobId}/${encodeURIComponent(cleanName)}`);

@@ -8,12 +8,12 @@
  */
 
 // ── API Base URL ─────────────────────────────────────────────────────────
-const CLOUD_API  = "";           // empty = same origin
-const LOCAL_API  = "http://localhost:3000";
+const CLOUD_API = "";           // empty = same origin
+const LOCAL_API = "http://localhost:3000";
 
 let API_BASE = CLOUD_API;
 let currentMode = "online";
-let jobId       = null;
+let jobId = null;
 let selectedFile = null;
 let selectedRemoteArchive = null;
 
@@ -26,8 +26,8 @@ let dashboardJobs = {};
 // Unique Device ID for Offline Mode Download Guard
 let deviceId = localStorage.getItem("imdaa_device_id");
 if (!deviceId) {
-    deviceId = "dev_" + Math.random().toString(36).substring(2, 11);
-    localStorage.setItem("imdaa_device_id", deviceId);
+  deviceId = "dev_" + Math.random().toString(36).substring(2, 11);
+  localStorage.setItem("imdaa_device_id", deviceId);
 }
 
 let spatialFilters = [];
@@ -36,71 +36,71 @@ let distanceThreshold = 50;
 // ── DOM refs ──────────────────────────────────────────────────────────────
 const $ = id => document.getElementById(id);
 
-const cardSetup     = $("cardSetup");
-const setupMac      = $("setupMac");
-const setupWin      = $("setupWin");
-const btnCopySetup  = $("btnCopySetup");
+const cardSetup = $("cardSetup");
+const setupMac = $("setupMac");
+const setupWin = $("setupWin");
+const btnCopySetup = $("btnCopySetup");
 const btnCheckAgain = $("btnCheckAgain");
-const cardPerf      = $("cardPerf");
-const threadRange   = $("threadRange");
-const threadVal     = $("threadVal");
-const btnCleanup    = $("btnCleanup");
-const cardUpload    = $("cardUpload");
+const cardPerf = $("cardPerf");
+const threadRange = $("threadRange");
+const threadVal = $("threadVal");
+const btnCleanup = $("btnCleanup");
+const cardUpload = $("cardUpload");
 
-const modeOnline    = $("modeOnline");
-const modeOffline   = $("modeOffline");
-const localStatus   = $("localStatus");
-const setupCmd      = $("setupCmd");
+const modeOnline = $("modeOnline");
+const modeOffline = $("modeOffline");
+const localStatus = $("localStatus");
+const setupCmd = $("setupCmd");
 
-const dropZone   = $("dropZone");
-const fileInput  = $("fileInput");
+const dropZone = $("dropZone");
+const fileInput = $("fileInput");
 const fileChosen = $("fileChosen");
-const fcName     = $("fcName");
-const fcSize     = $("fcSize");
-const fcClear    = $("fcClear");
-const dzLimit    = $("dzLimit");
-const btnPeek    = $("btnPeek");
+const fcName = $("fcName");
+const fcSize = $("fcSize");
+const fcClear = $("fcClear");
+const dzLimit = $("dzLimit");
+const btnPeek = $("btnPeek");
 const uploadProgress = $("uploadProgress");
-const uploadBar      = $("uploadBar");
-const uploadPctText  = $("uploadPctText");
+const uploadBar = $("uploadBar");
+const uploadPctText = $("uploadPctText");
 const btnLoadArchives = $("btnLoadArchives");
 const homeArchiveList = $("homeArchiveList");
 
-const cardPeek     = $("cardPeek");
+const cardPeek = $("cardPeek");
 const cardVariants = $("cardVariants");
 
-const peekBody   = $("peekBody");
+const peekBody = $("peekBody");
 const variantGrid = $("variantGrid");
-const selCount    = $("selCount");
-const btnSelAll   = $("btnSelAll");
-const btnSelNone  = $("btnSelNone");
-const btnConvert  = $("btnConvert");
+const selCount = $("selCount");
+const btnSelAll = $("btnSelAll");
+const btnSelNone = $("btnSelNone");
+const btnConvert = $("btnConvert");
 const convertSpinner = $("convertSpinner");
 const outputNameInput = $("outputNameInput");
 
 const toastWrap = $("toastWrap");
 const navLinks = document.querySelectorAll(".nav-link");
-const pages    = document.querySelectorAll(".page-content");
+const pages = document.querySelectorAll(".page-content");
 
 // New elements
-const trackBanner     = $("trackBanner");
-const trackBannerSub  = $("trackBannerSub");
+const trackBanner = $("trackBanner");
+const trackBannerSub = $("trackBannerSub");
 const cardConvStarted = $("cardConvStarted");
 const btnGoToRequests = $("btnGoToRequests");
 
 // Requests page
-const globalJobFeed   = $("globalJobFeed");
-const reqEmpty        = $("reqEmpty");
-const quotaText       = $("quotaText");
-const quotaBar        = $("quotaBar");
+const globalJobFeed = $("globalJobFeed");
+const reqEmpty = $("reqEmpty");
+const quotaText = $("quotaText");
+const quotaBar = $("quotaBar");
 
 // Files page
-const fmFileGrid      = $("fmFileGrid");
-const fmEmpty         = $("fmEmpty");
-const fmQuotaText     = $("fmQuotaText");
-const fmQuotaBar      = $("fmQuotaBar");
-const fmTabProcessed  = $("fmTabProcessed");
-const fmTabUploaded   = $("fmTabUploaded");
+const fmFileGrid = $("fmFileGrid");
+const fmEmpty = $("fmEmpty");
+const fmQuotaText = $("fmQuotaText");
+const fmQuotaBar = $("fmQuotaBar");
+const fmTabProcessed = $("fmTabProcessed");
+const fmTabUploaded = $("fmTabUploaded");
 
 // ── Wizard Logic ─────────────────────────────────────────────────────────
 class Wizard {
@@ -113,7 +113,7 @@ class Wizard {
     this.btnNext = document.getElementById(config.btnNext);
     this.titles = config.titles || [];
     this.currentIndex = 0;
-    this.onStepChange = config.onStepChange || (() => {});
+    this.onStepChange = config.onStepChange || (() => { });
     this.validate = config.validate || (() => true);
 
     this.init();
@@ -127,18 +127,18 @@ class Wizard {
 
   goTo(index) {
     if (index < 0 || index >= this.steps.length) return;
-    
+
     // Deactivate current
     this.steps[this.currentIndex].classList.remove("active");
     const numEls = this.container.querySelectorAll(".step-num");
     if (numEls[this.currentIndex]) numEls[this.currentIndex].classList.remove("current");
-    
+
     this.currentIndex = index;
-    
+
     // Activate new
     this.steps[this.currentIndex].classList.add("active");
     if (numEls[this.currentIndex]) numEls[this.currentIndex].classList.add("current");
-    
+
     this.updateUI();
     this.onStepChange(this.currentIndex);
   }
@@ -167,7 +167,7 @@ class Wizard {
     if (this.btnPrev) {
       this.btnPrev.classList.toggle("disabled", this.currentIndex === 0);
     }
-    
+
     if (this.btnNext) {
       const isValid = this.validate(this.currentIndex);
       this.btnNext.classList.toggle("disabled", this.currentIndex === this.steps.length - 1 || !isValid);
@@ -188,48 +188,48 @@ window.currentMode = currentMode;
 
 // ── Routing Module ───────────────────────────────────────────────────────
 const ROUTE_MAP = {
-    "/":          "pageHome",
-    "/login":     "pageHome",
-    "/requests":  "pageRequests",
-    "/files":     "pageFiles",
-    "/corrections": "pageCorrections",
-    "/settings":  "pageSettings",
-    "/account":   "pageAccount",
-    "/about":     "pageAbout"
+  "/": "pageHome",
+  "/login": "pageHome",
+  "/requests": "pageRequests",
+  "/files": "pageFiles",
+  "/corrections": "pageCorrections",
+  "/settings": "pageSettings",
+  "/account": "pageAccount",
+  "/about": "pageAbout"
 };
 
 function handleRouting(path) {
-    const pageId = ROUTE_MAP[path] || "pageHome";
-    
-    if (path === "/login") {
-        if (typeof showAuthOverlay === "function") showAuthOverlay(true);
-    }
+  const pageId = ROUTE_MAP[path] || "pageHome";
 
-    pages.forEach(p => p.classList.toggle("active", p.id === pageId));
-    navLinks.forEach(l => {
-        const linkPath = "/" + l.dataset.page.replace("page", "").toLowerCase();
-        const finalLinkPath = linkPath === "/home" ? "/" : linkPath;
-        l.classList.toggle("active", finalLinkPath === path);
-    });
-    
-    // Load file manager data when navigating to Files
-    if (pageId === "pageHome" && homeWizard) {
-        homeWizard.container.classList.remove("hidden");
-    }
-    if (pageId === "pageFiles" && currentUser) {
-        loadFileManager();
-    }
-    if (pageId === "pageRequests" && currentUser) {
-        refreshJobs({ quiet: true });
-    }
+  if (path === "/login") {
+    if (typeof showAuthOverlay === "function") showAuthOverlay(true);
+  }
 
-    window.scrollTo({ top: 0, behavior: "smooth" });
+  pages.forEach(p => p.classList.toggle("active", p.id === pageId));
+  navLinks.forEach(l => {
+    const linkPath = "/" + l.dataset.page.replace("page", "").toLowerCase();
+    const finalLinkPath = linkPath === "/home" ? "/" : linkPath;
+    l.classList.toggle("active", finalLinkPath === path);
+  });
+
+  // Load file manager data when navigating to Files
+  if (pageId === "pageHome" && homeWizard) {
+    homeWizard.container.classList.remove("hidden");
+  }
+  if (pageId === "pageFiles" && currentUser) {
+    loadFileManager();
+  }
+  if (pageId === "pageRequests" && currentUser) {
+    refreshJobs({ quiet: true });
+  }
+
+  window.scrollTo({ top: 0, behavior: "smooth" });
 }
 
 function navigateTo(pageId, path) {
-    if (window.location.pathname === path) return;
-    window.history.pushState({ pageId }, "", path);
-    handleRouting(path);
+  if (window.location.pathname === path) return;
+  window.history.pushState({ pageId }, "", path);
+  handleRouting(path);
 }
 
 window.addEventListener("popstate", () => handleRouting(window.location.pathname));
@@ -238,7 +238,7 @@ navLinks.forEach(link => {
   link.addEventListener("click", e => {
     e.preventDefault();
     const pageId = link.dataset.page;
-    const path   = "/" + pageId.replace("page", "").toLowerCase();
+    const path = "/" + pageId.replace("page", "").toLowerCase();
     const finalPath = path === "/home" ? "/" : path;
     navigateTo(pageId, finalPath);
   });
@@ -246,15 +246,15 @@ navLinks.forEach(link => {
 
 // Track Banner click → go to Requests
 if (trackBanner) {
-    trackBanner.addEventListener("click", () => navigateTo("pageRequests", "/requests"));
+  trackBanner.addEventListener("click", () => navigateTo("pageRequests", "/requests"));
 }
 
 // "Track Your Progress" button on confirmation card
 if (btnGoToRequests) {
-    btnGoToRequests.addEventListener("click", () => {
-        cardConvStarted.classList.add("hidden");
-        navigateTo("pageRequests", "/requests");
-    });
+  btnGoToRequests.addEventListener("click", () => {
+    cardConvStarted.classList.add("hidden");
+    navigateTo("pageRequests", "/requests");
+  });
 }
 
 // ── Utilities ─────────────────────────────────────────────────────────────
@@ -503,17 +503,17 @@ function addLog(msg, type = "info") {
   if (!tuiLog) return;
   const time = (performance.now() / 1000).toFixed(3);
   const el = document.createElement("div");
-  
+
   let color = "var(--fg-dim)";
   let prefix = ">>";
-  
+
   if (type === "error") { color = "var(--red)"; prefix = "!!"; }
   if (type === "success") { color = "var(--green)"; prefix = "OK"; }
   if (type === "warn") { color = "var(--yellow)"; prefix = "??"; }
 
   el.style.color = color;
   el.innerHTML = `<span style="color:var(--fg-dark)">[${time}s]</span> ${prefix} ${msg.toUpperCase()}`;
-  
+
   tuiLog.appendChild(el);
   tuiLog.scrollTop = tuiLog.scrollHeight;
   if (logStatus) logStatus.textContent = type.toUpperCase();
@@ -525,9 +525,9 @@ function clearLog() {
 
 // ── Thread Range ──────────────────────────────────────────────────────────
 threadRange.addEventListener("input", () => {
-    const val = parseInt(threadRange.value);
-    threadVal.textContent = `[ ${val} ]`;
-    threadVal.style.color = val > 8 ? "var(--warn)" : "var(--success)";
+  const val = parseInt(threadRange.value);
+  threadVal.textContent = `[ ${val} ]`;
+  threadVal.style.color = val > 8 ? "var(--warn)" : "var(--success)";
 });
 
 // ── Mode Toggle ──────────────────────────────────────────────────────────
@@ -574,7 +574,7 @@ async function setMode(m) {
     addLog("LINKED TO LOCAL ENGINE", "success");
   } else {
     cardSetup.classList.add("hidden");
-    cardPerf.classList.add("hidden"); 
+    cardPerf.classList.add("hidden");
     cardUpload.classList.remove("hidden");
     if (dzLimit) dzLimit.textContent = "[ 3GB_UPLINK_LIMIT ]";
     if (localStatus) localStatus.textContent = "[ READY_FOR_UPLINK ]";
@@ -588,7 +588,7 @@ async function setMode(m) {
 }
 
 btnCheckAgain.addEventListener("click", () => setMode("offline"));
-modeOnline.addEventListener("click",  () => setMode("online"));
+modeOnline.addEventListener("click", () => setMode("online"));
 modeOffline.addEventListener("click", () => setMode("offline"));
 
 // ── Socket.IO ─────────────────────────────────────────────────────────────
@@ -715,7 +715,7 @@ function handleFile(file) {
   dropZone.classList.add("hidden");
   if (homeArchiveList) homeArchiveList.classList.add("hidden");
   btnPeek.disabled = false;
-  
+
   // Update wizard state
   if (homeWizard) {
     homeWizard.updateUI();
@@ -734,6 +734,7 @@ async function uploadFile(file) {
 
       const xhr = new XMLHttpRequest();
       xhr.open("POST", `${API_BASE}/api/upload`);
+      xhr.timeout = 0; // Disable client-side timeout for massive uploads
 
       const headers = await buildAuthHeaders({ "x-filename": file.name });
       headers.forEach((value, key) => xhr.setRequestHeader(key, value));
@@ -797,7 +798,7 @@ btnPeek.addEventListener("click", async () => {
 
       jobId = upData.jobId;
       if (upData.job) upsertJob(upData.job);
-      
+
       if (uploadProgress) uploadProgress.classList.add("hidden");
       if (fileChosen) fileChosen.classList.add("hidden");
       if (dropZone) dropZone.classList.add("hidden");
@@ -893,13 +894,13 @@ function buildVariantChips(variants) {
 }
 
 function renderFilterTable() {
-    const body = document.getElementById("filterBody");
-    if (!body) return;
-    if (spatialFilters.length === 0) {
-        body.innerHTML = '<tr><td colspan="3" style="text-align:center; color:var(--fg-dark);">No points added. All data will be included.</td></tr>';
-        return;
-    }
-    body.innerHTML = spatialFilters.map((p, i) => `
+  const body = document.getElementById("filterBody");
+  if (!body) return;
+  if (spatialFilters.length === 0) {
+    body.innerHTML = '<tr><td colspan="3" style="text-align:center; color:var(--fg-dark);">No points added. All data will be included.</td></tr>';
+    return;
+  }
+  body.innerHTML = spatialFilters.map((p, i) => `
         <tr>
             <td style="padding: 8px;">${p.lat.toFixed(2)}</td>
             <td style="padding: 8px;">${p.lon.toFixed(2)}</td>
@@ -908,45 +909,45 @@ function renderFilterTable() {
     `).join("");
 }
 
-window.removeFilter = function(index) {
-    spatialFilters.splice(index, 1);
-    renderFilterTable();
+window.removeFilter = function (index) {
+  spatialFilters.splice(index, 1);
+  renderFilterTable();
 };
 
 window.applyCoordPreset = (presetName = "KANGSABATI") => {
-    const presets = {
-        "KANGSABATI": [
-            [85.99845, 23.46651], [86.03873, 23.39966], [86.13116, 23.38171],
-            [86.24336, 23.37821], [86.37229, 23.36955], [86.47324, 23.37478],
-            [86.5495,  23.35413], [86.05315, 23.30525], [86.13334, 23.29552],
-            [86.25068, 23.29613], [86.36803, 23.29665], [86.48537, 23.29708],
-            [86.58501, 23.28721], [86.07477, 23.24063], [86.14779, 23.22329],
-            [86.28034, 23.23585], [86.36338, 23.22292], [86.51498, 23.22158],
-            [86.60115, 23.1874],  [86.67491, 23.16197], [86.62906, 23.10543],
-            [86.69553, 23.08439]
-        ]
-    };
+  const presets = {
+    "KANGSABATI": [
+      [85.99845, 23.46651], [86.03873, 23.39966], [86.13116, 23.38171],
+      [86.24336, 23.37821], [86.37229, 23.36955], [86.47324, 23.37478],
+      [86.5495, 23.35413], [86.05315, 23.30525], [86.13334, 23.29552],
+      [86.25068, 23.29613], [86.36803, 23.29665], [86.48537, 23.29708],
+      [86.58501, 23.28721], [86.07477, 23.24063], [86.14779, 23.22329],
+      [86.28034, 23.23585], [86.36338, 23.22292], [86.51498, 23.22158],
+      [86.60115, 23.1874], [86.67491, 23.16197], [86.62906, 23.10543],
+      [86.69553, 23.08439]
+    ]
+  };
 
-    const coords = presets[presetName.toUpperCase()];
-    if (!coords) return window.toast && window.toast("Preset not found.", "error");
+  const coords = presets[presetName.toUpperCase()];
+  if (!coords) return window.toast && window.toast("Preset not found.", "error");
 
-    spatialFilters = coords.map(c => ({ lon: c[0], lat: c[1] }));
-    renderFilterTable();
-    if (window.toast) window.toast(`Loaded ${coords.length} points from ${presetName} preset.`, "success");
-    if (typeof addLog === "function") addLog(`>> SPATIAL_PRESET_LOADED: ${presetName} [${coords.length} POINTS]`, "info");
+  spatialFilters = coords.map(c => ({ lon: c[0], lat: c[1] }));
+  renderFilterTable();
+  if (window.toast) window.toast(`Loaded ${coords.length} points from ${presetName} preset.`, "success");
+  if (typeof addLog === "function") addLog(`>> SPATIAL_PRESET_LOADED: ${presetName} [${coords.length} POINTS]`, "info");
 };
 
 function generateJobSummary() {
-    const area = document.getElementById("jobSummaryArea");
-    if (!area) return;
-    
-    const thresholdVal = document.getElementById("inputThreshold")?.value || 50;
-    const vars = [...variantGrid.querySelectorAll(".variant-chip.selected")].map(c => c.dataset.fv);
-    const filterText = spatialFilters.length > 0 
-        ? `${spatialFilters.length} points within ${thresholdVal}km` 
-        : "None (Global)";
-    
-    area.innerHTML = `
+  const area = document.getElementById("jobSummaryArea");
+  if (!area) return;
+
+  const thresholdVal = document.getElementById("inputThreshold")?.value || 50;
+  const vars = [...variantGrid.querySelectorAll(".variant-chip.selected")].map(c => c.dataset.fv);
+  const filterText = spatialFilters.length > 0
+    ? `${spatialFilters.length} points within ${thresholdVal}km`
+    : "None (Global)";
+
+  area.innerHTML = `
         <div style="color:var(--cyan); margin-bottom:10px;">[ JOB_MANIFEST ]</div>
         <div>SOURCE: ${selectedFile ? selectedFile.name : selectedRemoteArchive.filename}</div>
         <div>OUTPUT: ${outputNameInput.value || "auto_generated.csv"}</div>
@@ -993,7 +994,7 @@ btnConvert.addEventListener("click", async () => {
     const res = await apiFetch(`/api/convert/${jobId}`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ 
+      body: JSON.stringify({
         variants: selectedVariants,
         threads: parseInt(threadRange.value),
         outputName,
@@ -1005,24 +1006,24 @@ btnConvert.addEventListener("click", async () => {
     const payload = await res.json().catch(() => ({}));
     if (payload.job) upsertJob(payload.job);
 
-    addLog(`INIT_TRANSFORM [ID:${jobId.slice(0,8)}]`, "info");
+    addLog(`INIT_TRANSFORM [ID:${jobId.slice(0, 8)}]`, "info");
     addLog(`THREADS_ALLOCATED: ${threadRange.value}`, "info");
 
     // Show confirmation and auto-redirect
     if (homeWizard) homeWizard.container.classList.add("hidden");
     if (cardConvStarted) {
-        cardConvStarted.classList.remove("hidden");
-        cardConvStarted.classList.add("conversion-started");
+      cardConvStarted.classList.remove("hidden");
+      cardConvStarted.classList.add("conversion-started");
     }
 
     toast("🚀 Conversion started! Processing in background...", "success", 5000);
 
     // Auto-redirect to Requests after 2.5s
     setTimeout(() => {
-        cardConvStarted.classList.add("hidden");
-        resetHomeForNewJob();
-        addLog("SYSTEM_IDLE", "info");
-        navigateTo("pageRequests", "/requests");
+      cardConvStarted.classList.add("hidden");
+      resetHomeForNewJob();
+      addLog("SYSTEM_IDLE", "info");
+      navigateTo("pageRequests", "/requests");
     }, 2500);
     refreshJobs({ quiet: true });
 
@@ -1034,108 +1035,108 @@ btnConvert.addEventListener("click", async () => {
 });
 
 function resetHomeForNewJob() {
-    selectedFile = null;
-    selectedRemoteArchive = null;
-    jobId = null;
-    if (fileInput) fileInput.value = "";
-    if (fileChosen) fileChosen.classList.add("hidden");
-    if (dropZone) dropZone.classList.remove("hidden");
-    if (homeArchiveList) homeArchiveList.classList.add("hidden");
-    if (outputNameInput) outputNameInput.value = "";
-    if (btnPeek) btnPeek.disabled = true;
-    if (btnConvert) { btnConvert.disabled = false; }
-    if (convertSpinner) convertSpinner.style.display = "none";
-    spatialFilters = [];
-    renderFilterTable();
-    if (homeWizard) {
-        homeWizard.container.classList.remove("hidden");
-        homeWizard.goTo(0);
-        document.getElementById("btnSkipPeek").classList.add("hidden");
-    }
+  selectedFile = null;
+  selectedRemoteArchive = null;
+  jobId = null;
+  if (fileInput) fileInput.value = "";
+  if (fileChosen) fileChosen.classList.add("hidden");
+  if (dropZone) dropZone.classList.remove("hidden");
+  if (homeArchiveList) homeArchiveList.classList.add("hidden");
+  if (outputNameInput) outputNameInput.value = "";
+  if (btnPeek) btnPeek.disabled = true;
+  if (btnConvert) { btnConvert.disabled = false; }
+  if (convertSpinner) convertSpinner.style.display = "none";
+  spatialFilters = [];
+  renderFilterTable();
+  if (homeWizard) {
+    homeWizard.container.classList.remove("hidden");
+    homeWizard.goTo(0);
+    document.getElementById("btnSkipPeek").classList.add("hidden");
+  }
 }
 
 // ── Track Banner (Home Page) ─────────────────────────────────────────────
 function updateTrackBanner(jobsData) {
-    if (!jobsData || !trackBanner) return;
-    
-    const activeJobs = Object.entries(jobsData)
-        .filter(([, j]) => j.status === "converting")
-        .length;
-    
-    if (activeJobs > 0) {
-        trackBanner.classList.remove("hidden");
-        trackBannerSub.textContent = `${activeJobs} active job${activeJobs > 1 ? "s" : ""} currently processing.`;
-    } else {
-        trackBanner.classList.add("hidden");
-    }
+  if (!jobsData || !trackBanner) return;
+
+  const activeJobs = Object.entries(jobsData)
+    .filter(([, j]) => j.status === "converting")
+    .length;
+
+  if (activeJobs > 0) {
+    trackBanner.classList.remove("hidden");
+    trackBannerSub.textContent = `${activeJobs} active job${activeJobs > 1 ? "s" : ""} currently processing.`;
+  } else {
+    trackBanner.classList.add("hidden");
+  }
 }
 
 // ── Quota Bar ─────────────────────────────────────────────────────────────
 const QUOTA_LIMIT = 10 * 1024 * 1024 * 1024; // 10 GB
 
 function updateQuotaBar(totalBytes) {
-    const pct = Math.min(100, (totalBytes / QUOTA_LIMIT) * 100);
-    const label = `${fmtSize(totalBytes)} / 10 GB`;
-    
-    if (quotaBar) { quotaBar.style.width = `${pct}%`; }
-    if (quotaText) { quotaText.textContent = label; }
-    if (fmQuotaBar) { fmQuotaBar.style.width = `${pct}%`; }
-    if (fmQuotaText) { fmQuotaText.textContent = label; }
+  const pct = Math.min(100, (totalBytes / QUOTA_LIMIT) * 100);
+  const label = `${fmtSize(totalBytes)} / 10 GB`;
 
-    const color = pct > 90 ? "var(--error)" : pct > 70 ? "var(--warn)" : "var(--accent)";
-    if (quotaBar) quotaBar.style.background = color;
-    if (fmQuotaBar) fmQuotaBar.style.background = color;
+  if (quotaBar) { quotaBar.style.width = `${pct}%`; }
+  if (quotaText) { quotaText.textContent = label; }
+  if (fmQuotaBar) { fmQuotaBar.style.width = `${pct}%`; }
+  if (fmQuotaText) { fmQuotaText.textContent = label; }
+
+  const color = pct > 90 ? "var(--error)" : pct > 70 ? "var(--warn)" : "var(--accent)";
+  if (quotaBar) quotaBar.style.background = color;
+  if (fmQuotaBar) fmQuotaBar.style.background = color;
 }
 
 function calculateQuotaBytes(jobMap) {
-    if (!jobMap) return 0;
-    const countedUploads = new Set();
-    let totalBytes = 0;
+  if (!jobMap) return 0;
+  const countedUploads = new Set();
+  let totalBytes = 0;
 
-    Object.values(jobMap).forEach(job => {
-        totalBytes += job.csvSize || 0;
-        if (job.uploadName && job.hasZip && !countedUploads.has(job.uploadName)) {
-            countedUploads.add(job.uploadName);
-            totalBytes += job.zipSize || 0;
-        }
-    });
+  Object.values(jobMap).forEach(job => {
+    totalBytes += job.csvSize || 0;
+    if (job.uploadName && job.hasZip && !countedUploads.has(job.uploadName)) {
+      countedUploads.add(job.uploadName);
+      totalBytes += job.zipSize || 0;
+    }
+  });
 
-    return totalBytes;
+  return totalBytes;
 }
 
 // ── Dashboard (Requests Page) ─────────────────────────────────────────────
 function renderDashboard(jobsData) {
-    if (!jobsData || Object.keys(jobsData).length === 0) {
-        if (reqEmpty) reqEmpty.style.display = "block";
-        if (globalJobFeed) globalJobFeed.innerHTML = "";
-        updateQuotaBar(0);
-        return;
-    }
-    if (reqEmpty) reqEmpty.style.display = "none";
+  if (!jobsData || Object.keys(jobsData).length === 0) {
+    if (reqEmpty) reqEmpty.style.display = "block";
+    if (globalJobFeed) globalJobFeed.innerHTML = "";
+    updateQuotaBar(0);
+    return;
+  }
+  if (reqEmpty) reqEmpty.style.display = "none";
 
-    const jobs = Object.entries(jobsData).sort((a, b) => (b[1].updatedAt || b[1].timestamp || 0) - (a[1].updatedAt || a[1].timestamp || 0));
-    
-    updateQuotaBar(calculateQuotaBytes(jobsData));
+  const jobs = Object.entries(jobsData).sort((a, b) => (b[1].updatedAt || b[1].timestamp || 0) - (a[1].updatedAt || a[1].timestamp || 0));
 
-    if (!globalJobFeed) return;
+  updateQuotaBar(calculateQuotaBytes(jobsData));
 
-    globalJobFeed.innerHTML = jobs.map(([id, job]) => {
-      const isComplete = job.status === 'done';
-      const isCancelled = job.status === 'cancelled';
-      const isError = job.status === 'error';
-      const isConverting = job.status === 'converting';
-      const isPeeking = job.status === 'peeking';
-      const isPeeked = job.status === 'peeked';
-      const isActive = isConverting || isPeeking;
-      const isUploaded = job.status === 'uploaded';
-      const isOffline  = job.mode === 'offline';
-      const canDownload = !isOffline || job.deviceId === deviceId;
+  if (!globalJobFeed) return;
 
-      const statusIcon = isComplete ? '✅' : isConverting ? '⚙️' : isPeeking ? '🔍' : isPeeked ? '🧪' : isCancelled ? '❌' : isError ? '⚠️' : isUploaded ? '📦' : '⏳';
-      const statusBadge = isComplete ? 'badge-green' : isActive ? 'badge-blue' : isCancelled ? 'badge-red' : isError ? 'badge-red' : 'badge-orange';
-      const progressLabel = isPeeking ? 'ANALYZING' : isConverting ? 'CONVERTING' : 'UPLOADED';
+  globalJobFeed.innerHTML = jobs.map(([id, job]) => {
+    const isComplete = job.status === 'done';
+    const isCancelled = job.status === 'cancelled';
+    const isError = job.status === 'error';
+    const isConverting = job.status === 'converting';
+    const isPeeking = job.status === 'peeking';
+    const isPeeked = job.status === 'peeked';
+    const isActive = isConverting || isPeeking;
+    const isUploaded = job.status === 'uploaded';
+    const isOffline = job.mode === 'offline';
+    const canDownload = !isOffline || job.deviceId === deviceId;
 
-      return `
+    const statusIcon = isComplete ? '✅' : isConverting ? '⚙️' : isPeeking ? '🔍' : isPeeked ? '🧪' : isCancelled ? '❌' : isError ? '⚠️' : isUploaded ? '📦' : '⏳';
+    const statusBadge = isComplete ? 'badge-green' : isActive ? 'badge-blue' : isCancelled ? 'badge-red' : isError ? 'badge-red' : 'badge-orange';
+    const progressLabel = isPeeking ? 'ANALYZING' : isConverting ? 'CONVERTING' : 'UPLOADED';
+
+    return `
       <div class="job-item">
         <div class="job-meta-row">
             <div class="job-icon">${statusIcon}</div>
@@ -1148,7 +1149,7 @@ function renderDashboard(jobsData) {
               ` : ""}
               <div style="font-size:0.7rem; color:var(--text-3); font-weight: 500;">
                 <span class="badge ${statusBadge}">${(job.status || 'unknown').toUpperCase()}</span>
-                ${new Date(job.timestamp || 0).toLocaleString([], {month:'short', day:'numeric', hour:'2-digit', minute:'2-digit'})}
+                ${new Date(job.timestamp || 0).toLocaleString([], { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })}
               </div>
             </div>
         </div>
@@ -1174,10 +1175,10 @@ function renderDashboard(jobsData) {
               <button class="btn-icon cancel" title="Delete" onclick="deleteJob('${id}')">🗑️ Remove</button>
             ` : ''}
             ${isComplete ? `
-              ${canDownload ? 
-                 `<button class="btn btn-primary" style="padding: 6px 14px; font-size: 0.7rem; text-transform: none;" onclick="downloadJob('${id}')">💾 Save CSV</button>` :
-                 `<span style="font-size:0.65rem; color:var(--text-3);">Remote Device</span>`
-              }
+              ${canDownload ?
+          `<button class="btn btn-primary" style="padding: 6px 14px; font-size: 0.7rem; text-transform: none;" onclick="downloadJob('${id}')">💾 Save CSV</button>` :
+          `<span style="font-size:0.65rem; color:var(--text-3);">Remote Device</span>`
+        }
             ` : ''}
             ${(isComplete || isCancelled || isError) ? `
               <button class="btn-icon cancel" title="Delete" onclick="deleteJob('${id}')">🗑️</button>
@@ -1204,68 +1205,68 @@ function renderDashboard(jobsData) {
             <div class="job-details-item">
               <div class="job-details-label">SPATIAL_FILTER</div>
               <div class="job-details-val">
-                ${(job.spatialFilters || []).length > 0 ? 
-                    (job.spatialFilters || []).map(p => `<span class="coord-tag">${p.lat.toFixed(2)}, ${p.lon.toFixed(2)}</span>`).join('') : 
-                    '<span style="color:var(--fg-dark)">None (Global)</span>'}
+                ${(job.spatialFilters || []).length > 0 ?
+        (job.spatialFilters || []).map(p => `<span class="coord-tag">${p.lat.toFixed(2)}, ${p.lon.toFixed(2)}</span>`).join('') :
+        '<span style="color:var(--fg-dark)">None (Global)</span>'}
                 ${(job.spatialFilters || []).length > 0 ? `<div style="margin-top:4px; font-size:0.6rem; color:var(--cyan)">Threshold: ${job.distanceThreshold || 50}km</div>` : ''}
               </div>
             </div>
           </div>
         </div>
       </div>`;
-    }).join("");
+  }).join("");
 }
 
 // ── Details Toggle ───────────────────────────────────────────────────────
 window.toggleJobDetails = (id) => {
-    const el = document.getElementById(`details-${id}`);
-    if (el) el.classList.toggle("hidden");
+  const el = document.getElementById(`details-${id}`);
+  if (el) el.classList.toggle("hidden");
 };
 
 // ── Job Actions ───────────────────────────────────────────────────────────
 window.controlJob = async (id, cmd) => {
-    try {
-        const res = await apiFetch(`/api/job/${id}/cancel`, { method: "POST" });
-        if (!res.ok) throw new Error((await res.json()).error || "Failed to cancel job.");
-        toast("Cancellation requested.", "info");
-        refreshJobs({ quiet: true });
-    } catch (err) {
-        toast(err.message, "error");
-    }
+  try {
+    const res = await apiFetch(`/api/job/${id}/cancel`, { method: "POST" });
+    if (!res.ok) throw new Error((await res.json()).error || "Failed to cancel job.");
+    toast("Cancellation requested.", "info");
+    refreshJobs({ quiet: true });
+  } catch (err) {
+    toast(err.message, "error");
+  }
 };
 
 window.deleteJob = async (id) => {
-    if (!confirm("Delete this job and its files?")) return;
-    try {
-        const res = await apiFetch(`/api/job/${id}`, { method: "DELETE" });
-        if (!res.ok) throw new Error((await res.json()).error || "Delete failed.");
-        removeJobFromStore(id);
-        toast("Job deleted.", "info");
-    } catch (err) {
-        toast(err.message, "error");
-    }
+  if (!confirm("Delete this job and its files?")) return;
+  try {
+    const res = await apiFetch(`/api/job/${id}`, { method: "DELETE" });
+    if (!res.ok) throw new Error((await res.json()).error || "Delete failed.");
+    removeJobFromStore(id);
+    toast("Job deleted.", "info");
+  } catch (err) {
+    toast(err.message, "error");
+  }
 };
 
 window.downloadJob = async (id) => {
-    const job = dashboardJobs[id];
-    if (!job) return;
-    const cleanName = job.outputFilename || defaultOutputName(job.filename || `Job_${id}.zip`);
+  const job = dashboardJobs[id];
+  if (!job) return;
+  const cleanName = job.outputFilename || defaultOutputName(job.filename || `Job_${id}.zip`);
 
-    try {
-        const res = await apiFetch(`/api/download/${id}/${encodeURIComponent(cleanName)}`);
-        if (!res.ok) throw new Error((await res.json()).error || "Download failed.");
-        const blob = await res.blob();
-        const url = URL.createObjectURL(blob);
-        const a = document.createElement("a");
-        a.href = url;
-        a.download = cleanName;
-        document.body.appendChild(a);
-        a.click();
-        document.body.removeChild(a);
-        URL.revokeObjectURL(url);
-    } catch (err) {
-        toast(err.message, "error");
-    }
+  try {
+    const res = await apiFetch(`/api/download/${id}/${encodeURIComponent(cleanName)}`);
+    if (!res.ok) throw new Error((await res.json()).error || "Download failed.");
+    const blob = await res.blob();
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = cleanName;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    URL.revokeObjectURL(url);
+  } catch (err) {
+    toast(err.message, "error");
+  }
 };
 
 // ── File Manager (Files Page) ─────────────────────────────────────────────
@@ -1275,52 +1276,52 @@ if (fmTabProcessed) fmTabProcessed.addEventListener("click", () => setFmTab("pro
 if (fmTabUploaded) fmTabUploaded.addEventListener("click", () => setFmTab("uploaded"));
 
 function setFmTab(tab) {
-    fmCurrentTab = tab;
-    if (fmTabProcessed) fmTabProcessed.classList.toggle("active", tab === "processed");
-    if (fmTabUploaded) fmTabUploaded.classList.toggle("active", tab === "uploaded");
-    renderFileManager();
+  fmCurrentTab = tab;
+  if (fmTabProcessed) fmTabProcessed.classList.toggle("active", tab === "processed");
+  if (fmTabUploaded) fmTabUploaded.classList.toggle("active", tab === "uploaded");
+  renderFileManager();
 }
 
 async function loadFileManager() {
-    if (!currentUser || !fmFileGrid) return;
-    await refreshJobs({ quiet: true });
-    renderFileManager();
+  if (!currentUser || !fmFileGrid) return;
+  await refreshJobs({ quiet: true });
+  renderFileManager();
 }
 
 function renderFileManager() {
-    if (!fmFileGrid) return;
+  if (!fmFileGrid) return;
 
-    const files = getJobList();
-    updateQuotaBar(calculateQuotaBytes(dashboardJobs));
+  const files = getJobList();
+  updateQuotaBar(calculateQuotaBytes(dashboardJobs));
 
-    const filtered = fmCurrentTab === "processed"
-        ? files.filter(f => f.hasCsv && f.status === "done")
-        : files.filter(f => !f.sourceJobId && (f.hasZip || ["uploaded", "peeking", "peeked", "converting", "error", "cancelled"].includes(f.status)));
+  const filtered = fmCurrentTab === "processed"
+    ? files.filter(f => f.hasCsv && f.status === "done")
+    : files.filter(f => !f.sourceJobId && (f.hasZip || ["uploaded", "peeking", "peeked", "converting", "error", "cancelled"].includes(f.status)));
 
-    if (filtered.length === 0) {
-        fmFileGrid.innerHTML = "";
-        if (fmEmpty) fmEmpty.classList.remove("hidden");
-        return;
-    }
-    if (fmEmpty) fmEmpty.classList.add("hidden");
+  if (filtered.length === 0) {
+    fmFileGrid.innerHTML = "";
+    if (fmEmpty) fmEmpty.classList.remove("hidden");
+    return;
+  }
+  if (fmEmpty) fmEmpty.classList.add("hidden");
 
-    fmFileGrid.innerHTML = filtered.map(f => {
-        const size = fmCurrentTab === "processed"
-            ? f.csvSize
-            : (f.hasZip ? f.zipSize : f.csvSize);
-        const icon = f.status === 'done'
-            ? '📊'
-            : f.status === 'converting'
-                ? '⚙️'
-                : f.status === 'peeking'
-                    ? '🔍'
-                    : f.status === 'error'
-                        ? '⚠️'
-                        : '📦';
-        const dateStr = new Date(f.updatedAt || f.timestamp).toLocaleDateString([], { month: 'short', day: 'numeric', year: 'numeric' });
-        const statusBadge = f.status === 'done' ? 'badge-green' : f.status === 'converting' || f.status === 'peeking' ? 'badge-blue' : f.status === 'error' ? 'badge-red' : f.status === 'cancelled' ? 'badge-red' : 'badge-orange';
+  fmFileGrid.innerHTML = filtered.map(f => {
+    const size = fmCurrentTab === "processed"
+      ? f.csvSize
+      : (f.hasZip ? f.zipSize : f.csvSize);
+    const icon = f.status === 'done'
+      ? '📊'
+      : f.status === 'converting'
+        ? '⚙️'
+        : f.status === 'peeking'
+          ? '🔍'
+          : f.status === 'error'
+            ? '⚠️'
+            : '📦';
+    const dateStr = new Date(f.updatedAt || f.timestamp).toLocaleDateString([], { month: 'short', day: 'numeric', year: 'numeric' });
+    const statusBadge = f.status === 'done' ? 'badge-green' : f.status === 'converting' || f.status === 'peeking' ? 'badge-blue' : f.status === 'error' ? 'badge-red' : f.status === 'cancelled' ? 'badge-red' : 'badge-orange';
 
-        return `
+    return `
         <div class="file-card">
             <div class="fc-icon">${icon}</div>
             <div class="fc-meta">
@@ -1337,73 +1338,73 @@ function renderFileManager() {
                 <button class="btn-icon cancel" title="Delete" onclick="deleteFileFromManager('${f.id}')">🗑️</button>
             </div>
         </div>`;
-    }).join("");
+  }).join("");
 }
 
 window.showConfirm = (msg, onYes) => {
-    const overlay = $("modalOverlay");
-    const msgEl = $("modalMsg");
-    const btnYes = $("modalBtnYes");
-    const btnNo = $("modalBtnNo");
+  const overlay = $("modalOverlay");
+  const msgEl = $("modalMsg");
+  const btnYes = $("modalBtnYes");
+  const btnNo = $("modalBtnNo");
 
-    msgEl.textContent = msg;
-    overlay.classList.remove("hidden");
+  msgEl.textContent = msg;
+  overlay.classList.remove("hidden");
 
-    const cleanup = () => {
-        overlay.classList.add("hidden");
-        btnYes.onclick = null;
-        btnNo.onclick = null;
-    };
+  const cleanup = () => {
+    overlay.classList.add("hidden");
+    btnYes.onclick = null;
+    btnNo.onclick = null;
+  };
 
-    btnYes.onclick = () => { onYes(); cleanup(); };
-    btnNo.onclick = cleanup;
+  btnYes.onclick = () => { onYes(); cleanup(); };
+  btnNo.onclick = cleanup;
 };
 
 window.deleteFileFromManager = (id) => {
-    showConfirm("Are you sure you want to delete this file permanently from the server?", async () => {
-        try {
-            const res = await apiFetch(`/api/job/${id}`, { method: "DELETE" });
-            if (!res.ok) throw new Error((await res.json()).error || "Delete failed.");
-            removeJobFromStore(id);
-            toast("File deleted.", "info");
-            setTimeout(loadFileManager, 300);
-        } catch (err) {
-            toast(err.message, "error");
-        }
-    });
+  showConfirm("Are you sure you want to delete this file permanently from the server?", async () => {
+    try {
+      const res = await apiFetch(`/api/job/${id}`, { method: "DELETE" });
+      if (!res.ok) throw new Error((await res.json()).error || "Delete failed.");
+      removeJobFromStore(id);
+      toast("File deleted.", "info");
+      setTimeout(loadFileManager, 300);
+    } catch (err) {
+      toast(err.message, "error");
+    }
+  });
 };
 
 window.loadFileInUnits = (id, filename) => {
-    // Navigate to Unit Converter and trigger file load from server
-    navigateTo("pageCorrections", "/corrections");
-    toast(`Loading ${filename} into Unit Converter...`, "info");
-    
-    // Trigger the "Load from My Requests" logic in unit-converter.js
-    if (typeof window.loadRemoteCsvForUnits === "function") {
-        window.loadRemoteCsvForUnits(id, filename);
-    }
+  // Navigate to Unit Converter and trigger file load from server
+  navigateTo("pageCorrections", "/corrections");
+  toast(`Loading ${filename} into Unit Converter...`, "info");
+
+  // Trigger the "Load from My Requests" logic in unit-converter.js
+  if (typeof window.loadRemoteCsvForUnits === "function") {
+    window.loadRemoteCsvForUnits(id, filename);
+  }
 };
 
 // ── Cleanup ───────────────────────────────────────────────────────────────
 btnCleanup.addEventListener("click", () => {
   showConfirm("This will clear ALL files and settings from your server account. This action is IRREVERSIBLE. Proceed?", async () => {
     try {
-        const res = await apiFetch(`/api/cleanup`, { method: "POST" });
-        if (!res.ok) throw new Error((await res.json()).error || "Cleanup failed.");
-        dashboardJobs = {};
-        refreshJobViews();
-        toast("Your server storage was cleared.", "success");
-      } catch (err) {
-        toast(err.message, "error");
-      }
+      const res = await apiFetch(`/api/cleanup`, { method: "POST" });
+      if (!res.ok) throw new Error((await res.json()).error || "Cleanup failed.");
+      dashboardJobs = {};
+      refreshJobViews();
+      toast("Your server storage was cleared.", "success");
+    } catch (err) {
+      toast(err.message, "error");
+    }
   });
 });
 
 // ── Setup Wizard ──────────────────────────────────────────────────────────
 btnCopySetup.addEventListener("click", () => {
-    const isWin = !setupWin.classList.contains("hidden");
-    navigator.clipboard.writeText(isWin ? "launch.bat" : "bash launch.sh");
-    toast("Command copied!", "success");
+  const isWin = !setupWin.classList.contains("hidden");
+  navigator.clipboard.writeText(isWin ? "launch.bat" : "bash launch.sh");
+  toast("Command copied!", "success");
 });
 
 // ── PWA Service Worker ────────────────────────────────────────────────────
@@ -1431,7 +1432,7 @@ async function init() {
 
 init().then(async () => {
   await syncCurrentAuthSession();
-  
+
   // Home Wizard Initialization
   homeWizard = new Wizard({
     id: "homeWizard",
@@ -1440,11 +1441,11 @@ init().then(async () => {
     btnNext: "btnNextHome",
     titles: ["DATA_ACQUISITION", "INSPECT_STRUCTURE", "SELECT_OUTPUTS", "SPATIAL_FILTERING", "JOB_PREVIEW"],
     onStepChange: (idx) => {
-        if (idx === 4) generateJobSummary();
+      if (idx === 4) generateJobSummary();
     },
     validate: (idx) => {
       if (idx === 0) return !!(selectedFile || selectedRemoteArchive);
-      if (idx === 1) return true; 
+      if (idx === 1) return true;
       if (idx === 2) return [...variantGrid.querySelectorAll(".variant-chip.selected")].length > 0;
       if (idx === 3) return true; // Optional
       return true;
@@ -1453,25 +1454,25 @@ init().then(async () => {
 
   const btnAddFilter = document.getElementById("btnAddFilter");
   if (btnAddFilter) {
-      btnAddFilter.addEventListener("click", () => {
-          const lat = parseFloat(document.getElementById("inputLat").value);
-          const lon = parseFloat(document.getElementById("inputLon").value);
-          if (!isNaN(lat) && !isNaN(lon)) {
-              const rLat = parseFloat(lat.toFixed(2));
-              const rLon = parseFloat(lon.toFixed(2));
-              
-              const isDup = spatialFilters.some(p => p.lat === rLat && p.lon === rLon);
-              if (isDup) {
-                  window.toast && window.toast("This coordinate is already in the list.", "warn");
-                  return;
-              }
+    btnAddFilter.addEventListener("click", () => {
+      const lat = parseFloat(document.getElementById("inputLat").value);
+      const lon = parseFloat(document.getElementById("inputLon").value);
+      if (!isNaN(lat) && !isNaN(lon)) {
+        const rLat = parseFloat(lat.toFixed(2));
+        const rLon = parseFloat(lon.toFixed(2));
 
-              spatialFilters.push({ lat: rLat, lon: rLon });
-              renderFilterTable();
-              document.getElementById("inputLat").value = "";
-              document.getElementById("inputLon").value = "";
-          }
-      });
+        const isDup = spatialFilters.some(p => p.lat === rLat && p.lon === rLon);
+        if (isDup) {
+          window.toast && window.toast("This coordinate is already in the list.", "warn");
+          return;
+        }
+
+        spatialFilters.push({ lat: rLat, lon: rLon });
+        renderFilterTable();
+        document.getElementById("inputLat").value = "";
+        document.getElementById("inputLon").value = "";
+      }
+    });
   }
 
   const btnSkipPeek = document.getElementById("btnSkipPeek");
