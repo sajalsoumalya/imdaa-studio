@@ -298,28 +298,6 @@ function saveSettings() {
     console.error("Failed to save settings:", err.message);
   }
 }
-
-const storage = diskStorage({
-  destination: (_req, _file, cb) => cb(null, UPLOAD_DIR),
-  filename: (req, file, cb) => {
-    const id = req._imdaaJobId || uuidv4();
-    const ext = path.extname(file.originalname) || ".zip";
-    cb(null, `${id}${ext}`);
-  },
-});
-
-const upload = multer({
-  storage,
-  limits: MODE === "offline" ? {} : { fileSize: MAX_FILE_SIZE },
-  fileFilter: (_req, file, cb) => {
-    if (path.extname(file.originalname).toLowerCase() === ".zip") {
-      cb(null, true);
-      return;
-    }
-    cb(new Error("Only .zip files are accepted."));
-  },
-});
-
 // ── App setup ─────────────────────────────────────────────────────────────
 const app = express();
 const server = createServer(app);
