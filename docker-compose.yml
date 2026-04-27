@@ -4,8 +4,8 @@ services:
   redis:
     image: redis:7-alpine
     restart: unless-stopped
-    # Note: Do NOT expose port 6379 publicly in production.
-    # Coolify places all services on a private Docker network.
+    ports:
+      - "6379:6379"
     healthcheck:
       test: ["CMD", "redis-cli", "ping"]
       interval: 5s
@@ -17,32 +17,20 @@ services:
       context: .
       dockerfile: Dockerfile
     restart: unless-stopped
-    # Coolify manages the reverse proxy — only expose port internally.
-    # Set the "Exposed Port" to 3000 in Coolify → Application → Network.
-    expose:
-      - "3000"
-    labels:
-      - "traefik.http.middlewares.api-limit.buffering.maxRequestBodySize=3221225472"
-      - "traefik.http.middlewares.api-timeout.errors.service.readTimeout=600"
-      - "traefik.http.routers.api.middlewares=api-limit@docker,api-timeout@docker"
+    ports:
+      - "3000:3000"
     environment:
       PORT: 3000
       MODE: online
       REDIS_URL: redis://redis:6379
       PYTHON_BIN: python3
-      # Set FIREBASE_SERVICE_ACCOUNT_JSON in Coolify → Environment Variables
-      # Paste the full contents of firebase-service-key.json as the value.
-      FIREBASE_SERVICE_ACCOUNT_JSON: ""
     volumes:
-      - ./uploads:/app/app/uploads
-      - ./outputs:/app/app/outputs
-    healthcheck:
-      # Coolify uses this to wait until the API is ready before routing.
-      test: ["CMD", "node", "-e", "require('http').get('http://localhost:3000/api/health', r => process.exit(r.statusCode === 200 ? 0 : 1)).on('error', () => process.exit(1))"]
-      interval: 15s
-      timeout: 10s
-      retries: 5
-      start_period: 30s
+      - uploads:/app/app/uploads
+      - outputs:/app/app/outputs
     depends_on:
       redis:
         condition: service_healthy
+
+volumes:
+  uploads:
+  outputs:
