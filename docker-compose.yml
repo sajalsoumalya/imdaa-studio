@@ -47,8 +47,14 @@ services:
       - "traefik.http.services.imdaa.loadbalancer.sticky.cookie=true"
       - "traefik.http.services.imdaa.loadbalancer.sticky.cookie.name=imdaa_session"
       
-      # 3. Increase timeouts (If supported via labels in your version)
+      # 3. Routing Service
       - "traefik.http.routers.imdaa.service=imdaa"
+
+      # 🔥 Unlimited upload size (~100GB)
+      - "traefik.http.routers.imdaa.middlewares=imdaa-limit"
+      - "traefik.http.middlewares.imdaa-limit.buffering.maxRequestBodyBytes=100000000000"
+      - "traefik.http.middlewares.imdaa-limit.buffering.memRequestBodyBytes=524288000"
+      - "traefik.http.middlewares.imdaa-limit.buffering.maxDuration=7200"
       
       # NOTE: In Coolify UI, you MUST also manually:
       # - Set "Client Max Body Size" to 3000M
