@@ -10,13 +10,14 @@
     "dev": "node --watch server.js"
   },
   "dependencies": {
+    "adm-zip": "^0.5.17",
     "bullmq": "^5.7.0",
     "cors": "^2.8.5",
     "express": "^4.19.2",
+    "firebase-admin": "^11.11.1",
     "ioredis": "^5.3.2",
     "multer": "^2.1.1",
     "socket.io": "^4.7.4",
-    "uuid": "^9.0.1",
-    "firebase-admin": "^11.11.1"
+    "uuid": "^9.0.1"
   }
 }

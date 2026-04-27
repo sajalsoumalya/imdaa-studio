@@ -297,23 +297,61 @@
     }
 
     // ── Processing ───────────────────────────────────────────────────────────
-    btnApplyCorrections.addEventListener("click", () => {
+    btnApplyCorrections.addEventListener("click", async () => {
         const freq = selectFrequency.value;
+        const activeCols = Object.keys(variableConfigs).filter(col => 
+            variableConfigs[col].correctionType !== 'none' || variableConfigs[col].targetUnit !== ''
+        );
+
+        if (activeCols.length === 0) {
+            return window.toast?.("No corrections selected.", "warn");
+        }
+
+        // Check if ANY selected correction is a dynamic Python module
+        const dynamicModule = activeCols.find(col => CORRECTION_METHODS[variableConfigs[col].correctionType]?.isDynamic);
+
         correctionSpinner.style.display = "inline-block";
         btnApplyCorrections.disabled = true;
 
-        setTimeout(() => {
-            const activeCols = Object.keys(variableConfigs).filter(col => 
-                variableConfigs[col].correctionType !== 'none' || variableConfigs[col].targetUnit !== ''
-            );
+        if (dynamicModule) {
+            // SERVER-SIDE PROCESSING (Python)
+            const moduleId = variableConfigs[dynamicModule].correctionType;
+            try {
+                window.toast?.("Uplinking data for scientific aggregation...", "info");
+                const res = await window.apiFetch("/api/corrections/apply", {
+                    method: "POST",
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify({
+                        moduleId,
+                        frequency: freq,
+                        csvData: originalCSVData.join("\n")
+                    })
+                });
 
-            if (activeCols.length === 0) {
-                window.toast?.("No corrections selected.", "warn");
+                if (!res.ok) throw new Error(await res.text());
+
+                const blob = await res.blob();
+                const url = URL.createObjectURL(blob);
+                const a = document.createElement("a");
+                a.href = url;
+                a.download = `Aggregated_Results_${new Date().getTime()}.zip`;
+                document.body.appendChild(a);
+                a.click();
+                document.body.removeChild(a);
+                window.toast?.("Aggregation complete! ZIP downloaded.", "success");
+
+            } catch (err) {
+                console.error(err);
+                alert("Aggregation Failed: " + err.message);
+            } finally {
                 correctionSpinner.style.display = "none";
                 btnApplyCorrections.disabled = false;
-                return;
             }
-            
+            return;
+        }
+
+        // CLIENT-SIDE PROCESSING (Legacy JS math)
+        setTimeout(() => {
             const convertedRows = originalCSVData.map((row, rIdx) => {
                 const cols = row.split(",");
                 if (rIdx === 0) {
@@ -334,14 +372,9 @@
                     let val = parseFloat(cols[idx]);
                     if (isNaN(val)) return;
 
-                    // 1. Correct (Dynamic Python corrections are handled by the server in a real app, 
-                    //    but here we provide a skeleton or skip if only Python script exists)
+                    // 1. Correct (JS math only)
                     if (cfg.correctionType !== 'none' && CORRECTION_METHODS[cfg.correctionType].fn) {
                         val = CORRECTION_METHODS[cfg.correctionType].fn(val, freq);
-                    } else if (cfg.correctionType !== 'none' && CORRECTION_METHODS[cfg.correctionType].isDynamic) {
-                        // Note: In a production app, custom Python logic would require 
-                        // sending the CSV to the server. For this TUI demo, we show the 
-                        // metadata but skip the transformation if no local JS function exists.
                     }
 
                     // 2. Convert Unit

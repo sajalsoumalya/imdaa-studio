@@ -20,6 +20,7 @@ import path from "path";
 import fs from "fs";
 import os from "os";
 import { fileURLToPath } from "url";
+import AdmZip from "adm-zip";
 import admin from "firebase-admin";
 import { spawn } from "child_process";
 import { EventEmitter } from "events";
@@ -35,6 +36,7 @@ const SETTINGS_PATH = path.join(__dirname, "settings.json");
 const MODULES_DIR = path.join(__dirname, "modules");
 const PYTHON_BIN = process.env.PYTHON_BIN || "python3";
 const WORKER_PY = path.join(ROOT, "python", "worker_entry.py");
+const MODULE_EXEC_PY = path.join(ROOT, "python", "execute_module.py");
 const MODE = process.env.MODE || "online";
 const MAX_FILE_SIZE = MODE === "offline"
   ? null
@@ -1440,6 +1442,68 @@ app.get("/api/settings/theory/:id", (req, res) => {
   const p = path.join(MODULES_DIR, `${req.params.id}.md`);
   if (!fs.existsSync(p)) return res.status(404).json({ error: "Theory not found." });
   res.sendFile(p);
+});
+
+app.post("/api/corrections/apply", requireAuth, async (req, res) => {
+  const { moduleId, csvData, frequency } = req.body;
+  if (!moduleId || !csvData) return res.status(400).json({ error: "Missing moduleId or csvData." });
+
+  const modulePath = path.join(MODULES_DIR, `${moduleId}.py`);
+  if (!fs.existsSync(modulePath)) return res.status(404).json({ error: "Correction module not found." });
+
+  const runId = uuidv4();
+  const runDir = path.join(UPLOAD_DIR, `run_${runId}`);
+  const outDir = path.join(runDir, "output");
+  const inCsv = path.join(runDir, "input.csv");
+
+  try {
+    fs.mkdirSync(outDir, { recursive: true });
+    fs.writeFileSync(inCsv, csvData);
+
+    const args = [
+      MODULE_EXEC_PY,
+      "--module_path", modulePath,
+      "--input_csv", inCsv,
+      "--output_dir", outDir,
+      "--frequency", frequency || "daily"
+    ];
+
+    const proc = spawn(PYTHON_BIN, args);
+    let stdout = "";
+    let stderr = "";
+
+    proc.stdout.on("data", (data) => stdout += data.toString());
+    proc.stderr.on("data", (data) => stderr += data.toString());
+
+    proc.on("close", (code) => {
+      try {
+        const result = JSON.parse(stdout.trim() || "{}");
+        if (code !== 0 || result.error) {
+          return res.status(500).json({ 
+            error: result.error || "Python execution failed.",
+            details: stderr 
+          });
+        }
+
+        const zip = new AdmZip();
+        zip.addLocalFolder(outDir);
+        const zipBuffer = zip.toBuffer();
+
+        res.set("Content-Type", "application/zip");
+        res.set("Content-Disposition", `attachment; filename="Processed_Results.zip"`);
+        res.send(zipBuffer);
+
+        // Cleanup
+        setTimeout(() => fs.rmSync(runDir, { recursive: true, force: true }), 1000);
+
+      } catch (err) {
+        res.status(500).json({ error: "Failed to process results.", details: err.message });
+      }
+    });
+
+  } catch (err) {
+    res.status(500).json({ error: "Server error during module execution.", details: err.message });
+  }
 });
 
 // ── Static & SPA Support ──────────────────────────────────────────────────
