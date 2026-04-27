@@ -34,22 +34,21 @@ services:
         condition: service_healthy
     labels:
       - "traefik.enable=true"
-      - "traefik.http.routers.api.rule=Host(`mynetcdf.soumalya.in`)"
-      - "traefik.http.routers.api.entrypoints=websecure"
-      - "traefik.http.routers.api.tls=true"
-      - "traefik.http.routers.api.tls.certresolver=letsencrypt"
-      - "traefik.http.routers.api.service=api"
-      - "traefik.http.services.api.loadbalancer.server.port=3000"
+      - "traefik.http.routers.imdaa.rule=Host(`mynetcdf.soumalya.in`)"
+      - "traefik.http.routers.imdaa.entrypoints=websecure"
+      - "traefik.http.routers.imdaa.tls=true"
+      - "traefik.http.routers.imdaa.tls.certresolver=letsencrypt"
+      - "traefik.http.services.imdaa.loadbalancer.server.port=3000"
       
-      # 🔥 Unlimited upload size (~100GB)
-      - "traefik.http.routers.api.middlewares=api-limit"
-      - "traefik.http.middlewares.api-limit.buffering.maxRequestBodyBytes=100000000000"
-      - "traefik.http.middlewares.api-limit.buffering.memRequestBodyBytes=0"
-      - "traefik.http.middlewares.api-limit.buffering.maxDuration=7200"
-
-      - "traefik.http.services.api.loadbalancer.responseForwarding.flushInterval=500ms"
-      - "traefik.http.services.api.loadbalancer.sticky.cookie=true"
-      - "traefik.http.services.api.loadbalancer.sticky.cookie.name=imdaa_session"
+      # 1. Enable flushing for long-lived responses
+      - "traefik.http.services.imdaa.loadbalancer.responseForwarding.flushInterval=100ms"
+      
+      # 2. Sticky sessions for stable WebSockets
+      - "traefik.http.services.imdaa.loadbalancer.sticky.cookie=true"
+      - "traefik.http.services.imdaa.loadbalancer.sticky.cookie.name=imdaa_session"
+      
+      # 3. Increase timeouts (If supported via labels in your version)
+      - "traefik.http.routers.imdaa.service=imdaa"
 
       # NOTE: In Coolify UI, you MUST also manually:
       # - Set "Client Max Body Size" to 3000M
