@@ -101,41 +101,17 @@
     }
 
     // ── Theory Toggle ────────────────────────────────────────────────────────
-    btnToggleTheory.addEventListener("click", () => {
-        theoryContent.classList.toggle("hidden");
-        btnToggleTheory.querySelector("div:last-child").textContent = theoryContent.classList.contains("hidden") ? "▼" : "▲";
-    });
+    if (btnToggleTheory) {
+        btnToggleTheory.addEventListener("click", () => {
+            if (theoryContent) theoryContent.classList.toggle("hidden");
+            const lastChild = btnToggleTheory.querySelector("div:last-child");
+            if (lastChild && theoryContent) {
+                lastChild.textContent = theoryContent.classList.contains("hidden") ? "▼" : "▲";
+            }
+        });
+    }
 
     // ── Load from My Requests ───────────────────────────────────────────────
-    btnLoadMyFiles.addEventListener("click", async () => {
-        if (!window.currentUser) return window.toast?.("Sign in to access files.", "warn");
-
-        try {
-            const res = await window.apiFetch("/api/files");
-            const data = await res.json();
-            const doneJobs = (data.files || []).filter(j => j.status === "done" && j.hasCsv);
-            
-            if (!doneJobs.length) return window.toast?.("No processed files found.", "info");
-
-            unitMyFilesList.innerHTML = doneJobs.map(job => `
-                <div class="my-file-item" data-id="${job.id}" data-name="${job.outputFilename || job.filename || 'Data.csv'}" 
-                     style="padding: 14px 20px; border-bottom: 1px solid var(--glass-border); cursor: pointer; display: flex; align-items: center; gap: 14px;">
-                    <div style="width: 40px; height: 40px; background: rgba(255,255,255,0.05); border-radius: 12px; display: flex; align-items: center; justify-content: center; font-size: 1.2rem;">📊</div>
-                    <div style="flex: 1;">
-                        <div style="font-size: 0.9rem; font-weight: 700; color: #fff;">${job.outputFilename || job.filename || 'Data.csv'}</div>
-                        <div style="font-size: 0.72rem; color: var(--text-3); font-weight: 500;">${new Date(job.updatedAt || job.timestamp).toLocaleDateString()}</div>
-                    </div>
-                </div>
-            `).join("");
-
-            unitMyFilesList.classList.remove("hidden");
-
-            unitMyFilesList.querySelectorAll(".my-file-item").forEach(item => {
-                item.addEventListener("click", async () => {
-                    const jobId = item.dataset.id;
-                    const fileName = ensureCsvName(item.dataset.name);
-                    unitMyFilesList.classList.add("hidden");
-                    window.toast?.(`Loading ${fileName}...`, "info");
 
                     try {
                         const res = await window.apiFetch(`/api/download/${jobId}/${encodeURIComponent(fileName)}`);
