@@ -205,6 +205,10 @@ function spawnPython(args, onEvent, jobRef = null, jobId = null) {
       const msg = data.toString();
       console.error(`[python stderr] ${msg}`);
       if (jobRef) jobRef.child("logs").push({ time: Date.now(), msg });
+      // Also forward specific errors to UI
+      if (msg.toLowerCase().includes("error") || msg.toLowerCase().includes("exception")) {
+          io.to(jobId).emit("info", { message: `STDERR: ${msg.split('\n')[0]}` });
+      }
     });
 
     proc.on("close", (code) => {
@@ -415,22 +419,33 @@ async function runConvert(jobId, variants, outputPath, threads = 4) {
       "--output", outputPath,
       "--threads", threads.toString()
     ];
+    let finished = false;
+    let lastPercent = -1;
+
     await spawnPython(args, (evt) => {
+      if (finished) return;
       io.to(jobId).emit(evt.event, evt);
+      
       if (evt.event === "start") { job.total = evt.total; }
       if (evt.event === "progress") {
         job.progress = evt.done;
         job.total = evt.total;
         
         const pct = Math.round((evt.done / evt.total) * 100);
-        if (jobRef) jobRef.update({ percent: pct, done: evt.done, total: evt.total, status: "converting" });
+        // Throttle Firebase updates: Only update DB if percent changes
+        if (pct !== lastPercent) {
+            lastPercent = pct;
+            if (jobRef) jobRef.update({ percent: pct, done: evt.done, total: evt.total, status: "converting" });
+        }
       }
       if (evt.event === "done") {
+        finished = true;
         job.columns = evt.columns;
         job.errors = evt.errors || [];
         if (jobRef) jobRef.update({ status: "done", percent: 100 });
       }
       if (evt.event === "error") {
+        finished = true;
         job.status = "error";
         job.errors.push(evt.message);
         if (jobRef) jobRef.update({ status: "error", error: evt.message });

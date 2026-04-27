@@ -310,19 +310,13 @@ function connectSocket(id) {
   localSocket.on("error",     evt => { addLog(evt.message, "error"); toast(evt.message, "error"); });
   localSocket.on("peek_result", evt => renderPeekTable(evt.rows));
   localSocket.on("progress",  evt => {
-      const pct = evt.percent ?? Math.round(evt.done / evt.total * 100);
-      // Cloud Bridge backup sync
-      if (currentUser && jobId === id) {
-          getDB().ref(`jobs/${currentUser.uid}/${id}`).update({
-              percent: pct,
-              status: "converting"
-          });
-      }
+      // Logic removed: Server handles DB updates for status/progress.
+      // We only need to ensure the local UI is responsive if needed, 
+      // but renderDashboard is already listening to the DB.
   });
   localSocket.on("done",  evt => {
-      if (currentUser && jobId === id) {
-          getDB().ref(`jobs/${currentUser.uid}/${id}`).update({ status: "done" });
-      }
+      // Logic removed: Server handles the transition to 'done'.
+      addLog("CONVERSION_COMPLETE", "success");
       toast("✅ Conversion complete! Check My Requests for your CSV.", "success", 6000);
   });
 }
@@ -545,6 +539,9 @@ btnConvert.addEventListener("click", async () => {
     });
     if (!res.ok) throw new Error((await res.json()).error || "Convert request failed.");
 
+    addLog(`INIT_TRANSFORM [ID:${jobId.slice(0,8)}]`, "info");
+    addLog(`THREADS_ALLOCATED: ${threadRange.value}`, "info");
+
     // Update Firebase immediately
     if (currentUser && jobId) {
         getDB().ref(`jobs/${currentUser.uid}/${jobId}`).update({
@@ -568,6 +565,7 @@ btnConvert.addEventListener("click", async () => {
     setTimeout(() => {
         cardConvStarted.classList.add("hidden");
         resetHomeForNewJob();
+        addLog("SYSTEM_IDLE", "info");
         navigateTo("pageRequests", "/requests");
     }, 2500);
 
