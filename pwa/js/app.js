@@ -913,6 +913,29 @@ window.removeFilter = function(index) {
     renderFilterTable();
 };
 
+window.applyCoordPreset = (presetName = "KANGSABATI") => {
+    const presets = {
+        "KANGSABATI": [
+            [85.99845, 23.46651], [86.03873, 23.39966], [86.13116, 23.38171],
+            [86.24336, 23.37821], [86.37229, 23.36955], [86.47324, 23.37478],
+            [86.5495,  23.35413], [86.05315, 23.30525], [86.13334, 23.29552],
+            [86.25068, 23.29613], [86.36803, 23.29665], [86.48537, 23.29708],
+            [86.58501, 23.28721], [86.07477, 23.24063], [86.14779, 23.22329],
+            [86.28034, 23.23585], [86.36338, 23.22292], [86.51498, 23.22158],
+            [86.60115, 23.1874],  [86.67491, 23.16197], [86.62906, 23.10543],
+            [86.69553, 23.08439]
+        ]
+    };
+
+    const coords = presets[presetName.toUpperCase()];
+    if (!coords) return window.toast && window.toast("Preset not found.", "error");
+
+    spatialFilters = coords.map(c => ({ lon: c[0], lat: c[1] }));
+    renderFilterTable();
+    if (window.toast) window.toast(`Loaded ${coords.length} points from ${presetName} preset.`, "success");
+    if (typeof addLog === "function") addLog(`>> SPATIAL_PRESET_LOADED: ${presetName} [${coords.length} POINTS]`, "info");
+};
+
 function generateJobSummary() {
     const area = document.getElementById("jobSummaryArea");
     if (!area) return;
