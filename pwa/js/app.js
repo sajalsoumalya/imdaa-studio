@@ -897,9 +897,9 @@ function renderFilterTable() {
     }
     body.innerHTML = spatialFilters.map((p, i) => `
         <tr>
-            <td>${p.lat.toFixed(4)}</td>
-            <td>${p.lon.toFixed(4)}</td>
-            <td><button class="btn-icon" onclick="removeFilter(${i})" style="color:var(--error)">✕</button></td>
+            <td style="padding: 8px;">${p.lat.toFixed(2)}</td>
+            <td style="padding: 8px;">${p.lon.toFixed(2)}</td>
+            <td style="padding: 8px; text-align: right;"><button class="btn-icon" onclick="removeFilter(${i})" style="color:var(--error); background:none; border:none; cursor:pointer;">✕</button></td>
         </tr>
     `).join("");
 }
@@ -1032,7 +1032,7 @@ function updateTrackBanner(jobsData) {
     if (!jobsData || !trackBanner) return;
     
     const activeJobs = Object.entries(jobsData)
-        .filter(([, j]) => ["uploaded", "peeking", "peeked", "converting"].includes(j.status))
+        .filter(([, j]) => j.status === "converting")
         .length;
     
     if (activeJobs > 0) {
@@ -1371,7 +1371,16 @@ init().then(async () => {
           const lat = parseFloat(document.getElementById("inputLat").value);
           const lon = parseFloat(document.getElementById("inputLon").value);
           if (!isNaN(lat) && !isNaN(lon)) {
-              spatialFilters.push({ lat, lon });
+              const rLat = parseFloat(lat.toFixed(2));
+              const rLon = parseFloat(lon.toFixed(2));
+              
+              const isDup = spatialFilters.some(p => p.lat === rLat && p.lon === rLon);
+              if (isDup) {
+                  window.toast && window.toast("This coordinate is already in the list.", "warn");
+                  return;
+              }
+
+              spatialFilters.push({ lat: rLat, lon: rLon });
               renderFilterTable();
               document.getElementById("inputLat").value = "";
               document.getElementById("inputLon").value = "";
