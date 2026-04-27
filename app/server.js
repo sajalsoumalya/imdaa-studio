@@ -1403,7 +1403,7 @@ app.delete("/api/settings/units/:id", requireAuth, (req, res) => {
   res.json({ ok: true, settings: sysSettings });
 });
 
-const moduleStorage = diskStorage({
+const moduleStorage = multerPkg.diskStorage({
   destination: (_req, _file, cb) => cb(null, MODULES_DIR),
   filename: (req, file, cb) => {
     const id = req.generatedModuleId || uuidv4();
