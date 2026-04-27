@@ -265,6 +265,14 @@ const app = express();
 const server = createServer(app);
 const io = new Server(server, { cors: { origin: "*" } });
 
+// Extend timeouts to handle very large file uploads (up to 3 GB) through
+// a reverse proxy (Coolify/Traefik). Without this, Node's default keep-alive
+// of 5 s causes the proxy to receive a 502 mid-upload for large files.
+const UPLOAD_TIMEOUT_MS = 6 * 60 * 60 * 1000; // 6 hours
+server.setTimeout(UPLOAD_TIMEOUT_MS);
+server.keepAliveTimeout = UPLOAD_TIMEOUT_MS;
+server.headersTimeout   = UPLOAD_TIMEOUT_MS + 5_000; // must be > keepAliveTimeout
+
 app.use(cors());
 app.use(express.json());
 app.use(express.static(PWA_DIR));
@@ -1356,6 +1364,7 @@ server.listen(PORT, "0.0.0.0", () => {
   console.log(`   Port  : http://0.0.0.0:${PORT}`);
   console.log(`   PWA   : ${PWA_DIR}`);
   console.log(`   Python: ${PYTHON_BIN} ${WORKER_PY}`);
+  console.log(`   Upload timeout: ${UPLOAD_TIMEOUT_MS / 3600000}h`);
   console.log(
     `   Auth  : ${
       MODE === "offline"
