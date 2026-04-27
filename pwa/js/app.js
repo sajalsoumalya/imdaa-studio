@@ -193,6 +193,7 @@ const ROUTE_MAP = {
     "/requests":  "pageRequests",
     "/files":     "pageFiles",
     "/corrections": "pageCorrections",
+    "/settings":  "pageSettings",
     "/account":   "pageAccount",
     "/about":     "pageAbout"
 };
