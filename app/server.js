@@ -1198,6 +1198,8 @@ app.post("/api/convert/:jobId", requireAuth, async (req, res) => {
     outputPath,
     outputFilename,
     variants,
+    spatialFilters: req.body.spatialFilters,
+    distanceThreshold: req.body.distanceThreshold,
     done: 0,
     total: 0,
     percent: 0,

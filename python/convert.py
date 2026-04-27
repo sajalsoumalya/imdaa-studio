@@ -144,11 +144,19 @@ def nc_to_df(tmp_path: str, fv: str):
         return None, []
 
     # Map actual dimension names to standard KEY_COORDS
-    lat_alias = next((d for d in ds.dims if d.lower() in {"lat", "latitude"}), "lat")
-    lon_alias = next((d for d in ds.dims if d.lower() in {"lon", "longitude"}), "lon")
-    time_alias = next((d for d in ds.dims if d.lower() in {"time", "valid_time"}), "time")
+    def find_alias(names, targets):
+        for n in names:
+            if str(n).lower() in targets: return n
+        return None
+
+    lat_alias = find_alias(list(ds.coords) + list(ds.dims), {"lat", "latitude", "latitudes"})
+    lon_alias = find_alias(list(ds.coords) + list(ds.dims), {"lon", "longitude", "longitudes"})
+    time_alias = find_alias(list(ds.coords) + list(ds.dims), {"time", "valid_time", "t"})
     
-    rename_map = {lat_alias: "lat", lon_alias: "lon", time_alias: "time"}
+    rename_map = {}
+    if lat_alias: rename_map[lat_alias] = "lat"
+    if lon_alias: rename_map[lon_alias] = "lon"
+    if time_alias: rename_map[time_alias] = "time"
     actual_keys = [lat_alias, lon_alias, time_alias]
 
     all_chunks = []
@@ -381,10 +389,12 @@ def process_ts_chunk(ts_key: str, fv_to_nc: dict, sel_fvs: list, zip_path: str,
                 if chunk is not None:
                     # Apply Spatial Filter if requested
                     if spatial_filters and "lat" in chunk.columns and "lon" in chunk.columns:
+                        before_cnt = len(chunk)
                         lats = chunk["lat"].values
                         lons = chunk["lon"].values
                         dists = haversine_vectorized(lats, lons, spatial_filters)
                         chunk = chunk[dists <= threshold].copy()
+                        # print(f"[DEBUG] Filtered {fv}: {before_cnt} -> {len(chunk)} rows")
 
                     variant_dfs.append(chunk)
 
