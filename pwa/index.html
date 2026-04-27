@@ -62,7 +62,7 @@
         <a href="#" class="nav-link active" data-page="pageHome"><span>[H]</span> Home</a>
         <a href="#" class="nav-link" data-page="pageRequests"><span>[R]</span> Requests</a>
         <a href="#" class="nav-link" data-page="pageFiles"><span>[F]</span> Files</a>
-        <a href="#" class="nav-link" data-page="pageUnits"><span>[U]</span> Units</a>
+        <a href="#" class="nav-link" data-page="pageUnits"><span>[C]</span> Corrections</a>
         <a href="#" class="nav-link" data-page="pageAccount"><span>[A]</span> Account</a>
         <a href="#" class="nav-link" data-page="pageAbout"><span>[?]</span> About</a>
       </div>
@@ -220,12 +220,6 @@
                   🔍 ANALYZE ARCHIVE
                 </button>
               </div>
-              
-              <div id="homeStep1Action" class="hidden" style="margin-top: 20px; border-top: 1px solid var(--border); padding-top: 20px;">
-                <button class="btn btn-primary" onclick="homeWizard.next()" style="width: 100%; justify-content: center; gap: 8px;">
-                  CONTINUE TO STEP 2 ➔
-                </button>
-              </div>
             </div>
           </div>
 
@@ -252,6 +246,12 @@
                   </thead>
                   <tbody id="peekBody"></tbody>
                 </table>
+              </div>
+              
+              <div id="homeStep2Action" class="hidden" style="margin-top: 20px; border-top: 1px solid var(--border); padding-top: 20px;">
+                <button class="btn btn-primary" onclick="homeWizard.next()" style="width: 100%; justify-content: center; gap: 8px;">
+                  PROCEED TO OUTPUT SELECTION ➔
+                </button>
               </div>
             </div>
           </div>
@@ -453,10 +453,10 @@
 
     <!-- ── Page: Unit Converter ─────────────────────────────────────────── -->
     <div id="pageUnits" class="page-content">
-      <div class="card header" style="border-left: 3px solid var(--cyan);">
+      <div class="card header" style="border-left: 3px solid var(--yellow);">
         <div class="header-main">
-          <h1>DATA_TRANSFORM_CELL</h1>
-          <p>STX_METRIC_RE_STANDARDIZATION_TOOL</p>
+          <h1>DATA_CORRECTIONS</h1>
+          <p>SCIENTIFIC_CALIBRATION_AND_RESCALING</p>
         </div>
       </div>
 
@@ -464,7 +464,7 @@
       <div class="wizard-container" id="unitWizard">
         <div class="wizard-header">
           <div class="wizard-title-group">
-            <span style="font-size: 0.7rem; color: var(--fg-dark); font-weight: 800; letter-spacing: 1px;">[ TRANSFORM_FLOW ]</span>
+            <span style="font-size: 0.7rem; color: var(--fg-dark); font-weight: 800; letter-spacing: 1px;">[ CORRECTION_FLOW ]</span>
             <div id="unitStepTitle" style="font-size: 0.8rem; font-weight: 700; color: var(--fg);">SOURCE_SELECTION</div>
           </div>
           <div class="wizard-controls">
@@ -523,34 +523,54 @@
             </div>
           </div>
 
-          <!-- Step 2: Configure Conversions -->
+          <!-- Step 2: Configure Corrections -->
           <div class="wizard-step" id="stepUnit2">
             <div class="card" id="cardUnitConfig">
               <div class="step-label">
                 <div class="step-num current">2</div>
                 <div>
-                  <div class="step-title">Configure Conversions</div>
-                  <div class="step-sub">Detecting columns and units...</div>
+                  <div class="step-title">Configure Corrections</div>
+                  <div class="step-sub">Select frequency and per-variable corrections</div>
                 </div>
               </div>
               
-              <div class="peek-scroll">
-                <table class="peek-table">
-                  <thead>
-                    <tr>
-                      <th>Column</th>
-                      <th>Current Unit</th>
-                      <th>Convert To</th>
-                      <th>Active Formula</th>
-                    </tr>
-                  </thead>
-                  <tbody id="unitTableBody"></tbody>
-                </table>
+              <!-- Frequency Dropdown -->
+              <div style="margin-bottom: 24px;">
+                <label class="input-label">DATA FREQUENCY</label>
+                <select id="selectFrequency" class="tui-input" style="width: 100%;">
+                  <option value="daily">Daily</option>
+                  <option value="6hourly">6 Hourly</option>
+                  <option value="hourly">Hourly</option>
+                </select>
               </div>
 
-              <button class="btn btn-primary" id="btnConvertUnits" style="width: 100%; justify-content: center; margin-top: 20px;">
-                🚀 Apply & Download CSV
-              </button>
+              <!-- Variable Grid -->
+              <div id="correctionGrid" style="display: grid; grid-template-columns: 1fr; gap: 16px; margin-bottom: 24px;">
+                <!-- Populated by JS: Each variable will have current unit, target unit, and correction dropdown -->
+              </div>
+
+              <!-- Theory Section -->
+              <div id="theoryCollapsible" class="hidden" style="margin-bottom: 24px; border: 1px solid var(--border); border-radius: 8px; padding: 16px; background: rgba(0,0,0,0.1);">
+                <div id="btnToggleTheory" style="display:flex; justify-content:space-between; align-items:center; cursor:pointer;">
+                  <div style="font-weight: 800; font-size: 0.65rem; color: var(--cyan); letter-spacing: 1px; text-transform: uppercase;">
+                    📚 CORRECTION_THEORY
+                  </div>
+                  <div style="font-size:0.7rem; color:var(--fg-dark)">▼</div>
+                </div>
+                <div id="theoryContent" class="hidden" style="margin-top:12px; font-family: 'JetBrains Mono', monospace; font-size: 0.75rem; line-height: 1.5; color: var(--fg-dim);">
+                  <!-- Populated by JS -->
+                </div>
+              </div>
+
+              <div id="unitStep2Action" style="margin-top: 20px; border-top: 1px solid var(--border); padding-top: 20px; display: flex; flex-direction: column; gap: 12px;">
+                <button class="btn btn-primary" id="btnApplyCorrections" style="width: 100%; justify-content: center; gap: 8px;">
+                  <span class="spinner" id="correctionSpinner" style="display: none;"></span>
+                  ⚙️ APPLY_CORRECTIONS
+                </button>
+                <button class="btn btn-ghost" id="btnNoCorrections" style="width: 100%; justify-content: center;">
+                  SKIP_CORRECTIONS (GENERATE RAW CSV)
+                </button>
+              </div>
             </div>
           </div>
         </div>
