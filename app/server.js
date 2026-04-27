@@ -438,9 +438,13 @@ async function resolveSocketUser(auth = {}) {
   const deviceId = normalizeDeviceId(auth.deviceId);
 
   if (token) {
-    const user = await verifyFirebaseToken(token);
-    user.deviceId = deviceId;
-    return user;
+    try {
+      const user = await verifyFirebaseToken(token);
+      user.deviceId = deviceId;
+      return user;
+    } catch (err) {
+      console.warn("⚠️  Socket token invalid, falling back to anonymous.");
+    }
   }
 
   if (MODE === "offline" && deviceId) {

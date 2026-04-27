@@ -125,11 +125,12 @@
         btnUploadModule.textContent = "⌛ UPLOADING...";
 
         try {
-            const res = await fetch("/api/settings/modules", {
+            // Using window.apiFetch which handles the Auth Bearer token automatically
+            const res = await window.apiFetch("/api/settings/modules", {
                 method: "POST",
-                headers: { "Authorization": `Bearer ${localStorage.getItem("imdaa_token")}` },
                 body: formData
             });
+
             if (res.ok) {
                 inCorrLabel.value = ""; inCorrScript.value = ""; inCorrTheory.value = "";
                 fetchSettings();
@@ -137,9 +138,13 @@
             } else {
                 const err = await res.json();
                 alert(err.error || "Upload failed.");
+                if (res.status === 401) {
+                    window.toast?.("Your session expired. Please sign in again.", "error");
+                }
             }
-        } catch (err) { alert(err.message); }
-        finally {
+        } catch (err) { 
+            alert("Upload Error: " + err.message); 
+        } finally {
             btnUploadModule.disabled = false;
             btnUploadModule.textContent = "🚀 UPLOAD_SCIENTIFIC_MODULE";
         }
