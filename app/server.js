@@ -289,7 +289,7 @@ const upload = multer({
 // ── App setup ─────────────────────────────────────────────────────────────
 const app = express();
 const server = createServer(app);
-const io = new Server(server, { 
+const io = new Server(server, {
   cors: { origin: "*" },
   maxHttpBufferSize: 1e9 // 1 GB
 });
@@ -300,11 +300,13 @@ const io = new Server(server, {
 const UPLOAD_TIMEOUT_MS = 6 * 60 * 60 * 1000; // 6 hours
 server.setTimeout(UPLOAD_TIMEOUT_MS);
 server.keepAliveTimeout = UPLOAD_TIMEOUT_MS;
-server.headersTimeout   = UPLOAD_TIMEOUT_MS + 5_000; // must be > keepAliveTimeout
+server.headersTimeout = UPLOAD_TIMEOUT_MS + 5000; // must be > keepAliveTimeout
 
 app.use(cors());
 app.use(express.json());
-app.use(express.static(PWA_DIR));
+
+// API routes will be registered here later in the file, 
+// but we ensure they are prioritized over static files.
 
 // ── In-memory job store ───────────────────────────────────────────────────
 const jobs = Object.create(null);
@@ -1235,9 +1237,9 @@ app.post("/api/convert/:jobId", requireAuth, async (req, res) => {
 
   res.json({ ok: true, jobId, job: serializeJob(jobId, jobs[jobId]) });
   void runConvert(
-    jobId, 
-    variants, 
-    outputPath, 
+    jobId,
+    variants,
+    outputPath,
     req.body.threads,
     req.body.spatialFilters,
     req.body.distanceThreshold
@@ -1396,26 +1398,26 @@ app.post("/api/settings/modules", requireAuth, uploadModule.fields([
 ]), (req, res) => {
   const { label } = req.body;
   if (!label) return res.status(400).json({ error: "Label is required." });
-  
+
   const id = uuidv4();
   const scriptFile = req.files["script"]?.[0];
   const theoryFile = req.files["theory"]?.[0];
 
   if (scriptFile) {
-      const scriptPath = path.join(MODULES_DIR, `${id}.py`);
-      fs.renameSync(scriptFile.path, scriptPath);
+    const scriptPath = path.join(MODULES_DIR, `${id}.py`);
+    fs.renameSync(scriptFile.path, scriptPath);
   }
   if (theoryFile) {
-      const theoryPath = path.join(MODULES_DIR, `${id}.md`);
-      fs.renameSync(theoryFile.path, theoryPath);
+    const theoryPath = path.join(MODULES_DIR, `${id}.md`);
+    fs.renameSync(theoryFile.path, theoryPath);
   }
 
   sysSettings.corrections.push({
-      id,
-      label,
-      hasScript: !!scriptFile,
-      hasTheory: !!theoryFile,
-      timestamp: Date.now()
+    id,
+    label,
+    hasScript: !!scriptFile,
+    hasTheory: !!theoryFile,
+    timestamp: Date.now()
   });
   saveSettings();
   res.json({ ok: true, settings: sysSettings });
@@ -1424,10 +1426,10 @@ app.post("/api/settings/modules", requireAuth, uploadModule.fields([
 app.delete("/api/settings/modules/:id", requireAuth, (req, res) => {
   const id = req.params.id;
   sysSettings.corrections = sysSettings.corrections.filter(c => c.id !== id);
-  
+
   ["py", "md"].forEach(ext => {
-      const p = path.join(MODULES_DIR, `${id}.${ext}`);
-      if (fs.existsSync(p)) fs.unlinkSync(p);
+    const p = path.join(MODULES_DIR, `${id}.${ext}`);
+    if (fs.existsSync(p)) fs.unlinkSync(p);
   });
 
   saveSettings();
@@ -1440,11 +1442,14 @@ app.get("/api/settings/theory/:id", (req, res) => {
   res.sendFile(p);
 });
 
-// ── Client-side routing support ───────────────────────────────────────────
+// ── Static & SPA Support ──────────────────────────────────────────────────
+app.use(express.static(PWA_DIR));
+
 app.get("*", (req, res, next) => {
+  // If it's an API call that wasn't caught by the actual handlers, 
+  // return a 404 JSON, don't fall back to index.html.
   if (req.path.startsWith("/api")) {
-    next();
-    return;
+    return res.status(404).json({ error: "API endpoint not found." });
   }
   res.sendFile(path.join(PWA_DIR, "index.html"));
 });
@@ -1501,16 +1506,15 @@ server.listen(PORT, "0.0.0.0", () => {
   console.log(`   Python: ${PYTHON_BIN} ${WORKER_PY}`);
   console.log(`   Upload timeout: ${UPLOAD_TIMEOUT_MS / 3600000}h`);
   console.log(
-    `   Auth  : ${
-      MODE === "offline"
-        ? "device-local"
-        : FIREBASE_ADMIN_READY
-          ? "firebase-admin"
-          : FIREBASE_TOKEN_VERIFICATION_READY
-            ? `firebase-public-certs (${FIREBASE_PROJECT_ID})`
-            : ALLOW_INSECURE_LOCAL_AUTH
-              ? "insecure-local-override"
-              : "disabled"
+    `   Auth  : ${MODE === "offline"
+      ? "device-local"
+      : FIREBASE_ADMIN_READY
+        ? "firebase-admin"
+        : FIREBASE_TOKEN_VERIFICATION_READY
+          ? `firebase-public-certs (${FIREBASE_PROJECT_ID})`
+          : ALLOW_INSECURE_LOCAL_AUTH
+            ? "insecure-local-override"
+            : "disabled"
     }\n`
   );
 });

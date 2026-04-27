@@ -192,7 +192,7 @@ const ROUTE_MAP = {
     "/login":     "pageHome",
     "/requests":  "pageRequests",
     "/files":     "pageFiles",
-    "/units":     "pageUnits",
+    "/corrections": "pageCorrections",
     "/account":   "pageAccount",
     "/about":     "pageAbout"
 };
@@ -858,8 +858,12 @@ function renderPeekTable(rows) {
   });
 
   cardPeek.classList.remove("hidden");
+  const step2Action = document.getElementById("homeStep2Action");
+  if (step2Action) step2Action.classList.remove("hidden");
+
   // homeWizard transition
   if (homeWizard) {
+    homeWizard.updateUI();
     homeWizard.goTo(1);
     document.getElementById("btnSkipPeek").classList.remove("hidden");
   }
@@ -883,7 +887,6 @@ function buildVariantChips(variants) {
   });
   updateSelCount();
   cardVariants.classList.remove("hidden");
-  if (homeWizard) homeWizard.goTo(2);
   const step3Action = document.getElementById("homeStep3Action");
   if (step3Action) step3Action.classList.remove("hidden");
 }
@@ -1328,7 +1331,7 @@ window.deleteFileFromManager = async (id) => {
 
 window.loadFileInUnits = (id, filename) => {
     // Navigate to Unit Converter and trigger file load from server
-    navigateTo("pageUnits", "/units");
+    navigateTo("pageCorrections", "/corrections");
     toast(`Loading ${filename} into Unit Converter...`, "info");
     
     // Trigger the "Load from My Requests" logic in unit-converter.js

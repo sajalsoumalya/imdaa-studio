@@ -1,0 +1,134 @@
+{
+  "MkSVcbYcjaMn98pLhCsrEWuVLT03": {
+    "f6c33c28-2e99-4c97-afe7-018d23acaa96": {
+      "status": "done",
+      "filename": "Archive.zip",
+      "outputFilename": "Archive.csv",
+      "mode": "offline",
+      "timestamp": 1777298053441,
+      "updatedAt": 1777298078558,
+      "percent": 100,
+      "done": 7,
+      "total": 7,
+      "size": 2902779,
+      "uploadName": "f6c33c28-2e99-4c97-afe7-018d23acaa96.zip",
+      "uploadExt": ".zip",
+      "uploadSize": 168715,
+      "deviceId": "dev_837xhhsxn",
+      "errors": [],
+      "columns": [
+        "time",
+        "lat",
+        "lon",
+        "10u_10m",
+        "10v_10m",
+        "2t_2m",
+        "msnswrf"
+      ],
+      "variants": [
+        "NSWRF-sfc",
+        "TMP-2m",
+        "UGRD-10m",
+        "VGRD-10m"
+      ],
+      "peekRows": [
+        {
+          "fname_var": "APCP-sfc",
+          "internal_var": "param8.1.0",
+          "long_name": "param8.1.0",
+          "units": "—",
+          "dims": [
+            "time",
+            "lat",
+            "lon"
+          ],
+          "height_dim": null,
+          "height_labels": [],
+          "csv_columns": [
+            "APCP_sfc"
+          ]
+        },
+        {
+          "fname_var": "NSWRF-sfc",
+          "internal_var": "msnswrf",
+          "long_name": "Mean surface net short-wave radiation flux",
+          "units": "W m**-2",
+          "dims": [
+            "time",
+            "lat",
+            "lon"
+          ],
+          "height_dim": null,
+          "height_labels": [],
+          "csv_columns": [
+            "msnswrf"
+          ]
+        },
+        {
+          "fname_var": "TMP-2m",
+          "internal_var": "2t",
+          "long_name": "2 metre temperature",
+          "units": "K",
+          "dims": [
+            "time",
+            "height",
+            "lat",
+            "lon"
+          ],
+          "height_dim": "height",
+          "height_labels": [
+            "2m"
+          ],
+          "csv_columns": [
+            "2t_2m"
+          ]
+        },
+        {
+          "fname_var": "UGRD-10m",
+          "internal_var": "10u",
+          "long_name": "10 metre U wind component",
+          "units": "m s**-1",
+          "dims": [
+            "time",
+            "height",
+            "lat",
+            "lon"
+          ],
+          "height_dim": "height",
+          "height_labels": [
+            "10m"
+          ],
+          "csv_columns": [
+            "10u_10m"
+          ]
+        },
+        {
+          "fname_var": "VGRD-10m",
+          "internal_var": "10v",
+          "long_name": "10 metre V wind component",
+          "units": "m s**-1",
+          "dims": [
+            "time",
+            "height",
+            "lat",
+            "lon"
+          ],
+          "height_dim": "height",
+          "height_labels": [
+            "10m"
+          ],
+          "csv_columns": [
+            "10v_10m"
+          ]
+        }
+      ],
+      "diagnosticCols": [
+        "msnswrf",
+        "2t_2m",
+        "10u_10m",
+        "10v_10m"
+      ],
+      "sourceJobId": null
+    }
+  }
+}
