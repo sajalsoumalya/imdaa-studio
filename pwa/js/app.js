@@ -73,6 +73,7 @@ const btnSelAll   = $("btnSelAll");
 const btnSelNone  = $("btnSelNone");
 const btnConvert  = $("btnConvert");
 const convertSpinner = $("convertSpinner");
+const outputNameInput = $("outputNameInput");
 
 const toastWrap = $("toastWrap");
 const navLinks = document.querySelectorAll(".nav-link");
@@ -176,6 +177,37 @@ function fmtSize(bytes) {
   return `${(bytes / 1024 ** 3).toFixed(2)} GB`;
 }
 
+function defaultOutputName(sourceName = "output.zip") {
+  const base = String(sourceName || "output").replace(/\.[^/.]+$/, "").trim();
+  return `${base || "output"}.csv`;
+}
+
+function normalizeOutputName(value, fallbackSourceName = "output.zip") {
+  const candidate = String(value || "").trim();
+  const base = (candidate || defaultOutputName(fallbackSourceName))
+    .replace(/[\\/]+/g, "_")
+    .replace(/["'`<>]+/g, "_")
+    .replace(/\.[^/.]+$/, "")
+    .trim();
+  return `${base || "output"}.csv`;
+}
+
+function setSuggestedOutputName(sourceName) {
+  if (!outputNameInput) return;
+  outputNameInput.value = defaultOutputName(sourceName);
+}
+
+function getJobDisplayName(job, view = "requests") {
+  if (!job) return "Untitled Job";
+  if (view === "processed") {
+    return job.outputFilename || defaultOutputName(job.filename);
+  }
+  if (view === "requests" && job.status !== "uploaded") {
+    return job.outputFilename || defaultOutputName(job.filename);
+  }
+  return job.filename || "Untitled Job";
+}
+
 function ts() {
   return new Date().toLocaleTimeString("en-GB", { hour12: false });
 }
@@ -224,7 +256,9 @@ function refreshJobViews() {
 
 function getReusableArchives() {
   return getJobList().filter(job =>
-    job.hasZip && !["peeking", "converting"].includes(job.status)
+    job.hasZip &&
+    !job.sourceJobId &&
+    !["peeking", "converting"].includes(job.status)
   );
 }
 
@@ -239,6 +273,7 @@ function selectRemoteArchive(archive) {
   fileChosen.classList.remove("hidden");
   dropZone.classList.add("hidden");
   if (homeArchiveList) homeArchiveList.classList.add("hidden");
+  setSuggestedOutputName(archive.filename || "output.zip");
   btnPeek.disabled = false;
 }
 
@@ -559,6 +594,7 @@ fcClear.addEventListener("click", () => {
   dropZone.classList.remove("hidden");
   if (homeArchiveList) homeArchiveList.classList.add("hidden");
   fileInput.value = "";
+  if (outputNameInput) outputNameInput.value = "";
   btnPeek.disabled = true;
 });
 if (btnLoadArchives) {
@@ -585,6 +621,7 @@ function handleFile(file) {
   selectedFile = file;
   fcName.textContent = file.name;
   fcSize.textContent = fmtSize(file.size);
+  setSuggestedOutputName(file.name);
   fileChosen.classList.remove("hidden");
   dropZone.classList.add("hidden");
   if (homeArchiveList) homeArchiveList.classList.add("hidden");
@@ -646,9 +683,16 @@ btnPeek.addEventListener("click", async () => {
 
   try {
     if (selectedRemoteArchive) {
-      jobId = selectedRemoteArchive.id;
       addLog(`Reusing saved archive ${selectedRemoteArchive.filename}...`, "info");
-      selectRemoteArchive(selectedRemoteArchive);
+      const reuseRes = await apiFetch(`/api/reuse/${selectedRemoteArchive.id}`, { method: "POST" });
+      if (!reuseRes.ok) {
+        const payload = await reuseRes.json().catch(() => ({}));
+        throw new Error(payload.error || "Failed to reuse source archive.");
+      }
+      const reuseData = await reuseRes.json();
+      if (!reuseData.jobId) throw new Error("Failed to create a new processing job.");
+      jobId = reuseData.jobId;
+      if (reuseData.job) upsertJob(reuseData.job);
     } else {
       addLog(`Uploading ${selectedFile.name}...`, "info");
       const upData = await uploadFile(selectedFile);
@@ -762,6 +806,9 @@ btnConvert.addEventListener("click", async () => {
   const selectedVariants = [...variantGrid.querySelectorAll(".variant-chip.selected")]
     .map(c => c.dataset.fv);
   if (!selectedVariants.length) { toast("Select at least one variant.", "warn"); return; }
+  const sourceNameForOutput = selectedRemoteArchive?.filename || selectedFile?.name || fcName.textContent || "output.zip";
+  const outputName = normalizeOutputName(outputNameInput?.value, sourceNameForOutput);
+  if (outputNameInput) outputNameInput.value = outputName;
 
   btnConvert.disabled = true;
   if (convertSpinner) convertSpinner.style.display = "inline-block";
@@ -774,7 +821,8 @@ btnConvert.addEventListener("click", async () => {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ 
         variants: selectedVariants,
-        threads: parseInt(threadRange.value)
+        threads: parseInt(threadRange.value),
+        outputName
       })
     });
     if (!res.ok) throw new Error((await res.json()).error || "Convert request failed.");
@@ -817,6 +865,7 @@ function resetHomeForNewJob() {
     if (fileChosen) fileChosen.classList.add("hidden");
     if (dropZone) dropZone.classList.remove("hidden");
     if (homeArchiveList) homeArchiveList.classList.add("hidden");
+    if (outputNameInput) outputNameInput.value = "";
     if (btnPeek) btnPeek.disabled = true;
     if (btnConvert) { btnConvert.disabled = false; }
     if (convertSpinner) convertSpinner.style.display = "none";
@@ -857,6 +906,22 @@ function updateQuotaBar(totalBytes) {
     if (fmQuotaBar) fmQuotaBar.style.background = color;
 }
 
+function calculateQuotaBytes(jobMap) {
+    if (!jobMap) return 0;
+    const countedUploads = new Set();
+    let totalBytes = 0;
+
+    Object.values(jobMap).forEach(job => {
+        totalBytes += job.csvSize || 0;
+        if (job.uploadName && job.hasZip && !countedUploads.has(job.uploadName)) {
+            countedUploads.add(job.uploadName);
+            totalBytes += job.zipSize || 0;
+        }
+    });
+
+    return totalBytes;
+}
+
 // ── Dashboard (Requests Page) ─────────────────────────────────────────────
 function renderDashboard(jobsData) {
     if (!jobsData || Object.keys(jobsData).length === 0) {
@@ -869,9 +934,7 @@ function renderDashboard(jobsData) {
 
     const jobs = Object.entries(jobsData).sort((a, b) => (b[1].updatedAt || b[1].timestamp || 0) - (a[1].updatedAt || a[1].timestamp || 0));
     
-    let totalBytes = 0;
-    jobs.forEach(([, j]) => { totalBytes += j.totalSize || 0; });
-    updateQuotaBar(totalBytes);
+    updateQuotaBar(calculateQuotaBytes(jobsData));
 
     if (!globalJobFeed) return;
 
@@ -896,7 +959,12 @@ function renderDashboard(jobsData) {
         <div class="job-meta-row">
             <div class="job-icon">${statusIcon}</div>
             <div class="job-meta" style="flex: 1;">
-              <div class="job-title">${job.filename || 'Untitled Job'}</div>
+              <div class="job-title">${getJobDisplayName(job, "requests")}</div>
+              ${job.outputFilename && job.filename && getJobDisplayName(job, "requests") !== job.filename ? `
+                <div style="font-size:0.68rem; color:var(--fg-dim); margin-top: 4px;">
+                  Source: ${job.filename}
+                </div>
+              ` : ""}
               <div style="font-size:0.7rem; color:var(--text-3); font-weight: 500;">
                 <span class="badge ${statusBadge}">${(job.status || 'unknown').toUpperCase()}</span>
                 ${new Date(job.timestamp || 0).toLocaleString([], {month:'short', day:'numeric', hour:'2-digit', minute:'2-digit'})}
@@ -962,7 +1030,7 @@ window.deleteJob = async (id) => {
 window.downloadJob = async (id) => {
     const job = dashboardJobs[id];
     if (!job) return;
-    const cleanName = (job.filename || `Job_${id}`).replace(".zip", "") + ".csv";
+    const cleanName = job.outputFilename || defaultOutputName(job.filename || `Job_${id}.zip`);
 
     try {
         const res = await apiFetch(`/api/download/${id}/${encodeURIComponent(cleanName)}`);
@@ -1004,13 +1072,11 @@ function renderFileManager() {
     if (!fmFileGrid) return;
 
     const files = getJobList();
-    let totalBytes = 0;
-    files.forEach(f => { totalBytes += f.totalSize || 0; });
-    updateQuotaBar(totalBytes);
+    updateQuotaBar(calculateQuotaBytes(dashboardJobs));
 
     const filtered = fmCurrentTab === "processed"
         ? files.filter(f => f.hasCsv && f.status === "done")
-        : files.filter(f => f.hasZip || ["uploaded", "peeking", "peeked", "converting", "error", "cancelled"].includes(f.status));
+        : files.filter(f => !f.sourceJobId && (f.hasZip || ["uploaded", "peeking", "peeked", "converting", "error", "cancelled"].includes(f.status)));
 
     if (filtered.length === 0) {
         fmFileGrid.innerHTML = "";
@@ -1039,7 +1105,7 @@ function renderFileManager() {
         <div class="file-card">
             <div class="fc-icon">${icon}</div>
             <div class="fc-meta">
-                <div class="fc-name">${f.filename}</div>
+                <div class="fc-name">${fmCurrentTab === "processed" ? getJobDisplayName(f, "processed") : (f.filename || "Untitled.zip")}</div>
                 <div class="fc-detail">
                     ${fmtSize(size)} · ${dateStr} · 
                     <span class="badge ${statusBadge}">${(f.status || 'unknown').toUpperCase()}</span>
@@ -1047,7 +1113,7 @@ function renderFileManager() {
                 </div>
             </div>
             <div class="fc-actions">
-                ${f.status === 'done' && f.hasCsv ? `<button class="btn-icon" title="Load in Unit Converter" onclick="loadFileInUnits('${f.id}', '${f.filename}')">🌡️</button>` : ''}
+                ${f.status === 'done' && f.hasCsv ? `<button class="btn-icon" title="Load in Unit Converter" onclick="loadFileInUnits('${f.id}', '${f.outputFilename || defaultOutputName(f.filename)}')">🌡️</button>` : ''}
                 ${f.status === 'done' && f.hasCsv ? `<button class="btn-icon" title="Download CSV" onclick="downloadJob('${f.id}')" style="color: var(--success);">💾</button>` : ''}
                 <button class="btn-icon cancel" title="Delete" onclick="deleteFileFromManager('${f.id}')">🗑️</button>
             </div>

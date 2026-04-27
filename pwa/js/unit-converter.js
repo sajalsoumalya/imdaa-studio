@@ -23,6 +23,12 @@
     let headers = [];
     let selectedConversions = {}; // colIndex -> conversionKey
 
+    function ensureCsvName(name) {
+        const raw = String(name || "data").trim();
+        if (raw.toLowerCase().endsWith(".csv")) return raw;
+        return raw.replace(/\.zip$/i, "") + ".csv";
+    }
+
     // ── Load from My Requests ───────────────────────────────────────────────
     btnLoadMyFiles.addEventListener("click", async () => {
         if (!window.currentUser) {
@@ -45,11 +51,11 @@
             }
 
             unitMyFilesList.innerHTML = doneJobs.map(job => `
-                <div class="my-file-item" data-id="${job.id}" data-name="${job.filename || 'Processed_Data.csv'}" 
+                <div class="my-file-item" data-id="${job.id}" data-name="${job.outputFilename || job.filename || 'Processed_Data.csv'}" 
                      style="padding: 14px 20px; border-bottom: 1px solid var(--glass-border); cursor: pointer; display: flex; align-items: center; gap: 14px; transition: background 0.2s ease;">
                     <div style="width: 40px; height: 40px; background: hsla(214, 100%, 60%, 0.1); border-radius: 12px; display: flex; align-items: center; justify-content: center; font-size: 1.2rem;">📊</div>
                     <div style="flex: 1;">
-                        <div style="font-size: 0.9rem; font-weight: 700; color: #fff;">${job.filename || 'Processed_Data.csv'}</div>
+                        <div style="font-size: 0.9rem; font-weight: 700; color: #fff;">${job.outputFilename || job.filename || 'Processed_Data.csv'}</div>
                         <div style="font-size: 0.72rem; color: var(--text-3); font-weight: 500;">Processed ${new Date(job.updatedAt || job.timestamp).toLocaleDateString()}</div>
                     </div>
                     <div style="color: var(--accent); font-size: 0.8rem; font-weight: 700;">FETCH</div>
@@ -62,7 +68,7 @@
             unitMyFilesList.querySelectorAll(".my-file-item").forEach(item => {
                 item.addEventListener("click", async () => {
                     const jobId = item.dataset.id;
-                    const fileName = item.dataset.name.replace(".zip", "") + ".csv";
+                    const fileName = ensureCsvName(item.dataset.name);
                     unitMyFilesList.classList.add("hidden");
                     
                     window.toast && window.toast(`Loading ${fileName}...`, "info");
@@ -290,7 +296,7 @@
     // Global API for File Manager integration
     window.loadRemoteCsvForUnits = async function(jobId, filename) {
         try {
-            const cleanName = (filename || "data").replace(".zip", "") + ".csv";
+            const cleanName = ensureCsvName(filename);
             const res = await window.apiFetch(`/api/download/${jobId}/${encodeURIComponent(cleanName)}`);
             if (!res.ok) throw new Error((await res.json()).error || "Failed to fetch CSV.");
             

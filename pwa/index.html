@@ -239,6 +239,15 @@
           </div>
         </div>
         <div class="variant-grid" id="variantGrid"></div>
+        <div style="margin-top: 18px;">
+          <label for="outputNameInput" style="display:block; font-size:0.72rem; color: var(--fg-dim); font-weight:700; margin-bottom:8px;">
+            OUTPUT CSV NAME
+          </label>
+          <input id="outputNameInput" type="text" placeholder="example_output.csv" style="width: 100%; padding: 12px 14px; border-radius: 10px; border: 1px solid var(--glass-border); background: rgba(255,255,255,0.04); color: #fff; font-size: 0.9rem;">
+          <div style="font-size:0.7rem; color: var(--text-3); margin-top:6px;">
+            Defaults to the source ZIP name. You can rename it before conversion.
+          </div>
+        </div>
         <div style="margin-top: 20px; display:flex; align-items:center; justify-content:space-between;">
           <div class="sel-count" id="selCount">0 selected</div>
           <button class="btn btn-primary" id="btnConvert" disabled>

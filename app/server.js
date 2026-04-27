@@ -30,6 +30,7 @@ const ROOT = path.join(__dirname, "..");
 const UPLOAD_DIR = path.join(__dirname, "uploads");
 const OUTPUT_DIR = path.join(__dirname, "outputs");
 const PWA_DIR = path.join(ROOT, "pwa");
+const JOB_STORE_PATH = path.join(__dirname, "job-store.json");
 const PYTHON_BIN = process.env.PYTHON_BIN || "python3";
 const WORKER_PY = path.join(ROOT, "python", "worker_entry.py");
 const MODE = process.env.MODE || "online";
@@ -75,6 +76,29 @@ const firebaseTokenCache = {
   certs: null,
   expiresAt: 0,
 };
+
+function loadLocalJobStore() {
+  try {
+    if (!fs.existsSync(JOB_STORE_PATH)) {
+      return {};
+    }
+    const raw = fs.readFileSync(JOB_STORE_PATH, "utf8");
+    return raw.trim() ? JSON.parse(raw) : {};
+  } catch (err) {
+    console.warn("⚠️  Failed to load local job store:", err.message);
+    return {};
+  }
+}
+
+const localJobStore = loadLocalJobStore();
+
+function saveLocalJobStore() {
+  try {
+    fs.writeFileSync(JOB_STORE_PATH, JSON.stringify(localJobStore, null, 2));
+  } catch (err) {
+    console.error("Failed to save local job store:", err.message);
+  }
+}
 
 function resolveFirebaseProjectId() {
   if (process.env.FIREBASE_PROJECT_ID?.trim()) {
@@ -252,6 +276,25 @@ function now() {
   return Date.now();
 }
 
+function defaultOutputFilename(sourceName = "output.zip") {
+  const base = String(sourceName || "output")
+    .replace(/\.[^/.]+$/, "")
+    .trim();
+  return `${base || "output"}.csv`;
+}
+
+function sanitizeOutputFilename(rawName, fallbackSourceName = "output.zip") {
+  const candidate = String(rawName || "").trim();
+  const normalized = (candidate || defaultOutputFilename(fallbackSourceName))
+    .replace(/[\\/]+/g, "_")
+    .replace(/["'`<>]+/g, "_")
+    .replace(/[\x00-\x1f\x7f]+/g, "")
+    .replace(/\s+/g, " ")
+    .trim();
+  const base = normalized.replace(/\.[^/.]+$/, "").trim() || "output";
+  return `${base}.csv`;
+}
+
 function userRoom(uid) {
   return `user:${uid}`;
 }
@@ -422,6 +465,10 @@ function hydratePersistedJob(jobId, persisted, user) {
     authType: user.authType,
     deviceId: persisted.deviceId || user.deviceId || null,
     filename: persisted.filename || "Untitled.zip",
+    outputFilename: sanitizeOutputFilename(
+      persisted.outputFilename,
+      persisted.filename || "Untitled.zip"
+    ),
     status: persisted.status || "unknown",
     mode: persisted.mode || MODE,
     timestamp: persisted.timestamp || now(),
@@ -441,15 +488,16 @@ function hydratePersistedJob(jobId, persisted, user) {
     variants: cloneArray(persisted.variants),
     peekRows: Array.isArray(persisted.peekRows) ? persisted.peekRows : null,
     diagnosticCols: cloneArray(persisted.diagnosticCols),
+    sourceJobId: persisted.sourceJobId || null,
   };
 }
 
 async function listUserJobs(user) {
-  let records = {};
+  let records = { ...(localJobStore[user.uid] || {}) };
 
   if (FIREBASE_ADMIN_READY && user.authType === "firebase") {
     const snap = await db.ref(`jobs/${user.uid}`).once("value");
-    records = snap.val() || {};
+    records = { ...records, ...(snap.val() || {}) };
   }
 
   for (const [jobId, job] of Object.entries(jobs)) {
@@ -470,15 +518,22 @@ async function loadOwnedJob(user, jobId, { hydrate = true } = {}) {
   if (FIREBASE_ADMIN_READY && user.authType === "firebase") {
     const snap = await db.ref(`jobs/${user.uid}/${jobId}`).once("value");
     const persisted = snap.val();
-    if (!persisted) return null;
-    if (!hydrate) return persisted;
+    if (persisted) {
+      if (!hydrate) return persisted;
 
-    const hydrated = hydratePersistedJob(jobId, persisted, user);
-    jobs[jobId] = hydrated;
-    return hydrated;
+      const hydrated = hydratePersistedJob(jobId, persisted, user);
+      jobs[jobId] = hydrated;
+      return hydrated;
+    }
   }
 
-  return null;
+  const persisted = localJobStore[user.uid]?.[jobId];
+  if (!persisted) return null;
+  if (!hydrate) return persisted;
+
+  const hydrated = hydratePersistedJob(jobId, persisted, user);
+  jobs[jobId] = hydrated;
+  return hydrated;
 }
 
 function serializeJob(jobId, jobLike) {
@@ -501,6 +556,10 @@ function serializeJob(jobId, jobLike) {
   return {
     id: jobId,
     filename: jobLike.filename || "Untitled.zip",
+    outputFilename: sanitizeOutputFilename(
+      jobLike.outputFilename,
+      jobLike.filename || "Untitled.zip"
+    ),
     status: jobLike.status || "unknown",
     mode: jobLike.mode || MODE,
     timestamp: jobLike.timestamp || 0,
@@ -514,6 +573,8 @@ function serializeJob(jobId, jobLike) {
     hasCsv: csvSize > 0,
     hasZip: zipSize > 0,
     deviceId: jobLike.deviceId || null,
+    uploadName: jobLike.uploadName || null,
+    sourceJobId: jobLike.sourceJobId || null,
     errors: cloneArray(jobLike.errors),
     columns: cloneArray(jobLike.columns),
     variants: cloneArray(jobLike.variants),
@@ -522,13 +583,14 @@ function serializeJob(jobId, jobLike) {
 
 async function persistJobSnapshot(jobId) {
   const job = jobs[jobId];
-  if (!job || !FIREBASE_ADMIN_READY || job.authType !== "firebase") {
+  if (!job) {
     return;
   }
 
   const payload = {
     status: job.status,
     filename: job.filename,
+    outputFilename: sanitizeOutputFilename(job.outputFilename, job.filename),
     mode: job.mode,
     timestamp: job.timestamp,
     updatedAt: job.updatedAt || now(),
@@ -545,16 +607,34 @@ async function persistJobSnapshot(jobId) {
     variants: cloneArray(job.variants),
     peekRows: Array.isArray(job.peekRows) ? job.peekRows : null,
     diagnosticCols: cloneArray(job.diagnosticCols),
+    sourceJobId: job.sourceJobId || null,
   };
 
-  await db.ref(`jobs/${job.uid}/${jobId}`).set(payload);
+  localJobStore[job.uid] = localJobStore[job.uid] || {};
+  localJobStore[job.uid][jobId] = payload;
+  saveLocalJobStore();
+
+  if (FIREBASE_ADMIN_READY && job.authType === "firebase") {
+    await db.ref(`jobs/${job.uid}/${jobId}`).set(payload);
+  }
 }
 
 async function removePersistedJob(job) {
-  if (!job || !FIREBASE_ADMIN_READY || job.authType !== "firebase") {
+  if (!job) {
     return;
   }
-  await db.ref(`jobs/${job.uid}/${job.id}`).remove();
+
+  if (localJobStore[job.uid]?.[job.id]) {
+    delete localJobStore[job.uid][job.id];
+    if (Object.keys(localJobStore[job.uid]).length === 0) {
+      delete localJobStore[job.uid];
+    }
+    saveLocalJobStore();
+  }
+
+  if (FIREBASE_ADMIN_READY && job.authType === "firebase") {
+    await db.ref(`jobs/${job.uid}/${job.id}`).remove();
+  }
 }
 
 function emitJobUpdate(jobId) {
@@ -578,12 +658,33 @@ function emitJobRemoved(job) {
 async function getUserStorageUsage(user) {
   const allJobs = await listUserJobs(user);
   let total = 0;
+  const countedUploads = new Set();
 
   for (const [jobId, jobLike] of Object.entries(allJobs)) {
-    total += serializeJob(jobId, jobLike).totalSize;
+    const serialized = serializeJob(jobId, jobLike);
+    total += serialized.csvSize || 0;
+
+    if (serialized.uploadName && serialized.hasZip && !countedUploads.has(serialized.uploadName)) {
+      countedUploads.add(serialized.uploadName);
+      total += serialized.zipSize || 0;
+    }
   }
 
   return total;
+}
+
+async function shouldDeleteUpload(user, uploadName, excludingJobId) {
+  if (!uploadName) return true;
+  const allJobs = await listUserJobs(user);
+
+  for (const [jobId, jobLike] of Object.entries(allJobs)) {
+    if (jobId === excludingJobId) continue;
+    if ((jobLike.uploadName || null) === uploadName) {
+      return false;
+    }
+  }
+
+  return true;
 }
 
 function deleteIfExists(filePath) {
@@ -912,6 +1013,7 @@ app.post("/api/upload", requireAuth, async (req, res) => {
         authType: user.authType,
         deviceId: user.deviceId || null,
         filename: originalName,
+        outputFilename: sanitizeOutputFilename(null, originalName),
         status: "uploaded",
         mode: MODE,
         timestamp: createdAt,
@@ -930,6 +1032,7 @@ app.post("/api/upload", requireAuth, async (req, res) => {
         variants: [],
         peekRows: null,
         diagnosticCols: [],
+        sourceJobId: null,
       };
 
       await persistJobSnapshot(jobId);
@@ -947,6 +1050,58 @@ app.post("/api/upload", requireAuth, async (req, res) => {
       console.error("Upload job initialization failed:", uploadErr);
       res.status(500).json({ error: uploadErr.message || "Upload failed." });
     }
+  });
+});
+
+// ── Reuse an existing uploaded ZIP as a fresh job ────────────────────────
+app.post("/api/reuse/:jobId", requireAuth, async (req, res) => {
+  const sourceJob = await loadOwnedJob(req.user, req.params.jobId);
+  if (!sourceJob) {
+    res.status(404).json({ error: "Source archive not found." });
+    return;
+  }
+
+  if (!statIfExists(getZipPath(sourceJob.id, sourceJob))) {
+    res.status(400).json({ error: "The selected source ZIP is no longer available on the server." });
+    return;
+  }
+
+  const newJobId = uuidv4();
+  const createdAt = now();
+  jobs[newJobId] = {
+    id: newJobId,
+    uid: req.user.uid,
+    authType: req.user.authType,
+    deviceId: req.user.deviceId || sourceJob.deviceId || null,
+    filename: sourceJob.filename,
+    outputFilename: sanitizeOutputFilename(null, sourceJob.filename),
+    status: "uploaded",
+    mode: MODE,
+    timestamp: createdAt,
+    updatedAt: createdAt,
+    zipPath: getZipPath(sourceJob.id, sourceJob),
+    uploadName: sourceJob.uploadName,
+    uploadExt: sourceJob.uploadExt || path.extname(sourceJob.filename || "") || ".zip",
+    uploadSize: sourceJob.uploadSize || statIfExists(getZipPath(sourceJob.id, sourceJob))?.size || 0,
+    outputPath: getOutputPath(newJobId),
+    percent: 0,
+    done: 0,
+    total: 0,
+    size: 0,
+    errors: [],
+    columns: [],
+    variants: [],
+    peekRows: null,
+    diagnosticCols: [],
+    sourceJobId: sourceJob.id,
+  };
+
+  await persistJobSnapshot(newJobId);
+  emitJobUpdate(newJobId);
+
+  res.json({
+    jobId: newJobId,
+    job: serializeJob(newJobId, jobs[newJobId]),
   });
 });
 
@@ -1001,6 +1156,10 @@ app.post("/api/convert/:jobId", requireAuth, async (req, res) => {
   const variants = Array.isArray(req.body.variants)
     ? req.body.variants.filter((value) => typeof value === "string" && value.trim())
     : [];
+  const outputFilename = sanitizeOutputFilename(
+    req.body.outputName,
+    job.filename || "output.zip"
+  );
 
   if (!variants.length) {
     res.status(400).json({ error: "Select at least one variant." });
@@ -1011,6 +1170,7 @@ app.post("/api/convert/:jobId", requireAuth, async (req, res) => {
   markJob(jobId, {
     status: "converting",
     outputPath,
+    outputFilename,
     variants,
     done: 0,
     total: 0,
@@ -1076,8 +1236,11 @@ app.get(["/api/download/:jobId", "/api/download/:jobId/:filename"], requireAuth,
   }
 
   let downloadName = req.params.filename;
+  if (!downloadName && job.outputFilename) {
+    downloadName = sanitizeOutputFilename(job.outputFilename, job.filename);
+  }
   if (!downloadName && job.filename) {
-    downloadName = job.filename.replace(/\.[^/.]+$/, "") + ".csv";
+    downloadName = sanitizeOutputFilename(null, job.filename);
   }
   if (!downloadName) {
     downloadName = `${jobId}.csv`;
@@ -1100,7 +1263,9 @@ app.delete("/api/job/:jobId", requireAuth, async (req, res) => {
     return;
   }
 
-  deleteIfExists(getZipPath(jobId, job));
+  if (await shouldDeleteUpload(req.user, job.uploadName, jobId)) {
+    deleteIfExists(getZipPath(jobId, job));
+  }
   deleteIfExists(getOutputPath(jobId, job));
 
   await removePersistedJob(job);
