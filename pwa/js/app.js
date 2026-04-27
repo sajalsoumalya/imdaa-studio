@@ -1340,17 +1340,37 @@ function renderFileManager() {
     }).join("");
 }
 
-window.deleteFileFromManager = async (id) => {
-    if (!confirm("Delete this file permanently?")) return;
-    try {
-        const res = await apiFetch(`/api/job/${id}`, { method: "DELETE" });
-        if (!res.ok) throw new Error((await res.json()).error || "Delete failed.");
-        removeJobFromStore(id);
-        toast("File deleted.", "info");
-        setTimeout(loadFileManager, 300);
-    } catch (err) {
-        toast(err.message, "error");
-    }
+window.showConfirm = (msg, onYes) => {
+    const overlay = $("modalOverlay");
+    const msgEl = $("modalMsg");
+    const btnYes = $("modalBtnYes");
+    const btnNo = $("modalBtnNo");
+
+    msgEl.textContent = msg;
+    overlay.classList.remove("hidden");
+
+    const cleanup = () => {
+        overlay.classList.add("hidden");
+        btnYes.onclick = null;
+        btnNo.onclick = null;
+    };
+
+    btnYes.onclick = () => { onYes(); cleanup(); };
+    btnNo.onclick = cleanup;
+};
+
+window.deleteFileFromManager = (id) => {
+    showConfirm("Are you sure you want to delete this file permanently from the server?", async () => {
+        try {
+            const res = await apiFetch(`/api/job/${id}`, { method: "DELETE" });
+            if (!res.ok) throw new Error((await res.json()).error || "Delete failed.");
+            removeJobFromStore(id);
+            toast("File deleted.", "info");
+            setTimeout(loadFileManager, 300);
+        } catch (err) {
+            toast(err.message, "error");
+        }
+    });
 };
 
 window.loadFileInUnits = (id, filename) => {
@@ -1365,17 +1385,18 @@ window.loadFileInUnits = (id, filename) => {
 };
 
 // ── Cleanup ───────────────────────────────────────────────────────────────
-btnCleanup.addEventListener("click", async () => {
-  if (!confirm("Clear all files stored for your account on this server?")) return;
-  try {
-    const res = await apiFetch(`/api/cleanup`, { method: "POST" });
-    if (!res.ok) throw new Error((await res.json()).error || "Cleanup failed.");
-    dashboardJobs = {};
-    refreshJobViews();
-    toast("Your server storage was cleared.", "success");
-  } catch (err) {
-    toast(err.message, "error");
-  }
+btnCleanup.addEventListener("click", () => {
+  showConfirm("This will clear ALL files and settings from your server account. This action is IRREVERSIBLE. Proceed?", async () => {
+    try {
+        const res = await apiFetch(`/api/cleanup`, { method: "POST" });
+        if (!res.ok) throw new Error((await res.json()).error || "Cleanup failed.");
+        dashboardJobs = {};
+        refreshJobViews();
+        toast("Your server storage was cleared.", "success");
+      } catch (err) {
+        toast(err.message, "error");
+      }
+  });
 });
 
 // ── Setup Wizard ──────────────────────────────────────────────────────────

@@ -710,6 +710,20 @@
 
   <div id="toastWrap" class="toast-wrap"></div>
 
+  <!-- TUI Confirmation Modal -->
+  <div id="modalOverlay" class="modal-overlay hidden">
+    <div class="modal-card">
+      <div class="modal-header">
+        <div class="modal-title">[ SYSTEM_CONFIRMATION ]</div>
+      </div>
+      <div class="modal-body" id="modalMsg">Are you sure you want to proceed?</div>
+      <div class="modal-actions">
+        <button class="btn btn-ghost" id="modalBtnNo">CANCEL</button>
+        <button class="btn btn-primary" id="modalBtnYes" style="background:var(--error); border-color:var(--error);">EXECUTE_DELETE</button>
+      </div>
+    </div>
+  </div>
+
   <!-- App Logic -->
   <script src="js/firebase-config.js"></script>
   <script src="js/auth.js"></script>
