@@ -161,6 +161,18 @@
           <input type="file" id="fileInput" accept=".zip" hidden>
         </div>
 
+        <div style="text-align: center; margin: 15px 0; color: var(--text-3); font-size: 0.8rem; font-weight: 600;">
+          — OR —
+        </div>
+
+        <button class="btn btn-ghost" id="btnLoadArchives" style="width: 100%; justify-content: center; gap: 8px;">
+          🗂️ Use Previously Uploaded ZIP
+        </button>
+
+        <div id="homeArchiveList" class="hidden" style="margin-top: 15px; max-height: 220px; overflow-y: auto; background: var(--glass); border-radius: 8px; border: 1px solid var(--glass-border);">
+           <!-- Populated by JS -->
+        </div>
+
         <div id="fileChosen" class="hidden" style="margin-top: 20px;">
           <div style="display: flex; align-items: center; gap: 16px; background: hsla(0,0%,100%,0.03); padding: 16px; border-radius: 16px; border: 1px solid var(--glass-border);">
             <div style="font-size: 1.8rem;">📄</div>

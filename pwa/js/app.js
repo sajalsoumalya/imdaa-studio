@@ -15,6 +15,7 @@ let API_BASE = CLOUD_API;
 let currentMode = "online";
 let jobId       = null;
 let selectedFile = null;
+let selectedRemoteArchive = null;
 
 let currentUser = null;
 let localSocket = null;
@@ -59,6 +60,8 @@ const btnPeek    = $("btnPeek");
 const uploadProgress = $("uploadProgress");
 const uploadBar      = $("uploadBar");
 const uploadPctText  = $("uploadPctText");
+const btnLoadArchives = $("btnLoadArchives");
+const homeArchiveList = $("homeArchiveList");
 
 const cardPeek     = $("cardPeek");
 const cardVariants = $("cardVariants");
@@ -217,6 +220,63 @@ function refreshJobViews() {
   renderDashboard(dashboardJobs);
   updateTrackBanner(dashboardJobs);
   renderFileManager();
+}
+
+function getReusableArchives() {
+  return getJobList().filter(job =>
+    job.hasZip && !["peeking", "converting"].includes(job.status)
+  );
+}
+
+function selectRemoteArchive(archive) {
+  if (!archive) return;
+  selectedRemoteArchive = archive;
+  selectedFile = null;
+  jobId = archive.id;
+
+  fcName.textContent = archive.filename || "Server Archive.zip";
+  fcSize.textContent = `${fmtSize(archive.zipSize || 0)} · server archive`;
+  fileChosen.classList.remove("hidden");
+  dropZone.classList.add("hidden");
+  if (homeArchiveList) homeArchiveList.classList.add("hidden");
+  btnPeek.disabled = false;
+}
+
+function renderHomeArchiveList() {
+  if (!homeArchiveList) return;
+
+  const archives = getReusableArchives();
+  if (!archives.length) {
+    homeArchiveList.innerHTML = `
+      <div style="padding: 16px 18px; color: var(--text-3); font-size: 0.82rem;">
+        No reusable ZIP archives found yet.
+      </div>
+    `;
+    homeArchiveList.classList.remove("hidden");
+    return;
+  }
+
+  homeArchiveList.innerHTML = archives.map(archive => `
+    <div class="my-file-item" data-id="${archive.id}" style="padding: 14px 20px; border-bottom: 1px solid var(--glass-border); cursor: pointer; display: flex; align-items: center; gap: 14px; transition: background 0.2s ease;">
+      <div style="width: 40px; height: 40px; background: hsla(32, 100%, 60%, 0.1); border-radius: 12px; display: flex; align-items: center; justify-content: center; font-size: 1.2rem;">📦</div>
+      <div style="flex: 1;">
+        <div style="font-size: 0.9rem; font-weight: 700; color: #fff;">${archive.filename || "Uploaded Archive.zip"}</div>
+        <div style="font-size: 0.72rem; color: var(--text-3); font-weight: 500;">
+          ${fmtSize(archive.zipSize || 0)} · ${new Date(archive.updatedAt || archive.timestamp).toLocaleDateString()} · ${(archive.status || "unknown").toUpperCase()}
+        </div>
+      </div>
+      <div style="color: var(--accent); font-size: 0.8rem; font-weight: 700;">USE</div>
+    </div>
+  `).join("");
+
+  homeArchiveList.classList.remove("hidden");
+  homeArchiveList.querySelectorAll(".my-file-item").forEach(item => {
+    item.addEventListener("click", () => {
+      const archive = archives.find(entry => entry.id === item.dataset.id);
+      selectRemoteArchive(archive);
+      addLog(`SELECTED SAVED ARCHIVE ${archive?.filename || item.dataset.id}`, "info");
+    });
+  });
 }
 
 async function buildAuthHeaders(extra = {}) {
@@ -494,11 +554,23 @@ fileInput.addEventListener("change", () => {
 });
 fcClear.addEventListener("click", () => {
   selectedFile = null;
+  selectedRemoteArchive = null;
   fileChosen.classList.add("hidden");
   dropZone.classList.remove("hidden");
+  if (homeArchiveList) homeArchiveList.classList.add("hidden");
   fileInput.value = "";
   btnPeek.disabled = true;
 });
+if (btnLoadArchives) {
+  btnLoadArchives.addEventListener("click", async () => {
+    if (!currentUser) {
+      toast("Sign in to access your uploaded ZIP files.", "warn");
+      return;
+    }
+    await refreshJobs({ quiet: false });
+    renderHomeArchiveList();
+  });
+}
 
 function handleFile(file) {
   if (!file.name.toLowerCase().endsWith(".zip")) {
@@ -509,11 +581,13 @@ function handleFile(file) {
     toast("File exceeds 3 GB limit. Use Offline Mode for larger files.", "warn", 6000);
     return;
   }
+  selectedRemoteArchive = null;
   selectedFile = file;
   fcName.textContent = file.name;
   fcSize.textContent = fmtSize(file.size);
   fileChosen.classList.remove("hidden");
   dropZone.classList.add("hidden");
+  if (homeArchiveList) homeArchiveList.classList.add("hidden");
   btnPeek.disabled = false;
 }
 
@@ -558,27 +632,35 @@ async function uploadFile(file) {
 
 // ── Peek ─────────────────────────────────────────────────────────────────
 btnPeek.addEventListener("click", async () => {
-  if (!selectedFile) return;
+  if (!selectedFile && !selectedRemoteArchive) return;
   if (!currentUser) return toast("Sign in to continue", "warn");
 
   btnPeek.disabled = true;
 
-  jobId = null;
+  if (!selectedRemoteArchive) {
+    jobId = null;
+  }
   peekBody.innerHTML = "";
   variantGrid.innerHTML = "";
   [cardPeek, cardVariants].forEach(c => c.classList.add("hidden"));
 
   try {
-    addLog(`Uploading ${selectedFile.name}...`, "info");
-    const upData = await uploadFile(selectedFile);
-    if (!upData.jobId) throw new Error(upData.error || "Upload failed.");
+    if (selectedRemoteArchive) {
+      jobId = selectedRemoteArchive.id;
+      addLog(`Reusing saved archive ${selectedRemoteArchive.filename}...`, "info");
+      selectRemoteArchive(selectedRemoteArchive);
+    } else {
+      addLog(`Uploading ${selectedFile.name}...`, "info");
+      const upData = await uploadFile(selectedFile);
+      if (!upData.jobId) throw new Error(upData.error || "Upload failed.");
 
-    jobId = upData.jobId;
-    if (upData.job) upsertJob(upData.job);
-    
-    if (uploadProgress) uploadProgress.classList.add("hidden");
-    if (fileChosen) fileChosen.classList.add("hidden");
-    if (dropZone) dropZone.classList.add("hidden");
+      jobId = upData.jobId;
+      if (upData.job) upsertJob(upData.job);
+      
+      if (uploadProgress) uploadProgress.classList.add("hidden");
+      if (fileChosen) fileChosen.classList.add("hidden");
+      if (dropZone) dropZone.classList.add("hidden");
+    }
 
     await connectSocket(jobId);
 
@@ -729,10 +811,12 @@ btnConvert.addEventListener("click", async () => {
 
 function resetHomeForNewJob() {
     selectedFile = null;
+    selectedRemoteArchive = null;
     jobId = null;
     if (fileInput) fileInput.value = "";
     if (fileChosen) fileChosen.classList.add("hidden");
     if (dropZone) dropZone.classList.remove("hidden");
+    if (homeArchiveList) homeArchiveList.classList.add("hidden");
     if (btnPeek) btnPeek.disabled = true;
     if (btnConvert) { btnConvert.disabled = false; }
     if (convertSpinner) convertSpinner.style.display = "none";
