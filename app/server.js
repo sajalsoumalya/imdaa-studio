@@ -238,7 +238,26 @@ async function verifyFirebaseTokenWithPublicCerts(token) {
   };
 }
 
-const multer = multerPkg.default ?? multerPkg;
+const multer = require("multer");
+const path = require("path");
+
+const storage = multer.diskStorage({
+  destination: function (req, file, cb) {
+    cb(null, "/app/app/uploads");
+  },
+  filename: function (req, file, cb) {
+    const safeName = file.originalname.replace(/[^\w.-]/g, "_");
+    cb(null, Date.now() + "-" + safeName);
+  },
+});
+
+const upload = multer({
+  storage,
+  limits: {
+    fileSize: 100 * 1024 * 1024 * 1024, // 100GB (Matches your storage disk)
+  },
+});
+
 const { diskStorage } = multerPkg;
 
 [UPLOAD_DIR, OUTPUT_DIR, MODULES_DIR].forEach((dir) => fs.mkdirSync(dir, { recursive: true }));
@@ -1054,10 +1073,9 @@ app.post("/api/upload", requireAuth, async (req, res) => {
   const storageUsed = await getUserStorageUsage(user);
 
   if (storageUsed >= USER_STORAGE_LIMIT) {
-    res.status(403).json({
-      error: `Storage quota exceeded. Used: ${(storageUsed / (1024 ** 3)).toFixed(2)} GB / 10 GB. Please delete old jobs.`,
+    return res.status(403).json({
+      error: `Storage quota exceeded.`,
     });
-    return;
   }
 
   const jobId = uuidv4();
@@ -1065,22 +1083,24 @@ app.post("/api/upload", requireAuth, async (req, res) => {
 
   upload.single("file")(req, res, async (err) => {
     if (err) {
-      res.status(400).json({ error: err.message });
-      return;
+      console.error("Upload error:", err);
+      return res.status(400).json({ error: err.message });
     }
 
     if (!req.file) {
-      res.status(400).json({ error: "No file uploaded." });
-      return;
+      return res.status(400).json({ error: "No file uploaded." });
     }
 
     try {
       const originalName =
-        (typeof req.headers["x-filename"] === "string" && req.headers["x-filename"].trim()) ||
+        (typeof req.headers["x-filename"] === "string" &&
+          req.headers["x-filename"].trim()) ||
         req.file.originalname ||
         "Untitled.zip";
 
       const createdAt = now();
+
+      // ✅ KEEPING YOUR FULL STRUCTURE
       jobs[jobId] = {
         id: jobId,
         uid: user.uid,
@@ -1122,7 +1142,9 @@ app.post("/api/upload", requireAuth, async (req, res) => {
       });
     } catch (uploadErr) {
       console.error("Upload job initialization failed:", uploadErr);
-      res.status(500).json({ error: uploadErr.message || "Upload failed." });
+      res.status(500).json({
+        error: uploadErr.message || "Upload failed.",
+      });
     }
   });
 });
