@@ -12,7 +12,7 @@ services:
       timeout: 3s
       retries: 5
 
-  imdaa:
+  api:
     build:
       context: .
       dockerfile: Dockerfile
@@ -34,22 +34,12 @@ services:
         condition: service_healthy
     labels:
       - "traefik.enable=true"
-      - "traefik.http.routers.imdaa.rule=Host(`mynetcdf.soumalya.in`)"
-      - "traefik.http.routers.imdaa.entrypoints=websecure"
-      - "traefik.http.routers.imdaa.tls=true"
-      - "traefik.http.routers.imdaa.tls.certresolver=letsencrypt"
-      - "traefik.http.routers.imdaa.service=imdaa"
-      - "traefik.http.services.imdaa.loadbalancer.server.port=3000"
+      # Routing is handled automatically by Coolify via the "Domains" field.
       
-      # 🔥 Unlimited upload size (~100GB)
-      - "traefik.http.routers.imdaa.middlewares=imdaa-limit"
-      - "traefik.http.middlewares.imdaa-limit.buffering.maxRequestBodyBytes=100000000000"
-      - "traefik.http.middlewares.imdaa-limit.buffering.memRequestBodyBytes=0"
-      - "traefik.http.middlewares.imdaa-limit.buffering.maxDuration=7200"
-
-      - "traefik.http.services.imdaa.loadbalancer.responseForwarding.flushInterval=100ms"
-      - "traefik.http.services.imdaa.loadbalancer.sticky.cookie=true"
-      - "traefik.http.services.imdaa.loadbalancer.sticky.cookie.name=imdaa_session"
+      # We only keep the performance-related settings
+      - "traefik.http.services.api.loadbalancer.responseForwarding.flushInterval=100ms"
+      - "traefik.http.services.api.loadbalancer.sticky.cookie=true"
+      - "traefik.http.services.api.loadbalancer.sticky.cookie.name=imdaa_session"
       
       # NOTE: In Coolify UI, you MUST also manually:
       # - Set "Client Max Body Size" to 3000M
