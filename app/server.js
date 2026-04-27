@@ -41,10 +41,8 @@ const PYTHON_BIN = process.env.PYTHON_BIN || "python3";
 const WORKER_PY = path.join(ROOT, "python", "worker_entry.py");
 const MODULE_EXEC_PY = path.join(ROOT, "python", "execute_module.py");
 const MODE = process.env.MODE || "online";
-const MAX_FILE_SIZE = MODE === "offline"
-  ? null
-  : 3 * 1024 * 1024 * 1024;
-const USER_STORAGE_LIMIT = 10 * 1024 * 1024 * 1024;
+const MAX_FILE_SIZE = null; // No software limit
+const USER_STORAGE_LIMIT = 500 * 1024 * 1024 * 1024; // Effectively unlimited (500GB)
 const ALLOW_INSECURE_LOCAL_AUTH = process.env.ALLOW_INSECURE_LOCAL_AUTH === "true";
 const FIREBASE_CERTS_URL =
   "https://www.googleapis.com/robot/v1/metadata/x509/securetoken@system.gserviceaccount.com";
@@ -1470,8 +1468,8 @@ app.get("/api/settings/theory/:id", (req, res) => {
   res.sendFile(p);
 });
 
-// Large JSON limit for corrections (uplinking CSV data)
-const largeJson = express.json({ limit: "200mb" });
+// Unlimited JSON limit for corrections (uplinking massive CSV data)
+const largeJson = express.json({ limit: "5000mb" });
 
 app.post("/api/corrections/apply", requireAuth, largeJson, async (req, res) => {
   const { moduleId, csvData, frequency, unitFormula, colIdx } = req.body;

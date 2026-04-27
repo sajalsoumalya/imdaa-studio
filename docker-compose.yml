@@ -43,14 +43,14 @@ services:
       # 🔥 IMPORTANT: Attach middleware
       - "traefik.http.routers.imdaa.middlewares=upload-limit@docker"
 
-      # 🔥 Upload size limit (~3GB)
-      - "traefik.http.middlewares.upload-limit.buffering.maxRequestBodyBytes=3000000000"
+      # 🔥 Unlimited upload size (~100GB)
+      - "traefik.http.middlewares.upload-limit.buffering.maxRequestBodyBytes=100000000000"
 
-      # 🔥 Memory buffer before disk (important for stability)
-      - "traefik.http.middlewares.upload-limit.buffering.memRequestBodyBytes=209715200"
+      # 🔥 Large memory buffer (500MB)
+      - "traefik.http.middlewares.upload-limit.buffering.memRequestBodyBytes=524288000"
 
-      # 🔥 Timeout for long uploads (10 mins)
-      - "traefik.http.middlewares.upload-limit.buffering.maxDuration=600"
+      # 🔥 Extended timeout (2 hours)
+      - "traefik.http.middlewares.upload-limit.buffering.maxDuration=7200"
 
       # OPTIONAL but good
       - "traefik.http.services.imdaa.loadbalancer.responseForwarding.flushInterval=100ms"
