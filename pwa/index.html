@@ -24,9 +24,16 @@
   <!-- ── Authentication Overlay ────────────────────────────────────── -->
   <div id="authOverlay" class="auth-overlay">
     <div class="auth-card">
-      <div class="logo-icon" style="margin: 0 auto 20px;">🌧️</div>
-      <h2 id="authTitle">Sign In to IMDAA</h2>
-      <p id="authSub">Access cross-device sync & offline engine</p>
+      <pre style="color: var(--yellow); font-size: 0.6rem; line-height: 1.1; margin: 0 auto 20px; font-weight: 800; text-align: center; width: fit-content;">
+  _      ____   _____ _____ _   _ 
+ | |    / __ \ / ____|_   _| \ | |
+ | |   | |  | | |  __  | | |  \| |
+ | |   | |  | | | |_ | | | | . ` |
+ | |___| |__| | |__| |_| |_| |\  |
+ |______\____/ \_____|_____|_| \_|
+      </pre>
+      <h2 id="authTitle" style="color: var(--fg); font-size: 1rem;">>> ACCESS_POINT_v3</h2>
+      <p id="authSub" style="color: var(--fg-dim); font-size: 0.8rem;">IDENTIFICATION REQUIRED FOR UPLINK</p>
       
       <form id="authForm">
         <div class="auth-fields">
@@ -50,14 +57,14 @@
 
   <nav class="navbar">
     <div class="nav-container">
-      <div class="nav-brand">IMDAA 🌧️</div>
+      <div class="nav-brand">IMDAA_STATION_04</div>
       <div class="nav-links">
-        <a href="#" class="nav-link active" data-page="pageHome"><span>🏠</span> Home</a>
-        <a href="#" class="nav-link" data-page="pageRequests"><span>📋</span> Requests</a>
-        <a href="#" class="nav-link" data-page="pageFiles"><span>📁</span> Files</a>
-        <a href="#" class="nav-link" data-page="pageUnits"><span>🌡️</span> Units</a>
-        <a href="#" class="nav-link" data-page="pageAccount"><span>👤</span> Account</a>
-        <a href="#" class="nav-link" data-page="pageAbout"><span>ℹ️</span> About</a>
+        <a href="#" class="nav-link active" data-page="pageHome"><span>[H]</span> Home</a>
+        <a href="#" class="nav-link" data-page="pageRequests"><span>[R]</span> Requests</a>
+        <a href="#" class="nav-link" data-page="pageFiles"><span>[F]</span> Files</a>
+        <a href="#" class="nav-link" data-page="pageUnits"><span>[U]</span> Units</a>
+        <a href="#" class="nav-link" data-page="pageAccount"><span>[A]</span> Account</a>
+        <a href="#" class="nav-link" data-page="pageAbout"><span>[?]</span> About</a>
       </div>
     </div>
   </nav>
@@ -66,16 +73,42 @@
     
     <!-- ── Page: Home ────────────────────────────────────────────────── -->
     <div id="pageHome" class="page-content active">
-      <div class="card header">
+      <div class="card header" style="border-left: 3px solid var(--green); margin-bottom: 24px;">
         <div class="header-main">
-          <h1>IMDAA Converter</h1>
-          <p id="localStatus">Global Standardized NetCDF to CSV Processing</p>
+          <pre style="color: var(--green); font-size: 0.5rem; line-height: 1.1; margin-bottom: 12px; font-weight: 800;">
+ ██╗███╗   ███╗██████╗  █████╗  █████╗  
+ ██║████╗ ████║██╔══██╗██╔══██╗██╔══██╗ 
+ ██║██╔████╔██║██║  ██║███████║███████║ 
+ ██║██║╚██╔╝██║██║  ██║██╔══██║██╔══██║ 
+ ██║██║ ╚═╝ ██║██████╔╝██║  ██║██║  ██║ 
+ ╚═╝╚═╝     ╚═╝╚═════╝ ╚═╝  ╚═╝╚═╝  ╚═╝ 
+ ██████╗ ██████╗ ██████╗ ███████╗
+██╔════╝ ██╔══██╗██╔══██╗██╔════╝
+██║      ██████╔╝██████╔╝███████╗
+██║      ██╔══██╗██╔══██╗╚════██║
+╚██████╗ ██║  ██║██║  ██║███████║
+ ╚═════╝ ╚═╝  ╚═╝╚═╝  ╚═╝╚══════╝
+ [ CLOUD_PROCESSING_STATION_v3.0.4 ]
+          </pre>
+          <p id="localStatus" style="font-size: 0.75rem; color: var(--fg-dim);">[ READY_FOR_UPLINK ]</p>
         </div>
         
         <div class="mode-toggle" id="modeToggle">
-          <button class="mode-btn active" id="modeOnline">🌐 Online</button>
-          <button class="mode-btn" id="modeOffline">📴 Offline</button>
-          <button class="btn btn-ghost" id="btnCleanup" title="Clear disk space" style="padding: 5px 12px; font-size: 0.7rem;">🧹 Clear Disk</button>
+          <button class="mode-btn active" id="modeOnline">[ ONLINE ]</button>
+          <button class="mode-btn" id="modeOffline">[ OFFLINE ]</button>
+          <button class="btn btn-ghost" id="btnCleanup" title="Clear disk space" style="padding: 5px 12px; font-size: 0.7rem;">[ PURGE_STORAGE ]</button>
+        </div>
+      </div>
+
+      <!-- TUI Console Logs -->
+      <div class="card" style="margin-bottom: 24px; padding: 12px; border-color: var(--border-hi);">
+        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; padding: 0 4px;">
+          <span style="font-size: 0.7rem; color: var(--fg-dark); font-weight: 700;">[ TELEMETRY_FEED ]</span>
+          <span style="font-size: 0.65rem; color: var(--fg-dark);" id="logStatus">READY</span>
+        </div>
+        <div id="tuiLog" style="height: 100px; overflow-y: auto; font-size: 0.72rem; font-family: 'JetBrains Mono', monospace; background: rgba(0,0,0,0.4); padding: 8px; border: 1px solid var(--border);">
+          <div style="color: var(--fg-dark); font-style: italic;">>> INITIALIZING SYSTEM...</div>
+          <div style="color: var(--green-dim);">>> BOOT_SEQ_COMPLETE [OK]</div>
         </div>
       </div>
 
@@ -123,8 +156,8 @@
 
         <div class="drop-zone" id="dropZone" tabindex="0">
           <div class="dz-icon">📦</div>
-          <div style="font-weight: 700; font-size: 1.1rem; margin-bottom: 4px;">Drop your ZIP here or browse</div>
-          <div id="dzLimit" style="font-size: 0.8rem; color: var(--text-3);">NetCDF archive (.zip) · Max 3 GB</div>
+          <div class="dz-msg">DROP_ARCHIVE_HERE OR <span>BROWSE</span></div>
+          <div style="font-size: 0.7rem; color: var(--fg-dark); margin-top: 10px;" id="dzLimit">[ 3GB_UPLINK_LIMIT ]</div>
           <input type="file" id="fileInput" accept=".zip" hidden>
         </div>
 
@@ -203,41 +236,41 @@
         </div>
       </div>
 
-      <!-- Track Progress Banner (shown when active jobs exist) -->
+      <!-- Track Progress Banner -->
       <div id="trackBanner" class="track-banner hidden">
         <div class="track-info">
-          <div class="track-title">🚀 Conversion in Progress</div>
-          <div class="track-sub" id="trackBannerSub">Your data is being processed on our cloud servers.</div>
+          <div class="track-title">CONVERSION_ACTIVE</div>
+          <div class="track-sub" id="trackBannerSub">DATA_UPLINK_IN_PROGRESS</div>
         </div>
-        <div class="track-arrow">→</div>
+        <div class="track-arrow">>></div>
       </div>
 
-      <!-- Conversion Started Confirmation (momentarily shown) -->
+      <!-- Conversion Started Confirmation -->
       <div id="cardConvStarted" class="card hidden" style="text-align: center; padding: 40px;">
-        <div style="font-size: 3rem; margin-bottom: 16px;">✅</div>
-        <h2 style="margin-bottom: 8px;">Conversion Submitted!</h2>
-        <p style="color: var(--text-2); margin-bottom: 24px;">Your job is now processing on our cloud servers.<br>You can safely close this tab.</p>
-        <button class="btn btn-primary" id="btnGoToRequests" style="margin: 0 auto; padding: 14px 32px;">📋 Track Your Progress</button>
+        <div style="font-size: 2rem; margin-bottom: 16px; color: var(--green);">[ OK ]</div>
+        <h2 style="margin-bottom: 8px;">UPLINK_SUCCESSFUL</h2>
+        <p style="color: var(--fg-dim); margin-bottom: 24px;">JOB_QUEUED_ON_CORE_STATION<br>LOCAL_DISCONNECTION_SAFE</p>
+        <button class="btn btn-primary" id="btnGoToRequests" style="margin: 0 auto; padding: 14px 32px;">[ VIEW_ACTIVE_JOBS ]</button>
       </div>
 
     </div> <!-- End pageHome -->
 
     <!-- ── Page: Requests ──────────────────────────────────────────────── -->
     <div id="pageRequests" class="page-content">
-        <div class="card header" style="margin-bottom: 24px;">
-          <h1>My Requests</h1>
-          <p>Global cloud processing history & live status</p>
+        <div class="card header" style="margin-bottom: 24px; border-left: 3px solid var(--blue);">
+          <h1>UPLINK_HISTORY</h1>
+          <p>REMOTE_STATION_TRANSMISSION_LOGS</p>
         </div>
 
         <div class="card" style="padding: 12px; margin-bottom: 24px;">
           <!-- Quota Info -->
-          <div id="quotaSection" class="quota-section" style="padding: 12px; background: hsla(0,0%,100%,0.03); border: 1px solid var(--glass-border); border-radius: 16px;">
-            <div style="display: flex; justify-content: space-between; font-size: 0.75rem; margin-bottom: 8px;">
-              <span style="color: var(--text-2); font-weight: 600;">☁️ Cloud Storage Usage</span>
-              <span id="quotaText" style="color: var(--accent); font-weight: 700;">0 / 5 files used</span>
+          <div id="quotaSection" class="quota-section" style="padding: 12px; background: var(--surface); border: 1px solid var(--border);">
+            <div style="display: flex; justify-content: space-between; font-size: 0.72rem; margin-bottom: 8px;">
+              <span style="color: var(--fg-dim); font-weight: 700;">[ STORAGE_QUOTA ]</span>
+              <span id="quotaText" style="color: var(--cyan); font-weight: 700;">0 / 10 GB</span>
             </div>
-            <div style="height: 8px; background: rgba(255,255,255,0.05); border-radius: 100px; overflow: hidden;">
-              <div id="quotaBar" style="height: 100%; width: 0%; background: var(--accent); transition: width 0.4s ease;"></div>
+            <div class="prog-bar-bg" style="height: 8px;">
+              <div id="quotaBar" class="prog-bar-fill" style="width: 0%; background: var(--cyan);"></div>
             </div>
           </div>
         </div>
@@ -253,28 +286,28 @@
 
     <!-- ── Page: Files ───────────────────────────────────────────────── -->
     <div id="pageFiles" class="page-content">
-      <div class="card header" style="margin-bottom: 24px;">
-        <h1>File Manager</h1>
-        <p>Manage your uploaded archives and processed datasets</p>
+      <div class="card header" style="margin-bottom: 24px; border-left: 3px solid var(--magenta);">
+        <h1>FILE_INVENTORY</h1>
+        <p>SYSTEM_DATA_STORAGE_INTERFACE</p>
       </div>
 
       <!-- Storage Quota -->
       <div class="card" style="padding: 16px; margin-bottom: 24px;">
-        <div id="fmQuotaSection" style="padding: 12px; background: hsla(0,0%,100%,0.03); border: 1px solid var(--glass-border); border-radius: 16px;">
-          <div style="display: flex; justify-content: space-between; font-size: 0.75rem; margin-bottom: 8px;">
-            <span style="color: var(--text-2); font-weight: 600;">☁️ Cloud Storage</span>
-            <span id="fmQuotaText" style="color: var(--accent); font-weight: 700;">0 / 10 GB</span>
+        <div id="fmQuotaSection" style="padding: 12px; background: var(--surface); border: 1px solid var(--border);">
+          <div style="display: flex; justify-content: space-between; font-size: 0.72rem; margin-bottom: 8px;">
+            <span style="color: var(--fg-dim); font-weight: 700;">[ ARCHIVE_SPACE ]</span>
+            <span id="fmQuotaText" style="color: var(--magenta); font-weight: 700;">0 / 10 GB</span>
           </div>
-          <div style="height: 8px; background: rgba(255,255,255,0.05); border-radius: 100px; overflow: hidden;">
-            <div id="fmQuotaBar" style="height: 100%; width: 0%; background: var(--accent); transition: width 0.4s ease;"></div>
+          <div class="prog-bar-bg" style="height: 8px;">
+            <div id="fmQuotaBar" class="prog-bar-fill" style="width: 0%; background: var(--magenta);"></div>
           </div>
         </div>
       </div>
 
       <!-- Tab Switcher -->
       <div class="fm-tabs">
-        <button class="fm-tab active" data-fm-tab="processed" id="fmTabProcessed">📊 Processed CSVs</button>
-        <button class="fm-tab" data-fm-tab="uploaded" id="fmTabUploaded">📁 All Files</button>
+        <button class="fm-tab active" data-fm-tab="processed" id="fmTabProcessed">[ PROCESSED_DATA ]</button>
+        <button class="fm-tab" data-fm-tab="uploaded" id="fmTabUploaded">[ RAW_ARCHIVES ]</button>
       </div>
 
       <!-- File Grid -->
@@ -289,10 +322,10 @@
 
     <!-- ── Page: Unit Converter ─────────────────────────────────────────── -->
     <div id="pageUnits" class="page-content">
-      <div class="card header">
+      <div class="card header" style="border-left: 3px solid var(--cyan);">
         <div class="header-main">
-          <h1>Unit Converter</h1>
-          <p>Re-standardize your processed CSV data</p>
+          <h1>DATA_TRANSFORM_CELL</h1>
+          <p>STX_METRIC_RE_STANDARDIZATION_TOOL</p>
         </div>
       </div>
 
@@ -306,7 +339,7 @@
         </div>
         <div class="drop-zone" id="unitDropZone" tabindex="0">
           <div class="dz-icon">📊</div>
-          <div class="dz-msg">Drop your CSV here or <span>browse</span></div>
+          <div class="dz-msg">LOAD_CSV_FOR_TRANSFORM OR <span>BROWSE</span></div>
           <input type="file" id="unitFileInput" accept=".csv" hidden>
         </div>
 

@@ -199,16 +199,38 @@ function toast(msg, type = "info", dur = 4000) {
   setTimeout(() => { el.style.opacity = "0"; setTimeout(() => el.remove(), 400); }, dur);
 }
 
-// ── Log Panel (lightweight) ───────────────────────────────────────────────
+// ── Log Panel (TUI Console) ──────────────────────────────────────────────
+const tuiLog = $("tuiLog");
+const logStatus = $("logStatus");
+
 function addLog(msg, type = "info") {
-  console.log(`[${type}] ${msg}`);
+  if (!tuiLog) return;
+  const time = (performance.now() / 1000).toFixed(3);
+  const el = document.createElement("div");
+  
+  let color = "var(--fg-dim)";
+  let prefix = ">>";
+  
+  if (type === "error") { color = "var(--red)"; prefix = "!!"; }
+  if (type === "success") { color = "var(--green)"; prefix = "OK"; }
+  if (type === "warn") { color = "var(--yellow)"; prefix = "??"; }
+
+  el.style.color = color;
+  el.innerHTML = `<span style="color:var(--fg-dark)">[${time}s]</span> ${prefix} ${msg.toUpperCase()}`;
+  
+  tuiLog.appendChild(el);
+  tuiLog.scrollTop = tuiLog.scrollHeight;
+  if (logStatus) logStatus.textContent = type.toUpperCase();
 }
-function clearLog() {}
+
+function clearLog() {
+  if (tuiLog) tuiLog.innerHTML = "";
+}
 
 // ── Thread Range ──────────────────────────────────────────────────────────
 threadRange.addEventListener("input", () => {
     const val = parseInt(threadRange.value);
-    threadVal.textContent = val;
+    threadVal.textContent = `[ ${val} ]`;
     threadVal.style.color = val > 8 ? "var(--warn)" : "var(--success)";
 });
 
@@ -240,6 +262,7 @@ async function setMode(m) {
   if (m === "offline") {
     const alive = await probeLocalServer();
     if (!alive) {
+      addLog("OFFLINE ENGINE NOT DETECTED", "error");
       cardUpload.classList.add("hidden");
       cardSetup.classList.remove("hidden");
       if (navigator.userAgent.includes("Win")) { setupWin.classList.remove("hidden"); setupMac.classList.add("hidden"); }
@@ -249,12 +272,16 @@ async function setMode(m) {
     cardSetup.classList.add("hidden");
     cardPerf.classList.remove("hidden");
     cardUpload.classList.remove("hidden");
-    if (dzLimit) dzLimit.textContent = "Offline Mode · Unlimited";
+    if (dzLimit) dzLimit.textContent = "[ UNRESTRICTED_ACCESS ]";
+    if (localStatus) localStatus.textContent = "[ OFFLINE_ENGINE_ACTIVE ]";
+    addLog("LINKED TO LOCAL ENGINE", "success");
   } else {
     cardSetup.classList.add("hidden");
     cardPerf.classList.add("hidden"); 
     cardUpload.classList.remove("hidden");
-    if (dzLimit) dzLimit.textContent = "NetCDF archive (.zip) · Max 3 GB";
+    if (dzLimit) dzLimit.textContent = "[ 3GB_UPLINK_LIMIT ]";
+    if (localStatus) localStatus.textContent = "[ READY_FOR_UPLINK ]";
+    addLog("CONNECTED TO CLOUD STATION", "info");
   }
 }
 
