@@ -7,6 +7,7 @@
 
 (function() {
     const $ = id => document.getElementById(id);
+    let unitWizard;
 
     const unitTableBody   = $("unitTableBody");
     const cardUnitConfig  = $("cardUnitConfig");
@@ -147,6 +148,7 @@
         const reader = new FileReader();
         reader.onload = (e) => {
             parseCSV(e.target.result);
+            if (unitWizard) unitWizard.goTo(1);
         };
         reader.readAsText(file);
     }
@@ -165,9 +167,6 @@
         if (convertibleCount === 0) {
             if (window.toast) window.toast("No convertible data columns found in this CSV.", "warn");
         }
-
-        cardUnitConfig.classList.remove("hidden");
-        cardUnitConfig.scrollIntoView({ behavior: "smooth" });
     }
 
     function renderUnitTable() {
@@ -291,6 +290,8 @@
         btnLoadMyFiles.classList.remove("hidden");
         unitMyFilesList.classList.add("hidden");
         unitFileInput.value = "";
+        
+        if (unitWizard) unitWizard.goTo(0);
     }
 
     // Global API for File Manager integration
@@ -307,10 +308,31 @@
             btnLoadMyFiles.classList.add("hidden");
             
             parseCSV(text);
+            if (unitWizard) unitWizard.goTo(1);
             window.toast && window.toast(`Loaded ${cleanName} successfully!`, "success");
         } catch (err) {
             window.toast && window.toast(err.message, "error");
         }
     };
+
+    // Initialize Unit Wizard
+    document.addEventListener("DOMContentLoaded", () => {
+        // Wait a bit for app.js to define Wizard
+        setTimeout(() => {
+            if (typeof Wizard === "undefined") return;
+            
+            unitWizard = new Wizard({
+                id: "unitWizard",
+                titleId: "unitStepTitle",
+                btnPrev: "btnPrevUnit",
+                btnNext: "btnNextUnit",
+                titles: ["SOURCE_SELECTION", "TRANSFORM_CONFIG"],
+                validate: (idx) => {
+                    if (idx === 0) return !!(originalCSVData.length > 0);
+                    return true;
+                }
+            });
+        }, 100);
+    });
 
 })();

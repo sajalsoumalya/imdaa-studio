@@ -99,6 +99,88 @@ const fmQuotaBar      = $("fmQuotaBar");
 const fmTabProcessed  = $("fmTabProcessed");
 const fmTabUploaded   = $("fmTabUploaded");
 
+// ── Wizard Logic ─────────────────────────────────────────────────────────
+class Wizard {
+  constructor(config) {
+    this.id = config.id;
+    this.container = document.getElementById(config.id);
+    this.steps = this.container.querySelectorAll(".wizard-step");
+    this.titleEl = document.getElementById(config.titleId);
+    this.btnPrev = document.getElementById(config.btnPrev);
+    this.btnNext = document.getElementById(config.btnNext);
+    this.titles = config.titles || [];
+    this.currentIndex = 0;
+    this.onStepChange = config.onStepChange || (() => {});
+    this.validate = config.validate || (() => true);
+
+    this.init();
+  }
+
+  init() {
+    if (this.btnPrev) this.btnPrev.addEventListener("click", () => this.prev());
+    if (this.btnNext) this.btnNext.addEventListener("click", () => this.next());
+    this.updateUI();
+  }
+
+  goTo(index) {
+    if (index < 0 || index >= this.steps.length) return;
+    
+    // Deactivate current
+    this.steps[this.currentIndex].classList.remove("active");
+    const numEls = this.container.querySelectorAll(".step-num");
+    if (numEls[this.currentIndex]) numEls[this.currentIndex].classList.remove("current");
+    
+    this.currentIndex = index;
+    
+    // Activate new
+    this.steps[this.currentIndex].classList.add("active");
+    if (numEls[this.currentIndex]) numEls[this.currentIndex].classList.add("current");
+    
+    this.updateUI();
+    this.onStepChange(this.currentIndex);
+  }
+
+  next() {
+    if (this.currentIndex < this.steps.length - 1 && this.validate(this.currentIndex)) {
+      this.goTo(this.currentIndex + 1);
+    }
+  }
+
+  prev() {
+    if (this.currentIndex > 0) {
+      this.goTo(this.currentIndex - 1);
+    }
+  }
+
+  updateUI() {
+    if (!this.container) return;
+
+    // Update Title
+    if (this.titleEl && this.titles[this.currentIndex]) {
+      this.titleEl.textContent = this.titles[this.currentIndex];
+    }
+
+    // Update Arrows
+    if (this.btnPrev) {
+      this.btnPrev.classList.toggle("disabled", this.currentIndex === 0);
+    }
+    
+    if (this.btnNext) {
+      const isValid = this.validate(this.currentIndex);
+      this.btnNext.classList.toggle("disabled", this.currentIndex === this.steps.length - 1 || !isValid);
+      this.btnNext.classList.toggle("active", isValid && this.currentIndex < this.steps.length - 1);
+    }
+
+    // Update numbers (mark previous as valid)
+    this.container.querySelectorAll(".step-num").forEach((num, idx) => {
+      if (idx < this.currentIndex) num.classList.add("valid");
+      else num.classList.remove("valid");
+    });
+  }
+}
+
+let homeWizard;
+
 window.currentMode = currentMode;
 
 // ── Routing Module ───────────────────────────────────────────────────────
@@ -626,6 +708,9 @@ function handleFile(file) {
   dropZone.classList.add("hidden");
   if (homeArchiveList) homeArchiveList.classList.add("hidden");
   btnPeek.disabled = false;
+  
+  // Update wizard state
+  if (homeWizard) homeWizard.updateUI();
 }
 
 async function uploadFile(file) {
@@ -679,7 +764,6 @@ btnPeek.addEventListener("click", async () => {
   }
   peekBody.innerHTML = "";
   variantGrid.innerHTML = "";
-  [cardPeek, cardVariants].forEach(c => c.classList.add("hidden"));
 
   try {
     if (selectedRemoteArchive) {
@@ -762,7 +846,11 @@ function renderPeekTable(rows) {
   });
 
   cardPeek.classList.remove("hidden");
-  cardPeek.scrollIntoView({ behavior: "smooth" });
+  // homeWizard transition
+  if (homeWizard) {
+    homeWizard.goTo(1);
+    document.getElementById("btnSkipPeek").classList.remove("hidden");
+  }
   buildVariantChips([...variants]);
 }
 
@@ -783,13 +871,14 @@ function buildVariantChips(variants) {
   });
   updateSelCount();
   cardVariants.classList.remove("hidden");
-  cardVariants.scrollIntoView({ behavior: "smooth" });
+  if (homeWizard) homeWizard.goTo(2);
 }
 
 function updateSelCount() {
   const n = [...variantGrid.querySelectorAll(".variant-chip.selected")].length;
   selCount.textContent = `${n} selected`;
   btnConvert.disabled = n === 0;
+  if (homeWizard) homeWizard.updateUI();
 }
 
 btnSelAll.addEventListener("click", () => {
@@ -833,7 +922,7 @@ btnConvert.addEventListener("click", async () => {
     addLog(`THREADS_ALLOCATED: ${threadRange.value}`, "info");
 
     // Show confirmation and auto-redirect
-    [cardUpload, cardPeek, cardVariants].forEach(c => c.classList.add("hidden"));
+    if (homeWizard) homeWizard.container.classList.add("hidden");
     if (cardConvStarted) {
         cardConvStarted.classList.remove("hidden");
         cardConvStarted.classList.add("conversion-started");
@@ -869,8 +958,11 @@ function resetHomeForNewJob() {
     if (btnPeek) btnPeek.disabled = true;
     if (btnConvert) { btnConvert.disabled = false; }
     if (convertSpinner) convertSpinner.style.display = "none";
-    [cardPeek, cardVariants].forEach(c => { if (c) c.classList.add("hidden"); });
-    cardUpload.classList.remove("hidden");
+    if (homeWizard) {
+        homeWizard.container.classList.remove("hidden");
+        homeWizard.goTo(0);
+        document.getElementById("btnSkipPeek").classList.add("hidden");
+    }
 }
 
 // ── Track Banner (Home Page) ─────────────────────────────────────────────
@@ -1191,5 +1283,28 @@ async function init() {
 
 init().then(async () => {
   await syncCurrentAuthSession();
+  
+  // Home Wizard Initialization
+  homeWizard = new Wizard({
+    id: "homeWizard",
+    titleId: "homeStepTitle",
+    btnPrev: "btnPrevHome",
+    btnNext: "btnNextHome",
+    titles: ["DATA_ACQUISITION", "INSPECT_STRUCTURE", "SELECT_OUTPUTS"],
+    validate: (idx) => {
+      if (idx === 0) return !!(selectedFile || selectedRemoteArchive);
+      if (idx === 1) return true; // Always can go to variants if analyzed
+      if (idx === 2) return [...variantGrid.querySelectorAll(".variant-chip.selected")].length > 0;
+      return true;
+    }
+  });
+
+  const btnSkipPeek = document.getElementById("btnSkipPeek");
+  if (btnSkipPeek) {
+    btnSkipPeek.addEventListener("click", () => {
+      if (homeWizard) homeWizard.goTo(2);
+    });
+  }
+
   handleRouting(window.location.pathname);
 });

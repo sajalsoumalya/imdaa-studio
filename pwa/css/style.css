@@ -837,6 +837,123 @@ tr:hover td { background: var(--surface); }
   margin-bottom: 8px;
 }
 
+/* ── Wizard / Carousel Interface ───────────────────────────────────────── */
+.wizard-container {
+  position: relative;
+  overflow: hidden;
+  margin-top: 12px;
+}
+
+.wizard-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 0 4px;
+  margin-bottom: 12px;
+  border-bottom: 1px solid var(--border);
+  padding-bottom: 8px;
+}
+
+.wizard-title-group {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.wizard-controls {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+}
+
+.nav-arrows {
+  display: flex;
+  gap: 4px;
+}
+
+.nav-arrow {
+  width: 28px;
+  height: 28px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--fg-dark);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  font-family: 'JetBrains Mono', monospace;
+  font-weight: 800;
+  font-size: 0.9rem;
+  transition: var(--t);
+  user-select: none;
+}
+
+.nav-arrow:not(.disabled):hover {
+  border-color: var(--fg);
+  color: var(--fg);
+  background: var(--bg);
+}
+
+.nav-arrow.active {
+  border-color: var(--cyan);
+  color: var(--cyan);
+  box-shadow: 0 0 5px var(--cyan-dim);
+}
+
+.nav-arrow.disabled {
+  opacity: 0.2;
+  cursor: not-allowed;
+}
+
+.btn-skip {
+  font-size: 0.65rem;
+  color: var(--fg-dark);
+  text-transform: uppercase;
+  font-weight: 700;
+  cursor: pointer;
+  transition: var(--t);
+  border-bottom: 1px dashed var(--fg-dark);
+  padding-bottom: 1px;
+}
+
+.btn-skip:hover {
+  color: var(--yellow);
+  border-bottom-color: var(--yellow);
+}
+
+.wizard-step {
+  display: none;
+  width: 100%;
+}
+
+.wizard-step.active {
+  display: block;
+  animation: slideIn 0.3s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+@keyframes slideIn {
+  from { opacity: 0; transform: translateX(20px); }
+  to   { opacity: 1; transform: translateX(0); }
+}
+
+@keyframes slideOut {
+  from { opacity: 1; transform: translateX(0); }
+  to   { opacity: 0; transform: translateX(-20px); }
+}
+
+/* Step specific number styling from user request */
+.step-num.valid {
+  border-color: var(--green);
+  color: var(--green);
+  box-shadow: 0 0 8px var(--green-dim);
+}
+
+.step-num.current {
+  border-color: var(--cyan);
+  color: var(--cyan);
+  background: rgba(80, 200, 200, 0.05);
+}
+
 /* ── Toasts ────────────────────────────────────────────────────────────── */
 .toast-wrap {
   position: fixed;

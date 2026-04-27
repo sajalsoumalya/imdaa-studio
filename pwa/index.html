@@ -148,112 +148,141 @@
          </div>
       </div>
 
-      <!-- Upload Card -->
-      <div class="card" id="cardUpload">
-        <div style="font-size: 0.8rem; text-transform: uppercase; letter-spacing: 1.5px; color: var(--accent); font-weight: 800; margin-bottom: 20px;">
-          Step 1: Data Acquisition
-        </div>
-
-        <div class="drop-zone" id="dropZone" tabindex="0">
-          <div class="dz-icon">📦</div>
-          <div class="dz-msg">DROP_ARCHIVE_HERE OR <span>BROWSE</span></div>
-          <div style="font-size: 0.7rem; color: var(--fg-dark); margin-top: 10px;" id="dzLimit">[ 3GB_UPLINK_LIMIT ]</div>
-          <input type="file" id="fileInput" accept=".zip" hidden>
-        </div>
-
-        <div style="text-align: center; margin: 15px 0; color: var(--text-3); font-size: 0.8rem; font-weight: 600;">
-          — OR —
-        </div>
-
-        <button class="btn btn-ghost" id="btnLoadArchives" style="width: 100%; justify-content: center; gap: 8px;">
-          🗂️ Use Previously Uploaded ZIP
-        </button>
-
-        <div id="homeArchiveList" class="hidden" style="margin-top: 15px; max-height: 220px; overflow-y: auto; background: var(--glass); border-radius: 8px; border: 1px solid var(--glass-border);">
-           <!-- Populated by JS -->
-        </div>
-
-        <div id="fileChosen" class="hidden" style="margin-top: 20px;">
-          <div style="display: flex; align-items: center; gap: 16px; background: hsla(0,0%,100%,0.03); padding: 16px; border-radius: 16px; border: 1px solid var(--glass-border);">
-            <div style="font-size: 1.8rem;">📄</div>
-            <div style="flex: 1; overflow: hidden;">
-              <div id="fcName" style="font-weight: 700; color: #fff; margin-bottom: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">Dataset.zip</div>
-              <div id="fcSize" style="font-size: 0.75rem; color: var(--text-3);">0 KB</div>
-            </div>
-            <button id="fcClear" class="btn-icon" style="color: var(--error); padding: 8px;">✕</button>
+      <!-- Main Wizard Container -->
+      <div class="wizard-container" id="homeWizard">
+        <div class="wizard-header">
+          <div class="wizard-title-group">
+            <span style="font-size: 0.7rem; color: var(--fg-dark); font-weight: 800; letter-spacing: 1px;">[ PROCESS_FLOW ]</span>
+            <div id="homeStepTitle" style="font-size: 0.8rem; font-weight: 700; color: var(--fg);">DATA_ACQUISITION</div>
           </div>
-
-          <!-- Real Upload Progress Bar (Hidden initially) -->
-          <div id="uploadProgress" class="hidden" style="margin-top: 20px; padding: 0 4px;">
-            <div style="display: flex; justify-content: space-between; font-size: 0.75rem; margin-bottom: 8px;">
-              <span style="color: var(--text-2); font-weight: 600;">⬆️ Transmitting to Cloud...</span>
-              <span id="uploadPctText" style="color: var(--accent); font-weight: 700;">0%</span>
-            </div>
-            <div class="prog-bar-bg" style="height: 6px;">
-              <div id="uploadBar" class="prog-bar-fill" style="width: 0%;"></div>
+          <div class="wizard-controls">
+            <div class="btn-skip hidden" id="btnSkipPeek">SKIP_INSPECTION</div>
+            <div class="nav-arrows">
+              <div class="nav-arrow disabled" id="btnPrevHome">&lt;</div>
+              <div class="nav-arrow disabled" id="btnNextHome">&gt;</div>
             </div>
           </div>
+        </div>
 
-          <button id="btnPeek" class="btn btn-primary" style="width: 100%; margin-top: 24px; padding: 16px; justify-content: center;" disabled>
-            🔍 ANALYZE ARCHIVE
-          </button>
-        </div>
-      </div>
+        <div class="wizard-steps">
+          <!-- Step 1: Upload -->
+          <div class="wizard-step active" id="stepHome1">
+            <div class="card" id="cardUpload">
+              <div class="step-label">
+                <div class="step-num current">1</div>
+                <div>
+                  <div class="step-title">Data Acquisition</div>
+                  <div class="step-sub">Uplink archive for cloud analysis</div>
+                </div>
+              </div>
 
-      <!-- Peek Card -->
-      <div class="card hidden" id="cardPeek">
-        <div class="step-label">
-          <div class="step-num">2</div>
-          <div>
-            <div class="step-title">Inspect Structure</div>
-            <div class="step-sub">Detected NetCDF variables and dimensions</div>
-          </div>
-        </div>
-        <div class="table-wrap">
-          <table>
-            <thead>
-              <tr>
-                <th>Variable</th>
-                <th>Internal ID</th>
-                <th>Description</th>
-                <th>Levels</th>
-                <th>Output Cols</th>
-              </tr>
-            </thead>
-            <tbody id="peekBody"></tbody>
-          </table>
-        </div>
-      </div>
+              <div class="drop-zone" id="dropZone" tabindex="0">
+                <div class="dz-icon">📦</div>
+                <div class="dz-msg">DROP_ARCHIVE_HERE OR <span>BROWSE</span></div>
+                <div style="font-size: 0.7rem; color: var(--fg-dark); margin-top: 10px;" id="dzLimit">[ 3GB_UPLINK_LIMIT ]</div>
+                <input type="file" id="fileInput" accept=".zip" hidden>
+              </div>
 
-      <!-- Variants Card -->
-      <div class="card hidden" id="cardVariants">
-        <div class="step-label">
-          <div class="step-num">3</div>
-          <div style="flex:1">
-            <div class="step-title">Select Outputs</div>
-            <div class="step-sub">Choose variables to include in the final CSV</div>
+              <div style="text-align: center; margin: 15px 0; color: var(--text-3); font-size: 0.8rem; font-weight: 600;">
+                — OR —
+              </div>
+
+              <button class="btn btn-ghost" id="btnLoadArchives" style="width: 100%; justify-content: center; gap: 8px;">
+                🗂️ Use Previously Uploaded ZIP
+              </button>
+
+              <div id="homeArchiveList" class="hidden" style="margin-top: 15px; max-height: 220px; overflow-y: auto; background: var(--glass); border-radius: 8px; border: 1px solid var(--glass-border);">
+                 <!-- Populated by JS -->
+              </div>
+
+              <div id="fileChosen" class="hidden" style="margin-top: 20px;">
+                <div style="display: flex; align-items: center; gap: 16px; background: hsla(0,0%,100%,0.03); padding: 16px; border-radius: 16px; border: 1px solid var(--glass-border);">
+                  <div style="font-size: 1.8rem;">📄</div>
+                  <div style="flex: 1; overflow: hidden;">
+                    <div id="fcName" style="font-weight: 700; color: #fff; margin-bottom: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">Dataset.zip</div>
+                    <div id="fcSize" style="font-size: 0.75rem; color: var(--text-3);">0 KB</div>
+                  </div>
+                  <button id="fcClear" class="btn-icon" style="color: var(--error); padding: 8px;">✕</button>
+                </div>
+
+                <!-- Real Upload Progress Bar (Hidden initially) -->
+                <div id="uploadProgress" class="hidden" style="margin-top: 20px; padding: 0 4px;">
+                  <div style="display: flex; justify-content: space-between; font-size: 0.75rem; margin-bottom: 8px;">
+                    <span style="color: var(--text-2); font-weight: 600;">⬆️ Transmitting to Cloud...</span>
+                    <span id="uploadPctText" style="color: var(--accent); font-weight: 700;">0%</span>
+                  </div>
+                  <div class="prog-bar-bg" style="height: 6px;">
+                    <div id="uploadBar" class="prog-bar-fill" style="width: 0%;"></div>
+                  </div>
+                </div>
+
+                <button id="btnPeek" class="btn btn-primary" style="width: 100%; margin-top: 24px; padding: 16px; justify-content: center;" disabled>
+                  🔍 ANALYZE ARCHIVE
+                </button>
+              </div>
+            </div>
           </div>
-          <div style="display:flex; gap:8px;">
-            <button class="btn btn-ghost" id="btnSelAll" style="padding:4px 10px; font-size:.65rem">All</button>
-            <button class="btn btn-ghost" id="btnSelNone" style="padding:4px 10px; font-size:.65rem">None</button>
+
+          <!-- Step 2: Peek -->
+          <div class="wizard-step" id="stepHome2">
+            <div class="card" id="cardPeek">
+              <div class="step-label">
+                <div class="step-num current">2</div>
+                <div>
+                  <div class="step-title">Inspect Structure</div>
+                  <div class="step-sub">Detected NetCDF variables and dimensions</div>
+                </div>
+              </div>
+              <div class="table-wrap">
+                <table>
+                  <thead>
+                    <tr>
+                      <th>Variable</th>
+                      <th>Internal ID</th>
+                      <th>Description</th>
+                      <th>Levels</th>
+                      <th>Output Cols</th>
+                    </tr>
+                  </thead>
+                  <tbody id="peekBody"></tbody>
+                </table>
+              </div>
+            </div>
           </div>
-        </div>
-        <div class="variant-grid" id="variantGrid"></div>
-        <div style="margin-top: 18px;">
-          <label for="outputNameInput" style="display:block; font-size:0.72rem; color: var(--fg-dim); font-weight:700; margin-bottom:8px;">
-            OUTPUT CSV NAME
-          </label>
-          <input id="outputNameInput" type="text" placeholder="example_output.csv" style="width: 100%; padding: 12px 14px; border-radius: 10px; border: 1px solid var(--glass-border); background: rgba(255,255,255,0.04); color: #fff; font-size: 0.9rem;">
-          <div style="font-size:0.7rem; color: var(--text-3); margin-top:6px;">
-            Defaults to the source ZIP name. You can rename it before conversion.
+
+          <!-- Step 3: Variants -->
+          <div class="wizard-step" id="stepHome3">
+            <div class="card" id="cardVariants">
+              <div class="step-label">
+                <div class="step-num current">3</div>
+                <div style="flex:1">
+                  <div class="step-title">Select Outputs</div>
+                  <div class="step-sub">Choose variables to include in the final CSV</div>
+                </div>
+                <div style="display:flex; gap:8px;">
+                  <button class="btn btn-ghost" id="btnSelAll" style="padding:4px 10px; font-size:.65rem">All</button>
+                  <button class="btn btn-ghost" id="btnSelNone" style="padding:4px 10px; font-size:.65rem">None</button>
+                </div>
+              </div>
+              <div class="variant-grid" id="variantGrid"></div>
+              <div style="margin-top: 18px;">
+                <label for="outputNameInput" style="display:block; font-size:0.72rem; color: var(--fg-dim); font-weight:700; margin-bottom:8px;">
+                  OUTPUT CSV NAME
+                </label>
+                <input id="outputNameInput" type="text" placeholder="example_output.csv" style="width: 100%; padding: 12px 14px; border-radius: 10px; border: 1px solid var(--glass-border); background: rgba(255,255,255,0.04); color: #fff; font-size: 0.9rem;">
+                <div style="font-size:0.7rem; color: var(--text-3); margin-top:6px;">
+                  Defaults to the source ZIP name. You can rename it before conversion.
+                </div>
+              </div>
+              <div style="margin-top: 20px; display:flex; align-items:center; justify-content:space-between;">
+                <div class="sel-count" id="selCount">0 selected</div>
+                <button class="btn btn-primary" id="btnConvert" disabled>
+                  <span class="spinner" id="convertSpinner" style="display: none;"></span>
+                  ⚙️ Start Conversion
+                </button>
+              </div>
+            </div>
           </div>
-        </div>
-        <div style="margin-top: 20px; display:flex; align-items:center; justify-content:space-between;">
-          <div class="sel-count" id="selCount">0 selected</div>
-          <button class="btn btn-primary" id="btnConvert" disabled>
-            <span class="spinner" id="convertSpinner" style="display: none;"></span>
-            ⚙️ Start Conversion
-          </button>
         </div>
       </div>
 
@@ -350,70 +379,94 @@
         </div>
       </div>
 
-      <div class="card" id="cardUnitUpload">
-        <div class="step-label">
-          <div class="step-num">1</div>
-          <div>
-            <div class="step-title">Upload Processed CSV</div>
-            <div class="step-sub">Select the CSV file you downloaded from this app</div>
+      <!-- Unit Converter Wizard Container -->
+      <div class="wizard-container" id="unitWizard">
+        <div class="wizard-header">
+          <div class="wizard-title-group">
+            <span style="font-size: 0.7rem; color: var(--fg-dark); font-weight: 800; letter-spacing: 1px;">[ TRANSFORM_FLOW ]</span>
+            <div id="unitStepTitle" style="font-size: 0.8rem; font-weight: 700; color: var(--fg);">SOURCE_SELECTION</div>
           </div>
-        </div>
-        <div class="drop-zone" id="unitDropZone" tabindex="0">
-          <div class="dz-icon">📊</div>
-          <div class="dz-msg">LOAD_CSV_FOR_TRANSFORM OR <span>BROWSE</span></div>
-          <input type="file" id="unitFileInput" accept=".csv" hidden>
-        </div>
-
-        <div style="text-align: center; margin: 15px 0; color: var(--text-3); font-size: 0.8rem; font-weight: 600;">
-          — OR —
-        </div>
-
-        <button class="btn btn-ghost" id="btnLoadMyFiles" style="width: 100%; justify-content: center; gap: 8px;">
-          📁 Load from My Requests
-        </button>
-
-        <!-- Hidden List for My Files -->
-        <div id="unitMyFilesList" class="hidden" style="margin-top: 15px; max-height: 200px; overflow-y: auto; background: var(--glass); border-radius: 8px; border: 1px solid var(--glass-border);">
-           <!-- Populated by JS -->
-        </div>
-
-        <div class="file-chosen hidden" id="unitFileChosen">
-          <div style="display:flex; align-items:center; gap:12px;">
-            <div class="fc-icon">📉</div>
-            <div style="flex:1">
-              <div class="fc-name" id="ufcName">-</div>
+          <div class="wizard-controls">
+            <div class="nav-arrows">
+              <div class="nav-arrow disabled" id="btnPrevUnit">&lt;</div>
+              <div class="nav-arrow disabled" id="btnNextUnit">&gt;</div>
             </div>
           </div>
-          <button class="fc-clear" id="ufcClear">✕</button>
         </div>
-      </div>
 
-      <div class="card hidden" id="cardUnitConfig">
-        <div class="step-label">
-          <div class="step-num">2</div>
-          <div>
-            <div class="step-title">Configure Conversions</div>
-            <div class="step-sub">Detecting columns and units...</div>
+        <div class="wizard-steps">
+          <!-- Step 1: Upload CSV -->
+          <div class="wizard-step active" id="stepUnit1">
+            <div class="card" id="cardUnitUpload">
+              <div class="step-label">
+                <div class="step-num current">1</div>
+                <div>
+                  <div class="step-title">Upload Processed CSV</div>
+                  <div class="step-sub">Select the CSV file you downloaded from this app</div>
+                </div>
+              </div>
+              <div class="drop-zone" id="unitDropZone" tabindex="0">
+                <div class="dz-icon">📊</div>
+                <div class="dz-msg">LOAD_CSV_FOR_TRANSFORM OR <span>BROWSE</span></div>
+                <input type="file" id="unitFileInput" accept=".csv" hidden>
+              </div>
+
+              <div style="text-align: center; margin: 15px 0; color: var(--text-3); font-size: 0.8rem; font-weight: 600;">
+                — OR —
+              </div>
+
+              <button class="btn btn-ghost" id="btnLoadMyFiles" style="width: 100%; justify-content: center; gap: 8px;">
+                📁 Load from My Requests
+              </button>
+
+              <!-- Hidden List for My Files -->
+              <div id="unitMyFilesList" class="hidden" style="margin-top: 15px; max-height: 200px; overflow-y: auto; background: var(--glass); border-radius: 8px; border: 1px solid var(--glass-border);">
+                 <!-- Populated by JS -->
+              </div>
+
+              <div class="file-chosen hidden" id="unitFileChosen">
+                <div style="display:flex; align-items:center; gap:12px;">
+                  <div class="fc-icon">📉</div>
+                  <div style="flex:1">
+                    <div class="fc-name" id="ufcName">-</div>
+                  </div>
+                </div>
+                <button class="fc-clear" id="ufcClear">✕</button>
+              </div>
+            </div>
+          </div>
+
+          <!-- Step 2: Configure Conversions -->
+          <div class="wizard-step" id="stepUnit2">
+            <div class="card" id="cardUnitConfig">
+              <div class="step-label">
+                <div class="step-num current">2</div>
+                <div>
+                  <div class="step-title">Configure Conversions</div>
+                  <div class="step-sub">Detecting columns and units...</div>
+                </div>
+              </div>
+              
+              <div class="peek-scroll">
+                <table class="peek-table">
+                  <thead>
+                    <tr>
+                      <th>Column</th>
+                      <th>Current Unit</th>
+                      <th>Convert To</th>
+                      <th>Active Formula</th>
+                    </tr>
+                  </thead>
+                  <tbody id="unitTableBody"></tbody>
+                </table>
+              </div>
+
+              <button class="btn btn-primary" id="btnConvertUnits" style="width: 100%; justify-content: center; margin-top: 20px;">
+                🚀 Apply & Download CSV
+              </button>
+            </div>
           </div>
         </div>
-        
-        <div class="peek-scroll">
-          <table class="peek-table">
-            <thead>
-              <tr>
-                <th>Column</th>
-                <th>Current Unit</th>
-                <th>Convert To</th>
-                <th>Active Formula</th>
-              </tr>
-            </thead>
-            <tbody id="unitTableBody"></tbody>
-          </table>
-        </div>
-
-        <button class="btn btn-primary" id="btnConvertUnits" style="width: 100%; justify-content: center; margin-top: 20px;">
-          🚀 Apply & Download CSV
-        </button>
       </div>
     </div>
 
