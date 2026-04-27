@@ -148,7 +148,13 @@
         const reader = new FileReader();
         reader.onload = (e) => {
             parseCSV(e.target.result);
-            if (unitWizard) unitWizard.goTo(1);
+            if (unitWizard) {
+                unitWizard.updateUI();
+                const btnNextUnit = document.getElementById("btnNextUnit");
+                if (btnNextUnit) btnNextUnit.classList.add("pulse-highlight");
+                const step1Action = document.getElementById("unitStep1Action");
+                if (step1Action) step1Action.classList.remove("hidden");
+            }
         };
         reader.readAsText(file);
     }
@@ -308,7 +314,13 @@
             btnLoadMyFiles.classList.add("hidden");
             
             parseCSV(text);
-            if (unitWizard) unitWizard.goTo(1);
+            if (unitWizard) {
+                unitWizard.updateUI();
+                const btnNextUnit = document.getElementById("btnNextUnit");
+                if (btnNextUnit) btnNextUnit.classList.add("pulse-highlight");
+                const step1Action = document.getElementById("unitStep1Action");
+                if (step1Action) step1Action.classList.remove("hidden");
+            }
             window.toast && window.toast(`Loaded ${cleanName} successfully!`, "success");
         } catch (err) {
             window.toast && window.toast(err.message, "error");
@@ -316,23 +328,25 @@
     };
 
     // Initialize Unit Wizard
-    document.addEventListener("DOMContentLoaded", () => {
-        // Wait a bit for app.js to define Wizard
-        setTimeout(() => {
-            if (typeof Wizard === "undefined") return;
-            
-            unitWizard = new Wizard({
-                id: "unitWizard",
-                titleId: "unitStepTitle",
-                btnPrev: "btnPrevUnit",
-                btnNext: "btnNextUnit",
-                titles: ["SOURCE_SELECTION", "TRANSFORM_CONFIG"],
-                validate: (idx) => {
-                    if (idx === 0) return !!(originalCSVData.length > 0);
-                    return true;
-                }
-            });
-        }, 100);
-    });
+    function initUnitWizard() {
+        if (typeof Wizard === "undefined") return;
+        
+        unitWizard = new Wizard({
+            id: "unitWizard",
+            titleId: "unitStepTitle",
+            btnPrev: "btnPrevUnit",
+            btnNext: "btnNextUnit",
+            titles: ["SOURCE_SELECTION", "TRANSFORM_CONFIG"],
+            validate: (idx) => {
+                if (idx === 0) return !!(originalCSVData.length > 0);
+                return true;
+            }
+        });
+    }
 
+    if (document.readyState === "loading") {
+        document.addEventListener("DOMContentLoaded", initUnitWizard);
+    } else {
+        initUnitWizard();
+    }
 })();

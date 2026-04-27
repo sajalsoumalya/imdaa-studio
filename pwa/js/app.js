@@ -209,6 +209,9 @@ function handleRouting(path) {
     });
     
     // Load file manager data when navigating to Files
+    if (pageId === "pageHome" && homeWizard) {
+        homeWizard.container.classList.remove("hidden");
+    }
     if (pageId === "pageFiles" && currentUser) {
         loadFileManager();
     }
@@ -710,7 +713,13 @@ function handleFile(file) {
   btnPeek.disabled = false;
   
   // Update wizard state
-  if (homeWizard) homeWizard.updateUI();
+  if (homeWizard) {
+    homeWizard.updateUI();
+    const btnNextHome = document.getElementById("btnNextHome");
+    if (btnNextHome) btnNextHome.classList.add("pulse-highlight");
+    const step1Action = document.getElementById("homeStep1Action");
+    if (step1Action) step1Action.classList.remove("hidden");
+  }
 }
 
 async function uploadFile(file) {
