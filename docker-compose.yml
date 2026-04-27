@@ -39,20 +39,14 @@ services:
       - "traefik.http.routers.imdaa.tls=true"
       - "traefik.http.routers.imdaa.tls.certresolver=letsencrypt"
       - "traefik.http.services.imdaa.loadbalancer.server.port=3000"
-
-      # 🔥 IMPORTANT: Attach middleware
-      - "traefik.http.routers.imdaa.middlewares=upload-limit@docker"
+      - "traefik.http.routers.imdaa.service=imdaa"
 
       # 🔥 Unlimited upload size (~100GB)
-      - "traefik.http.middlewares.upload-limit.buffering.maxRequestBodyBytes=100000000000"
+      - "traefik.http.routers.imdaa.middlewares=imdaa-limit"
+      - "traefik.http.middlewares.imdaa-limit.buffering.maxRequestBodyBytes=100000000000"
+      - "traefik.http.middlewares.imdaa-limit.buffering.memRequestBodyBytes=524288000"
+      - "traefik.http.middlewares.imdaa-limit.buffering.maxDuration=7200"
 
-      # 🔥 Large memory buffer (500MB)
-      - "traefik.http.middlewares.upload-limit.buffering.memRequestBodyBytes=524288000"
-
-      # 🔥 Extended timeout (2 hours)
-      - "traefik.http.middlewares.upload-limit.buffering.maxDuration=7200"
-
-      # OPTIONAL but good
       - "traefik.http.services.imdaa.loadbalancer.responseForwarding.flushInterval=100ms"
       - "traefik.http.services.imdaa.loadbalancer.sticky.cookie=true"
       - "traefik.http.services.imdaa.loadbalancer.sticky.cookie.name=imdaa_session"
