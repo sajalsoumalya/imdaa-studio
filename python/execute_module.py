@@ -12,6 +12,7 @@ def main():
     parser.add_argument("--output_dir", required=True)
     parser.add_argument("--unit_formula", help="JS-style formula for unit conversion")
     parser.add_argument("--target_col_idx", type=int, help="Index of the column to apply unit conversion to")
+    parser.add_argument("--frequency", default="daily", help="Data frequency")
     args = parser.parse_args()
 
     if not os.path.exists(args.output_dir):

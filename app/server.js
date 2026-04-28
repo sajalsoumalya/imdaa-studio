@@ -28,7 +28,6 @@ import { createVerify } from "crypto";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.join(__dirname, "..");
-const MODULES_DIR = path.join(__dirname, "modules");
 const STORAGE_ROOT = path.join(__dirname, "storage");
 const GLOBAL_DIR = path.join(STORAGE_ROOT, "global");
 
@@ -299,7 +298,9 @@ const upload = multer({
 });
 
 // ── Storage Initialization ───────────────────────────────────────────────
-[UPLOAD_DIR, OUTPUT_DIR, MODULES_DIR].forEach((dir) => fs.mkdirSync(dir, { recursive: true }));
+[STORAGE_ROOT, GLOBAL_DIR, PERSIST_DIR].forEach((dir) => {
+  if (!fs.existsSync(dir)) fs.mkdirSync(dir, { recursive: true });
+});
 
 // ── Settings Management ───────────────────────────────────────────────────
 function loadSettings() {
@@ -1535,18 +1536,90 @@ app.delete("/api/settings/units/:id", requireAuth, async (req, res) => {
   res.json({ ok: true });
 });
 
+// ── Settings API ──────────────────────────────────────────────────────────
+app.get("/api/settings", identifyUser, async (req, res) => {
+  const user = req.user;
+  let registry = { units: [...sysSettings.units] };
+
+  if (db) {
+    try {
+      const snap = await db.collection("imdaa_settings").doc("registry").get();
+      if (snap.exists) {
+        const cloudUnits = snap.data().units || [];
+        registry.units = cloudUnits.filter(u => u.isShared || u.ownerUid === user.uid);
+      }
+    } catch (err) {
+      console.warn("Firebase sync failed, using local:", err.message);
+    }
+  }
+  res.json({ ok: true, settings: registry });
+});
+
+app.post("/api/settings/units", requireAuth, async (req, res) => {
+  const { label, source, target, formula, isShared } = req.body;
+  const id = uuidv4();
+  const newUnit = { 
+    id, label, source, target, formula, 
+    isShared: !!isShared, 
+    ownerUid: req.user.uid,
+    createdAt: now() 
+  };
+
+  sysSettings.units.push(newUnit);
+  saveSettings();
+
+  if (db) {
+    try {
+      const docRef = db.collection("imdaa_settings").doc("registry");
+      await db.runTransaction(async (t) => {
+        const doc = await t.get(docRef);
+        let units = doc.exists ? (doc.data().units || []) : [];
+        units.push(newUnit);
+        t.set(docRef, { units }, { merge: true });
+      });
+    } catch (err) {
+      console.error("Firebase unit sync failed:", err.message);
+    }
+  }
+  res.json({ ok: true, unit: newUnit });
+});
+
+app.delete("/api/settings/units/:id", requireAuth, async (req, res) => {
+  const { id } = req.params;
+  const user = req.user;
+  if (db) {
+    try {
+      const docRef = db.collection("imdaa_settings").doc("registry");
+      const doc = await docRef.get();
+      if (doc.exists) {
+        let units = doc.data().units || [];
+        const unit = units.find(u => u.id === id);
+        if (unit && unit.ownerUid !== user.uid) return res.status(403).json({ error: "FORBIDDEN" });
+        const filtered = units.filter(u => u.id !== id);
+        await docRef.set({ units: filtered }, { merge: true });
+        sysSettings.units = filtered;
+        saveSettings();
+      }
+    } catch (err) {
+      return res.status(500).json({ error: "Firebase sync failed" });
+    }
+  } else {
+    sysSettings.units = sysSettings.units.filter(u => u.id !== id);
+    saveSettings();
+  }
+  res.json({ ok: true });
+});
+
+// ── Module Storage ────────────────────────────────────────────────────────
 const moduleStorage = multerPkg.diskStorage({
   destination: async (req, _file, cb) => {
     try {
       const user = await identifyUserFromRequest(req);
-      // NOTE: Frontend must send 'isShared' field BEFORE files in FormData
       const isShared = req.body.isShared === "true" || req.body.isShared === true;
-      
       if (isShared) {
         cb(null, path.join(GLOBAL_DIR, "modules"));
       } else {
-        const paths = getStoragePaths(user.uid);
-        cb(null, paths.corrected);
+        cb(null, getStoragePaths(user.uid).corrected);
       }
     } catch (err) {
       cb(err);
@@ -1554,67 +1627,97 @@ const moduleStorage = multerPkg.diskStorage({
   },
   filename: (req, file, cb) => {
     const id = req.generatedModuleId || uuidv4();
-    const ext = path.extname(file.originalname);
-    cb(null, `${id}${ext}`);
+    cb(null, `${id}${path.extname(file.originalname)}`);
   },
 });
 const uploadModule = multer({ storage: moduleStorage });
 
 app.post("/api/settings/modules", requireAuth, (req, res, next) => {
-  // Generate the ID once and attach to req for multer to use
   req.generatedModuleId = uuidv4();
   next();
-}, uploadModule.fields([
-  { name: "script", maxCount: 1 },
-  { name: "theory", maxCount: 1 }
-]), (req, res) => {
-  const { label } = req.body;
-  if (!label) return res.status(400).json({ error: "Label is required." });
-
-  const id = req.generatedModuleId;
+}, uploadModule.fields([{ name: "script", maxCount: 1 }, { name: "theory", maxCount: 1 }]), async (req, res) => {
+  const { label, isShared } = req.body;
+  const user = req.user;
+  const moduleId = req.generatedModuleId;
+  const shared = isShared === "true" || isShared === true;
   const scriptFile = req.files["script"]?.[0];
   const theoryFile = req.files["theory"]?.[0];
 
-  // The filenames are already set to {id}.py/md in the diskStorage configuration
-  // because we update it to use req.generatedModuleId
+  if (!label || !scriptFile) return res.status(400).json({ error: "Label and script required" });
 
-  if (scriptFile) {
-    const scriptPath = path.join(MODULES_DIR, `${id}.py`);
-    fs.renameSync(scriptFile.path, scriptPath);
-  }
-  if (theoryFile) {
-    const theoryPath = path.join(MODULES_DIR, `${id}.md`);
-    fs.renameSync(theoryFile.path, theoryPath);
-  }
+  const metadata = {
+    id: moduleId, label, ownerUid: user.uid, isShared: shared,
+    script: { originalName: scriptFile.originalname, internalName: scriptFile.filename, mimetype: scriptFile.mimetype },
+    theory: theoryFile ? { originalName: theoryFile.originalname, internalName: theoryFile.filename, mimetype: theoryFile.mimetype } : null,
+    createdAt: now()
+  };
 
-  sysSettings.corrections.push({
-    id,
-    label,
-    hasScript: !!scriptFile,
-    hasTheory: !!theoryFile,
-    timestamp: Date.now()
-  });
-  saveSettings();
-  res.json({ ok: true, settings: sysSettings });
+  if (db) await db.collection("imdaa_modules").doc(moduleId).set(metadata).catch(console.error);
+  res.json({ ok: true, module: metadata });
 });
 
-app.delete("/api/settings/modules/:id", requireAuth, (req, res) => {
-  const id = req.params.id;
-  sysSettings.corrections = sysSettings.corrections.filter(c => c.id !== id);
-
-  ["py", "md"].forEach(ext => {
-    const p = path.join(MODULES_DIR, `${id}.${ext}`);
-    if (fs.existsSync(p)) fs.unlinkSync(p);
-  });
-
-  saveSettings();
-  res.json({ ok: true, settings: sysSettings });
+app.get("/api/settings/modules", identifyUser, async (req, res) => {
+  const user = req.user;
+  let modules = [];
+  if (db) {
+    try {
+      const sSnap = await db.collection("imdaa_modules").where("isShared", "==", true).get();
+      const pSnap = await db.collection("imdaa_modules").where("ownerUid", "==", user.uid).where("isShared", "==", false).get();
+      sSnap.forEach(d => modules.push(d.data()));
+      pSnap.forEach(d => modules.push(d.data()));
+    } catch (err) {
+      console.warn("Firebase modules fetch failed", err.message);
+    }
+  }
+  res.json({ ok: true, modules });
 });
 
-app.get("/api/settings/theory/:id", (req, res) => {
-  const p = path.join(MODULES_DIR, `${req.params.id}.md`);
-  if (!fs.existsSync(p)) return res.status(404).json({ error: "Theory not found." });
-  res.sendFile(p);
+app.delete("/api/settings/modules/:id", requireAuth, async (req, res) => {
+  const { id } = req.params;
+  const user = req.user;
+  if (db) {
+    try {
+      const docRef = db.collection("imdaa_modules").doc(id);
+      const doc = await docRef.get();
+      if (!doc.exists) return res.status(404).json({ error: "Not found" });
+      const meta = doc.data();
+      if (meta.ownerUid !== user.uid) return res.status(403).json({ error: "FORBIDDEN" });
+      const targetDir = meta.isShared ? path.join(GLOBAL_DIR, "modules") : getStoragePaths(user.uid).corrected;
+      deleteIfExists(path.join(targetDir, meta.script.internalName));
+      if (meta.theory) deleteIfExists(path.join(targetDir, meta.theory.internalName));
+      await docRef.delete();
+      res.json({ ok: true });
+    } catch (err) {
+      res.status(500).json({ error: "Delete failed" });
+    }
+  } else {
+    res.status(501).json({ error: "Requires online mode" });
+  }
+});
+
+
+// ── Theory Retrieval ──
+
+app.get("/api/settings/theory/:id", identifyUser, async (req, res) => {
+  const { id } = req.params;
+  if (!db) return res.status(501).json({ error: "Requires online mode." });
+
+  try {
+    const doc = await db.collection("imdaa_modules").doc(id).get();
+    if (!doc.exists) return res.status(404).json({ error: "Theory metadata not found." });
+    
+    const metadata = doc.data();
+    if (!metadata.theory) return res.status(404).json({ error: "No theory file associated." });
+
+    const paths = getStoragePaths(metadata.ownerUid);
+    const targetDir = metadata.isShared ? path.join(GLOBAL_DIR, "modules") : paths.corrected;
+    const p = path.join(targetDir, metadata.theory.internalName);
+
+    if (!fs.existsSync(p)) return res.status(404).json({ error: "Theory file not found on disk." });
+    res.sendFile(p);
+  } catch (err) {
+    res.status(500).json({ error: "Theory retrieval failed." });
+  }
 });
 
 // Unlimited JSON limit for corrections (uplinking massive CSV data)
@@ -1622,17 +1725,27 @@ const largeJson = express.json({ limit: "5000mb" });
 
 app.post("/api/corrections/apply", requireAuth, largeJson, async (req, res) => {
   const { moduleId, csvData, frequency, unitFormula, colIdx } = req.body;
+  const user = req.user;
   if (!moduleId || !csvData) return res.status(400).json({ error: "Missing moduleId or csvData." });
 
-  const modulePath = path.join(MODULES_DIR, `${moduleId}.py`);
-  if (!fs.existsSync(modulePath)) return res.status(404).json({ error: "Correction module not found." });
-
-  const runId = uuidv4();
-  const runDir = path.join(UPLOAD_DIR, `run_${runId}`);
-  const outDir = path.join(runDir, "output");
-  const inCsv = path.join(runDir, "input.csv");
-
   try {
+    if (!db) throw new Error("Correction Engine requires online mode for metadata tracking.");
+    const doc = await db.collection("imdaa_modules").doc(moduleId).get();
+    if (!doc.exists) return res.status(404).json({ error: "Correction module metadata not found." });
+
+    const metadata = doc.data();
+    const paths = getStoragePaths(metadata.ownerUid);
+    const targetDir = metadata.isShared ? path.join(GLOBAL_DIR, "modules") : paths.corrected;
+    const modulePath = path.join(targetDir, metadata.script.internalName);
+
+    if (!fs.existsSync(modulePath)) return res.status(404).json({ error: "Correction module script not found on disk." });
+
+    const userPaths = getStoragePaths(user.uid);
+    const runId = uuidv4();
+    const runDir = path.join(userPaths.root, `run_${runId}`);
+    const outDir = path.join(runDir, "output");
+    const inCsv = path.join(runDir, "input.csv");
+
     fs.mkdirSync(outDir, { recursive: true });
     fs.writeFileSync(inCsv, csvData);
 
@@ -1678,7 +1791,8 @@ app.post("/api/corrections/apply", requireAuth, largeJson, async (req, res) => {
         setTimeout(() => fs.rmSync(runDir, { recursive: true, force: true }), 1000);
 
       } catch (err) {
-        res.status(500).json({ error: "Failed to process results.", details: err.message });
+        console.error("Module result processing error:", err.message);
+        if (!res.headersSent) res.status(500).json({ error: "Failed to process results.", details: err.message });
       }
     });
 
