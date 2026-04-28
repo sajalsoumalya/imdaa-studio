@@ -9,12 +9,17 @@
 
 const CACHE_NAME   = "imdaa-v2.1";
 const OFFLINE_URL  = "/offline.html";
+const ASSET_VERSION = "20260429-3";
 
 const PRECACHE = [
   "/",
   "/index.html",
-  "/css/style.css",
-  "/js/app.js",
+  `/css/style.css?v=${ASSET_VERSION}`,
+  `/js/firebase-config.js?v=${ASSET_VERSION}`,
+  `/js/auth.js?v=${ASSET_VERSION}`,
+  `/js/app.js?v=${ASSET_VERSION}`,
+  `/js/unit-converter.js?v=${ASSET_VERSION}`,
+  `/js/settings.js?v=${ASSET_VERSION}`,
   "/manifest.json",
   "https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;600&display=swap",
 ];

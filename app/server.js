@@ -462,7 +462,7 @@ function buildDownloadDisposition(filename) {
   const safeName = sanitizeOutputFilename(filename, filename);
   const asciiName = safeName.replace(/[^a-zA-Z0-9._ -]/g, "_");
   const encodedName = encodeURIComponent(safeName)
-    .replace(/['()]/g, escape)
+    .replace(/['()]/g, (char) => `%${char.charCodeAt(0).toString(16).toUpperCase()}`)
     .replace(/\*/g, "%2A");
   return {
     safeName,

@@ -465,9 +465,9 @@ function resolveDownloadName(response, fallbackName) {
   return fallback;
 }
 
-async function saveBlobWithExactName(blob, requestedName) {
+async function prepareSaveTarget(requestedName) {
   const safeName = sanitizeClientDownloadName(requestedName);
-  const mimeType = blob?.type || (safeName.toLowerCase().endsWith(".csv") ? "text/csv" : "application/octet-stream");
+  const mimeType = safeName.toLowerCase().endsWith(".csv") ? "text/csv" : "application/octet-stream";
 
   if (window.showSaveFilePicker && window.isSecureContext) {
     try {
@@ -480,14 +480,29 @@ async function saveBlobWithExactName(blob, requestedName) {
           },
         }],
       });
-      const writable = await handle.createWritable();
-      await writable.write(blob);
-      await writable.close();
-      return safeName;
+      return { mode: "picker", handle, safeName };
     } catch (err) {
       if (err?.name === "AbortError") {
         throw err;
       }
+      console.warn("File picker unavailable, using browser download fallback:", err);
+    }
+  }
+
+  return { mode: "browser", handle: null, safeName };
+}
+
+async function persistBlobWithExactName(blob, requestedName, saveTarget = null) {
+  const safeName = sanitizeClientDownloadName(requestedName);
+  const mimeType = blob?.type || (safeName.toLowerCase().endsWith(".csv") ? "text/csv" : "application/octet-stream");
+
+  if (saveTarget?.mode === "picker" && saveTarget.handle) {
+    try {
+      const writable = await saveTarget.handle.createWritable();
+      await writable.write(blob);
+      await writable.close();
+      return safeName;
+    } catch (err) {
       console.warn("File picker save failed, using browser download fallback:", err);
     }
   }
@@ -506,6 +521,7 @@ async function saveBlobWithExactName(blob, requestedName) {
 }
 
 async function fetchAndSaveFile(url, fallbackName) {
+  const saveTarget = await prepareSaveTarget(fallbackName);
   const response = await apiFetch(url);
   if (!response.ok) {
     const payload = await response.json().catch(() => ({}));
@@ -514,12 +530,13 @@ async function fetchAndSaveFile(url, fallbackName) {
 
   const blob = await response.blob();
   const resolvedName = resolveDownloadName(response, fallbackName);
-  await saveBlobWithExactName(blob, resolvedName);
+  await persistBlobWithExactName(blob, resolvedName, saveTarget);
   return resolvedName;
 }
 
 window.resolveDownloadName = resolveDownloadName;
-window.saveBlobWithExactName = saveBlobWithExactName;
+window.prepareSaveTarget = prepareSaveTarget;
+window.persistBlobWithExactName = persistBlobWithExactName;
 window.fetchAndSaveFile = fetchAndSaveFile;
 
 async function refreshJobs({ quiet = true } = {}) {
