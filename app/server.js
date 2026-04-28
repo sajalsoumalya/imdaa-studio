@@ -547,10 +547,8 @@ async function resolveRequestUser(req) {
   }
 
   if (!FIREBASE_ADMIN_READY && MODE !== "offline") {
-    // Only throw if they actually tried to use a token
-    if (token) {
-      throw makeAuthError(503, "Server auth is not configured. Token verification unavailable.");
-    }
+    // If Firebase is not configured, we treat everyone as anonymous for consistent storage paths.
+    // This prevents the 'MkSVcb...' vs 'anonymous' path mismatch.
     return { uid: "anonymous", authType: "anonymous" };
   }
 
