@@ -426,7 +426,7 @@
         const idx = parseInt(colIdx);
         const cfg = variableConfigs[colIdx];
         const statusEl = correctionGrid.querySelector(`.processing-status[data-col="${colIdx}"]`);
-        const resultLink = correctionGrid.querySelector(`.result-link[data-col="${colIdx}"]`);
+        const resultLinks = correctionGrid.querySelector(`.result-links[data-col="${colIdx}"]`);
         const btn = correctionGrid.querySelector(`.btn-apply-single[data-col="${colIdx}"]`);
         const freq = selectFrequency.value;
 
@@ -446,7 +446,7 @@
 
         statusEl.textContent = "⌛ EXECUTING...";
         statusEl.style.color = "var(--yellow)";
-        resultLink.classList.add("hidden");
+        if (resultLinks) resultLinks.classList.add("hidden");
         btn.disabled = true;
 
         try {
@@ -510,10 +510,15 @@
                 const resultText = processLocalCorrection(idx, cfg, freq);
                 const blob = new Blob([resultText], { type: "text/csv" });
                 const url = URL.createObjectURL(blob);
-                const a = resultLink.querySelector("a");
-                a.href = url;
-                a.download = `${headers[idx]}_Corrected.csv`;
-                resultLink.classList.remove("hidden");
+                if (resultLinks) {
+                    resultLinks.innerHTML = `
+                        <a href="${url}" download="${headers[idx]}_Corrected.csv" class="download-link" style="color:var(--green); text-decoration:none; display:flex; align-items:center; gap:6px; font-size:0.65rem; background:hsla(145,100%,50%,0.05); padding:4px 8px; border-radius:4px; border:1px solid hsla(145,100%,50%,0.1);">
+                            <span style="font-size:0.8rem;">📄</span>
+                            <span>${headers[idx]}_Corrected.csv</span>
+                        </a>
+                    `;
+                    resultLinks.classList.remove("hidden");
+                }
                 
                 statusEl.textContent = "✅ LOCAL_SUCCESS";
                 statusEl.style.color = "var(--green)";
