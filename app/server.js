@@ -315,11 +315,7 @@ function loadSettings() {
           { id: uuidv4(), label: "Fraction to %", source: "fraction", target: "%", formula: "x * 100" },
           { id: uuidv4(), label: "m to mm", source: "m", target: "mm", formula: "x * 1000" }
         ],
-        corrections: [
-          { id: "linear_bias", label: "Linear Bias Correction", hasScript: false, hasTheory: false },
-          { id: "precip_rescale", label: "Precipitation Rescaling", hasScript: false, hasTheory: false },
-          { id: "log_transform", label: "Logarithmic Transform", hasScript: false, hasTheory: false }
-        ]
+        corrections: []
       };
       fs.writeFileSync(SETTINGS_PATH, JSON.stringify(initial, null, 2));
       return initial;
@@ -1769,17 +1765,25 @@ app.delete("/api/settings/modules/:id", requireAuth, async (req, res) => {
 
 app.get("/api/settings/theory/:id", identifyUser, async (req, res) => {
   const { id } = req.params;
-  if (!db) return res.status(501).json({ error: "Requires online mode." });
+  const user = req.user;
 
   try {
-    const doc = await db.collection("imdaa_modules").doc(id).get();
-    if (!doc.exists) return res.status(404).json({ error: "Theory metadata not found." });
-    
-    const metadata = doc.data();
+    let metadata;
+    if (db) {
+      const doc = await db.collection("imdaa_modules").doc(id).get();
+      if (doc.exists) metadata = doc.data();
+    }
+
+    // Fallback to local settings if not found in DB
+    if (!metadata) {
+      metadata = (sysSettings.corrections || []).find(c => c.id === id);
+    }
+
+    if (!metadata) return res.status(404).json({ error: "Module metadata not found." });
     if (!metadata.theory) return res.status(404).json({ error: "No theory file associated." });
 
-    const paths = getStoragePaths(metadata.ownerUid);
-    const targetDir = metadata.isShared ? path.join(GLOBAL_DIR, "modules") : paths.corrected;
+    const ownerPaths = getStoragePaths(metadata.ownerUid);
+    const targetDir = metadata.isShared ? path.join(GLOBAL_DIR, "modules") : ownerPaths.corrected;
     const p = path.join(targetDir, metadata.theory.internalName);
 
     if (!fs.existsSync(p)) return res.status(404).json({ error: "Theory file not found on disk." });
@@ -1792,17 +1796,70 @@ app.get("/api/settings/theory/:id", identifyUser, async (req, res) => {
 // Unlimited JSON limit for corrections (uplinking massive CSV data)
 const largeJson = express.json({ limit: "5000mb" });
 
-app.post("/api/corrections/apply", requireAuth, largeJson, async (req, res) => {
-  const { moduleId, csvData, frequency, unitFormula, colIdx, aggregations, outputPrefix } = req.body;
+app.post("/api/admin/bootstrap-modules", identifyUser, async (req, res) => {
+  try {
+    const correctionRoot = path.join(process.cwd(), "correction");
+    if (!fs.existsSync(correctionRoot)) return res.status(404).json({ error: "Correction directory not found." });
+
+    const pipelines = fs.readdirSync(correctionRoot).filter(f => fs.statSync(path.join(correctionRoot, f)).isDirectory());
+    const registered = [];
+
+    for (const pipeline of pipelines) {
+      const pPath = path.join(correctionRoot, pipeline);
+      const files = fs.readdirSync(pPath);
+      const pyFile = files.find(f => f.endsWith(".py"));
+      const mdFile = files.find(f => f.endsWith(".md"));
+
+      if (pyFile) {
+        const moduleId = pipeline.toLowerCase().replace(/_pipeline$/, "");
+        const moduleLabel = pipeline.replace(/_/g, " ");
+        
+        // Register in local settings
+        const existing = sysSettings.corrections.find(c => c.id === moduleId);
+        if (!existing) {
+          const newModule = {
+            id: moduleId,
+            label: moduleLabel,
+            ownerUid: req.user.uid,
+            isShared: true,
+            script: { name: pyFile, internalName: path.join(pipeline, pyFile) },
+            theory: mdFile ? { name: mdFile, internalName: path.join(pipeline, mdFile) } : null,
+            hasScript: true,
+            hasTheory: !!mdFile,
+            timestamp: Date.now()
+          };
+          sysSettings.corrections.push(newModule);
+          registered.push(moduleId);
+        }
+      }
+    }
+
+    saveSettings();
+    res.json({ message: "Bootstrap successful", registered });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+app.post("/api/corrections/apply", identifyUser, largeJson, async (req, res) => {
+  const { moduleId, csvData, frequency, unitFormula, colIdx, aggregations, outputPrefix, transpose } = req.body;
   const user = req.user;
   if (!moduleId || !csvData) return res.status(400).json({ error: "Missing moduleId or csvData." });
 
   try {
-    if (!db) throw new Error("Correction Engine requires online mode for metadata tracking.");
-    const doc = await db.collection("imdaa_modules").doc(moduleId).get();
-    if (!doc.exists) return res.status(404).json({ error: "Correction module metadata not found." });
+    let metadata;
+    if (db) {
+      const doc = await db.collection("imdaa_modules").doc(moduleId).get();
+      if (doc.exists) metadata = doc.data();
+    }
+    
+    // Fallback to local
+    if (!metadata) {
+      metadata = (sysSettings.corrections || []).find(c => c.id === moduleId);
+    }
 
-    const metadata = doc.data();
+    if (!metadata) return res.status(404).json({ error: "Correction module metadata not found." });
+
     const ownerPaths = getStoragePaths(metadata.ownerUid);
     const targetDir = metadata.isShared ? path.join(GLOBAL_DIR, "modules") : ownerPaths.corrected;
     const modulePath = path.join(targetDir, metadata.script.internalName);
@@ -1828,6 +1885,8 @@ app.post("/api/corrections/apply", requireAuth, largeJson, async (req, res) => {
       "--frequency", frequency || "daily",
       "--output_prefix", prefix
     ];
+
+    if (transpose) args.push("--transpose");
 
     if (unitFormula && colIdx !== undefined) {
       args.push("--unit_formula", unitFormula);

@@ -60,6 +60,8 @@ def apply_correction(df, **kwargs):
             Each dict: {"temporal": "daily"|"monthly"|"yearly", "types": ["max","min","avg"]}
         output_prefix : str
             Base name for output files (e.g., "Archive")
+        transpose : bool
+            If True, pivot output to station-per-column format (Time-Series Matrix).
 
     Returns
     -------
@@ -161,6 +163,23 @@ aggregations = [
 | `"max"` | `.max()` | Tmax, WindMax, etc. |
 | `"min"` | `.min()` | Tmin, WindMin, etc. |
 | `"avg"` | `.mean()` | Tavg, WindAvg, etc. |
+
+---
+
+## The `transpose` Parameter
+
+When the user checks **🔄 TRANSPOSE_FORMAT** in the UI, your module receives `transpose=True`.
+
+### Implementation Tip
+If `transpose` is enabled, you should pivot your DataFrame so that each station/location becomes a column.
+
+```python
+if kwargs.get("transpose", False):
+    # Create unique location ID
+    df["loc"] = df["lat"].astype(str) + "_" + df["lon"].astype(str)
+    # Pivot: rows=time, columns=locations, values=variable
+    df = df.pivot_table(index="time", columns="loc", values=target_var)
+```
 
 ---
 

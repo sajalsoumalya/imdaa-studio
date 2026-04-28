@@ -133,114 +133,40 @@
     });
 
     // ── Theory Toggle ────────────────────────────────────────────────────────
-    if (btnToggleTheory) {
-        btnToggleTheory.addEventListener("click", () => {
-            if (theoryContent) theoryContent.classList.toggle("hidden");
-            const lastChild = btnToggleTheory.querySelector("div:last-child");
-            if (lastChild && theoryContent) {
-                lastChild.textContent = theoryContent.classList.contains("hidden") ? "▼" : "▲";
-            }
-        });
+    function toggleTheory(colIdx) {
+        const theoryEl = $(`theoryContent_${colIdx}`);
+        const btn = $(`btnTheory_${colIdx}`);
+        if (!theoryEl || !btn) return;
+
+        const isHidden = theoryEl.classList.toggle("hidden");
+        btn.querySelector("span:last-child").textContent = isHidden ? "▼" : "▲";
     }
 
-    // ── Load from My Requests ───────────────────────────────────────────────
-    if (btnLoadMyFiles) {
-        btnLoadMyFiles.addEventListener("click", async () => {
-            if (!window.currentUser) return window.toast?.("Sign in to access files.", "warn");
-            try {
-                const res = await window.apiFetch("/api/files");
-                const data = await res.json();
-                const doneJobs = (data.files || []).filter(j => j.status === "done" && j.hasCsv);
-                if (!doneJobs.length) return window.toast?.("No processed files found.", "info");
-
-                if (unitMyFilesList) {
-                    unitMyFilesList.innerHTML = doneJobs.map(job => `
-                        <div class="my-file-item" data-id="${job.id}" data-name="${job.outputFilename || job.filename || 'Data.csv'}" 
-                             style="padding: 14px 20px; border-bottom: 1px solid var(--glass-border); cursor: pointer; display: flex; align-items: center; gap: 14px;">
-                            <div style="width: 40px; height: 40px; background: rgba(255,255,255,0.05); border-radius: 12px; display: flex; align-items: center; justify-content: center; font-size: 1.2rem;">📊</div>
-                            <div style="flex: 1;">
-                                <div style="font-size: 0.9rem; font-weight: 700; color: #fff;">${job.outputFilename || job.filename || 'Data.csv'}</div>
-                                <div style="font-size: 0.72rem; color: var(--text-3); font-weight: 500;">${new Date(job.updatedAt || job.timestamp).toLocaleDateString()}</div>
-                            </div>
-                        </div>
-                    `).join("");
-
-                    unitMyFilesList.classList.remove("hidden");
-                    unitMyFilesList.querySelectorAll(".my-file-item").forEach(item => {
-                        item.addEventListener("click", async () => {
-                            const jobId = item.dataset.id;
-                            const fileName = ensureCsvName(item.dataset.name);
-                            unitMyFilesList.classList.add("hidden");
-                            window.toast?.(`Loading ${fileName}...`, "info");
-                            try {
-                                const dres = await window.apiFetch(`/api/download/${jobId}/${encodeURIComponent(fileName)}`);
-                                const text = await dres.text();
-                                if (ufcName) ufcName.textContent = fileName;
-                                if (unitFileChosen) unitFileChosen.classList.remove("hidden");
-                                if (unitDropZone) unitDropZone.classList.add("hidden");
-                                if (btnLoadMyFiles) btnLoadMyFiles.classList.add("hidden");
-                                if (unitStep1Action) unitStep1Action.classList.remove("hidden");
-
-                                // Auto-fill output prefix from filename
-                                if (outputPrefixInput) {
-                                    outputPrefixInput.value = fileName.replace(/\.csv$/i, "");
-                                }
-
-                                parseCSV(text);
-                            } catch (e) { window.toast?.("Failed to download file", "error"); }
-                        });
-                    });
-                }
-            } catch (e) { console.warn("Failed to load files:", e); }
-        });
-    }
-
-    // ── Input Handlers ───────────────────────────────────────────────────────
-    unitDropZone.addEventListener("click", () => unitFileInput.click());
-    unitFileInput.addEventListener("change", () => {
-        if (unitFileInput.files[0]) handleUnitFile(unitFileInput.files[0]);
-    });
-    ufcClear.addEventListener("click", () => resetUnitConverter());
-
-    if (btnGoToConfig) {
-        btnGoToConfig.addEventListener("click", () => {
-            if (unitWizard) unitWizard.next();
-        });
-    }
-
-    function handleUnitFile(file) {
-        if (!file.name.endsWith(".csv")) return alert("Upload a .csv file.");
-        ufcName.textContent = file.name;
-        unitFileChosen.classList.remove("hidden");
-        unitDropZone.classList.add("hidden");
-
-        // Auto-fill output prefix
-        if (outputPrefixInput) {
-            outputPrefixInput.value = file.name.replace(/\.csv$/i, "");
+    async function loadTheory(colIdx, type) {
+        const theoryEl = $(`theoryContent_${colIdx}`);
+        const theoryWrap = $(`theoryWrap_${colIdx}`);
+        if (!theoryEl || !type || type === "none") {
+            if (theoryWrap) theoryWrap.classList.add("hidden");
+            return;
         }
 
-        const reader = new FileReader();
-        reader.onload = (e) => {
-            parseCSV(e.target.result);
-            if (unitWizard) {
-                unitWizard.updateUI();
-                unitStep1Action.classList.remove("hidden");
+        theoryWrap.classList.remove("hidden");
+        theoryEl.innerHTML = "<div style='font-size:0.6rem; color:var(--fg-dark);'>⌛ LOADING_SCIENTIFIC_THEORY...</div>";
+
+        try {
+            const res = await window.apiFetch(`/api/settings/theory/${type}`);
+            if (!res.ok) throw new Error("Theory not found.");
+            const text = await res.text();
+            
+            // Render as Markdown using marked.js
+            if (typeof marked !== "undefined") {
+                theoryEl.innerHTML = `<div class="markdown-body" style="font-size:0.7rem; color:var(--fg-dim); line-height:1.4;">${marked.parse(text)}</div>`;
+            } else {
+                theoryEl.innerHTML = `<pre style="white-space:pre-wrap; font-size:0.65rem; color:var(--fg-dim);">${text}</pre>`;
             }
-        };
-        reader.readAsText(file);
-    }
-
-    function parseCSV(text) {
-        const rows = text.split(/\r?\n/).filter(r => r.trim());
-        if (!rows.length) return;
-        headers = rows[0].split(",").map(h => h.trim());
-        originalCSVData = rows;
-        renderCorrectionGrid();
-    }
-
-    function detectUnitFromHeader(h) {
-        const m = h.match(/\((.*?)\)/);
-        return m ? m[1] : null;
+        } catch (e) { 
+            theoryEl.innerHTML = `<div style="font-size:0.65rem; color:var(--red);">⚠️ Theory could not be loaded: ${e.message}</div>`;
+        }
     }
 
     function renderCorrectionGrid() {
@@ -249,76 +175,138 @@
 
         headers.forEach((h, idx) => {
             const lowH = h.toLowerCase();
-            if (["time", "lat", "lon", "station", "date"].some(skip => lowH.includes(skip))) return;
+            if (["time", "lat", "lon", "station", "date", "height", "grid"].some(skip => lowH.includes(skip))) return;
 
             const currentUnit = detectUnitFromHeader(h) || "N/A";
             variableConfigs[idx] = { currentUnit, targetUnit: "", correctionType: "none" };
 
             const card = document.createElement("div");
             card.className = "card";
-            card.style = "padding: 16px; border: 1px solid var(--border); background: rgba(255,255,255,0.02);";
+            card.style = "padding: 0; overflow: hidden; border: 1px solid var(--border); background: rgba(255,255,255,0.01);";
 
             const targetUnits = UNIT_REGISTRY[currentUnit] || [];
 
             card.innerHTML = `
-                <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:12px;">
-                    <b style="color:var(--yellow); font-size:0.85rem;">${h}</b>
-                    <span class="badge badge-blue" style="font-size:0.6rem;">UNIT: ${currentUnit}</span>
+                <!-- Card Header -->
+                <div style="padding: 16px; background: rgba(255,255,255,0.03); border-bottom: 1px solid var(--border); display:flex; justify-content:space-between; align-items:center;">
+                    <div style="display:flex; align-items:center; gap:10px;">
+                        <span style="font-size:1rem;">📊</span>
+                        <b style="color:var(--yellow); font-size:0.85rem; letter-spacing:0.5px;">${h}</b>
+                    </div>
+                    <span class="badge badge-blue" style="font-size:0.55rem; padding: 2px 8px;">UNIT: ${currentUnit}</span>
                 </div>
                 
-                <div style="display:grid; grid-template-columns: 1fr 1fr; gap:12px;">
-                    <div>
-                        <label class="input-label" style="font-size:0.6rem;">TARGET UNIT</label>
-                        <select class="tui-input target-unit-select" data-col="${idx}" style="padding:6px; font-size:0.7rem; width:100%;">
-                            <option value="">No Change</option>
-                            ${targetUnits.map(u => `<option value="${u}">${u}</option>`).join("")}
-                        </select>
-                    </div>
-                    <div>
-                        <label class="input-label" style="font-size:0.6rem;">CORRECTION MODULE</label>
-                        <select class="tui-input correction-select" data-col="${idx}" style="padding:6px; font-size:0.7rem; width:100%;">
-                            ${Object.entries(CORRECTION_METHODS).map(([k, v]) => `<option value="${k}">${v.label}</option>`).join("")}
-                        </select>
-                    </div>
-                </div>
-
-                <div style="margin-top:16px; border-top:1px dashed rgba(255,255,255,0.1); padding-top:12px; display:flex; justify-content:space-between; align-items:center;">
-                    <div style="display:flex; flex-direction:column; gap:4px;">
-                        <span class="processing-status" data-col="${idx}" style="font-size:0.6rem; font-weight:800; color:var(--text-3);">READY_FOR_CALC</span>
-                        <div class="result-link hidden" data-col="${idx}" style="font-size:0.65rem;">
-                            <a href="#" class="download-link" style="color:var(--green); text-decoration:none; display:flex; align-items:center; gap:4px;">
-                                📥 DOWNLOAD_RESULT
-                            </a>
+                <div style="padding: 20px;">
+                    <!-- Config Row -->
+                    <div style="display:grid; grid-template-columns: 1fr 1fr; gap:20px; margin-bottom:20px;">
+                        <div>
+                            <label class="input-label" style="font-size:0.55rem; margin-bottom:8px;">TARGET UNIT</label>
+                            <select class="tui-input target-unit-select" data-col="${idx}" style="padding:8px; font-size:0.75rem; width:100%;">
+                                <option value="">No Change</option>
+                                ${targetUnits.map(u => `<option value="${u}">${u}</option>`).join("")}
+                            </select>
+                        </div>
+                        <div>
+                            <label class="input-label" style="font-size:0.55rem; margin-bottom:8px;">CORRECTION MODULE</label>
+                            <select class="tui-input correction-select" data-col="${idx}" style="padding:8px; font-size:0.75rem; width:100%;">
+                                ${Object.entries(CORRECTION_METHODS).map(([k, v]) => `<option value="${k}">${v.label}</option>`).join("")}
+                            </select>
                         </div>
                     </div>
-                    <button class="btn btn-primary btn-sm btn-apply-single" data-col="${idx}" style="padding: 4px 10px; font-size:0.65rem;">
-                        <span>🚀 APPLY</span>
-                    </button>
+
+                    <!-- Theory Section (Markdown) -->
+                    <div id="theoryWrap_${idx}" class="hidden" style="margin-bottom: 20px; border: 1px solid var(--border); border-radius: 6px; background: rgba(0,0,0,0.2);">
+                        <div id="btnTheory_${idx}" style="display:flex; justify-content:space-between; align-items:center; padding:8px 12px; cursor:pointer; background:rgba(255,255,255,0.02);">
+                            <div style="font-weight: 800; font-size: 0.55rem; color: var(--cyan); letter-spacing: 1px;">📚 SCIENTIFIC_THEORY</div>
+                            <span style="font-size:0.6rem; color:var(--fg-dark)">▼</span>
+                        </div>
+                        <div id="theoryContent_${idx}" class="hidden" style="padding:12px; border-top:1px solid var(--border);"></div>
+                    </div>
+
+                    <!-- Per-Variable Aggregation -->
+                    <div style="background: rgba(80,200,200,0.02); border: 1px dashed var(--cyan); border-radius: 6px; padding: 16px; margin-bottom: 20px;">
+                        <div style="font-weight: 800; font-size: 0.55rem; color: var(--cyan); letter-spacing: 1px; margin-bottom: 12px;">⚙️ AGGREGATION_CONFIG</div>
+                        
+                        <div style="display:flex; flex-direction:column; gap:8px;">
+                            <!-- Transpose Option -->
+                            <div style="display:flex; align-items:center; gap:12px; margin-bottom:8px; border-bottom:1px solid rgba(255,255,255,0.05); padding-bottom:8px;">
+                                <input type="checkbox" class="agg-transpose" data-col="${idx}" checked style="width:14px; height:14px; accent-color:var(--yellow);">
+                                <label style="font-size:0.65rem; font-weight:800; color:var(--yellow); cursor:pointer;">🔄 TRANSPOSE_FORMAT (Time-Series Matrix)</label>
+                            </div>
+
+                            <!-- Daily -->
+                            <div style="display:flex; align-items:center; gap:12px;">
+                                <input type="checkbox" class="agg-temporal" data-col="${idx}" data-temporal="daily" checked style="width:14px; height:14px; accent-color:var(--cyan);">
+                                <label style="font-size:0.65rem; font-weight:700; color:var(--fg); width:60px;">DAILY</label>
+                                <div style="display:flex; gap:10px;">
+                                    <label style="display:flex; align-items:center; gap:4px; font-size:0.6rem; color:var(--fg-dim); cursor:pointer;">
+                                        <input type="checkbox" class="agg-type" data-col="${idx}" data-temporal="daily" data-type="max" checked style="accent-color:var(--red);"> Max
+                                    </label>
+                                    <label style="display:flex; align-items:center; gap:4px; font-size:0.6rem; color:var(--fg-dim); cursor:pointer;">
+                                        <input type="checkbox" class="agg-type" data-col="${idx}" data-temporal="daily" data-type="min" checked style="accent-color:var(--blue);"> Min
+                                    </label>
+                                    <label style="display:flex; align-items:center; gap:4px; font-size:0.6rem; color:var(--fg-dim); cursor:pointer;">
+                                        <input type="checkbox" class="agg-type" data-col="${idx}" data-temporal="daily" data-type="avg" checked style="accent-color:var(--green);"> Avg
+                                    </label>
+                                </div>
+                            </div>
+                            <!-- Monthly -->
+                            <div style="display:flex; align-items:center; gap:12px;">
+                                <input type="checkbox" class="agg-temporal" data-col="${idx}" data-temporal="monthly" style="width:14px; height:14px; accent-color:var(--cyan);">
+                                <label style="font-size:0.65rem; font-weight:700; color:var(--fg); width:60px;">MONTHLY</label>
+                                <div style="display:flex; gap:10px;">
+                                    <label style="display:flex; align-items:center; gap:4px; font-size:0.6rem; color:var(--fg-dim); cursor:pointer;">
+                                        <input type="checkbox" class="agg-type" data-col="${idx}" data-temporal="monthly" data-type="max" style="accent-color:var(--red);"> Max
+                                    </label>
+                                    <label style="display:flex; align-items:center; gap:4px; font-size:0.6rem; color:var(--fg-dim); cursor:pointer;">
+                                        <input type="checkbox" class="agg-type" data-col="${idx}" data-temporal="monthly" data-type="avg" style="accent-color:var(--green);"> Avg
+                                    </label>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Footer Action -->
+                    <div style="display:flex; justify-content:space-between; align-items:center; border-top:1px solid var(--border); padding-top:16px;">
+                        <div style="display:flex; flex-direction:column; gap:4px;">
+                            <span class="processing-status" data-col="${idx}" style="font-size:0.55rem; font-weight:800; color:var(--text-3); letter-spacing:1px;">READY_FOR_PIPELINE</span>
+                            <div class="result-link hidden" data-col="${idx}" style="font-size:0.65rem;">
+                                <a href="#" class="download-link" style="color:var(--green); text-decoration:none; display:flex; align-items:center; gap:4px;">
+                                    📥 DOWNLOAD_LATEST
+                                </a>
+                            </div>
+                        </div>
+                        <button class="btn btn-primary btn-sm btn-apply-single" data-col="${idx}" style="padding: 6px 16px; font-size:0.65rem; border-radius:4px;">
+                            <span>🚀 RUN_PIPELINE</span>
+                        </button>
+                    </div>
                 </div>
             `;
             correctionGrid.appendChild(card);
-        });
 
-        // Grid listeners
-        correctionGrid.querySelectorAll(".target-unit-select").forEach(el => {
-            el.addEventListener("change", e => {
-                variableConfigs[e.target.dataset.col].targetUnit = e.target.value;
+            // Listeners for this card
+            card.querySelector(".target-unit-select").addEventListener("change", e => {
+                variableConfigs[idx].targetUnit = e.target.value;
             });
-        });
-        correctionGrid.querySelectorAll(".correction-select").forEach(el => {
-            el.addEventListener("change", e => {
-                const col = e.target.dataset.col;
+            card.querySelector(".correction-select").addEventListener("change", e => {
                 const type = e.target.value;
-                variableConfigs[col].correctionType = type;
-                updateTheory(type);
+                variableConfigs[idx].correctionType = type;
+                loadTheory(idx, type);
             });
-        });
+            card.querySelector(`[id^="btnTheory_"]`).addEventListener("click", () => toggleTheory(idx));
+            
+            // Sync aggregation checkboxes (disable types if temporal is off)
+            card.querySelectorAll(".agg-temporal").forEach(tEl => {
+                const temp = tEl.dataset.temporal;
+                tEl.addEventListener("change", () => {
+                    card.querySelectorAll(`.agg-type[data-temporal="${temp}"]`).forEach(cb => {
+                        cb.disabled = !tEl.checked;
+                        if (!tEl.checked) cb.checked = false;
+                    });
+                });
+            });
 
-        correctionGrid.querySelectorAll(".btn-apply-single").forEach(btn => {
-            btn.addEventListener("click", () => {
-                const colIdx = btn.dataset.col;
-                applyCorrectionToSingle(colIdx);
-            });
+            card.querySelector(".btn-apply-single").addEventListener("click", () => applyCorrectionToSingle(idx));
         });
     }
 
@@ -330,11 +318,21 @@
         const btn = correctionGrid.querySelector(`.btn-apply-single[data-col="${colIdx}"]`);
         const freq = selectFrequency.value;
 
+        // Build per-variable aggregations
+        const card = btn.closest(".card");
+        const transpose = card.querySelector(".agg-transpose")?.checked || false;
+        const aggregations = [];
+        card.querySelectorAll(".agg-temporal:checked").forEach(tEl => {
+            const temporal = tEl.dataset.temporal;
+            const types = Array.from(card.querySelectorAll(`.agg-type[data-temporal="${temporal}"]:checked`)).map(tpEl => tpEl.dataset.type);
+            if (types.length > 0) aggregations.push({ temporal, types });
+        });
+
         if (cfg.correctionType === 'none' && !cfg.targetUnit) {
             return window.toast?.("Select a correction or unit first.", "warn");
         }
 
-        statusEl.textContent = "⌛ UPLINKING...";
+        statusEl.textContent = "⌛ EXECUTING...";
         statusEl.style.color = "var(--yellow)";
         resultLink.classList.add("hidden");
         btn.disabled = true;
@@ -343,21 +341,16 @@
             const isDynamic = CORRECTION_METHODS[cfg.correctionType]?.isDynamic;
 
             if (isDynamic) {
-                // Server-side Python with aggregation
-                const aggregations = buildAggregations();
                 const prefix = outputPrefixInput?.value?.trim() || headers[idx] || "Output";
-
-                window.toast?.(`Uplinking ${headers[idx]}...`, "info");
-
                 const payload = {
                     moduleId: cfg.correctionType,
                     frequency: freq,
                     csvData: originalCSVData.join("\n"),
                     aggregations: aggregations.length > 0 ? aggregations : null,
-                    outputPrefix: prefix
+                    outputPrefix: prefix,
+                    transpose: transpose
                 };
 
-                // Add unit conversion if selected
                 if (cfg.targetUnit) {
                     const convKey = `${cfg.currentUnit}_to_${cfg.targetUnit}`;
                     if (UNIT_CONVERTERS_RAW[convKey]) {
@@ -378,42 +371,29 @@
                 }
 
                 const result = await res.json();
-
-                // Navigate to Results Dashboard (Step 3)
                 showResultsDashboard(result);
 
-                statusEl.textContent = "✅ PIPELINE_COMPLETE";
+                statusEl.textContent = "✅ COMPLETED";
                 statusEl.style.color = "var(--green)";
 
             } else {
-                // Client-side JS correction
-                const result = processLocalCorrection(idx, cfg, freq);
-                const blob = new Blob([result], { type: "text/csv" });
-                const fileName = `${headers[idx]}_Corrected.csv`;
-
+                // Local Logic
+                const resultText = processLocalCorrection(idx, cfg, freq);
+                const blob = new Blob([resultText], { type: "text/csv" });
                 const url = URL.createObjectURL(blob);
                 const a = resultLink.querySelector("a");
                 a.href = url;
-                a.download = fileName;
+                a.download = `${headers[idx]}_Corrected.csv`;
                 resultLink.classList.remove("hidden");
-
-                // Auto-trigger download
-                const tempA = document.createElement("a");
-                tempA.href = url;
-                tempA.download = fileName;
-                document.body.appendChild(tempA);
-                tempA.click();
-                document.body.removeChild(tempA);
-
-                window.toast?.(`${headers[idx]} complete!`, "success");
-                statusEl.textContent = "✅ SUCCESS";
+                
+                statusEl.textContent = "✅ LOCAL_SUCCESS";
                 statusEl.style.color = "var(--green)";
+                window.toast?.(`${headers[idx]} processed.`, "success");
             }
         } catch (err) {
-            statusEl.textContent = "❌ FAILED";
+            statusEl.textContent = "❌ ERROR";
             statusEl.style.color = "var(--red)";
-            console.error("Aggregation Error:", err);
-            window.toast?.("Error: " + err.message, "error");
+            window.toast?.(err.message, "error");
         } finally {
             btn.disabled = false;
         }

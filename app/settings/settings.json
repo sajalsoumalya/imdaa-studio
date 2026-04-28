@@ -22,24 +22,5 @@
       "formula": "x * 1000"
     }
   ],
-  "corrections": [
-    {
-      "id": "linear_bias",
-      "label": "Linear Bias Correction",
-      "hasScript": false,
-      "hasTheory": false
-    },
-    {
-      "id": "precip_rescale",
-      "label": "Precipitation Rescaling",
-      "hasScript": false,
-      "hasTheory": false
-    },
-    {
-      "id": "log_transform",
-      "label": "Logarithmic Transform",
-      "hasScript": false,
-      "hasTheory": false
-    }
-  ]
+  "corrections": []
 }

@@ -4,26 +4,26 @@ services:
   redis:
     image: redis:7-alpine
     restart: unless-stopped
-    ports:
-      - "6379:6379"
     healthcheck:
       test: ["CMD", "redis-cli", "ping"]
       interval: 5s
       timeout: 3s
       retries: 5
+    networks:
+      - coolify
 
   api:
     build:
       context: .
       dockerfile: Dockerfile
     restart: unless-stopped
-    ports:
-      - "3000:3000"
     environment:
       PORT: 3000
       MODE: online
       REDIS_URL: redis://redis:6379
       PYTHON_BIN: python3
+      MAX_UPLOAD_SIZE: 107374182400   # 100GB in bytes — read this in your app
+      UPLOAD_TIMEOUT: 7200000         # 2hrs in ms — read this in your app
     volumes:
       - /mnt/imdaa-storage/uploads:/app/app/uploads
       - /mnt/imdaa-storage/outputs:/app/app/outputs
@@ -32,25 +32,33 @@ services:
     depends_on:
       redis:
         condition: service_healthy
+    networks:
+      - coolify
     labels:
       - "traefik.enable=true"
-      - "traefik.http.routers.imdaa.rule=Host(`mynetcdf.soumalya.in`)"
-      - "traefik.http.routers.imdaa.entrypoints=websecure"
-      - "traefik.http.routers.imdaa.tls=true"
-      - "traefik.http.routers.imdaa.tls.certresolver=letsencrypt"
-      - "traefik.http.services.imdaa.loadbalancer.server.port=3000"
-      
-      # 1. Enable flushing for long-lived responses
-      - "traefik.http.services.imdaa.loadbalancer.responseForwarding.flushInterval=100ms"
-      
-      # 2. Sticky sessions for stable WebSockets
-      - "traefik.http.services.imdaa.loadbalancer.sticky.cookie=true"
-      - "traefik.http.services.imdaa.loadbalancer.sticky.cookie.name=imdaa_session"
-      
-      # 3. Increase timeouts (If supported via labels in your version)
-      - "traefik.http.routers.imdaa.service=imdaa"
+      - "traefik.docker.network=coolify"
 
-      # NOTE: In Coolify UI, you MUST also manually:
-      # - Set "Client Max Body Size" to 3000M
-      # - Disable "Proxy Buffering" if possible
-      # - Ensure /mnt/imdaa-storage subdirectories exist (uploads, outputs, modules, settings)
+      # ── HTTP router (ACME challenge + redirect to HTTPS) ──
+      - "traefik.http.routers.imdaa-api-http.rule=Host(`mynetcdf.soumalya.in`)"
+      - "traefik.http.routers.imdaa-api-http.entrypoints=http"
+      - "traefik.http.routers.imdaa-api-http.middlewares=redirect-to-https"
+      - "traefik.http.middlewares.redirect-to-https.redirectscheme.scheme=https"
+      - "traefik.http.middlewares.redirect-to-https.redirectscheme.permanent=true"
+
+      # ── HTTPS router (no buffering middleware — stream directly to app) ──
+      - "traefik.http.routers.imdaa-api.rule=Host(`mynetcdf.soumalya.in`)"
+      - "traefik.http.routers.imdaa-api.entrypoints=https"
+      - "traefik.http.routers.imdaa-api.tls=true"
+      - "traefik.http.routers.imdaa-api.tls.certresolver=letsencrypt"
+      - "traefik.http.routers.imdaa-api.service=imdaa-api"
+      - "traefik.http.routers.imdaa-api.priority=100"
+      - "traefik.http.services.imdaa-api.loadbalancer.server.port=3000"
+
+      # ── Real-time telemetry optimization ──
+      - "traefik.http.services.imdaa-api.loadbalancer.responseForwarding.flushInterval=100ms"
+      - "traefik.http.services.imdaa-api.loadbalancer.sticky.cookie=true"
+      - "traefik.http.services.imdaa-api.loadbalancer.sticky.cookie.name=imdaa_session"
+
+networks:
+  coolify:
+    external: true

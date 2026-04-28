@@ -15,6 +15,7 @@ def main():
     parser.add_argument("--frequency", default="daily", help="Data frequency")
     parser.add_argument("--aggregations", default=None, help="JSON array of aggregation configs")
     parser.add_argument("--output_prefix", default="Output", help="Base name for output CSVs")
+    parser.add_argument("--transpose", action="store_true", help="Transpose to station-per-column format")
     args = parser.parse_args()
 
     if not os.path.exists(args.output_dir):
@@ -68,6 +69,8 @@ def main():
             kwargs["aggregations"] = aggregations
         if "output_prefix" in sig.parameters:
             kwargs["output_prefix"] = args.output_prefix
+        if "transpose" in sig.parameters:
+            kwargs["transpose"] = args.transpose
 
         results = user_module.apply_correction(df, **kwargs)
         

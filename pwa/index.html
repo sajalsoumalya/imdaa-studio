@@ -550,85 +550,16 @@
                 <!-- Populated by JS: Each variable will have current unit, target unit, and correction dropdown -->
               </div>
 
-              <!-- Output Configuration -->
-              <div class="card" style="background: rgba(80,200,200,0.03); border: 1px solid var(--cyan); padding: 20px; margin-bottom: 24px;">
-                <div style="font-weight: 800; font-size: 0.7rem; color: var(--cyan); letter-spacing: 1px; margin-bottom: 16px;">
-                  ⚙️ OUTPUT CONFIGURATION
-                </div>
-                
-                <div style="margin-bottom: 16px;">
-                  <label class="input-label">OUTPUT NAME PREFIX</label>
-                  <input type="text" id="outputPrefix" class="tui-input" style="width: 100%;" placeholder="Archive" value="">
-                  <div style="font-size: 0.55rem; color: var(--fg-dark); margin-top: 4px;">Files will be named: {prefix}_{Tmax|Tmin|Tavg}_{daily|monthly|yearly}.csv</div>
-                </div>
-                
-                <div>
-                  <label class="input-label" style="margin-bottom: 12px; display: block;">TEMPORAL AGGREGATION</label>
-                  
-                  <!-- Daily Row -->
-                  <div class="agg-row" style="display:flex; align-items:center; gap:12px; padding:10px 12px; background:rgba(255,255,255,0.02); border:1px solid var(--border); border-radius:4px; margin-bottom:8px;">
-                    <input type="checkbox" id="aggDaily" class="agg-temporal" data-temporal="daily" checked style="width:16px; height:16px; accent-color:var(--cyan);">
-                    <label for="aggDaily" style="font-size:0.7rem; font-weight:700; color:var(--fg); width:70px; cursor:pointer;">DAILY</label>
-                    <div style="display:flex; gap:12px; flex:1;">
-                      <label style="display:flex; align-items:center; gap:4px; font-size:0.65rem; color:var(--fg-dim); cursor:pointer;">
-                        <input type="checkbox" class="agg-type" data-temporal="daily" data-type="max" checked style="accent-color:var(--red);"> Max
-                      </label>
-                      <label style="display:flex; align-items:center; gap:4px; font-size:0.65rem; color:var(--fg-dim); cursor:pointer;">
-                        <input type="checkbox" class="agg-type" data-temporal="daily" data-type="min" checked style="accent-color:var(--blue);"> Min
-                      </label>
-                      <label style="display:flex; align-items:center; gap:4px; font-size:0.65rem; color:var(--fg-dim); cursor:pointer;">
-                        <input type="checkbox" class="agg-type" data-temporal="daily" data-type="avg" checked style="accent-color:var(--green);"> Avg
-                      </label>
-                    </div>
-                  </div>
-
-                  <!-- Monthly Row -->
-                  <div class="agg-row" style="display:flex; align-items:center; gap:12px; padding:10px 12px; background:rgba(255,255,255,0.02); border:1px solid var(--border); border-radius:4px; margin-bottom:8px;">
-                    <input type="checkbox" id="aggMonthly" class="agg-temporal" data-temporal="monthly" style="width:16px; height:16px; accent-color:var(--cyan);">
-                    <label for="aggMonthly" style="font-size:0.7rem; font-weight:700; color:var(--fg); width:70px; cursor:pointer;">MONTHLY</label>
-                    <div style="display:flex; gap:12px; flex:1;">
-                      <label style="display:flex; align-items:center; gap:4px; font-size:0.65rem; color:var(--fg-dim); cursor:pointer;">
-                        <input type="checkbox" class="agg-type" data-temporal="monthly" data-type="max" style="accent-color:var(--red);"> Max
-                      </label>
-                      <label style="display:flex; align-items:center; gap:4px; font-size:0.65rem; color:var(--fg-dim); cursor:pointer;">
-                        <input type="checkbox" class="agg-type" data-temporal="monthly" data-type="min" style="accent-color:var(--blue);"> Min
-                      </label>
-                      <label style="display:flex; align-items:center; gap:4px; font-size:0.65rem; color:var(--fg-dim); cursor:pointer;">
-                        <input type="checkbox" class="agg-type" data-temporal="monthly" data-type="avg" style="accent-color:var(--green);"> Avg
-                      </label>
-                    </div>
-                  </div>
-
-                  <!-- Yearly Row -->
-                  <div class="agg-row" style="display:flex; align-items:center; gap:12px; padding:10px 12px; background:rgba(255,255,255,0.02); border:1px solid var(--border); border-radius:4px;">
-                    <input type="checkbox" id="aggYearly" class="agg-temporal" data-temporal="yearly" style="width:16px; height:16px; accent-color:var(--cyan);">
-                    <label for="aggYearly" style="font-size:0.7rem; font-weight:700; color:var(--fg); width:70px; cursor:pointer;">YEARLY</label>
-                    <div style="display:flex; gap:12px; flex:1;">
-                      <label style="display:flex; align-items:center; gap:4px; font-size:0.65rem; color:var(--fg-dim); cursor:pointer;">
-                        <input type="checkbox" class="agg-type" data-temporal="yearly" data-type="max" style="accent-color:var(--red);"> Max
-                      </label>
-                      <label style="display:flex; align-items:center; gap:4px; font-size:0.65rem; color:var(--fg-dim); cursor:pointer;">
-                        <input type="checkbox" class="agg-type" data-temporal="yearly" data-type="min" style="accent-color:var(--blue);"> Min
-                      </label>
-                      <label style="display:flex; align-items:center; gap:4px; font-size:0.65rem; color:var(--fg-dim); cursor:pointer;">
-                        <input type="checkbox" class="agg-type" data-temporal="yearly" data-type="avg" style="accent-color:var(--green);"> Avg
-                      </label>
-                    </div>
-                  </div>
-                </div>
+              <!-- Global Config -->
+              <div class="card" style="background: rgba(80,200,200,0.03); border: 1px solid var(--border); padding: 20px; margin-bottom: 24px;">
+                <label class="input-label">OUTPUT NAME PREFIX</label>
+                <input type="text" id="outputPrefix" class="tui-input" style="width: 100%;" placeholder="Archive" value="">
+                <div style="font-size: 0.55rem; color: var(--fg-dark); margin-top: 4px;">Files will be named: {prefix}_{label}_{temporal}.csv</div>
               </div>
 
-              <!-- Theory Section -->
-              <div id="theoryCollapsible" class="hidden" style="margin-bottom: 24px; border: 1px solid var(--border); border-radius: 8px; padding: 16px; background: rgba(0,0,0,0.1);">
-                <div id="btnToggleTheory" style="display:flex; justify-content:space-between; align-items:center; cursor:pointer;">
-                  <div style="font-weight: 800; font-size: 0.65rem; color: var(--cyan); letter-spacing: 1px; text-transform: uppercase;">
-                    📚 CORRECTION_THEORY
-                  </div>
-                  <div style="font-size:0.7rem; color:var(--fg-dark)">▼</div>
-                </div>
-                <div id="theoryContent" class="hidden" style="margin-top:12px; font-family: 'JetBrains Mono', monospace; font-size: 0.75rem; line-height: 1.5; color: var(--fg-dim);">
-                  <!-- Populated by JS -->
-                </div>
+              <!-- Variable Grid -->
+              <div id="correctionGrid" style="display: grid; grid-template-columns: 1fr; gap: 16px; margin-bottom: 24px;">
+                <!-- Populated by JS: Each variable will have unit, correction, theory, and aggregation checkboxes -->
               </div>
 
               <div id="unitStep2Action" style="margin-top: 20px; border-top: 1px solid var(--border); padding-top: 20px; display: flex; flex-direction: column; gap: 12px;">
@@ -836,6 +767,7 @@
   <!-- App Logic -->
   <script src="js/firebase-config.js"></script>
   <script src="js/auth.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
   <script src="js/app.js"></script>
   <script src="js/unit-converter.js"></script>
   <script src="js/settings.js"></script>

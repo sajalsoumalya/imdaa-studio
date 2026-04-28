@@ -12,7 +12,7 @@ import pandas as pd
 import numpy as np
 
 
-def apply_correction(df, frequency="hourly", aggregations=None, output_prefix="Output"):
+def apply_correction(df, frequency="hourly", aggregations=None, output_prefix="Output", transpose=True):
     """
     REQUIRED ENTRY POINT: Called by the IMDAA Correction Engine.
     
@@ -27,6 +27,9 @@ def apply_correction(df, frequency="hourly", aggregations=None, output_prefix="O
         If None, defaults to daily max/min/avg.
     output_prefix : str
         Base name for output files (e.g., "Archive")
+    transpose : bool, optional (default: True)
+        If True, returns data in station-per-column format (Time-Series Matrix).
+        If False, returns data in long-form (standard CSV rows).
     
     Returns:
     --------
@@ -99,6 +102,15 @@ def apply_correction(df, frequency="hourly", aggregations=None, output_prefix="O
             # Apply resampling
             resampled = getattr(ts_pivot.resample(resample_rule), method_name)()
             
+            # If user UNCHECKED transpose, melt it back to long form
+            if not transpose:
+                resampled = resampled.reset_index().melt(id_vars="time", var_name="loc_id", value_name=target_var)
+                # Split loc_id back to lat/lon if possible
+                try:
+                    resampled[['lat', 'lon']] = resampled['loc_id'].str.split('_', expand=True).astype(float)
+                    resampled = resampled.drop(columns=['loc_id'])
+                except: pass
+
             # Build descriptive filename
             filename = f"{output_prefix}_{label}_{temporal}.csv"
             results[filename] = resampled
