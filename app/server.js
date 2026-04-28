@@ -538,11 +538,20 @@ async function resolveRequestUser(req) {
     }
   }
 
+  if (!token && !deviceId && !insecureUid) {
+    return {
+      uid: "anonymous",
+      email: null,
+      authType: "anonymous",
+    };
+  }
+
   if (!FIREBASE_ADMIN_READY && MODE !== "offline") {
-    throw makeAuthError(
-      503,
-      "Server auth is not configured. Set FIREBASE_PROJECT_ID or provide firebase-service-key.json."
-    );
+    // Only throw if they actually tried to use a token
+    if (token) {
+      throw makeAuthError(503, "Server auth is not configured. Token verification unavailable.");
+    }
+    return { uid: "anonymous", authType: "anonymous" };
   }
 
   if (MODE === "offline") {
@@ -589,7 +598,11 @@ async function resolveSocketUser(auth = {}) {
 
 async function requireAuth(req, res, next) {
   try {
-    req.user = await resolveRequestUser(req);
+    const user = await resolveRequestUser(req);
+    if (!user || user.uid === "anonymous" || user.uid === "guest-researcher") {
+      throw makeAuthError(401, "Sign in to continue.");
+    }
+    req.user = user;
     next();
   } catch (err) {
     res.status(err.status || 500).json({ error: err.message });
@@ -1950,7 +1963,7 @@ app.post("/api/corrections/apply", identifyUser, largeJson, async (req, res) => 
 });
 
 // ── Download individual correction result CSV ─────────────────────────────
-app.get("/api/corrections/result/:runId/:filename", requireAuth, (req, res) => {
+app.get("/api/corrections/result/:runId/:filename", identifyUser, (req, res) => {
   const { runId, filename } = req.params;
   const userPaths = getStoragePaths(req.user.uid);
   const decodedName = decodeURIComponent(filename);
