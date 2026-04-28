@@ -37,10 +37,22 @@ services:
     labels:
       - "traefik.enable=true"
       - "traefik.http.routers.imdaa.rule=Host(`mynetcdf.soumalya.in`)"
-      - "traefik.http.routers.imdaa.entrypoints=websecure"
+      - "traefik.http.routers.imdaa.entrypoints=https"
       - "traefik.http.routers.imdaa.tls=true"
       - "traefik.http.routers.imdaa.tls.certresolver=letsencrypt"
+      - "traefik.http.routers.imdaa.service=imdaa"
       - "traefik.http.services.imdaa.loadbalancer.server.port=3000"
+      
+      # 🔥 Unlimited upload size (~100GB)
+      - "traefik.http.routers.imdaa.middlewares=imdaa-limit"
+      - "traefik.http.middlewares.imdaa-limit.buffering.maxRequestBodyBytes=100000000000"
+      - "traefik.http.middlewares.imdaa-limit.buffering.memRequestBodyBytes=0"
+      - "traefik.http.middlewares.imdaa-limit.buffering.maxDuration=7200"
+
+      # 🚀 Real-time Telemetry Optimization
+      - "traefik.http.services.imdaa.loadbalancer.responseForwarding.flushInterval=100ms"
+      - "traefik.http.services.imdaa.loadbalancer.sticky.cookie=true"
+      - "traefik.http.services.imdaa.loadbalancer.sticky.cookie.name=imdaa_session"
 
 networks:
   coolify:
