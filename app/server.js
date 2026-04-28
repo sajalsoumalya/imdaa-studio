@@ -370,8 +370,33 @@ function bootstrapScientificModules(creatorUid = "system-admin") {
   }
 }
 
+function bootstrapUnits() {
+  try {
+    const unitsPath = path.join(ROOT, "units.json");
+    if (!fs.existsSync(unitsPath)) return;
+    
+    const defaultUnits = JSON.parse(fs.readFileSync(unitsPath, "utf-8"));
+    let added = 0;
+    
+    for (const u of defaultUnits) {
+      const existing = sysSettings.units.find(ex => ex.id === u.id);
+      if (!existing) {
+        sysSettings.units.push(u);
+        added++;
+      }
+    }
+    if (added > 0) {
+      console.log(`✅ Bootstrapped ${added} default scientific units.`);
+      saveSettings();
+    }
+  } catch (err) {
+    console.error("❌ Unit bootstrap failed:", err.message);
+  }
+}
+
 const sysSettings = loadSettings();
 bootstrapScientificModules();
+bootstrapUnits();
 
 function saveSettings() {
   try {
@@ -1767,7 +1792,12 @@ app.get("/api/settings/theory/:id", identifyUser, async (req, res) => {
     if (!metadata.theory) return res.status(404).json({ error: "No theory file associated." });
 
     const ownerPaths = getStoragePaths(metadata.ownerUid);
-    const targetDir = metadata.isShared ? path.join(GLOBAL_DIR, "modules") : ownerPaths.corrected;
+    let targetDir;
+    if (metadata.ownerUid === "system-admin") {
+      targetDir = path.join(ROOT, "correction");
+    } else {
+      targetDir = metadata.isShared ? path.join(GLOBAL_DIR, "modules") : ownerPaths.corrected;
+    }
     const p = path.join(targetDir, metadata.theory.internalName);
 
     if (!fs.existsSync(p)) return res.status(404).json({ error: "Theory file not found on disk." });
@@ -1860,7 +1890,12 @@ app.post("/api/corrections/apply", identifyUser, largeJson, async (req, res) => 
     if (!metadata) return res.status(404).json({ error: "Correction module metadata not found." });
 
     const ownerPaths = getStoragePaths(metadata.ownerUid);
-    const targetDir = metadata.isShared ? path.join(GLOBAL_DIR, "modules") : ownerPaths.corrected;
+    let targetDir;
+    if (metadata.ownerUid === "system-admin") {
+      targetDir = path.join(ROOT, "correction");
+    } else {
+      targetDir = metadata.isShared ? path.join(GLOBAL_DIR, "modules") : ownerPaths.corrected;
+    }
     const modulePath = path.join(targetDir, metadata.script.internalName);
 
     if (!fs.existsSync(modulePath)) return res.status(404).json({ error: "Correction module script not found on disk." });

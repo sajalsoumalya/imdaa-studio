@@ -60,6 +60,24 @@
         "fraction_to_%": "x * 100"
     };
 
+    const VARIABLE_UNIT_FALLBACK = {
+        "temp": "K",
+        "temperature": "K",
+        "t2m": "K",
+        "rh": "fraction",
+        "relative_humidity": "fraction",
+        "u_wind": "m/s",
+        "v_wind": "m/s",
+        "10u": "m/s",
+        "10v": "m/s",
+        "precip": "m",
+        "precipitation": "m",
+        "tp": "m",
+        "mslp": "Pa",
+        "sp": "Pa",
+        "pressure": "Pa"
+    };
+
     function ensureCsvName(name) {
         if (!name) return "data.csv";
         if (name.toLowerCase().endsWith(".csv")) return name;
@@ -243,7 +261,14 @@
 
     function detectUnitFromHeader(h) {
         const m = h.match(/\((.*?)\)/);
-        return m ? m[1] : null;
+        if (m) return m[1];
+        
+        // Fallback search
+        const lowerH = h.toLowerCase();
+        for (const [key, unit] of Object.entries(VARIABLE_UNIT_FALLBACK)) {
+            if (lowerH.includes(key)) return unit;
+        }
+        return null;
     }
 
     // ── Theory Toggle ────────────────────────────────────────────────────────
@@ -289,9 +314,9 @@
 
         headers.forEach((h, idx) => {
             const lowH = h.toLowerCase();
-            if (["time", "lat", "lon", "station", "date", "height", "grid"].some(skip => lowH.includes(skip))) return;
+            if (["time", "lat", "lon", "station", "date", "height", "grid", "loc_id"].some(skip => lowH.includes(skip))) return;
 
-            const currentUnit = detectUnitFromHeader(h) || "N/A";
+            const currentUnit = detectUnitFromHeader(h);
             variableConfigs[idx] = { currentUnit, targetUnit: "", correctionType: "none" };
 
             const card = document.createElement("div");
@@ -299,6 +324,7 @@
             card.style = "padding: 0; overflow: hidden; border: 1px solid var(--border); background: rgba(255,255,255,0.01);";
 
             const targetUnits = UNIT_REGISTRY[currentUnit] || [];
+            const allSources = Object.keys(UNIT_REGISTRY);
 
             card.innerHTML = `
                 <!-- Card Header -->
@@ -307,7 +333,13 @@
                         <span style="font-size:1rem;">📊</span>
                         <b style="color:var(--yellow); font-size:0.85rem; letter-spacing:0.5px;">${h}</b>
                     </div>
-                    <span class="badge badge-blue" style="font-size:0.55rem; padding: 2px 8px;">UNIT: ${currentUnit}</span>
+                    <div style="display:flex; align-items:center; gap:8px;">
+                        <span style="font-size:0.55rem; color:var(--text-3); font-weight:800;">SOURCE_UNIT:</span>
+                        <select class="tui-input source-unit-select" data-col="${idx}" style="padding:2px 8px; font-size:0.6rem; border-radius:4px; background:hsla(0,0%,100%,0.03);">
+                            <option value="">${currentUnit || "Unknown (N/A)"}</option>
+                            ${allSources.filter(s => s !== currentUnit).map(s => `<option value="${s}">${s}</option>`).join("")}
+                        </select>
+                    </div>
                 </div>
                 
                 <div style="padding: 20px;">
@@ -419,6 +451,18 @@
             });
 
             card.querySelector(".btn-apply-single").addEventListener("click", () => applyCorrectionToSingle(idx));
+            
+            card.querySelector(".source-unit-select").addEventListener("change", e => {
+                const newSource = e.target.value;
+                if (!newSource) return;
+                variableConfigs[idx].currentUnit = newSource;
+                
+                // Re-render target units for this card
+                const targetSelect = card.querySelector(".target-unit-select");
+                const newTargets = UNIT_REGISTRY[newSource] || [];
+                targetSelect.innerHTML = `<option value="">No Change</option>` + 
+                    newTargets.map(t => `<option value="${t}">${t}</option>`).join("");
+            });
         });
     }
 

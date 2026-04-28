@@ -1,0 +1,128 @@
+[
+  {
+    "id": "std-k-c",
+    "label": "Kelvin to Celsius",
+    "source": "K",
+    "target": "Celsius",
+    "formula": "x - 273.15",
+    "isShared": true,
+    "ownerUid": "system-admin"
+  },
+  {
+    "id": "std-k-f",
+    "label": "Kelvin to Fahrenheit",
+    "source": "K",
+    "target": "Fahrenheit",
+    "formula": "(x - 273.15) * 1.8 + 32",
+    "isShared": true,
+    "ownerUid": "system-admin"
+  },
+  {
+    "id": "std-c-f",
+    "label": "Celsius to Fahrenheit",
+    "source": "Celsius",
+    "target": "Fahrenheit",
+    "formula": "x * 1.8 + 32",
+    "isShared": true,
+    "ownerUid": "system-admin"
+  },
+  {
+    "id": "std-pa-hpa",
+    "label": "Pascal to hPa (mbar)",
+    "source": "Pa",
+    "target": "hPa",
+    "formula": "x / 100",
+    "isShared": true,
+    "ownerUid": "system-admin"
+  },
+  {
+    "id": "std-pa-inhg",
+    "label": "Pascal to inHg",
+    "source": "Pa",
+    "target": "inHg",
+    "formula": "x * 0.0002953",
+    "isShared": true,
+    "ownerUid": "system-admin"
+  },
+  {
+    "id": "std-ms-kmh",
+    "label": "m/s to km/h",
+    "source": "m/s",
+    "target": "km/h",
+    "formula": "x * 3.6",
+    "isShared": true,
+    "ownerUid": "system-admin"
+  },
+  {
+    "id": "std-ms-knots",
+    "label": "m/s to Knots",
+    "source": "m/s",
+    "target": "knots",
+    "formula": "x * 1.94384",
+    "isShared": true,
+    "ownerUid": "system-admin"
+  },
+  {
+    "id": "std-ms-mph",
+    "label": "m/s to mph",
+    "source": "m/s",
+    "target": "mph",
+    "formula": "x * 2.23694",
+    "isShared": true,
+    "ownerUid": "system-admin"
+  },
+  {
+    "id": "std-m-mm",
+    "label": "Meters to Millimeters (Rainfall)",
+    "source": "m",
+    "target": "mm",
+    "formula": "x * 1000",
+    "isShared": true,
+    "ownerUid": "system-admin"
+  },
+  {
+    "id": "std-m-cm",
+    "label": "Meters to Centimeters",
+    "source": "m",
+    "target": "cm",
+    "formula": "x * 100",
+    "isShared": true,
+    "ownerUid": "system-admin"
+  },
+  {
+    "id": "std-kgkg-gkg",
+    "label": "Specific Humidity (kg/kg to g/kg)",
+    "source": "kg/kg",
+    "target": "g/kg",
+    "formula": "x * 1000",
+    "isShared": true,
+    "ownerUid": "system-admin"
+  },
+  {
+    "id": "std-frac-pct",
+    "label": "Fraction to Percentage (%)",
+    "source": "fraction",
+    "target": "%",
+    "formula": "x * 100",
+    "isShared": true,
+    "ownerUid": "system-admin"
+  },
+  {
+    "id": "std-wm2-jm2-1h",
+    "label": "W/m² to J/m² (Hourly Accumulation)",
+    "source": "W/m²",
+    "target": "J/m²",
+    "formula": "x * 3600",
+    "isShared": true,
+    "ownerUid": "system-admin"
+  },
+  {
+    "id": "std-jm2-mjm2",
+    "label": "J/m² to MJ/m²",
+    "source": "J/m²",
+    "target": "MJ/m²",
+    "formula": "x / 1000000",
+    "isShared": true,
+    "ownerUid": "system-admin"
+  }
+]
