@@ -1926,9 +1926,19 @@ app.post("/api/corrections/apply", identifyUser, largeJson, async (req, res) => 
           const srcPath = path.join(outDir, f.name);
           const destPath = path.join(correctedDir, f.name);
 
+          console.log(`[PIPELINE_FILE_GEN] RunId: ${runId}, File: ${f.name}`);
+          console.log(`[PIPELINE_FILE_GEN] Source: ${srcPath} (Exists: ${fs.existsSync(srcPath)})`);
+
           // Copy to permanent storage (skip if same name exists)
-          if (fs.existsSync(srcPath) && !fs.existsSync(destPath)) {
-            fs.copyFileSync(srcPath, destPath);
+          if (fs.existsSync(srcPath)) {
+            if (!fs.existsSync(destPath)) {
+              fs.copyFileSync(srcPath, destPath);
+              console.log(`[PIPELINE_FILE_GEN] Copied to Perm: ${destPath}`);
+            } else {
+              console.log(`[PIPELINE_FILE_GEN] Perm copy skipped (Already exists): ${destPath}`);
+            }
+          } else {
+            console.error(`[PIPELINE_FILE_GEN] ERROR: Source file NOT FOUND on disk!`);
           }
 
           return {
