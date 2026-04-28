@@ -1993,11 +1993,31 @@ app.post("/api/corrections/apply", identifyUser, largeJson, async (req, res) => 
           };
         });
 
+        // ── PERSIST AS JOB (FOR REQUESTS TAB) ──────────────────────────────
+        const jobId = `correction-${runId}`;
+        const jobLike = {
+          id: jobId,
+          uid: req.user.uid,
+          filename: `AtmoStream_Result_${runId.substring(0, 8)}.csv`,
+          outputFilename: files[0]?.name || `AtmoStream_Result_${runId.substring(0, 8)}.csv`,
+          status: "done",
+          timestamp: now(),
+          hasCsv: true,
+          csvSize: 1024 * 1024, 
+          mode: MODE,
+          runId: runId,
+          files: files.map(f => f.name)
+        };
+        markJob(jobId, jobLike);
+        persistJobSnapshot(jobId);
+        emitJobUpdate(jobId);
+
         res.json({
           success: true,
           runId,
           files,
-          message: `Pipeline generated ${files.length} file(s).`
+          jobId,
+          message: `AtmoStream Synthesis complete: ${files.length} file(s) generated.`
         });
 
         // Auto-cleanup temp run directory after 2 hours
@@ -2039,9 +2059,7 @@ app.get("/api/corrections/result/:runId/:filename", identifyUser, (req, res) => 
   const tempPath = path.join(userPaths.root, `run_${runId}`, "output", decodedName);
   if (fs.existsSync(tempPath)) {
     console.log(`[DOWNLOAD_SUCCESS] Temp Path: ${tempPath}`);
-    const encodedName = encodeURIComponent(decodedName).replace(/['()]/g, escape).replace(/\*/g, "%2A");
-    res.setHeader("Content-Disposition", `attachment; filename="${decodedName}"; filename*=UTF-8''${encodedName}`);
-    res.setHeader("Content-Type", "text/csv");
+    res.attachment(decodedName);
     return res.download(tempPath, decodedName);
   }
 
@@ -2049,9 +2067,7 @@ app.get("/api/corrections/result/:runId/:filename", identifyUser, (req, res) => 
   const permPath = path.join(userPaths.corrected, decodedName);
   if (fs.existsSync(permPath)) {
     console.log(`[DOWNLOAD_SUCCESS] Perm Path: ${permPath}`);
-    const encodedName = encodeURIComponent(decodedName).replace(/['()]/g, escape).replace(/\*/g, "%2A");
-    res.setHeader("Content-Disposition", `attachment; filename="${decodedName}"; filename*=UTF-8''${encodedName}`);
-    res.setHeader("Content-Type", "text/csv");
+    res.attachment(decodedName);
     return res.download(permPath, decodedName);
   }
 
