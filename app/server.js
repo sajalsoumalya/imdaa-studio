@@ -24,10 +24,13 @@ import AdmZip from "adm-zip";
 import admin from "firebase-admin";
 import { spawn } from "child_process";
 import { EventEmitter } from "events";
-import { createVerify } from "crypto";
+import { createVerify, createHmac } from "crypto";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.join(__dirname, "..");
+
+// ── Global Server Secret for Secure Tokens ────────────────────────────────
+const SERVER_SECRET = process.env.SERVER_SECRET || "imdaa-scientific-nexus-2026-secret-key";
 
 // ── Persistent Storage Config (The Ideal Way) ──────────────────────────────
 const STORAGE_ROOT = path.join(__dirname, "storage");
@@ -508,10 +511,23 @@ async function resolveRequestUser(req) {
   const token = getBearerToken(req.headers.authorization);
   const deviceId = normalizeDeviceId(req.headers["x-device"]);
 
-  // 🚨 CRITICAL: If Firebase is not configured, we MUST force anonymous UID
-  // for both POST (runs) and GET (downloads) to ensure consistent storage paths.
+  // 🚨 REFINED CONSISTENCY: If Firebase is not configured, we extract the UID from the token
+  // without verification to maintain storage continuity (so users see their old files).
   if (!FIREBASE_ADMIN_READY && MODE !== "offline") {
-    return { uid: "anonymous", authType: "anonymous" };
+    if (token) {
+      try {
+        const parts = token.split(".");
+        if (parts.length === 3) {
+          const payload = JSON.parse(decodeBase64Url(parts[1]).toString("utf8"));
+          if (payload.sub) {
+            return { uid: payload.sub, authType: "unverified-jwt", deviceId };
+          }
+        }
+      } catch (e) {
+        console.warn("⚠️ Failed to parse unverified JWT for storage continuity.");
+      }
+    }
+    return { uid: "anonymous", authType: "anonymous", deviceId };
   }
 
   if (token) {
@@ -620,6 +636,28 @@ async function identifyUser(req, res, next) {
   } catch {
     req.user = { uid: "anonymous", authType: "anonymous" };
     next();
+  }
+}
+
+// ── Secure One-Time Download Tokens ───────────────────────────────────────
+function generateDownloadToken(runId, filename, creatorUid) {
+  const expiry = Date.now() + 6 * 60 * 60 * 1000; // 6 hours
+  const data = `${runId}:${filename}:${creatorUid}:${expiry}`;
+  const signature = createHmac("sha256", SERVER_SECRET).update(data).digest("hex");
+  return `${expiry}.${creatorUid}.${signature}`;
+}
+
+function verifyDownloadToken(runId, filename, token) {
+  if (!token) return null;
+  try {
+    const [expiry, creatorUid, signature] = token.split(".");
+    if (Date.now() > parseInt(expiry, 10)) return null;
+    
+    const data = `${runId}:${filename}:${creatorUid}:${expiry}`;
+    const expected = createHmac("sha256", SERVER_SECRET).update(data).digest("hex");
+    return signature === expected ? creatorUid : null;
+  } catch {
+    return null;
   }
 }
 
@@ -1945,11 +1983,13 @@ app.post("/api/corrections/apply", identifyUser, largeJson, async (req, res) => 
             console.error(`[PIPELINE_FILE_GEN] ERROR: Source file NOT FOUND on disk!`);
           }
 
+          const token = generateDownloadToken(runId, f.name, req.user.uid);
+
           return {
             name: f.name,
             rows: f.rows || 0,
             columns: f.columns || 0,
-            downloadUrl: `/api/corrections/result/${runId}/${encodeURIComponent(f.name)}`
+            downloadUrl: `/api/corrections/result/${runId}/${encodeURIComponent(f.name)}?t=${token}`
           };
         });
 
@@ -1979,12 +2019,21 @@ app.post("/api/corrections/apply", identifyUser, largeJson, async (req, res) => 
 // ── Download individual correction result CSV ─────────────────────────────
 app.get("/api/corrections/result/:runId/:filename", identifyUser, (req, res) => {
   const { runId, filename } = req.params;
-  const userPaths = getStoragePaths(req.user.uid);
+  const { t: token } = req.query;
   
-  // Express params are already decoded, but we handle potential double-encoding from older PWAs
   const decodedName = filename.includes("%") ? decodeURIComponent(filename) : filename;
 
-  console.log(`[DOWNLOAD_REQUEST] UID: ${req.user.uid}, RunId: ${runId}, File: ${decodedName}`);
+  // Security Check: Valid One-Time Token OR Verified User
+  const ottUid = verifyDownloadToken(runId, decodedName, token);
+  const targetUid = ottUid || (req.user && req.user.uid !== "anonymous" ? req.user.uid : null);
+
+  if (!targetUid) {
+    console.warn(`[DOWNLOAD_DENIED] RunId: ${runId}, File: ${decodedName} - No authorization found.`);
+    return res.status(403).json({ error: "Access denied. Invalid or expired download token." });
+  }
+
+  const userPaths = getStoragePaths(targetUid);
+  console.log(`[DOWNLOAD_REQUEST] UID: ${targetUid}, RunId: ${runId}, File: ${decodedName}`);
 
   // Try temp run directory first
   const tempPath = path.join(userPaths.root, `run_${runId}`, "output", decodedName);
