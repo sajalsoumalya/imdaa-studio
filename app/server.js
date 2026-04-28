@@ -508,6 +508,12 @@ async function resolveRequestUser(req) {
   const token = getBearerToken(req.headers.authorization);
   const deviceId = normalizeDeviceId(req.headers["x-device"]);
 
+  // 🚨 CRITICAL: If Firebase is not configured, we MUST force anonymous UID
+  // for both POST (runs) and GET (downloads) to ensure consistent storage paths.
+  if (!FIREBASE_ADMIN_READY && MODE !== "offline") {
+    return { uid: "anonymous", authType: "anonymous" };
+  }
+
   if (token) {
     const user = await verifyFirebaseToken(token);
     user.deviceId = deviceId;
@@ -544,12 +550,6 @@ async function resolveRequestUser(req) {
       email: null,
       authType: "anonymous",
     };
-  }
-
-  if (!FIREBASE_ADMIN_READY && MODE !== "offline") {
-    // If Firebase is not configured, we treat everyone as anonymous for consistent storage paths.
-    // This prevents the 'MkSVcb...' vs 'anonymous' path mismatch.
-    return { uid: "anonymous", authType: "anonymous" };
   }
 
   if (MODE === "offline") {
