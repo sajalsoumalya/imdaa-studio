@@ -643,28 +643,29 @@
             }).join("");
         }
         
-        window.downloadScientificResult = async (url, filename) => {
-            try {
-                toast(`Downloading ${filename}...`, "info");
-                const res = await fetch(url);
-                if (!res.ok) throw new Error("Download failed.");
-                const blob = await res.blob();
-                const localUrl = URL.createObjectURL(blob);
-                const a = document.createElement("a");
-                a.href = localUrl;
-                a.download = filename;
-                document.body.appendChild(a);
-                a.click();
-                document.body.removeChild(a);
-                URL.revokeObjectURL(localUrl);
-            } catch (err) {
-                toast("Download failed. Opening in new tab as fallback...", "warning");
-                window.open(url, "_blank");
-            }
-        };
-
         window.toast?.(`AtmoStream Synthesis complete: ${result.files.length} file(s) ready`, "success");
     }
+
+    window.downloadScientificResult = async (url, filename) => {
+        try {
+            window.toast?.(`Downloading ${filename}...`, "info");
+            const res = await window.apiFetch(url);
+            if (!res.ok) throw new Error("Download failed.");
+            const blob = await res.blob();
+            const localUrl = URL.createObjectURL(blob);
+            const a = document.createElement("a");
+            a.href = localUrl;
+            a.download = filename;
+            document.body.appendChild(a);
+            a.click();
+            document.body.removeChild(a);
+            URL.revokeObjectURL(localUrl);
+        } catch (err) {
+            console.error("Download failed:", err);
+            window.toast?.("Download failed. Opening in new tab as fallback...", "warning");
+            window.open(url, "_blank");
+        }
+    };
 
     function processLocalCorrection(colIdx, cfg, freq) {
         return originalCSVData.map((row, rIdx) => {
