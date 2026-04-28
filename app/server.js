@@ -1539,6 +1539,8 @@ app.get(["/api/download/:jobId", "/api/download/:jobId/:filename"], requireAuth,
     downloadName = `${jobId}.csv`;
   }
 
+  res.setHeader("Access-Control-Expose-Headers", "Content-Disposition");
+  res.attachment(downloadName);
   res.download(targetPath, downloadName, (err) => {
     if (err && !res.headersSent) {
       res.status(500).json({ error: "Download failed." });
@@ -2054,6 +2056,8 @@ app.get("/api/corrections/result/:runId/:filename", identifyUser, (req, res) => 
 
   const userPaths = getStoragePaths(targetUid);
   console.log(`[DOWNLOAD_REQUEST] UID: ${targetUid}, RunId: ${runId}, File: ${decodedName}`);
+
+  res.setHeader("Access-Control-Expose-Headers", "Content-Disposition");
 
   // Try temp run directory first
   const tempPath = path.join(userPaths.root, `run_${runId}`, "output", decodedName);

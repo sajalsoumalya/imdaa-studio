@@ -501,6 +501,7 @@
     async function applyCorrectionToSingle(colIdx) {
         const idx = parseInt(colIdx);
         const cfg = variableConfigs[colIdx];
+        
         const statusEl = correctionGrid.querySelector(`.processing-status[data-col="${colIdx}"]`);
         const resultLinks = correctionGrid.querySelector(`.result-links[data-col="${colIdx}"]`);
         const btn = correctionGrid.querySelector(`.btn-apply-single[data-col="${colIdx}"]`);
@@ -564,7 +565,7 @@
                 const resultLinks = correctionGrid.querySelector(`.result-links[data-col="${colIdx}"]`);
                 if (resultLinks) {
                     resultLinks.innerHTML = (result.files || []).map(f => `
-                        <a href="javascript:void(0)" onclick="downloadScientificResult('${f.downloadUrl}', '${f.name}')" 
+                        <a href="javascript:void(0)" onclick="atmoDownload('${f.downloadUrl}', '${f.name}')" 
                            class="download-link" style="color:var(--green); text-decoration:none; display:flex; align-items:center; gap:8px; font-size:0.65rem; background:hsla(145,100%,50%,0.08); padding:8px 12px; border-radius:6px; border:1px solid hsla(145,100%,50%,0.15); transition:all 0.2s ease;">
                             <span style="font-size:1.1rem;">📄</span>
                             <div style="display:flex; flex-direction:column; gap:2px;">
@@ -608,7 +609,29 @@
     }
 
     // ── Results Dashboard ─────────────────────────────────────────────────
-    function showResultsDashboard(result) {
+    window.atmoDownload = async (url, filename) => {
+    try {
+        window.toast?.(`Preparing ${filename}...`, "info");
+        const res = await window.apiFetch(url);
+        if (!res.ok) throw new Error("Download failed.");
+        const blob = await res.blob();
+        const localUrl = URL.createObjectURL(blob);
+        const a = document.createElement("a");
+        a.href = localUrl;
+        a.download = filename;
+        document.body.appendChild(a);
+        a.click();
+        document.body.removeChild(a);
+        URL.revokeObjectURL(localUrl);
+        window.toast?.(`Download started: ${filename}`, "success");
+    } catch (err) {
+        console.error("AtmoDownload failed:", err);
+        window.toast?.("Download failed. Opening in tab...", "warning");
+        window.open(url, "_blank");
+    }
+};
+
+function showResultsDashboard(result) {
         // Navigate wizard to step 3
         if (unitWizard) unitWizard.goTo(2);
 
@@ -635,7 +658,7 @@
                             ${f.rows} rows · ${f.columns} columns
                         </div>
                     </div>
-                    <a href="javascript:void(0)" onclick="downloadScientificResult('${f.downloadUrl}', '${f.name}')" 
+                    <a href="javascript:void(0)" onclick="atmoDownload('${f.downloadUrl}', '${f.name}')" 
                        class="btn btn-primary btn-sm" style="padding:6px 14px; font-size:0.65rem; text-decoration:none; display:flex; align-items:center; gap:4px;">
                         💾 Download
                     </a>
