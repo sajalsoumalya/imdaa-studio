@@ -36,23 +36,24 @@ services:
 
     labels:
       - "traefik.enable=true"
-      - "traefik.http.routers.imdaa.rule=Host(`mynetcdf.soumalya.in`)"
-      - "traefik.http.routers.imdaa.entrypoints=https"
-      - "traefik.http.routers.imdaa.tls=true"
-      - "traefik.http.routers.imdaa.tls.certresolver=letsencrypt"
-      - "traefik.http.routers.imdaa.service=imdaa"
-      - "traefik.http.services.imdaa.loadbalancer.server.port=3000"
+      - "traefik.http.routers.api.rule=Host(`mynetcdf.soumalya.in`)"
+      - "traefik.http.routers.api.entrypoints=https"
+      - "traefik.http.routers.api.tls=true"
+      - "traefik.http.routers.api.tls.certresolver=letsencrypt"
+      - "traefik.http.routers.api.service=api"
+      - "traefik.http.services.api.loadbalancer.server.port=3000"
+      - "traefik.docker.network=coolify"
       
       # 🔥 Unlimited upload size (~100GB)
-      - "traefik.http.routers.imdaa.middlewares=imdaa-limit"
-      - "traefik.http.middlewares.imdaa-limit.buffering.maxRequestBodyBytes=100000000000"
-      - "traefik.http.middlewares.imdaa-limit.buffering.memRequestBodyBytes=0"
-      - "traefik.http.middlewares.imdaa-limit.buffering.maxDuration=7200"
+      - "traefik.http.routers.api.middlewares=api-limit"
+      - "traefik.http.middlewares.api-limit.buffering.maxRequestBodyBytes=100000000000"
+      - "traefik.http.middlewares.api-limit.buffering.memRequestBodyBytes=0"
+      - "traefik.http.middlewares.api-limit.buffering.maxDuration=7200"
 
       # 🚀 Real-time Telemetry Optimization
-      - "traefik.http.services.imdaa.loadbalancer.responseForwarding.flushInterval=100ms"
-      - "traefik.http.services.imdaa.loadbalancer.sticky.cookie=true"
-      - "traefik.http.services.imdaa.loadbalancer.sticky.cookie.name=imdaa_session"
+      - "traefik.http.services.api.loadbalancer.responseForwarding.flushInterval=100ms"
+      - "traefik.http.services.api.loadbalancer.sticky.cookie=true"
+      - "traefik.http.services.api.loadbalancer.sticky.cookie.name=imdaa_session"
 
 networks:
   coolify:
