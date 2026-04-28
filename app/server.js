@@ -321,7 +321,57 @@ function loadSettings() {
   }
 }
 
+function bootstrapScientificModules(creatorUid = "system-admin") {
+  try {
+    const correctionRoot = path.join(ROOT, "correction");
+    if (!fs.existsSync(correctionRoot)) {
+      console.warn("⚠️  Scientific correction directory not found at:", correctionRoot);
+      return;
+    }
+
+    const pipelines = fs.readdirSync(correctionRoot).filter(f => {
+      try { return fs.statSync(path.join(correctionRoot, f)).isDirectory(); } catch { return false; }
+    });
+    
+    let addedCount = 0;
+    for (const pipeline of pipelines) {
+      const pPath = path.join(correctionRoot, pipeline);
+      const files = fs.readdirSync(pPath);
+      const pyFile = files.find(f => f.endsWith(".py"));
+      const mdFile = files.find(f => f.endsWith(".md"));
+
+      if (pyFile) {
+        const moduleId = pipeline.toLowerCase().replace(/_pipeline$/, "");
+        const moduleLabel = pipeline.replace(/_/g, " ");
+        
+        const existing = sysSettings.corrections.find(c => c.id === moduleId);
+        if (!existing) {
+          sysSettings.corrections.push({
+            id: moduleId,
+            label: moduleLabel,
+            ownerUid: creatorUid,
+            isShared: true,
+            script: { name: pyFile, internalName: path.join(pipeline, pyFile) },
+            theory: mdFile ? { name: mdFile, internalName: path.join(pipeline, mdFile) } : null,
+            hasScript: true,
+            hasTheory: !!mdFile,
+            timestamp: Date.now()
+          });
+          addedCount++;
+        }
+      }
+    }
+    if (addedCount > 0) {
+      console.log(`✅ Bootstrapped ${addedCount} new scientific modules.`);
+      saveSettings();
+    }
+  } catch (err) {
+    console.error("❌ Failed to bootstrap scientific modules:", err.message);
+  }
+}
+
 const sysSettings = loadSettings();
+bootstrapScientificModules();
 
 function saveSettings() {
   try {
@@ -1809,44 +1859,8 @@ const largeJson = express.json({ limit: "5000mb" });
 
 app.post("/api/admin/bootstrap-modules", identifyUser, async (req, res) => {
   try {
-    const correctionRoot = path.join(process.cwd(), "correction");
-    if (!fs.existsSync(correctionRoot)) return res.status(404).json({ error: "Correction directory not found." });
-
-    const pipelines = fs.readdirSync(correctionRoot).filter(f => fs.statSync(path.join(correctionRoot, f)).isDirectory());
-    const registered = [];
-
-    for (const pipeline of pipelines) {
-      const pPath = path.join(correctionRoot, pipeline);
-      const files = fs.readdirSync(pPath);
-      const pyFile = files.find(f => f.endsWith(".py"));
-      const mdFile = files.find(f => f.endsWith(".md"));
-
-      if (pyFile) {
-        const moduleId = pipeline.toLowerCase().replace(/_pipeline$/, "");
-        const moduleLabel = pipeline.replace(/_/g, " ");
-        
-        // Register in local settings
-        const existing = sysSettings.corrections.find(c => c.id === moduleId);
-        if (!existing) {
-          const newModule = {
-            id: moduleId,
-            label: moduleLabel,
-            ownerUid: req.user.uid,
-            isShared: true,
-            script: { name: pyFile, internalName: path.join(pipeline, pyFile) },
-            theory: mdFile ? { name: mdFile, internalName: path.join(pipeline, mdFile) } : null,
-            hasScript: true,
-            hasTheory: !!mdFile,
-            timestamp: Date.now()
-          };
-          sysSettings.corrections.push(newModule);
-          registered.push(moduleId);
-        }
-      }
-    }
-
-    saveSettings();
-    res.json({ message: "Bootstrap successful", registered });
+    bootstrapScientificModules(req.user.uid);
+    res.json({ message: "Bootstrap successful", registered: sysSettings.corrections.map(c => c.id) });
   } catch (err) {
     res.status(500).json({ error: err.message });
   }
