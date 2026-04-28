@@ -1720,6 +1720,11 @@ app.post("/api/settings/modules", requireAuth, (req, res, next) => {
   res.json({ ok: true, module: metadata });
 });
 
+// ── Modules List ──
+
+
+// ── Modules List ──
+
 app.get("/api/settings/modules", identifyUser, async (req, res) => {
   const user = req.user;
   let modules = [];
@@ -1745,30 +1750,6 @@ app.get("/api/settings/modules", identifyUser, async (req, res) => {
 
   res.json({ ok: true, modules });
 });
-
-app.delete("/api/settings/modules/:id", requireAuth, async (req, res) => {
-  const { id } = req.params;
-  const user = req.user;
-  if (db) {
-    try {
-      const docRef = db.collection("imdaa_modules").doc(id);
-      const doc = await docRef.get();
-      if (!doc.exists) return res.status(404).json({ error: "Not found" });
-      const meta = doc.data();
-      if (meta.ownerUid !== user.uid) return res.status(403).json({ error: "FORBIDDEN" });
-      const targetDir = meta.isShared ? path.join(GLOBAL_DIR, "modules") : getStoragePaths(user.uid).corrected;
-      deleteIfExists(path.join(targetDir, meta.script.internalName));
-      if (meta.theory) deleteIfExists(path.join(targetDir, meta.theory.internalName));
-      await docRef.delete();
-      res.json({ ok: true });
-    } catch (err) {
-      res.status(500).json({ error: "Delete failed" });
-    }
-  } else {
-    res.status(501).json({ error: "Requires online mode" });
-  }
-});
-
 
 // ── Theory Retrieval ──
 
@@ -1805,32 +1786,6 @@ app.get("/api/settings/theory/:id", identifyUser, async (req, res) => {
   } catch (err) {
     res.status(500).json({ error: "Theory retrieval failed." });
   }
-});
-
-app.get("/api/settings/modules", identifyUser, async (req, res) => {
-  const user = req.user;
-  let modules = [];
-
-  if (db) {
-    try {
-      const sSnap = await db.collection("imdaa_modules").where("isShared", "==", true).get();
-      const pSnap = await db.collection("imdaa_modules").where("ownerUid", "==", user.uid).where("isShared", "==", false).get();
-      sSnap.forEach(d => modules.push(d.data()));
-      pSnap.forEach(d => modules.push(d.data()));
-    } catch (err) {
-      console.warn("Firebase modules fetch failed", err.message);
-    }
-  }
-
-  // Merge local corrections as fallback (dedup by id)
-  const fbIds = new Set(modules.map(m => m.id));
-  (sysSettings.corrections || []).forEach(c => {
-    if (!fbIds.has(c.id) && (c.isShared || c.ownerUid === user.uid)) {
-      modules.push(c);
-    }
-  });
-
-  res.json({ ok: true, modules });
 });
 
 app.delete("/api/settings/modules/:id", requireAuth, async (req, res) => {
