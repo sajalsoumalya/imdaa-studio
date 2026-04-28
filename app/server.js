@@ -1332,7 +1332,7 @@ app.post("/api/convert/:jobId", requireAuth, async (req, res) => {
   void runConvert(
     jobId,
     variants,
-    outputPath,
+    finalOutputPath,
     req.body.threads,
     req.body.spatialFilters,
     req.body.distanceThreshold

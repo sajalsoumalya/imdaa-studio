@@ -338,6 +338,10 @@ function removeJobFromStore(id) {
 }
 
 function refreshJobViews() {
+  // Skip re-render if a confirmation modal is open (prevents dismiss)
+  const modal = document.getElementById("modalOverlay");
+  if (modal && !modal.classList.contains("hidden")) return;
+
   renderDashboard(dashboardJobs);
   updateTrackBanner(dashboardJobs);
   renderFileManager();
@@ -1002,7 +1006,13 @@ btnConvert.addEventListener("click", async () => {
         distanceThreshold: parseInt(document.getElementById("inputThreshold")?.value || 50)
       })
     });
-    if (!res.ok) throw new Error((await res.json()).error || "Convert request failed.");
+    if (!res.ok) {
+      const errData = await res.json().catch(() => ({}));
+      if (res.status === 409 && errData.error === "FILE_EXISTS") {
+        throw new Error(`⚠️ A file named "${outputName}" already exists in your processed directory. Please choose a different output name.`);
+      }
+      throw new Error(errData.error || errData.message || "Convert request failed.");
+    }
     const payload = await res.json().catch(() => ({}));
     if (payload.job) upsertJob(payload.job);
 
@@ -1236,15 +1246,16 @@ window.controlJob = async (id, cmd) => {
 };
 
 window.deleteJob = async (id) => {
-  if (!confirm("Delete this job and its files?")) return;
-  try {
-    const res = await apiFetch(`/api/job/${id}`, { method: "DELETE" });
-    if (!res.ok) throw new Error((await res.json()).error || "Delete failed.");
-    removeJobFromStore(id);
-    toast("Job deleted.", "info");
-  } catch (err) {
-    toast(err.message, "error");
-  }
+  showConfirm("Delete this job and its files?", async () => {
+    try {
+      const res = await apiFetch(`/api/job/${id}`, { method: "DELETE" });
+      if (!res.ok) throw new Error((await res.json()).error || "Delete failed.");
+      removeJobFromStore(id);
+      toast("Job deleted.", "info");
+    } catch (err) {
+      toast(err.message, "error");
+    }
+  });
 };
 
 window.downloadJob = async (id) => {

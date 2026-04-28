@@ -1,7 +1,8 @@
 /**
  * IMDAA System Control (Settings) Module
  * ======================================
- * Manages the unit conversion registry and scientific modules.
+ * Manages the unit conversion registry and scientific modules
+ * with researcher-centric sharing and ownership controls.
  */
 
 (function() {
@@ -25,33 +26,60 @@
     const inUnitFormula = $("inUnitFormula");
     const inUnitSource  = $("inUnitSource");
     const inUnitTarget  = $("inUnitTarget");
+    const inUnitShared  = $("inUnitShared");
     const btnAddUnit    = $("btnAddUnit");
     const listUnits     = $("listUnits");
+
+    // Get current user UID for ownership comparison
+    function getCurrentUid() {
+        try {
+            return firebase?.auth?.()?.currentUser?.uid || null;
+        } catch { return null; }
+    }
 
     async function fetchSettings() {
         try {
             const res = await window.apiFetch("/api/settings");
             const data = await res.json();
-            renderUnits(data.settings.units || []);
-            renderCorrections(data.settings.corrections || []);
+            renderUnits(data.settings?.units || []);
             
             // Broadcast to unit-converter if it's listening
             window.dispatchEvent(new CustomEvent("settingsUpdated", { detail: data.settings }));
         } catch (err) { console.error("Fetch settings failed:", err); }
+
+        // Fetch modules separately from Firebase-backed endpoint
+        try {
+            const mRes = await window.apiFetch("/api/settings/modules");
+            const mData = await mRes.json();
+            renderModules(mData.modules || []);
+        } catch (err) { console.warn("Fetch modules failed:", err); }
     }
 
     function renderUnits(units) {
-        listUnits.innerHTML = units.map(u => `
+        const myUid = getCurrentUid();
+        listUnits.innerHTML = units.map(u => {
+            const isOwner = !u.ownerUid || u.ownerUid === myUid;
+            const scopeBadge = u.isShared 
+                ? '<span class="badge badge-blue" style="font-size:0.6rem;">🌐 SHARED</span>'
+                : '<span class="badge" style="font-size:0.6rem; background:rgba(255,255,255,0.05); color:var(--fg-dark);">🔒 PRIVATE</span>';
+            const ownerTag = u.isShared && isOwner 
+                ? ' <span style="font-size:0.55rem; color:var(--cyan);">YOURS</span>' : '';
+            
+            return `
             <tr>
                 <td>${u.label}</td>
                 <td><span class="badge badge-blue">${u.source}</span></td>
                 <td><span class="badge badge-green">${u.target}</span></td>
                 <td><code>${u.formula}</code></td>
+                <td>${scopeBadge}${ownerTag}</td>
                 <td>
-                    <button class="btn btn-ghost btn-sm" onclick="deleteUnit('${u.id}')" style="color:var(--red);">✕</button>
+                    ${isOwner 
+                        ? `<button class="btn btn-ghost btn-sm" onclick="deleteUnit('${u.id}')" style="color:var(--red);">✕</button>`
+                        : `<span style="font-size:0.55rem; color:var(--fg-dark);">READ-ONLY</span>`
+                    }
                 </td>
-            </tr>
-        `).join("");
+            </tr>`;
+        }).join("");
     }
 
     btnAddUnit.addEventListener("click", async () => {
@@ -59,7 +87,8 @@
             label: inUnitLabel.value.trim(),
             formula: inUnitFormula.value.trim(),
             source: inUnitSource.value.trim(),
-            target: inUnitTarget.value.trim()
+            target: inUnitTarget.value.trim(),
+            isShared: inUnitShared?.checked || false
         };
         if (!body.label || !body.formula || !body.source || !body.target) return alert("Fill all fields.");
 
@@ -71,8 +100,9 @@
             });
             if (res.ok) {
                 inUnitLabel.value = ""; inUnitFormula.value = ""; inUnitSource.value = ""; inUnitTarget.value = "";
+                if (inUnitShared) inUnitShared.checked = false;
                 fetchSettings();
-                window.toast?.("Unit added successfully!", "success");
+                window.toast?.(`Unit added${body.isShared ? " (shared with community)" : ""}!`, "success");
             }
         } catch (err) { alert(err.message); }
     });
@@ -81,43 +111,66 @@
         if (!confirm("Remove this unit conversion?")) return;
         try {
             const res = await window.apiFetch(`/api/settings/units/${id}`, { method: "DELETE" });
-            if (res.ok) fetchSettings();
+            if (res.ok) {
+                fetchSettings();
+                window.toast?.("Unit removed.", "success");
+            } else if (res.status === 403) {
+                window.toast?.("⛔ Only the original contributor can delete shared units.", "error");
+            }
         } catch (err) { alert(err.message); }
     };
 
     // ── Correction Modules ───────────────────────────────────────────────────
-    const inCorrLabel    = $("inCorrLabel");
-    const inCorrScript   = $("inCorrScript");
-    const inCorrTheory   = $("inCorrTheory");
+    const inCorrLabel     = $("inCorrLabel");
+    const inCorrScript    = $("inCorrScript");
+    const inCorrTheory    = $("inCorrTheory");
+    const inCorrShared    = $("inCorrShared");
     const btnUploadModule = $("btnUploadModule");
     const listCorrections = $("listCorrections");
 
-    function renderCorrections(modules) {
-        listCorrections.innerHTML = modules.map(m => `
+    function renderModules(modules) {
+        const myUid = getCurrentUid();
+        listCorrections.innerHTML = modules.map(m => {
+            const isOwner = !m.ownerUid || m.ownerUid === myUid;
+            const scopeBadge = m.isShared
+                ? '<span class="badge badge-blue" style="font-size:0.6rem;">🌐 SHARED</span>'
+                : '<span class="badge" style="font-size:0.6rem; background:rgba(255,255,255,0.05); color:var(--fg-dark);">🔒 PRIVATE</span>';
+            const ownerTag = isOwner 
+                ? '<span style="font-size:0.55rem; color:var(--cyan); margin-left:4px;">YOURS</span>' : '';
+
+            return `
             <div class="card" style="padding: 16px; border: 1px solid var(--border); display:flex; flex-direction:column; gap:12px;">
                 <div style="display:flex; justify-content:space-between; align-items:center;">
                     <b style="font-size:0.8rem; color:var(--yellow);">${m.label}</b>
-                    <button class="btn btn-ghost btn-sm" onclick="deleteModule('${m.id}')" style="color:var(--red);">✕</button>
+                    ${isOwner 
+                        ? `<button class="btn btn-ghost btn-sm" onclick="deleteModule('${m.id}')" style="color:var(--red);">✕</button>`
+                        : `<span style="font-size:0.55rem; color:var(--fg-dark);">READ-ONLY</span>`
+                    }
                 </div>
-                <div style="display:flex; gap:8px;">
-                    ${m.hasScript ? '<span class="badge badge-blue">PYTHON</span>' : ''}
-                    ${m.hasTheory ? '<span class="badge badge-orange">THEORY</span>' : ''}
+                <div style="display:flex; gap:8px; flex-wrap:wrap;">
+                    ${m.script ? '<span class="badge badge-blue">PYTHON</span>' : ''}
+                    ${m.theory ? '<span class="badge badge-orange">THEORY</span>' : ''}
+                    ${scopeBadge}${ownerTag}
                 </div>
-                <div style="font-size:0.65rem; color:var(--fg-dark);">ID: ${m.id.slice(0,8)}...</div>
-            </div>
-        `).join("");
+                ${m.script?.originalName ? `<div style="font-size:0.6rem; color:var(--fg-dark);">📄 ${m.script.originalName}</div>` : ''}
+                <div style="font-size:0.6rem; color:var(--fg-dark);">ID: ${m.id?.slice(0,8) || '?'}...</div>
+            </div>`;
+        }).join("");
     }
 
     btnUploadModule.addEventListener("click", async () => {
         const label = inCorrLabel.value.trim();
         const script = inCorrScript.files[0];
         const theory = inCorrTheory.files[0];
+        const isShared = inCorrShared?.checked || false;
 
         if (!label) return alert("Label is required.");
         if (!script && !theory) return alert("Upload at least one file (Python or MD).");
 
         const formData = new FormData();
+        // IMPORTANT: isShared MUST be appended BEFORE file fields for multer to read it
         formData.append("label", label);
+        formData.append("isShared", isShared.toString());
         if (script) formData.append("script", script);
         if (theory) formData.append("theory", theory);
 
@@ -125,7 +178,6 @@
         btnUploadModule.textContent = "⌛ UPLOADING...";
 
         try {
-            // Using window.apiFetch which handles the Auth Bearer token automatically
             const res = await window.apiFetch("/api/settings/modules", {
                 method: "POST",
                 body: formData
@@ -133,8 +185,9 @@
 
             if (res.ok) {
                 inCorrLabel.value = ""; inCorrScript.value = ""; inCorrTheory.value = "";
+                if (inCorrShared) inCorrShared.checked = false;
                 fetchSettings();
-                window.toast?.("Scientific module uploaded!", "success");
+                window.toast?.(`Module uploaded${isShared ? " to global library" : ""}!`, "success");
             } else {
                 const err = await res.json();
                 alert(err.error || "Upload failed.");
@@ -154,7 +207,15 @@
         if (!confirm("Delete this module and associated files?")) return;
         try {
             const res = await window.apiFetch(`/api/settings/modules/${id}`, { method: "DELETE" });
-            if (res.ok) fetchSettings();
+            if (res.ok) {
+                fetchSettings();
+                window.toast?.("Module deleted.", "success");
+            } else if (res.status === 403) {
+                window.toast?.("⛔ Only the original contributor can delete shared modules.", "error");
+            } else {
+                const err = await res.json().catch(() => ({}));
+                alert(err.error || "Delete failed.");
+            }
         } catch (err) { alert(err.message); }
     };
 
