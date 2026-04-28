@@ -384,10 +384,8 @@
                     <div style="display:flex; justify-content:space-between; align-items:center; border-top:1px solid var(--border); padding-top:16px;">
                         <div style="display:flex; flex-direction:column; gap:4px;">
                             <span class="processing-status" data-col="${idx}" style="font-size:0.55rem; font-weight:800; color:var(--text-3); letter-spacing:1px;">READY_FOR_PIPELINE</span>
-                            <div class="result-link hidden" data-col="${idx}" style="font-size:0.65rem;">
-                                <a href="#" class="download-link" style="color:var(--green); text-decoration:none; display:flex; align-items:center; gap:4px;">
-                                    📥 DOWNLOAD_LATEST
-                                </a>
+                            <div class="result-links hidden" data-col="${idx}" style="display:flex; flex-direction:column; gap:6px; margin-top:8px;">
+                                <!-- Links populated here -->
                             </div>
                         </div>
                         <button class="btn btn-primary btn-sm btn-apply-single" data-col="${idx}" style="padding: 6px 16px; font-size:0.65rem; border-radius:4px;">
@@ -485,9 +483,26 @@
                 }
 
                 const result = await res.json();
+                
+                // Show in Global Dashboard
                 showResultsDashboard(result);
 
-                statusEl.textContent = "✅ COMPLETED";
+                // Show in local Card Footer
+                const resultLinks = correctionGrid.querySelector(`.result-links[data-col="${colIdx}"]`);
+                if (resultLinks) {
+                    resultLinks.innerHTML = (result.files || []).map(f => `
+                        <a href="${f.downloadUrl}" download="${f.name}" class="download-link" style="color:var(--green); text-decoration:none; display:flex; align-items:center; gap:6px; font-size:0.65rem; background:hsla(145,100%,50%,0.05); padding:4px 8px; border-radius:4px; border:1px solid hsla(145,100%,50%,0.1);">
+                            <span style="font-size:0.8rem;">📄</span>
+                            <div style="display:flex; flex-direction:column;">
+                                <span style="font-weight:700;">${f.name}</span>
+                                <span style="font-size:0.55rem; opacity:0.7;">${f.rows} rows · ${f.columns} cols</span>
+                            </div>
+                        </a>
+                    `).join("");
+                    resultLinks.classList.remove("hidden");
+                }
+
+                statusEl.textContent = "✅ PIPELINE_SUCCESS";
                 statusEl.style.color = "var(--green)";
 
             } else {

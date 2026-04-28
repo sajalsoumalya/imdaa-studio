@@ -1631,83 +1631,6 @@ app.delete("/api/settings/units/:id", requireAuth, async (req, res) => {
   res.json({ ok: true });
 });
 
-// ── Settings API ──────────────────────────────────────────────────────────
-app.get("/api/settings", identifyUser, async (req, res) => {
-  const user = req.user;
-  let registry = { units: [...sysSettings.units] };
-
-  if (db) {
-    try {
-      const snap = await db.collection("imdaa_settings").doc("registry").get();
-      if (snap.exists) {
-        const cloudUnits = snap.data().units || [];
-        registry.units = cloudUnits.filter(u => u.isShared || u.ownerUid === user.uid);
-      }
-    } catch (err) {
-      console.warn("Firebase sync failed, using local:", err.message);
-    }
-  }
-  // Include corrections from local settings
-  let corrections = [...(sysSettings.corrections || [])];
-
-  res.json({ ok: true, settings: { ...registry, corrections } });
-});
-
-app.post("/api/settings/units", requireAuth, async (req, res) => {
-  const { label, source, target, formula, isShared } = req.body;
-  const id = uuidv4();
-  const newUnit = { 
-    id, label, source, target, formula, 
-    isShared: !!isShared, 
-    ownerUid: req.user.uid,
-    createdAt: now() 
-  };
-
-  sysSettings.units.push(newUnit);
-  saveSettings();
-
-  if (db) {
-    try {
-      const docRef = db.collection("imdaa_settings").doc("registry");
-      await db.runTransaction(async (t) => {
-        const doc = await t.get(docRef);
-        let units = doc.exists ? (doc.data().units || []) : [];
-        units.push(newUnit);
-        t.set(docRef, { units }, { merge: true });
-      });
-    } catch (err) {
-      console.error("Firebase unit sync failed:", err.message);
-    }
-  }
-  res.json({ ok: true, unit: newUnit });
-});
-
-app.delete("/api/settings/units/:id", requireAuth, async (req, res) => {
-  const { id } = req.params;
-  const user = req.user;
-  if (db) {
-    try {
-      const docRef = db.collection("imdaa_settings").doc("registry");
-      const doc = await docRef.get();
-      if (doc.exists) {
-        let units = doc.data().units || [];
-        const unit = units.find(u => u.id === id);
-        if (unit && unit.ownerUid !== user.uid) return res.status(403).json({ error: "FORBIDDEN" });
-        const filtered = units.filter(u => u.id !== id);
-        await docRef.set({ units: filtered }, { merge: true });
-        sysSettings.units = filtered;
-        saveSettings();
-      }
-    } catch (err) {
-      return res.status(500).json({ error: "Firebase sync failed" });
-    }
-  } else {
-    sysSettings.units = sysSettings.units.filter(u => u.id !== id);
-    saveSettings();
-  }
-  res.json({ ok: true });
-});
-
 // ── Module Storage ────────────────────────────────────────────────────────
 const moduleStorage = multerPkg.diskStorage({
   destination: async (req, _file, cb) => {
@@ -1851,6 +1774,57 @@ app.get("/api/settings/theory/:id", identifyUser, async (req, res) => {
     res.sendFile(p);
   } catch (err) {
     res.status(500).json({ error: "Theory retrieval failed." });
+  }
+});
+
+app.get("/api/settings/modules", identifyUser, async (req, res) => {
+  const user = req.user;
+  let modules = [];
+
+  if (db) {
+    try {
+      const sSnap = await db.collection("imdaa_modules").where("isShared", "==", true).get();
+      const pSnap = await db.collection("imdaa_modules").where("ownerUid", "==", user.uid).where("isShared", "==", false).get();
+      sSnap.forEach(d => modules.push(d.data()));
+      pSnap.forEach(d => modules.push(d.data()));
+    } catch (err) {
+      console.warn("Firebase modules fetch failed", err.message);
+    }
+  }
+
+  // Merge local corrections as fallback (dedup by id)
+  const fbIds = new Set(modules.map(m => m.id));
+  (sysSettings.corrections || []).forEach(c => {
+    if (!fbIds.has(c.id) && (c.isShared || c.ownerUid === user.uid)) {
+      modules.push(c);
+    }
+  });
+
+  res.json({ ok: true, modules });
+});
+
+app.delete("/api/settings/modules/:id", requireAuth, async (req, res) => {
+  const { id } = req.params;
+  const user = req.user;
+
+  try {
+    // Delete from Firebase if exists
+    if (db) {
+      const doc = await db.collection("imdaa_modules").doc(id).get();
+      if (doc.exists) {
+        if (doc.data().ownerUid !== user.uid) {
+          return res.status(403).json({ error: "FORBIDDEN" });
+        }
+        await db.collection("imdaa_modules").doc(id).delete();
+      }
+    }
+    
+    // Delete from local
+    sysSettings.corrections = (sysSettings.corrections || []).filter(c => c.id !== id);
+    saveSettings();
+    res.json({ ok: true });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
   }
 });
 
