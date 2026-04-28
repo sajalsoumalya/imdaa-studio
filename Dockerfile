@@ -19,6 +19,8 @@ RUN cd app && npm install --production
 COPY app/ ./app/
 COPY pwa/ ./pwa/
 COPY python/ ./python/
+COPY correction/ ./correction/
+COPY units.json ./
 
 RUN mkdir -p app/uploads app/outputs
 
