@@ -93,6 +93,21 @@ def apply_correction(df, frequency="hourly", aggregations=None, output_prefix="O
         temporal = agg_config.get("temporal", "daily")
         types = agg_config.get("types", ["max", "min", "avg"])
         
+        if temporal == "none":
+            # Just return the pivoted data as-is (Original resolution)
+            filename = f"{output_prefix}_Original.csv"
+            resampled = ts_pivot.copy()
+            
+            if not transpose:
+                resampled = resampled.reset_index().melt(id_vars="time", var_name="loc_id", value_name=target_var)
+                try:
+                    resampled[['lat', 'lon']] = resampled['loc_id'].str.split('_', expand=True).astype(float)
+                    resampled = resampled.drop(columns=['loc_id'])
+                except: pass
+            
+            results[filename] = resampled
+            continue
+
         resample_rule = RESAMPLE_MAP.get(temporal, "D")
         
         for agg_type in types:

@@ -396,6 +396,22 @@
                                 <label style="font-size:0.65rem; font-weight:800; color:var(--yellow); cursor:pointer;">🔄 TRANSPOSE_FORMAT (Time-Series Matrix)</label>
                             </div>
 
+                            <!-- Original / No Aggregation -->
+                            <div style="display:flex; align-items:center; gap:12px; margin-bottom:4px;">
+                                <label class="tui-checkbox-container" style="font-size:0.65rem;">
+                                    <input type="checkbox" class="agg-temporal" data-temporal="none" checked>
+                                    <span class="tui-checkbox"></span>
+                                    ORIGINAL
+                                </label>
+                                <div style="display:flex; gap:8px;">
+                                    <label class="tui-checkbox-container" style="font-size:0.55rem; opacity:0.8;">
+                                        <input type="checkbox" class="agg-type" data-temporal="none" data-type="raw" checked disabled>
+                                        <span class="tui-checkbox"></span>
+                                        Raw
+                                    </label>
+                                </div>
+                            </div>
+
                             <!-- Daily -->
                             <div style="display:flex; align-items:center; gap:12px;">
                                 <input type="checkbox" class="agg-temporal" data-col="${idx}" data-temporal="daily" checked style="width:14px; height:14px; accent-color:var(--cyan);">
@@ -544,25 +560,22 @@
 
                 const result = await res.json();
                 
-                // Show in Global Dashboard
-                showResultsDashboard(result);
-
                 // Show in local Card Footer
                 const resultLinks = correctionGrid.querySelector(`.result-links[data-col="${colIdx}"]`);
                 if (resultLinks) {
                     resultLinks.innerHTML = (result.files || []).map(f => `
-                        <a href="${f.downloadUrl}" download="${f.name}" class="download-link" style="color:var(--green); text-decoration:none; display:flex; align-items:center; gap:6px; font-size:0.65rem; background:hsla(145,100%,50%,0.05); padding:4px 8px; border-radius:4px; border:1px solid hsla(145,100%,50%,0.1);">
-                            <span style="font-size:0.8rem;">📄</span>
-                            <div style="display:flex; flex-direction:column;">
-                                <span style="font-weight:700;">${f.name}</span>
-                                <span style="font-size:0.55rem; opacity:0.7;">${f.rows} rows · ${f.columns} cols</span>
+                        <a href="${f.downloadUrl}" download="${f.name}" class="download-link" style="color:var(--green); text-decoration:none; display:flex; align-items:center; gap:8px; font-size:0.65rem; background:hsla(145,100%,50%,0.08); padding:8px 12px; border-radius:6px; border:1px solid hsla(145,100%,50%,0.15); transition:all 0.2s ease;">
+                            <span style="font-size:1.1rem;">📄</span>
+                            <div style="display:flex; flex-direction:column; gap:2px;">
+                                <span style="font-weight:700; letter-spacing:0.3px;">${f.name}</span>
+                                <span style="font-size:0.55rem; opacity:0.6; font-weight:600;">${f.rows} rows · ${f.columns} cols</span>
                             </div>
                         </a>
                     `).join("");
                     resultLinks.classList.remove("hidden");
                 }
 
-                statusEl.textContent = "✅ PIPELINE_SUCCESS";
+                statusEl.innerHTML = `✅ <span style="letter-spacing:1px;">PIPELINE_SUCCESS</span>`;
                 statusEl.style.color = "var(--green)";
 
             } else {

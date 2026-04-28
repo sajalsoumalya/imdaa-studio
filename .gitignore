@@ -1,6 +1,7 @@
 app/node_modules/
 app/uploads/
 app/outputs/
+app/storage/
 app/firebase-service-key.json
 *.env
 .DS_Store
