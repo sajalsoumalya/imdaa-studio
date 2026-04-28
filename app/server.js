@@ -614,7 +614,7 @@ async function identifyUser(req, res, next) {
     req.user = await resolveRequestUser(req);
     next();
   } catch {
-    req.user = { uid: "guest-researcher", authType: "guest" };
+    req.user = { uid: "anonymous", authType: "anonymous" };
     next();
   }
 }
@@ -1966,20 +1966,27 @@ app.post("/api/corrections/apply", identifyUser, largeJson, async (req, res) => 
 app.get("/api/corrections/result/:runId/:filename", identifyUser, (req, res) => {
   const { runId, filename } = req.params;
   const userPaths = getStoragePaths(req.user.uid);
-  const decodedName = decodeURIComponent(filename);
+  
+  // Express params are already decoded, but we handle potential double-encoding from older PWAs
+  const decodedName = filename.includes("%") ? decodeURIComponent(filename) : filename;
+
+  console.log(`[DOWNLOAD_REQUEST] UID: ${req.user.uid}, RunId: ${runId}, File: ${decodedName}`);
 
   // Try temp run directory first
   const tempPath = path.join(userPaths.root, `run_${runId}`, "output", decodedName);
   if (fs.existsSync(tempPath)) {
+    console.log(`[DOWNLOAD_SUCCESS] Temp Path: ${tempPath}`);
     return res.download(tempPath, decodedName);
   }
 
   // Fallback to permanent corrected/ directory
   const permPath = path.join(userPaths.corrected, decodedName);
   if (fs.existsSync(permPath)) {
+    console.log(`[DOWNLOAD_SUCCESS] Perm Path: ${permPath}`);
     return res.download(permPath, decodedName);
   }
 
+  console.warn(`[DOWNLOAD_FAILED] File not found at ${tempPath} or ${permPath}`);
   res.status(404).json({ error: "Result file not found. It may have expired." });
 });
 
