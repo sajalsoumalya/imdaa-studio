@@ -2039,6 +2039,8 @@ app.get("/api/corrections/result/:runId/:filename", identifyUser, (req, res) => 
   const tempPath = path.join(userPaths.root, `run_${runId}`, "output", decodedName);
   if (fs.existsSync(tempPath)) {
     console.log(`[DOWNLOAD_SUCCESS] Temp Path: ${tempPath}`);
+    res.setHeader("Content-Disposition", `attachment; filename="${decodedName}"`);
+    res.setHeader("Content-Type", "text/csv");
     return res.download(tempPath, decodedName);
   }
 
@@ -2046,6 +2048,8 @@ app.get("/api/corrections/result/:runId/:filename", identifyUser, (req, res) => 
   const permPath = path.join(userPaths.corrected, decodedName);
   if (fs.existsSync(permPath)) {
     console.log(`[DOWNLOAD_SUCCESS] Perm Path: ${permPath}`);
+    res.setHeader("Content-Disposition", `attachment; filename="${decodedName}"`);
+    res.setHeader("Content-Type", "text/csv");
     return res.download(permPath, decodedName);
   }
 
