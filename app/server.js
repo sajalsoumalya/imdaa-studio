@@ -576,10 +576,12 @@ function cloneArray(value) {
 }
 
 function hydratePersistedJob(jobId, persisted, user) {
+  const uid = user.uid;
+  const authType = user.authType;
   return {
     id: jobId,
-    uid: user.uid,
-    authType: user.authType,
+    uid: uid,
+    authType: authType,
     deviceId: persisted.deviceId || user.deviceId || null,
     filename: persisted.filename || "Untitled.zip",
     outputFilename: sanitizeOutputFilename(
@@ -590,11 +592,11 @@ function hydratePersistedJob(jobId, persisted, user) {
     mode: persisted.mode || MODE,
     timestamp: persisted.timestamp || now(),
     updatedAt: persisted.updatedAt || persisted.timestamp || now(),
-    zipPath: getZipPath(jobId, persisted),
-    uploadName: persisted.uploadName || path.basename(getZipPath(jobId, persisted)),
+    zipPath: getZipPath(jobId, { ...persisted, uid }),
+    uploadName: persisted.uploadName || path.basename(getZipPath(jobId, { ...persisted, uid }) || ""),
     uploadExt: persisted.uploadExt || path.extname(persisted.uploadName || persisted.filename || "") || ".zip",
     uploadSize: persisted.uploadSize || 0,
-    outputPath: getOutputPath(jobId, persisted),
+    outputPath: getOutputPath(jobId, { ...persisted, uid }),
     percent: persisted.percent || 0,
     progress: persisted.done || 0,
     done: persisted.done || 0,
@@ -1405,6 +1407,26 @@ app.get(["/api/download/:jobId", "/api/download/:jobId/:filename"], requireAuth,
       res.status(500).json({ error: "Download failed." });
     }
   });
+});
+
+
+// ── List all files/jobs for researcher ───────────────────────────────────
+app.get("/api/files", requireAuth, async (req, res) => {
+  try {
+    const rawJobs = await listUserJobs(req.user);
+    const files = Object.entries(rawJobs).map(([jobId, jobLike]) => {
+      const job = jobs[jobId] || hydratePersistedJob(jobId, jobLike, req.user);
+      return serializeJob(jobId, job);
+    });
+    
+    // Sort by timestamp descending
+    files.sort((a, b) => (b.timestamp || 0) - (a.timestamp || 0));
+    
+    res.json({ ok: true, files });
+  } catch (err) {
+    console.error("Failed to list files:", err.message);
+    res.status(500).json({ error: "Failed to load your research files." });
+  }
 });
 
 // ── Delete one job ────────────────────────────────────────────────────────
