@@ -565,7 +565,7 @@
                 const resultLinks = correctionGrid.querySelector(`.result-links[data-col="${colIdx}"]`);
                 if (resultLinks) {
                     resultLinks.innerHTML = (result.files || []).map(f => `
-                        <a href="javascript:void(0)" onclick="atmoDownload('${f.downloadUrl}', '${f.name}')" 
+                        <a href="${f.downloadUrl}" download="${f.name}" onclick="window.atmoDownloadFallback(event, '${f.downloadUrl}', '${f.name}')" 
                            class="download-link" style="color:var(--green); text-decoration:none; display:flex; align-items:center; gap:8px; font-size:0.65rem; background:hsla(145,100%,50%,0.08); padding:8px 12px; border-radius:6px; border:1px solid hsla(145,100%,50%,0.15); transition:all 0.2s ease;">
                             <span style="font-size:1.1rem;">📄</span>
                             <div style="display:flex; flex-direction:column; gap:2px;">
@@ -614,22 +614,34 @@
         window.toast?.(`Preparing ${filename}...`, "info");
         const res = await window.apiFetch(url);
         if (!res.ok) throw new Error("Download failed.");
+        const contentDisposition = res.headers.get("content-disposition") || "";
+        const headerMatch = contentDisposition.match(/filename\*?=(?:UTF-8''|")?([^\";]+)/i);
+        const resolvedName = headerMatch ? decodeURIComponent(headerMatch[1].replace(/"/g, "").trim()) : filename;
         const blob = await res.blob();
         const localUrl = URL.createObjectURL(blob);
         const a = document.createElement("a");
         a.href = localUrl;
-        a.download = filename;
+        a.download = resolvedName || filename;
         document.body.appendChild(a);
         a.click();
         document.body.removeChild(a);
         URL.revokeObjectURL(localUrl);
-        window.toast?.(`Download started: ${filename}`, "success");
+        window.toast?.(`Download started: ${resolvedName || filename}`, "success");
     } catch (err) {
         console.error("AtmoDownload failed:", err);
         window.toast?.("Download failed. Opening in tab...", "warning");
         window.open(url, "_blank");
     }
 };
+
+    window.atmoDownloadFallback = (event, url, filename) => {
+        // Prefer the browser's native download handling so Content-Disposition
+        // controls the saved filename inside restrictive PWA/webview containers.
+        if (event) {
+            event.stopPropagation();
+        }
+        // Do not prevent default; the direct link is the primary path now.
+    };
 
 function showResultsDashboard(result) {
         // Navigate wizard to step 3
@@ -658,7 +670,7 @@ function showResultsDashboard(result) {
                             ${f.rows} rows · ${f.columns} columns
                         </div>
                     </div>
-                    <a href="javascript:void(0)" onclick="atmoDownload('${f.downloadUrl}', '${f.name}')" 
+                    <a href="${f.downloadUrl}" download="${f.name}" onclick="window.atmoDownloadFallback(event, '${f.downloadUrl}', '${f.name}')" 
                        class="btn btn-primary btn-sm" style="padding:6px 14px; font-size:0.65rem; text-decoration:none; display:flex; align-items:center; gap:4px;">
                         💾 Download
                     </a>
