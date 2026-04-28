@@ -10,6 +10,7 @@
 // ── API Base URL ─────────────────────────────────────────────────────────
 const CLOUD_API = "";           // empty = same origin
 const LOCAL_API = "http://localhost:3000";
+const APP_VERSION = "2026.04.29.3";
 
 let API_BASE = CLOUD_API;
 let currentMode = "online";
@@ -427,6 +428,99 @@ async function apiFetch(url, options = {}) {
 }
 
 window.apiFetch = apiFetch;
+
+function sanitizeClientDownloadName(name, fallback = "download.csv") {
+  const baseValue = String(name || fallback || "download.csv").trim() || "download.csv";
+  const cleaned = baseValue
+    .replace(/[\\/]+/g, "_")
+    .replace(/["'`<>]+/g, "_")
+    .replace(/[\x00-\x1f\x7f]+/g, "")
+    .replace(/\s+/g, " ")
+    .trim();
+  return cleaned || "download.csv";
+}
+
+function resolveDownloadName(response, fallbackName) {
+  const fallback = sanitizeClientDownloadName(fallbackName);
+  const explicitName = response.headers.get("x-download-filename");
+  if (explicitName) {
+    return sanitizeClientDownloadName(explicitName, fallback);
+  }
+
+  const contentDisposition = response.headers.get("content-disposition") || "";
+  const utf8Match = contentDisposition.match(/filename\*=UTF-8''([^;]+)/i);
+  if (utf8Match?.[1]) {
+    try {
+      return sanitizeClientDownloadName(decodeURIComponent(utf8Match[1]), fallback);
+    } catch {
+      return sanitizeClientDownloadName(utf8Match[1], fallback);
+    }
+  }
+
+  const plainMatch = contentDisposition.match(/filename="?([^";]+)"?/i);
+  if (plainMatch?.[1]) {
+    return sanitizeClientDownloadName(plainMatch[1], fallback);
+  }
+
+  return fallback;
+}
+
+async function saveBlobWithExactName(blob, requestedName) {
+  const safeName = sanitizeClientDownloadName(requestedName);
+  const mimeType = blob?.type || (safeName.toLowerCase().endsWith(".csv") ? "text/csv" : "application/octet-stream");
+
+  if (window.showSaveFilePicker && window.isSecureContext) {
+    try {
+      const handle = await window.showSaveFilePicker({
+        suggestedName: safeName,
+        types: [{
+          description: "Download",
+          accept: {
+            [mimeType]: [safeName.toLowerCase().endsWith(".csv") ? ".csv" : `.${safeName.split(".").pop() || "bin"}`],
+          },
+        }],
+      });
+      const writable = await handle.createWritable();
+      await writable.write(blob);
+      await writable.close();
+      return safeName;
+    } catch (err) {
+      if (err?.name === "AbortError") {
+        throw err;
+      }
+      console.warn("File picker save failed, using browser download fallback:", err);
+    }
+  }
+
+  const fileBlob = blob instanceof File ? blob : new File([blob], safeName, { type: mimeType });
+  const objectUrl = URL.createObjectURL(fileBlob);
+  const anchor = document.createElement("a");
+  anchor.href = objectUrl;
+  anchor.download = safeName;
+  anchor.rel = "noopener";
+  document.body.appendChild(anchor);
+  anchor.click();
+  document.body.removeChild(anchor);
+  setTimeout(() => URL.revokeObjectURL(objectUrl), 1500);
+  return safeName;
+}
+
+async function fetchAndSaveFile(url, fallbackName) {
+  const response = await apiFetch(url);
+  if (!response.ok) {
+    const payload = await response.json().catch(() => ({}));
+    throw new Error(payload.error || "Download failed.");
+  }
+
+  const blob = await response.blob();
+  const resolvedName = resolveDownloadName(response, fallbackName);
+  await saveBlobWithExactName(blob, resolvedName);
+  return resolvedName;
+}
+
+window.resolveDownloadName = resolveDownloadName;
+window.saveBlobWithExactName = saveBlobWithExactName;
+window.fetchAndSaveFile = fetchAndSaveFile;
 
 async function refreshJobs({ quiet = true } = {}) {
   if (!currentUser) return;
@@ -1264,19 +1358,12 @@ window.downloadJob = async (id) => {
   const cleanName = job.outputFilename || defaultOutputName(job.filename || `Job_${id}.zip`);
 
   try {
-    const res = await apiFetch(`/api/download/${id}/${encodeURIComponent(cleanName)}`);
-    if (!res.ok) throw new Error((await res.json()).error || "Download failed.");
-    const blob = await res.blob();
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = cleanName;
-    document.body.appendChild(a);
-    a.click();
-    document.body.removeChild(a);
-    URL.revokeObjectURL(url);
+    const savedName = await fetchAndSaveFile(`/api/download/${id}/${encodeURIComponent(cleanName)}`, cleanName);
+    toast(`Download started: ${savedName}`, "success");
   } catch (err) {
-    toast(err.message, "error");
+    if (err?.name !== "AbortError") {
+      toast(err.message, "error");
+    }
   }
 };
 
@@ -1420,9 +1507,34 @@ btnCopySetup.addEventListener("click", () => {
 
 // ── PWA Service Worker ────────────────────────────────────────────────────
 if ("serviceWorker" in navigator) {
+  let reloadedForNewWorker = false;
+  navigator.serviceWorker.addEventListener("controllerchange", () => {
+    if (reloadedForNewWorker) return;
+    reloadedForNewWorker = true;
+    window.location.reload();
+  });
+
   window.addEventListener("load", () => {
-    navigator.serviceWorker.register("/sw.js").then(reg => {
+    navigator.serviceWorker.register(`/sw.js?v=${encodeURIComponent(APP_VERSION)}`, {
+      updateViaCache: "none",
+    }).then(reg => {
       console.log("SW registered:", reg.scope);
+
+      if (reg.waiting) {
+        reg.waiting.postMessage("SKIP_WAITING");
+      }
+
+      reg.addEventListener("updatefound", () => {
+        const nextWorker = reg.installing;
+        if (!nextWorker) return;
+        nextWorker.addEventListener("statechange", () => {
+          if (nextWorker.state === "installed" && navigator.serviceWorker.controller) {
+            nextWorker.postMessage("SKIP_WAITING");
+          }
+        });
+      });
+
+      reg.update().catch(() => { });
     }).catch(e => console.warn("SW failed:", e));
   });
 }

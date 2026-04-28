@@ -458,6 +458,49 @@ function sanitizeOutputFilename(rawName, fallbackSourceName = "output.zip") {
   return `${base}.csv`;
 }
 
+function buildDownloadDisposition(filename) {
+  const safeName = sanitizeOutputFilename(filename, filename);
+  const asciiName = safeName.replace(/[^a-zA-Z0-9._ -]/g, "_");
+  const encodedName = encodeURIComponent(safeName)
+    .replace(/['()]/g, escape)
+    .replace(/\*/g, "%2A");
+  return {
+    safeName,
+    header: `attachment; filename="${asciiName.replace(/"/g, "")}"; filename*=UTF-8''${encodedName}`,
+  };
+}
+
+function sendCsvDownload(res, filePath, filename) {
+  const stat = statIfExists(filePath);
+  if (!stat) return false;
+
+  const { safeName, header } = buildDownloadDisposition(filename);
+  res.setHeader(
+    "Access-Control-Expose-Headers",
+    "Content-Disposition, X-Download-Filename, Content-Type, Content-Length"
+  );
+  res.setHeader("Content-Disposition", header);
+  res.setHeader("X-Download-Filename", safeName);
+  res.setHeader("Content-Type", "text/csv; charset=utf-8");
+  res.setHeader("Content-Length", stat.size);
+  res.setHeader("Cache-Control", "no-store, no-cache, must-revalidate, max-age=0");
+  res.setHeader("Pragma", "no-cache");
+  res.setHeader("Expires", "0");
+  res.setHeader("X-Content-Type-Options", "nosniff");
+
+  const stream = fs.createReadStream(filePath);
+  stream.on("error", (err) => {
+    console.error("Download stream failed:", err.message);
+    if (!res.headersSent) {
+      res.status(500).json({ error: "Download failed." });
+      return;
+    }
+    res.destroy(err);
+  });
+  stream.pipe(res);
+  return true;
+}
+
 function userRoom(uid) {
   return `user:${uid}`;
 }
@@ -1539,13 +1582,9 @@ app.get(["/api/download/:jobId", "/api/download/:jobId/:filename"], requireAuth,
     downloadName = `${jobId}.csv`;
   }
 
-  res.setHeader("Access-Control-Expose-Headers", "Content-Disposition");
-  res.attachment(downloadName);
-  res.download(targetPath, downloadName, (err) => {
-    if (err && !res.headersSent) {
-      res.status(500).json({ error: "Download failed." });
-    }
-  });
+  if (!sendCsvDownload(res, targetPath, downloadName)) {
+    res.status(500).json({ error: "Download failed." });
+  }
 });
 
 
@@ -2057,22 +2096,18 @@ app.get("/api/corrections/result/:runId/:filename", identifyUser, (req, res) => 
   const userPaths = getStoragePaths(targetUid);
   console.log(`[DOWNLOAD_REQUEST] UID: ${targetUid}, RunId: ${runId}, File: ${decodedName}`);
 
-  res.setHeader("Access-Control-Expose-Headers", "Content-Disposition");
-
   // Try temp run directory first
   const tempPath = path.join(userPaths.root, `run_${runId}`, "output", decodedName);
   if (fs.existsSync(tempPath)) {
     console.log(`[DOWNLOAD_SUCCESS] Temp Path: ${tempPath}`);
-    res.attachment(decodedName);
-    return res.download(tempPath, decodedName);
+    return sendCsvDownload(res, tempPath, decodedName);
   }
 
   // Fallback to permanent corrected/ directory
   const permPath = path.join(userPaths.corrected, decodedName);
   if (fs.existsSync(permPath)) {
     console.log(`[DOWNLOAD_SUCCESS] Perm Path: ${permPath}`);
-    res.attachment(decodedName);
-    return res.download(permPath, decodedName);
+    return sendCsvDownload(res, permPath, decodedName);
   }
 
   console.warn(`[DOWNLOAD_FAILED] File not found at ${tempPath} or ${permPath}`);

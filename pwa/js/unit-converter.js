@@ -565,14 +565,14 @@
                 const resultLinks = correctionGrid.querySelector(`.result-links[data-col="${colIdx}"]`);
                 if (resultLinks) {
                     resultLinks.innerHTML = (result.files || []).map(f => `
-                        <a href="${f.downloadUrl}" download="${f.name}" onclick="window.atmoDownloadFallback(event, '${f.downloadUrl}', '${f.name}')" 
-                           class="download-link" style="color:var(--green); text-decoration:none; display:flex; align-items:center; gap:8px; font-size:0.65rem; background:hsla(145,100%,50%,0.08); padding:8px 12px; border-radius:6px; border:1px solid hsla(145,100%,50%,0.15); transition:all 0.2s ease;">
+                        <button type="button" onclick="return window.atmoDownloadFallback(event, '${f.downloadUrl}', '${f.name}')" 
+                           class="download-link" style="width:100%; color:var(--green); text-decoration:none; display:flex; align-items:center; gap:8px; font-size:0.65rem; background:hsla(145,100%,50%,0.08); padding:8px 12px; border-radius:6px; border:1px solid hsla(145,100%,50%,0.15); transition:all 0.2s ease; cursor:pointer; font:inherit; text-align:left;">
                             <span style="font-size:1.1rem;">📄</span>
                             <div style="display:flex; flex-direction:column; gap:2px;">
                                 <span style="font-weight:700; letter-spacing:0.3px;">${f.name}</span>
                                 <span style="font-size:0.55rem; opacity:0.6; font-weight:600;">${f.rows} rows · ${f.columns} cols</span>
                             </div>
-                        </a>
+                        </button>
                     `).join("");
                     resultLinks.classList.remove("hidden");
                 }
@@ -610,37 +610,24 @@
 
     // ── Results Dashboard ─────────────────────────────────────────────────
     window.atmoDownload = async (url, filename) => {
-    try {
-        window.toast?.(`Preparing ${filename}...`, "info");
-        const res = await window.apiFetch(url);
-        if (!res.ok) throw new Error("Download failed.");
-        const contentDisposition = res.headers.get("content-disposition") || "";
-        const headerMatch = contentDisposition.match(/filename\*?=(?:UTF-8''|")?([^\";]+)/i);
-        const resolvedName = headerMatch ? decodeURIComponent(headerMatch[1].replace(/"/g, "").trim()) : filename;
-        const blob = await res.blob();
-        const localUrl = URL.createObjectURL(blob);
-        const a = document.createElement("a");
-        a.href = localUrl;
-        a.download = resolvedName || filename;
-        document.body.appendChild(a);
-        a.click();
-        document.body.removeChild(a);
-        URL.revokeObjectURL(localUrl);
-        window.toast?.(`Download started: ${resolvedName || filename}`, "success");
-    } catch (err) {
-        console.error("AtmoDownload failed:", err);
-        window.toast?.("Download failed. Opening in tab...", "warning");
-        window.open(url, "_blank");
-    }
-};
+        try {
+            window.toast?.(`Preparing ${filename}...`, "info");
+            const savedName = await window.fetchAndSaveFile(url, filename);
+            window.toast?.(`Download started: ${savedName}`, "success");
+        } catch (err) {
+            if (err?.name === "AbortError") return;
+            console.error("AtmoDownload failed:", err);
+            window.toast?.(err.message || "Download failed.", "error");
+        }
+    };
 
-    window.atmoDownloadFallback = (event, url, filename) => {
-        // Prefer the browser's native download handling so Content-Disposition
-        // controls the saved filename inside restrictive PWA/webview containers.
+    window.atmoDownloadFallback = async (event, url, filename) => {
         if (event) {
+            event.preventDefault();
             event.stopPropagation();
         }
-        // Do not prevent default; the direct link is the primary path now.
+        await window.atmoDownload(url, filename);
+        return false;
     };
 
 function showResultsDashboard(result) {
@@ -670,10 +657,10 @@ function showResultsDashboard(result) {
                             ${f.rows} rows · ${f.columns} columns
                         </div>
                     </div>
-                    <a href="${f.downloadUrl}" download="${f.name}" onclick="window.atmoDownloadFallback(event, '${f.downloadUrl}', '${f.name}')" 
+                    <button type="button" onclick="return window.atmoDownloadFallback(event, '${f.downloadUrl}', '${f.name}')" 
                        class="btn btn-primary btn-sm" style="padding:6px 14px; font-size:0.65rem; text-decoration:none; display:flex; align-items:center; gap:4px;">
                         💾 Download
-                    </a>
+                    </button>
                 </div>`;
             }).join("");
         }
@@ -684,21 +671,12 @@ function showResultsDashboard(result) {
     window.downloadScientificResult = async (url, filename) => {
         try {
             window.toast?.(`Downloading ${filename}...`, "info");
-            const res = await window.apiFetch(url);
-            if (!res.ok) throw new Error("Download failed.");
-            const blob = await res.blob();
-            const localUrl = URL.createObjectURL(blob);
-            const a = document.createElement("a");
-            a.href = localUrl;
-            a.download = filename;
-            document.body.appendChild(a);
-            a.click();
-            document.body.removeChild(a);
-            URL.revokeObjectURL(localUrl);
+            const savedName = await window.fetchAndSaveFile(url, filename);
+            window.toast?.(`Download started: ${savedName}`, "success");
         } catch (err) {
+            if (err?.name === "AbortError") return;
             console.error("Download failed:", err);
-            window.toast?.("Download failed. Opening in new tab as fallback...", "warning");
-            window.open(url, "_blank");
+            window.toast?.(err.message || "Download failed.", "error");
         }
     };
 

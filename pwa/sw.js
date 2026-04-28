@@ -2,12 +2,12 @@
  * IMDAA Converter — Service Worker
  * ==================================
  * Strategy:
- *  - App shell (HTML, CSS, JS, fonts): Cache-first, served offline
+ *  - App shell documents + JS/CSS: Network-first so deploys reach users
  *  - /api/* routes: Network-first with graceful offline error
  *  - /socket.io/*: Network-only (skip SW)
  */
 
-const CACHE_NAME   = "imdaa-v2.0";
+const CACHE_NAME   = "imdaa-v2.1";
 const OFFLINE_URL  = "/offline.html";
 
 const PRECACHE = [
@@ -41,6 +41,10 @@ self.addEventListener("activate", event => {
 
 // ── Fetch ────────────────────────────────────────────────────────────────
 self.addEventListener("fetch", event => {
+  if (event.request.method !== "GET") {
+    return;
+  }
+
   const url = new URL(event.request.url);
 
   // Never intercept Socket.IO
@@ -61,7 +65,27 @@ self.addEventListener("fetch", event => {
     return;
   }
 
-  // App shell: cache-first
+  const isDocument = event.request.mode === "navigate" || url.pathname === "/" || url.pathname.endsWith(".html");
+  const isLiveAsset = /\.(?:js|css)$/i.test(url.pathname);
+
+  if (isDocument || isLiveAsset) {
+    event.respondWith(
+      fetch(event.request).then(response => {
+        if (response && response.status === 200 && response.type === "basic") {
+          const clone = response.clone();
+          caches.open(CACHE_NAME).then(cache => cache.put(event.request, clone));
+        }
+        return response;
+      }).catch(async () => {
+        const cached = await caches.match(event.request);
+        if (cached) return cached;
+        return caches.match("/");
+      })
+    );
+    return;
+  }
+
+  // Stable assets: cache-first
   event.respondWith(
     caches.match(event.request).then(cached => {
       if (cached) return cached;
