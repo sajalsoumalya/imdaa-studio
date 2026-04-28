@@ -275,7 +275,7 @@ const multer = multerPkg.default || multerPkg;
 const storage = multer.diskStorage({
   destination: async function (req, file, cb) {
     try {
-      const user = await identifyUserFromRequest(req);
+      const user = await resolveRequestUser(req);
       if (!user || !user.uid) return cb(new Error("Unauthorized: Cannot determine user for upload."));
       
       const paths = getStoragePaths(user.uid);
@@ -301,6 +301,9 @@ const upload = multer({
 [STORAGE_ROOT, GLOBAL_DIR, PERSIST_DIR].forEach((dir) => {
   if (!fs.existsSync(dir)) fs.mkdirSync(dir, { recursive: true });
 });
+
+
+
 
 // ── Settings Management ───────────────────────────────────────────────────
 function loadSettings() {
@@ -525,6 +528,16 @@ async function requireAuth(req, res, next) {
     next();
   } catch (err) {
     res.status(err.status || 500).json({ error: err.message });
+  }
+}
+
+async function identifyUser(req, res, next) {
+  try {
+    req.user = await resolveRequestUser(req);
+    next();
+  } catch {
+    req.user = { uid: "guest-researcher", authType: "guest" };
+    next();
   }
 }
 
@@ -1614,7 +1627,7 @@ app.delete("/api/settings/units/:id", requireAuth, async (req, res) => {
 const moduleStorage = multerPkg.diskStorage({
   destination: async (req, _file, cb) => {
     try {
-      const user = await identifyUserFromRequest(req);
+      const user = await resolveRequestUser(req);
       const isShared = req.body.isShared === "true" || req.body.isShared === true;
       if (isShared) {
         cb(null, path.join(GLOBAL_DIR, "modules"));
