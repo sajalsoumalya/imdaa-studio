@@ -4,21 +4,19 @@ services:
   redis:
     image: redis:7-alpine
     restart: unless-stopped
-    ports:
-      - "6379:6379"
     healthcheck:
       test: ["CMD", "redis-cli", "ping"]
       interval: 5s
       timeout: 3s
       retries: 5
+    networks:
+      - coolify
 
   api:
     build:
       context: .
       dockerfile: Dockerfile
     restart: unless-stopped
-    ports:
-      - "3000:3000"
     environment:
       PORT: 3000
       MODE: online
@@ -32,6 +30,10 @@ services:
     depends_on:
       redis:
         condition: service_healthy
+
+    networks:
+      - coolify
+
     labels:
       - "traefik.enable=true"
       - "traefik.http.routers.imdaa.rule=Host(`mynetcdf.soumalya.in`)"
@@ -39,7 +41,7 @@ services:
       - "traefik.http.routers.imdaa.tls=true"
       - "traefik.http.routers.imdaa.tls.certresolver=letsencrypt"
       - "traefik.http.services.imdaa.loadbalancer.server.port=3000"
-      - "traefik.http.routers.imdaa.service=imdaa"
 
-      
-      
+networks:
+  coolify:
+    external: true
