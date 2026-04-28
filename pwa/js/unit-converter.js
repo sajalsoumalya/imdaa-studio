@@ -564,7 +564,8 @@
                 const resultLinks = correctionGrid.querySelector(`.result-links[data-col="${colIdx}"]`);
                 if (resultLinks) {
                     resultLinks.innerHTML = (result.files || []).map(f => `
-                        <a href="${f.downloadUrl}" download="${f.name}" class="download-link" style="color:var(--green); text-decoration:none; display:flex; align-items:center; gap:8px; font-size:0.65rem; background:hsla(145,100%,50%,0.08); padding:8px 12px; border-radius:6px; border:1px solid hsla(145,100%,50%,0.15); transition:all 0.2s ease;">
+                        <a href="javascript:void(0)" onclick="downloadScientificResult('${f.downloadUrl}', '${f.name}')" 
+                           class="download-link" style="color:var(--green); text-decoration:none; display:flex; align-items:center; gap:8px; font-size:0.65rem; background:hsla(145,100%,50%,0.08); padding:8px 12px; border-radius:6px; border:1px solid hsla(145,100%,50%,0.15); transition:all 0.2s ease;">
                             <span style="font-size:1.1rem;">📄</span>
                             <div style="display:flex; flex-direction:column; gap:2px;">
                                 <span style="font-weight:700; letter-spacing:0.3px;">${f.name}</span>
@@ -634,15 +635,35 @@
                             ${f.rows} rows · ${f.columns} columns
                         </div>
                     </div>
-                    <a href="${f.downloadUrl}" download="${f.name}" 
+                    <a href="javascript:void(0)" onclick="downloadScientificResult('${f.downloadUrl}', '${f.name}')" 
                        class="btn btn-primary btn-sm" style="padding:6px 14px; font-size:0.65rem; text-decoration:none; display:flex; align-items:center; gap:4px;">
                         💾 Download
                     </a>
                 </div>`;
             }).join("");
         }
+        
+        window.downloadScientificResult = async (url, filename) => {
+            try {
+                toast(`Downloading ${filename}...`, "info");
+                const res = await fetch(url);
+                if (!res.ok) throw new Error("Download failed.");
+                const blob = await res.blob();
+                const localUrl = URL.createObjectURL(blob);
+                const a = document.createElement("a");
+                a.href = localUrl;
+                a.download = filename;
+                document.body.appendChild(a);
+                a.click();
+                document.body.removeChild(a);
+                URL.revokeObjectURL(localUrl);
+            } catch (err) {
+                toast("Download failed. Opening in new tab as fallback...", "warning");
+                window.open(url, "_blank");
+            }
+        };
 
-        window.toast?.(`Pipeline complete: ${result.files.length} file(s) ready`, "success");
+        window.toast?.(`AtmoStream Synthesis complete: ${result.files.length} file(s) ready`, "success");
     }
 
     function processLocalCorrection(colIdx, cfg, freq) {
