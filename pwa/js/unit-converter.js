@@ -60,6 +60,14 @@
         "fraction_to_%": "x * 100"
     };
 
+    function ensureCsvName(name) {
+        if (!name) return "data.csv";
+        if (name.toLowerCase().endsWith(".csv")) return name;
+        if (name.toLowerCase().endsWith(".nc")) return name.replace(/\.nc$/i, ".csv");
+        if (name.toLowerCase().endsWith(".zip")) return name.replace(/\.zip$/i, ".csv");
+        return name + ".csv";
+    }
+
     // ── Settings Sync ────────────────────────────────────────────────────────
     async function loadDynamicSettings() {
         try {
@@ -131,6 +139,112 @@
             });
         });
     });
+
+    // ── Load from My Requests ───────────────────────────────────────────────
+    if (btnLoadMyFiles) {
+        btnLoadMyFiles.addEventListener("click", async () => {
+            if (!window.currentUser) return window.toast?.("Sign in to access files.", "warn");
+            try {
+                const res = await window.apiFetch("/api/files");
+                const data = await res.json();
+                const doneJobs = (data.files || []).filter(j => j.status === "done" && j.hasCsv);
+                if (!doneJobs.length) return window.toast?.("No processed files found.", "info");
+
+                if (unitMyFilesList) {
+                    unitMyFilesList.innerHTML = doneJobs.map(job => `
+                        <div class="my-file-item" data-id="${job.id}" data-name="${job.outputFilename || job.filename || 'Data.csv'}" 
+                             style="padding: 14px 20px; border-bottom: 1px solid var(--glass-border); cursor: pointer; display: flex; align-items: center; gap: 14px;">
+                            <div style="width: 40px; height: 40px; background: rgba(255,255,255,0.05); border-radius: 12px; display: flex; align-items: center; justify-content: center; font-size: 1.2rem;">📊</div>
+                            <div style="flex: 1;">
+                                <div style="font-size: 0.9rem; font-weight: 700; color: #fff;">${job.outputFilename || job.filename || 'Data.csv'}</div>
+                                <div style="font-size: 0.72rem; color: var(--text-3); font-weight: 500;">${new Date(job.updatedAt || job.timestamp).toLocaleDateString()}</div>
+                            </div>
+                        </div>
+                    `).join("");
+
+                    unitMyFilesList.classList.remove("hidden");
+                    unitMyFilesList.querySelectorAll(".my-file-item").forEach(item => {
+                        item.addEventListener("click", async () => {
+                            const jobId = item.dataset.id;
+                            const fileName = ensureCsvName(item.dataset.name);
+                            unitMyFilesList.classList.add("hidden");
+                            window.toast?.(`Loading ${fileName}...`, "info");
+                            try {
+                                const dres = await window.apiFetch(`/api/download/${jobId}/${encodeURIComponent(fileName)}`);
+                                if (!dres.ok) throw new Error("Could not download file.");
+                                const text = await dres.text();
+                                
+                                if (ufcName) ufcName.textContent = fileName;
+                                if (unitFileChosen) unitFileChosen.classList.remove("hidden");
+                                if (unitDropZone) unitDropZone.classList.add("hidden");
+                                if (btnLoadMyFiles) btnLoadMyFiles.classList.add("hidden");
+                                if (unitStep1Action) unitStep1Action.classList.remove("hidden");
+
+                                if (outputPrefixInput) {
+                                    outputPrefixInput.value = fileName.replace(/\.csv$/i, "");
+                                }
+
+                                parseCSV(text);
+                            } catch (e) { window.toast?.("Failed to download file", "error"); }
+                        });
+                    });
+                }
+            } catch (e) { console.warn("Failed to load files:", e); }
+        });
+    }
+
+    // ── Input Handlers ───────────────────────────────────────────────────────
+    if (unitDropZone) {
+        unitDropZone.addEventListener("click", () => unitFileInput.click());
+    }
+    if (unitFileInput) {
+        unitFileInput.addEventListener("change", () => {
+            if (unitFileInput.files[0]) handleUnitFile(unitFileInput.files[0]);
+        });
+    }
+    if (ufcClear) {
+        ufcClear.addEventListener("click", () => resetUnitConverter());
+    }
+
+    if (btnGoToConfig) {
+        btnGoToConfig.addEventListener("click", () => {
+            if (unitWizard) unitWizard.next();
+        });
+    }
+
+    function handleUnitFile(file) {
+        if (!file.name.endsWith(".csv")) return alert("Upload a .csv file.");
+        ufcName.textContent = file.name;
+        unitFileChosen.classList.remove("hidden");
+        unitDropZone.classList.add("hidden");
+
+        if (outputPrefixInput) {
+            outputPrefixInput.value = file.name.replace(/\.csv$/i, "");
+        }
+
+        const reader = new FileReader();
+        reader.onload = (e) => {
+            parseCSV(e.target.result);
+            if (unitWizard) {
+                unitWizard.updateUI();
+                unitStep1Action.classList.remove("hidden");
+            }
+        };
+        reader.readAsText(file);
+    }
+
+    function parseCSV(text) {
+        const rows = text.split(/\r?\n/).filter(r => r.trim());
+        if (!rows.length) return;
+        headers = rows[0].split(",").map(h => h.trim());
+        originalCSVData = rows;
+        renderCorrectionGrid();
+    }
+
+    function detectUnitFromHeader(h) {
+        const m = h.match(/\((.*?)\)/);
+        return m ? m[1] : null;
+    }
 
     // ── Theory Toggle ────────────────────────────────────────────────────────
     function toggleTheory(colIdx) {

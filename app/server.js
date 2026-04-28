@@ -548,10 +548,27 @@ function getZipPath(jobId, jobLike = {}) {
 }
 
 function getOutputPath(jobId, jobLike = {}) {
-  if (jobLike.outputPath) return jobLike.outputPath;
+  if (jobLike.outputPath && fs.existsSync(jobLike.outputPath)) return jobLike.outputPath;
+  
   const paths = getStoragePaths(jobLike.uid);
   if (!paths) return null;
 
+  // Try multiple naming fallbacks for backward compatibility
+  const suffixes = [
+    jobLike.outputFilename,
+    `${jobId}_wide.csv`,
+    `${jobId}.csv`,
+    `${jobId}.zip`,
+    "result.csv",
+    "output.csv"
+  ].filter(Boolean);
+
+  for (const s of suffixes) {
+    const p = path.join(paths.processed, s);
+    if (fs.existsSync(p)) return p;
+  }
+
+  // Final fallback (expected path for new jobs)
   const finalName = jobLike.outputFilename || `${jobId}_wide.csv`;
   return path.join(paths.processed, finalName);
 }
