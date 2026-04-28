@@ -274,7 +274,7 @@ const storage = multer.diskStorage({
     try {
       const user = await resolveRequestUser(req);
       if (!user || !user.uid) return cb(new Error("Unauthorized: Cannot determine user for upload."));
-      
+
       const paths = getStoragePaths(user.uid);
       cb(null, paths.uploads);
     } catch (err) {
@@ -332,7 +332,7 @@ function bootstrapScientificModules(creatorUid = "system-admin") {
     const pipelines = fs.readdirSync(correctionRoot).filter(f => {
       try { return fs.statSync(path.join(correctionRoot, f)).isDirectory(); } catch { return false; }
     });
-    
+
     let addedCount = 0;
     for (const pipeline of pipelines) {
       const pPath = path.join(correctionRoot, pipeline);
@@ -343,7 +343,7 @@ function bootstrapScientificModules(creatorUid = "system-admin") {
       if (pyFile) {
         const moduleId = pipeline.toLowerCase().replace(/_pipeline$/, "");
         const moduleLabel = pipeline.replace(/_/g, " ");
-        
+
         const existing = sysSettings.corrections.find(c => c.id === moduleId);
         if (!existing) {
           sysSettings.corrections.push({
@@ -374,10 +374,10 @@ function bootstrapUnits() {
   try {
     const unitsPath = path.join(ROOT, "units.json");
     if (!fs.existsSync(unitsPath)) return;
-    
+
     const defaultUnits = JSON.parse(fs.readFileSync(unitsPath, "utf-8"));
     let added = 0;
-    
+
     for (const u of defaultUnits) {
       const existing = sysSettings.units.find(ex => ex.id === u.id);
       if (!existing) {
@@ -423,8 +423,8 @@ server.keepAliveTimeout = UPLOAD_TIMEOUT_MS;
 server.headersTimeout = UPLOAD_TIMEOUT_MS + 5000; // must be > keepAliveTimeout
 
 app.use(cors());
-app.use(express.json({ limit: "10mb" }));
-app.use(express.urlencoded({ limit: "10mb", extended: true }));
+app.use(express.json({ limit: "1024mb" }));
+app.use(express.urlencoded({ limit: "1024mb", extended: true }));
 
 // API routes will be registered here later in the file, 
 // but we ensure they are prioritized over static files.
@@ -631,7 +631,7 @@ function getZipPath(jobId, jobLike = {}) {
 
 function getOutputPath(jobId, jobLike = {}) {
   if (jobLike.outputPath && fs.existsSync(jobLike.outputPath)) return jobLike.outputPath;
-  
+
   const paths = getStoragePaths(jobLike.uid);
   if (!paths) return null;
 
@@ -1401,11 +1401,11 @@ app.post("/api/convert/:jobId", requireAuth, async (req, res) => {
   // 🚨 DUPLICATE FILE CHECK (RESEARCHER PROTECTION)
   const paths = getStoragePaths(req.user.uid);
   const finalOutputPath = path.join(paths.processed, outputFilename);
-  
+
   if (fs.existsSync(finalOutputPath)) {
-    return res.status(409).json({ 
-      error: "FILE_EXISTS", 
-      message: `A file named "${outputFilename}" already exists in your processed directory. Please choose a different name to avoid overwriting your data.` 
+    return res.status(409).json({
+      error: "FILE_EXISTS",
+      message: `A file named "${outputFilename}" already exists in your processed directory. Please choose a different name to avoid overwriting your data.`
     });
   }
 
@@ -1513,10 +1513,10 @@ app.get("/api/files", requireAuth, async (req, res) => {
       const job = jobs[jobId] || hydratePersistedJob(jobId, jobLike, req.user);
       return serializeJob(jobId, job);
     });
-    
+
     // Sort by timestamp descending
     files.sort((a, b) => (b.timestamp || 0) - (a.timestamp || 0));
-    
+
     res.json({ ok: true, files });
   } catch (err) {
     console.error("Failed to list files:", err.message);
@@ -1600,15 +1600,15 @@ app.post("/api/settings/units", requireAuth, async (req, res) => {
   if (!label || !source || !target || !formula) {
     return res.status(400).json({ error: "Missing required unit fields." });
   }
-  
+
   const id = uuidv4();
-  const newUnit = { 
-    id, 
-    label, 
-    source, 
-    target, 
-    formula, 
-    isShared: !!isShared, 
+  const newUnit = {
+    id,
+    label,
+    source,
+    target,
+    formula,
+    isShared: !!isShared,
     ownerUid: req.user.uid,
     createdAt: now()
   };
@@ -1648,7 +1648,7 @@ app.delete("/api/settings/units/:id", requireAuth, async (req, res) => {
       if (doc.exists) {
         let units = doc.data().units || [];
         const unit = units.find(u => u.id === id);
-        
+
         if (unit && unit.ownerUid !== user.uid) {
           return res.status(403).json({ error: "FORBIDDEN", message: "Only the owner can delete this unit definition." });
         }
@@ -1665,7 +1665,7 @@ app.delete("/api/settings/units/:id", requireAuth, async (req, res) => {
     sysSettings.units = sysSettings.units.filter(u => u.id !== id);
     saveSettings();
   }
-  
+
   res.json({ ok: true });
 });
 
@@ -1816,7 +1816,7 @@ app.delete("/api/settings/modules/:id", requireAuth, async (req, res) => {
         await db.collection("imdaa_modules").doc(id).delete();
       }
     }
-    
+
     // Delete from local
     sysSettings.corrections = (sysSettings.corrections || []).filter(c => c.id !== id);
     saveSettings();
@@ -1849,7 +1849,7 @@ app.post("/api/corrections/apply", identifyUser, largeJson, async (req, res) => 
       const doc = await db.collection("imdaa_modules").doc(moduleId).get();
       if (doc.exists) metadata = doc.data();
     }
-    
+
     // Fallback to local
     if (!metadata) {
       metadata = (sysSettings.corrections || []).find(c => c.id === moduleId);
