@@ -28,15 +28,43 @@ import { createVerify } from "crypto";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.join(__dirname, "..");
-const UPLOAD_DIR = path.join(__dirname, "uploads");
-const OUTPUT_DIR = path.join(__dirname, "outputs");
+const MODULES_DIR = path.join(__dirname, "modules");
+const STORAGE_ROOT = path.join(__dirname, "storage");
+const GLOBAL_DIR = path.join(STORAGE_ROOT, "global");
+
+/**
+ * Generates and ensures the existence of user-specific storage directories.
+ * Structure: storage/users/<UID>/{uploads,processed,corrected}
+ */
+function getStoragePaths(uid) {
+  if (!uid) return null;
+  const userRoot = path.join(STORAGE_ROOT, "users", uid);
+  const paths = {
+    root: userRoot,
+    uploads: path.join(userRoot, "uploads"),
+    processed: path.join(userRoot, "processed"),
+    corrected: path.join(userRoot, "corrected"),
+  };
+
+  // Ensure directories exist
+  Object.values(paths).forEach(p => {
+    if (!fs.existsSync(p)) fs.mkdirSync(p, { recursive: true });
+  });
+
+  return paths;
+}
+
+// Ensure global directories
+[GLOBAL_DIR, path.join(GLOBAL_DIR, "modules")].forEach(d => {
+  if (!fs.existsSync(d)) fs.mkdirSync(d, { recursive: true });
+});
 const PWA_DIR = path.join(ROOT, "pwa");
 const PERSIST_DIR = path.join(__dirname, "settings");
 if (!fs.existsSync(PERSIST_DIR)) fs.mkdirSync(PERSIST_DIR, { recursive: true });
 
 const JOB_STORE_PATH = path.join(PERSIST_DIR, "job-store.json");
 const SETTINGS_PATH = path.join(PERSIST_DIR, "settings.json");
-const MODULES_DIR = path.join(__dirname, "modules");
+
 const PYTHON_BIN = process.env.PYTHON_BIN || "python3";
 const WORKER_PY = path.join(ROOT, "python", "worker_entry.py");
 const MODULE_EXEC_PY = path.join(ROOT, "python", "execute_module.py");
@@ -48,6 +76,11 @@ const FIREBASE_CERTS_URL =
   "https://www.googleapis.com/robot/v1/metadata/x509/securetoken@system.gserviceaccount.com";
 
 const engineBus = new EventEmitter();
+
+// ── Storage Initialization ───────────────────────────────────────────────
+[STORAGE_ROOT, GLOBAL_DIR, PERSIST_DIR].forEach((dir) => {
+  if (!fs.existsSync(dir)) fs.mkdirSync(dir, { recursive: true });
+});
 
 // ── Firebase Admin Setup ──────────────────────────────────────────────────
 let db = null;
@@ -241,8 +274,16 @@ async function verifyFirebaseTokenWithPublicCerts(token) {
 const multer = multerPkg.default || multerPkg;
 
 const storage = multer.diskStorage({
-  destination: function (req, file, cb) {
-    cb(null, UPLOAD_DIR);
+  destination: async function (req, file, cb) {
+    try {
+      const user = await identifyUserFromRequest(req);
+      if (!user || !user.uid) return cb(new Error("Unauthorized: Cannot determine user for upload."));
+      
+      const paths = getStoragePaths(user.uid);
+      cb(null, paths.uploads);
+    } catch (err) {
+      cb(err);
+    }
   },
   filename: function (req, file, cb) {
     const safeName = file.originalname.replace(/[^\w.-]/g, "_");
@@ -488,13 +529,21 @@ async function requireAuth(req, res, next) {
 
 function getZipPath(jobId, jobLike = {}) {
   if (jobLike.zipPath) return jobLike.zipPath;
-  if (jobLike.uploadName) return path.join(UPLOAD_DIR, jobLike.uploadName);
+  const paths = getStoragePaths(jobLike.uid);
+  if (!paths) return null;
+
+  if (jobLike.uploadName) return path.join(paths.uploads, jobLike.uploadName);
   const fallbackExt = jobLike.uploadExt || path.extname(jobLike.filename || "") || ".zip";
-  return path.join(UPLOAD_DIR, `${jobId}${fallbackExt}`);
+  return path.join(paths.uploads, `${jobId}${fallbackExt}`);
 }
 
 function getOutputPath(jobId, jobLike = {}) {
-  return jobLike.outputPath || path.join(OUTPUT_DIR, `${jobId}_wide.csv`);
+  if (jobLike.outputPath) return jobLike.outputPath;
+  const paths = getStoragePaths(jobLike.uid);
+  if (!paths) return null;
+
+  const finalName = jobLike.outputFilename || `${jobId}_wide.csv`;
+  return path.join(paths.processed, finalName);
 }
 
 function statIfExists(filePath) {
@@ -1238,10 +1287,20 @@ app.post("/api/convert/:jobId", requireAuth, async (req, res) => {
     return;
   }
 
-  const outputPath = getOutputPath(jobId, job);
+  // 🚨 DUPLICATE FILE CHECK (RESEARCHER PROTECTION)
+  const paths = getStoragePaths(req.user.uid);
+  const finalOutputPath = path.join(paths.processed, outputFilename);
+  
+  if (fs.existsSync(finalOutputPath)) {
+    return res.status(409).json({ 
+      error: "FILE_EXISTS", 
+      message: `A file named "${outputFilename}" already exists in your processed directory. Please choose a different name to avoid overwriting your data.` 
+    });
+  }
+
   markJob(jobId, {
     status: "converting",
-    outputPath,
+    outputPath: finalOutputPath,
     outputFilename,
     variants,
     spatialFilters: req.body.spatialFilters,
@@ -1379,29 +1438,120 @@ app.post("/api/cleanup", requireAuth, async (req, res) => {
 });
 
 // ── Settings API ──────────────────────────────────────────────────────────
-app.get("/api/settings", (req, res) => {
-  res.json({ ok: true, settings: sysSettings });
+app.get("/api/settings", identifyUser, async (req, res) => {
+  const user = req.user;
+  let registry = { units: [...sysSettings.units] };
+
+  if (db) {
+    try {
+      const snap = await db.collection("imdaa_settings").doc("registry").get();
+      if (snap.exists) {
+        const cloudUnits = snap.data().units || [];
+        // Filter: Shared units + User's private units
+        registry.units = cloudUnits.filter(u => u.isShared || u.ownerUid === user.uid);
+      }
+    } catch (err) {
+      console.warn("Failed to fetch settings from Firebase, falling back to local:", err.message);
+    }
+  } else {
+    // Local mode fallback: just return the static/local ones
+    registry.units = sysSettings.units.filter(u => u.isShared || !u.ownerUid || u.ownerUid === user.uid);
+  }
+
+  res.json({ ok: true, settings: registry });
 });
 
-app.post("/api/settings/units", requireAuth, (req, res) => {
-  const { label, source, target, formula } = req.body;
+app.post("/api/settings/units", requireAuth, async (req, res) => {
+  const { label, source, target, formula, isShared } = req.body;
   if (!label || !source || !target || !formula) {
     return res.status(400).json({ error: "Missing required unit fields." });
   }
+  
   const id = uuidv4();
-  sysSettings.units.push({ id, label, source, target, formula });
+  const newUnit = { 
+    id, 
+    label, 
+    source, 
+    target, 
+    formula, 
+    isShared: !!isShared, 
+    ownerUid: req.user.uid,
+    createdAt: now()
+  };
+
+  // Update local cache
+  sysSettings.units.push(newUnit);
   saveSettings();
-  res.json({ ok: true, settings: sysSettings });
+
+  if (db) {
+    try {
+      // In a real multi-user scenario, we'd store these as separate docs, 
+      // but for now we keep the 'registry' doc as the aggregator.
+      const docRef = db.collection("imdaa_settings").doc("registry");
+      await db.runTransaction(async (t) => {
+        const doc = await t.get(docRef);
+        let units = doc.exists ? (doc.data().units || []) : [];
+        units.push(newUnit);
+        t.set(docRef, { units }, { merge: true });
+      });
+    } catch (err) {
+      console.error("Firebase sync failed:", err.message);
+    }
+  }
+
+  res.json({ ok: true, unit: newUnit });
 });
 
-app.delete("/api/settings/units/:id", requireAuth, (req, res) => {
-  sysSettings.units = sysSettings.units.filter(u => u.id !== req.params.id);
-  saveSettings();
-  res.json({ ok: true, settings: sysSettings });
+app.delete("/api/settings/units/:id", requireAuth, async (req, res) => {
+  const { id } = req.params;
+  const user = req.user;
+
+  // Verify ownership before deleting
+  if (db) {
+    try {
+      const docRef = db.collection("imdaa_settings").doc("registry");
+      const doc = await docRef.get();
+      if (doc.exists) {
+        let units = doc.data().units || [];
+        const unit = units.find(u => u.id === id);
+        
+        if (unit && unit.ownerUid !== user.uid) {
+          return res.status(403).json({ error: "FORBIDDEN", message: "Only the owner can delete this unit definition." });
+        }
+
+        const filtered = units.filter(u => u.id !== id);
+        await docRef.set({ units: filtered }, { merge: true });
+        sysSettings.units = filtered;
+        saveSettings();
+      }
+    } catch (err) {
+      return res.status(500).json({ error: "Firebase sync failed." });
+    }
+  } else {
+    sysSettings.units = sysSettings.units.filter(u => u.id !== id);
+    saveSettings();
+  }
+  
+  res.json({ ok: true });
 });
 
 const moduleStorage = multerPkg.diskStorage({
-  destination: (_req, _file, cb) => cb(null, MODULES_DIR),
+  destination: async (req, _file, cb) => {
+    try {
+      const user = await identifyUserFromRequest(req);
+      // NOTE: Frontend must send 'isShared' field BEFORE files in FormData
+      const isShared = req.body.isShared === "true" || req.body.isShared === true;
+      
+      if (isShared) {
+        cb(null, path.join(GLOBAL_DIR, "modules"));
+      } else {
+        const paths = getStoragePaths(user.uid);
+        cb(null, paths.corrected);
+      }
+    } catch (err) {
+      cb(err);
+    }
+  },
   filename: (req, file, cb) => {
     const id = req.generatedModuleId || uuidv4();
     const ext = path.extname(file.originalname);
