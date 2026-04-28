@@ -40,6 +40,16 @@ HEIGHT_DIMS  = {
     "isobaricinhpa", "sigma", "hybrid",
 }
 
+# Standard GRIB to Unit Fallbacks for IMDAA
+GRIB_UNIT_FALLBACK = {
+    "param8.1.0": "m",        # APCP: Accumulated Precipitation
+    "param11.1.0": "K",       # Temp
+    "param33.1.0": "m s**-1", # U-Wind
+    "param34.1.0": "m s**-1", # V-Wind
+    "param52.1.0": "fraction", # RH
+    "msnswrf": "W m**-2",     # Shortwave Radiation
+}
+
 
 # ── Progress reporting ────────────────────────────────────────────────────────
 def emit(event: str, **kwargs):
@@ -164,7 +174,10 @@ def nc_to_df(tmp_path: str, fv: str):
 
     for iv in dvars:
         base  = col_base_name(fv, iv)
-        u     = ds[iv].attrs.get("units", "—")
+        u     = ds[iv].attrs.get("units")
+        if not u or u == "—":
+            u = GRIB_UNIT_FALLBACK.get(iv, "—")
+        
         h_dim = next(
             (d for d in ds[iv].dims if d.lower() in HEIGHT_DIMS), None
         )
@@ -290,7 +303,10 @@ def peek_components(zip_path: str) -> list:
                         attrs = ds[iv].attrs
                         ln    = attrs.get("long_name",
                                 attrs.get("standard_name", iv))
-                        u     = attrs.get("units", "—")
+                        u     = attrs.get("units")
+                        if not u or u == "—":
+                            u = GRIB_UNIT_FALLBACK.get(iv, "—")
+                        
                         dims  = list(ds[iv].dims)
                         base  = col_base_name(fv, iv)
                         h_dim = next(

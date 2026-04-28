@@ -261,14 +261,30 @@
 
     function detectUnitFromHeader(h) {
         const m = h.match(/\((.*?)\)/);
-        if (m) return m[1];
+        let detected = m ? m[1] : null;
         
-        // Fallback search
-        const lowerH = h.toLowerCase();
-        for (const [key, unit] of Object.entries(VARIABLE_UNIT_FALLBACK)) {
-            if (lowerH.includes(key)) return unit;
+        if (!detected) {
+            // Fallback search
+            const lowerH = h.toLowerCase();
+            for (const [key, unit] of Object.entries(VARIABLE_UNIT_FALLBACK)) {
+                if (lowerH.includes(key)) {
+                    detected = unit;
+                    break;
+                }
+            }
         }
-        return null;
+
+        if (detected) {
+            // Normalize scientific notation
+            detected = detected.replace(/\s+/g, "").replace(/\*\*-1/g, "").replace(/\*\*-2/g, "/m2").replace(/ms-1/g, "m/s");
+            // Standardize common ones
+            if (detected === "m s**-1" || detected === "ms-1" || detected === "m s-1") detected = "m/s";
+            if (detected === "W m**-2" || detected === "Wm-2" || detected === "W m-2") detected = "W/m²";
+            if (detected === "K") detected = "K";
+            if (detected === "Pa") detected = "Pa";
+        }
+        
+        return detected;
     }
 
     // ── Theory Toggle ────────────────────────────────────────────────────────
