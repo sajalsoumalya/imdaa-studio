@@ -597,9 +597,15 @@ async function resolveSocketUser(auth = {}) {
 async function requireAuth(req, res, next) {
   try {
     const user = await resolveRequestUser(req);
-    if (!user || user.uid === "anonymous" || user.uid === "guest-researcher") {
-      throw makeAuthError(401, "Sign in to continue.");
+    
+    // If Firebase is ready, we enforce real auth.
+    // If NOT ready, we allow anonymous users to pass through as guest researchers.
+    if (FIREBASE_ADMIN_READY) {
+      if (!user || user.uid === "anonymous" || user.uid === "guest-researcher") {
+        throw makeAuthError(401, "Sign in to continue.");
+      }
     }
+
     req.user = user;
     next();
   } catch (err) {
