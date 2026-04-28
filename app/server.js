@@ -1494,7 +1494,10 @@ app.get("/api/settings", identifyUser, async (req, res) => {
     registry.units = sysSettings.units.filter(u => u.isShared || !u.ownerUid || u.ownerUid === user.uid);
   }
 
-  res.json({ ok: true, settings: registry });
+  // Include corrections from local settings
+  let corrections = [...(sysSettings.corrections || [])];
+
+  res.json({ ok: true, settings: { ...registry, corrections } });
 });
 
 app.post("/api/settings/units", requireAuth, async (req, res) => {
@@ -1587,7 +1590,10 @@ app.get("/api/settings", identifyUser, async (req, res) => {
       console.warn("Firebase sync failed, using local:", err.message);
     }
   }
-  res.json({ ok: true, settings: registry });
+  // Include corrections from local settings
+  let corrections = [...(sysSettings.corrections || [])];
+
+  res.json({ ok: true, settings: { ...registry, corrections } });
 });
 
 app.post("/api/settings/units", requireAuth, async (req, res) => {
@@ -1688,12 +1694,31 @@ app.post("/api/settings/modules", requireAuth, (req, res, next) => {
   };
 
   if (db) await db.collection("imdaa_modules").doc(moduleId).set(metadata).catch(console.error);
+
+  // Always save locally as fallback
+  if (!sysSettings.corrections) sysSettings.corrections = [];
+  // Remove old entry with same id if re-uploading
+  sysSettings.corrections = sysSettings.corrections.filter(c => c.id !== moduleId);
+  sysSettings.corrections.push({
+    id: moduleId,
+    label,
+    hasScript: !!scriptFile,
+    hasTheory: !!theoryFile,
+    isShared: shared,
+    ownerUid: user.uid,
+    script: metadata.script,
+    theory: metadata.theory,
+    createdAt: metadata.createdAt
+  });
+  saveSettings();
+
   res.json({ ok: true, module: metadata });
 });
 
 app.get("/api/settings/modules", identifyUser, async (req, res) => {
   const user = req.user;
   let modules = [];
+
   if (db) {
     try {
       const sSnap = await db.collection("imdaa_modules").where("isShared", "==", true).get();
@@ -1704,6 +1729,15 @@ app.get("/api/settings/modules", identifyUser, async (req, res) => {
       console.warn("Firebase modules fetch failed", err.message);
     }
   }
+
+  // Merge local corrections as fallback (dedup by id)
+  const fbIds = new Set(modules.map(m => m.id));
+  (sysSettings.corrections || []).forEach(c => {
+    if (!fbIds.has(c.id) && (c.isShared || c.ownerUid === user.uid)) {
+      modules.push(c);
+    }
+  });
+
   res.json({ ok: true, modules });
 });
 
@@ -1759,7 +1793,7 @@ app.get("/api/settings/theory/:id", identifyUser, async (req, res) => {
 const largeJson = express.json({ limit: "5000mb" });
 
 app.post("/api/corrections/apply", requireAuth, largeJson, async (req, res) => {
-  const { moduleId, csvData, frequency, unitFormula, colIdx } = req.body;
+  const { moduleId, csvData, frequency, unitFormula, colIdx, aggregations, outputPrefix } = req.body;
   const user = req.user;
   if (!moduleId || !csvData) return res.status(400).json({ error: "Missing moduleId or csvData." });
 
@@ -1769,8 +1803,8 @@ app.post("/api/corrections/apply", requireAuth, largeJson, async (req, res) => {
     if (!doc.exists) return res.status(404).json({ error: "Correction module metadata not found." });
 
     const metadata = doc.data();
-    const paths = getStoragePaths(metadata.ownerUid);
-    const targetDir = metadata.isShared ? path.join(GLOBAL_DIR, "modules") : paths.corrected;
+    const ownerPaths = getStoragePaths(metadata.ownerUid);
+    const targetDir = metadata.isShared ? path.join(GLOBAL_DIR, "modules") : ownerPaths.corrected;
     const modulePath = path.join(targetDir, metadata.script.internalName);
 
     if (!fs.existsSync(modulePath)) return res.status(404).json({ error: "Correction module script not found on disk." });
@@ -1784,17 +1818,24 @@ app.post("/api/corrections/apply", requireAuth, largeJson, async (req, res) => {
     fs.mkdirSync(outDir, { recursive: true });
     fs.writeFileSync(inCsv, csvData);
 
+    const prefix = outputPrefix || "Output";
+
     const args = [
       MODULE_EXEC_PY,
       "--module_path", modulePath,
       "--input_csv", inCsv,
       "--output_dir", outDir,
-      "--frequency", frequency || "daily"
+      "--frequency", frequency || "daily",
+      "--output_prefix", prefix
     ];
 
     if (unitFormula && colIdx !== undefined) {
       args.push("--unit_formula", unitFormula);
-      args.push("--target_col_idx", colIdx);
+      args.push("--target_col_idx", String(colIdx));
+    }
+
+    if (aggregations && Array.isArray(aggregations)) {
+      args.push("--aggregations", JSON.stringify(aggregations));
     }
 
     const proc = spawn(PYTHON_BIN, args);
@@ -1808,22 +1849,46 @@ app.post("/api/corrections/apply", requireAuth, largeJson, async (req, res) => {
       try {
         const result = JSON.parse(stdout.trim() || "{}");
         if (code !== 0 || result.error) {
+          // Cleanup on failure
+          fs.rmSync(runDir, { recursive: true, force: true });
           return res.status(500).json({
             error: result.error || "Python execution failed.",
             details: stderr
           });
         }
 
-        const zip = new AdmZip();
-        zip.addLocalFolder(outDir);
-        const zipBuffer = zip.toBuffer();
+        // Copy results to user's corrected/ directory for permanent storage
+        const correctedDir = userPaths.corrected;
+        fs.mkdirSync(correctedDir, { recursive: true });
 
-        res.set("Content-Type", "application/zip");
-        res.set("Content-Disposition", `attachment; filename="Processed_Results.zip"`);
-        res.send(zipBuffer);
+        const files = (result.files || []).map(f => {
+          const srcPath = path.join(outDir, f.name);
+          const destPath = path.join(correctedDir, f.name);
 
-        // Cleanup
-        setTimeout(() => fs.rmSync(runDir, { recursive: true, force: true }), 1000);
+          // Copy to permanent storage (skip if same name exists)
+          if (fs.existsSync(srcPath) && !fs.existsSync(destPath)) {
+            fs.copyFileSync(srcPath, destPath);
+          }
+
+          return {
+            name: f.name,
+            rows: f.rows || 0,
+            columns: f.columns || 0,
+            downloadUrl: `/api/corrections/result/${runId}/${encodeURIComponent(f.name)}`
+          };
+        });
+
+        res.json({
+          success: true,
+          runId,
+          files,
+          message: `Pipeline generated ${files.length} file(s).`
+        });
+
+        // Auto-cleanup temp run directory after 2 hours
+        setTimeout(() => {
+          fs.rmSync(runDir, { recursive: true, force: true });
+        }, 2 * 60 * 60 * 1000);
 
       } catch (err) {
         console.error("Module result processing error:", err.message);
@@ -1835,6 +1900,28 @@ app.post("/api/corrections/apply", requireAuth, largeJson, async (req, res) => {
     res.status(500).json({ error: "Server error during module execution.", details: err.message });
   }
 });
+
+// ── Download individual correction result CSV ─────────────────────────────
+app.get("/api/corrections/result/:runId/:filename", requireAuth, (req, res) => {
+  const { runId, filename } = req.params;
+  const userPaths = getStoragePaths(req.user.uid);
+  const decodedName = decodeURIComponent(filename);
+
+  // Try temp run directory first
+  const tempPath = path.join(userPaths.root, `run_${runId}`, "output", decodedName);
+  if (fs.existsSync(tempPath)) {
+    return res.download(tempPath, decodedName);
+  }
+
+  // Fallback to permanent corrected/ directory
+  const permPath = path.join(userPaths.corrected, decodedName);
+  if (fs.existsSync(permPath)) {
+    return res.download(permPath, decodedName);
+  }
+
+  res.status(404).json({ error: "Result file not found. It may have expired." });
+});
+
 
 // ── Static & SPA Support ──────────────────────────────────────────────────
 app.use(express.static(PWA_DIR));

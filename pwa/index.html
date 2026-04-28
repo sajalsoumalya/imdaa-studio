@@ -531,23 +531,91 @@
                 <div class="step-num current">2</div>
                 <div>
                   <div class="step-title">Configure Corrections</div>
-                  <div class="step-sub">Select frequency and per-variable corrections</div>
+                  <div class="step-sub">Select frequency, corrections, and output aggregation</div>
                 </div>
               </div>
               
               <!-- Frequency Dropdown -->
               <div style="margin-bottom: 24px;">
-                <label class="input-label">DATA FREQUENCY</label>
+                <label class="input-label">SOURCE DATA FREQUENCY</label>
                 <select id="selectFrequency" class="tui-input" style="width: 100%;">
-                  <option value="daily">Daily</option>
-                  <option value="6hourly">6 Hourly</option>
                   <option value="hourly">Hourly</option>
+                  <option value="6hourly">6 Hourly</option>
+                  <option value="daily" selected>Daily</option>
                 </select>
               </div>
 
               <!-- Variable Grid -->
               <div id="correctionGrid" style="display: grid; grid-template-columns: 1fr; gap: 16px; margin-bottom: 24px;">
                 <!-- Populated by JS: Each variable will have current unit, target unit, and correction dropdown -->
+              </div>
+
+              <!-- Output Configuration -->
+              <div class="card" style="background: rgba(80,200,200,0.03); border: 1px solid var(--cyan); padding: 20px; margin-bottom: 24px;">
+                <div style="font-weight: 800; font-size: 0.7rem; color: var(--cyan); letter-spacing: 1px; margin-bottom: 16px;">
+                  ⚙️ OUTPUT CONFIGURATION
+                </div>
+                
+                <div style="margin-bottom: 16px;">
+                  <label class="input-label">OUTPUT NAME PREFIX</label>
+                  <input type="text" id="outputPrefix" class="tui-input" style="width: 100%;" placeholder="Archive" value="">
+                  <div style="font-size: 0.55rem; color: var(--fg-dark); margin-top: 4px;">Files will be named: {prefix}_{Tmax|Tmin|Tavg}_{daily|monthly|yearly}.csv</div>
+                </div>
+                
+                <div>
+                  <label class="input-label" style="margin-bottom: 12px; display: block;">TEMPORAL AGGREGATION</label>
+                  
+                  <!-- Daily Row -->
+                  <div class="agg-row" style="display:flex; align-items:center; gap:12px; padding:10px 12px; background:rgba(255,255,255,0.02); border:1px solid var(--border); border-radius:4px; margin-bottom:8px;">
+                    <input type="checkbox" id="aggDaily" class="agg-temporal" data-temporal="daily" checked style="width:16px; height:16px; accent-color:var(--cyan);">
+                    <label for="aggDaily" style="font-size:0.7rem; font-weight:700; color:var(--fg); width:70px; cursor:pointer;">DAILY</label>
+                    <div style="display:flex; gap:12px; flex:1;">
+                      <label style="display:flex; align-items:center; gap:4px; font-size:0.65rem; color:var(--fg-dim); cursor:pointer;">
+                        <input type="checkbox" class="agg-type" data-temporal="daily" data-type="max" checked style="accent-color:var(--red);"> Max
+                      </label>
+                      <label style="display:flex; align-items:center; gap:4px; font-size:0.65rem; color:var(--fg-dim); cursor:pointer;">
+                        <input type="checkbox" class="agg-type" data-temporal="daily" data-type="min" checked style="accent-color:var(--blue);"> Min
+                      </label>
+                      <label style="display:flex; align-items:center; gap:4px; font-size:0.65rem; color:var(--fg-dim); cursor:pointer;">
+                        <input type="checkbox" class="agg-type" data-temporal="daily" data-type="avg" checked style="accent-color:var(--green);"> Avg
+                      </label>
+                    </div>
+                  </div>
+
+                  <!-- Monthly Row -->
+                  <div class="agg-row" style="display:flex; align-items:center; gap:12px; padding:10px 12px; background:rgba(255,255,255,0.02); border:1px solid var(--border); border-radius:4px; margin-bottom:8px;">
+                    <input type="checkbox" id="aggMonthly" class="agg-temporal" data-temporal="monthly" style="width:16px; height:16px; accent-color:var(--cyan);">
+                    <label for="aggMonthly" style="font-size:0.7rem; font-weight:700; color:var(--fg); width:70px; cursor:pointer;">MONTHLY</label>
+                    <div style="display:flex; gap:12px; flex:1;">
+                      <label style="display:flex; align-items:center; gap:4px; font-size:0.65rem; color:var(--fg-dim); cursor:pointer;">
+                        <input type="checkbox" class="agg-type" data-temporal="monthly" data-type="max" style="accent-color:var(--red);"> Max
+                      </label>
+                      <label style="display:flex; align-items:center; gap:4px; font-size:0.65rem; color:var(--fg-dim); cursor:pointer;">
+                        <input type="checkbox" class="agg-type" data-temporal="monthly" data-type="min" style="accent-color:var(--blue);"> Min
+                      </label>
+                      <label style="display:flex; align-items:center; gap:4px; font-size:0.65rem; color:var(--fg-dim); cursor:pointer;">
+                        <input type="checkbox" class="agg-type" data-temporal="monthly" data-type="avg" style="accent-color:var(--green);"> Avg
+                      </label>
+                    </div>
+                  </div>
+
+                  <!-- Yearly Row -->
+                  <div class="agg-row" style="display:flex; align-items:center; gap:12px; padding:10px 12px; background:rgba(255,255,255,0.02); border:1px solid var(--border); border-radius:4px;">
+                    <input type="checkbox" id="aggYearly" class="agg-temporal" data-temporal="yearly" style="width:16px; height:16px; accent-color:var(--cyan);">
+                    <label for="aggYearly" style="font-size:0.7rem; font-weight:700; color:var(--fg); width:70px; cursor:pointer;">YEARLY</label>
+                    <div style="display:flex; gap:12px; flex:1;">
+                      <label style="display:flex; align-items:center; gap:4px; font-size:0.65rem; color:var(--fg-dim); cursor:pointer;">
+                        <input type="checkbox" class="agg-type" data-temporal="yearly" data-type="max" style="accent-color:var(--red);"> Max
+                      </label>
+                      <label style="display:flex; align-items:center; gap:4px; font-size:0.65rem; color:var(--fg-dim); cursor:pointer;">
+                        <input type="checkbox" class="agg-type" data-temporal="yearly" data-type="min" style="accent-color:var(--blue);"> Min
+                      </label>
+                      <label style="display:flex; align-items:center; gap:4px; font-size:0.65rem; color:var(--fg-dim); cursor:pointer;">
+                        <input type="checkbox" class="agg-type" data-temporal="yearly" data-type="avg" style="accent-color:var(--green);"> Avg
+                      </label>
+                    </div>
+                  </div>
+                </div>
               </div>
 
               <!-- Theory Section -->
@@ -567,6 +635,33 @@
                 <button class="btn btn-ghost" id="btnNoCorrections" style="width: 100%; justify-content: center;">
                   🚫 DOWNLOAD_WITHOUT_CORRECTIONS
                 </button>
+              </div>
+            </div>
+          </div>
+
+          <!-- Step 3: Results Dashboard -->
+          <div class="wizard-step" id="stepUnit3">
+            <div class="card" id="cardUnitResults">
+              <div class="step-label">
+                <div class="step-num current">3</div>
+                <div>
+                  <div class="step-title">Pipeline Results</div>
+                  <div class="step-sub" id="resultsSummary">Processing...</div>
+                </div>
+              </div>
+
+              <div id="resultsSpinner" style="text-align:center; padding:40px; color:var(--cyan);">
+                <div style="font-size:2rem; margin-bottom:12px;">⌛</div>
+                <div style="font-size:0.75rem; font-weight:700; letter-spacing:1px;">EXECUTING_PIPELINE...</div>
+                <div style="font-size:0.6rem; color:var(--fg-dark); margin-top:8px;">Running server-side scientific module</div>
+              </div>
+
+              <div id="resultsGrid" class="hidden" style="display:grid; grid-template-columns:1fr; gap:12px; margin-bottom:24px;">
+                <!-- Populated by JS: Individual CSV result cards -->
+              </div>
+
+              <div id="resultsActions" class="hidden" style="display:flex; gap:12px; border-top:1px solid var(--border); padding-top:20px;">
+                <button class="btn btn-ghost" id="btnNewPipeline" style="flex:1; justify-content:center;">🔄 NEW_PIPELINE</button>
               </div>
             </div>
           </div>

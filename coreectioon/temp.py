@@ -1,44 +1,106 @@
-import pandas as pd
-import os
+"""
+IMDAA Temperature Correction Module
+====================================
+Standard IMDAA correction module for temperature variables.
+Supports configurable temporal aggregation (daily/monthly/yearly)
+and aggregation types (max/min/avg).
 
-def apply_correction(df, **kwargs):
+Upload this via Settings → Correction Engine → UPLOAD_SCIENTIFIC_MODULE
+"""
+
+import pandas as pd
+import numpy as np
+
+
+def apply_correction(df, frequency="hourly", aggregations=None, output_prefix="Output"):
     """
-    REQUIRED ENTRY POINT: This is what the IMDAA Engine calls.
+    REQUIRED ENTRY POINT: Called by the IMDAA Correction Engine.
     
     Parameters:
-    - df: The input pandas DataFrame (containing lat, lon, time, and data columns)
-    - kwargs: Includes 'frequency' (daily, hourly, 6hourly) and other metadata
+    -----------
+    df : pd.DataFrame
+        Input DataFrame with columns: time, lat, lon, and data column(s)
+    frequency : str
+        Source data frequency: "hourly", "6hourly", "daily"
+    aggregations : list of dict, optional
+        Each dict has {"temporal": "daily"|"monthly"|"yearly", "types": ["max","min","avg"]}
+        If None, defaults to daily max/min/avg.
+    output_prefix : str
+        Base name for output files (e.g., "Archive")
     
     Returns:
-    - dict: { "filename_suffix": pd.DataFrame }
+    --------
+    dict : { "filename.csv": pd.DataFrame }
+        Keys are descriptive filenames, values are result DataFrames
     """
     
-    # 1. Get the frequency from the UI selection
-    freq_code = "D" if kwargs.get("frequency") == "daily" else "H"
+    # Default aggregations if none provided
+    if not aggregations:
+        aggregations = [{"temporal": "daily", "types": ["max", "min", "avg"]}]
     
-    # 2. Identify the variable column (everything except metadata)
-    meta_cols = ["lat", "lon", "time", "station"]
-    var_cols = [c for c in df.columns if c not in meta_cols]
+    # Resample rule mapping
+    RESAMPLE_MAP = {
+        "daily": "D",
+        "monthly": "ME",
+        "yearly": "YE"
+    }
     
-    # Let's assume we process the first data variable found
+    # Aggregation type labels
+    LABEL_MAP = {
+        "max": "Tmax",
+        "min": "Tmin",
+        "avg": "Tavg"
+    }
+    
+    # Method mapping
+    METHOD_MAP = {
+        "max": "max",
+        "min": "min",
+        "avg": "mean"
+    }
+    
+    # ── Identify variable columns ──────────────────────────────────────────
+    meta_cols = ["lat", "lon", "time", "station", "height", "grid", "loc_id"]
+    var_cols = [c for c in df.columns if c.lower() not in [m.lower() for m in meta_cols]]
+    
     if not var_cols:
-        return {}
+        return {"error": pd.DataFrame({"message": ["No variable columns found"]})}
     
     target_var = var_cols[0]
     
-    # 3. Pivot for time-series aggregation
-    # We round lat/lon to create unique location IDs
-    df['loc_id'] = df['lat'].round(4).astype(str) + "_" + df['lon'].round(4).astype(str)
-    ts_pivot = df.pivot_table(index='time', columns='loc_id', values=target_var)
+    # ── Prepare time series ────────────────────────────────────────────────
+    df = df.copy()
+    df["time"] = pd.to_datetime(df["time"])
+    
+    # Create location IDs for spatial grouping
+    df["loc_id"] = df["lat"].round(4).astype(str) + "_" + df["lon"].round(4).astype(str)
+    
+    # Pivot: rows=time, columns=locations, values=temperature
+    ts_pivot = df.pivot_table(index="time", columns="loc_id", values=target_var)
     ts_pivot.index = pd.to_datetime(ts_pivot.index)
-
-    # 4. Perform Aggregations
-    # Note: Returning them as a dictionary allows the app to 
-    # generate multiple files with proper names automatically.
-    results = {
-        "TMAX": ts_pivot.resample(freq_code).max(),
-        "TMIN": ts_pivot.resample(freq_code).min(),
-        "TAVG": ts_pivot.resample(freq_code).mean()
-    }
-
+    
+    # ── Auto-detect Kelvin → Celsius ───────────────────────────────────────
+    if ts_pivot.max().max() > 200:
+        ts_pivot = ts_pivot - 273.15
+    
+    # ── Generate outputs ───────────────────────────────────────────────────
+    results = {}
+    
+    for agg_config in aggregations:
+        temporal = agg_config.get("temporal", "daily")
+        types = agg_config.get("types", ["max", "min", "avg"])
+        
+        resample_rule = RESAMPLE_MAP.get(temporal, "D")
+        
+        for agg_type in types:
+            method_name = METHOD_MAP.get(agg_type, "mean")
+            label = LABEL_MAP.get(agg_type, agg_type.capitalize())
+            
+            # Apply resampling
+            resampled = getattr(ts_pivot.resample(resample_rule), method_name)()
+            
+            # Build descriptive filename
+            filename = f"{output_prefix}_{label}_{temporal}.csv"
+            results[filename] = resampled
+    
     return results

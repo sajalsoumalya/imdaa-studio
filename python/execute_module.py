@@ -13,6 +13,8 @@ def main():
     parser.add_argument("--unit_formula", help="JS-style formula for unit conversion")
     parser.add_argument("--target_col_idx", type=int, help="Index of the column to apply unit conversion to")
     parser.add_argument("--frequency", default="daily", help="Data frequency")
+    parser.add_argument("--aggregations", default=None, help="JSON array of aggregation configs")
+    parser.add_argument("--output_prefix", default="Output", help="Base name for output CSVs")
     args = parser.parse_args()
 
     if not os.path.exists(args.output_dir):
@@ -39,33 +41,65 @@ def main():
     if args.unit_formula and args.target_col_idx is not None:
         try:
             col_name = df.columns[args.target_col_idx]
-            # Replace 'x' with the column reference
-            # Simple Python eval (danger but standard for these scientific tools)
-            # We replace 'x' with 'df[col_name]' in the formula
             formula = args.unit_formula.replace("x", f"df['{col_name}']")
             df[col_name] = eval(formula)
         except Exception as e:
             print(json.dumps({"error": f"Unit conversion failed: {str(e)}"}))
             return
 
-    # 4. Execute Correction
+    # 4. Parse aggregation config
+    aggregations = None
+    if args.aggregations:
+        try:
+            aggregations = json.loads(args.aggregations)
+        except Exception as e:
+            print(json.dumps({"error": f"Invalid aggregations JSON: {str(e)}"}))
+            return
+
+    # 5. Execute Correction Module
     try:
-        # We pass frequency as a kwarg
-        results = user_module.apply_correction(df, frequency=args.frequency)
+        # Build kwargs dynamically — modules may accept different args
+        kwargs = {"frequency": args.frequency}
         
-        # 4. Save results
+        # Pass aggregations if the module supports it
+        import inspect
+        sig = inspect.signature(user_module.apply_correction)
+        if "aggregations" in sig.parameters:
+            kwargs["aggregations"] = aggregations
+        if "output_prefix" in sig.parameters:
+            kwargs["output_prefix"] = args.output_prefix
+
+        results = user_module.apply_correction(df, **kwargs)
+        
+        # 6. Save results with meaningful names
         generated_files = []
+
         if isinstance(results, dict):
-            for suffix, result_df in results.items():
-                out_name = f"Result_{suffix}.csv"
+            for name_or_suffix, result_df in results.items():
+                # If the key already ends with .csv, use it as-is
+                if name_or_suffix.lower().endswith(".csv"):
+                    out_name = name_or_suffix
+                else:
+                    # Legacy suffix-style: prefix it
+                    out_name = f"{args.output_prefix}_{name_or_suffix}.csv"
+                
                 out_path = os.path.join(args.output_dir, out_name)
-                result_df.to_csv(out_path)
-                generated_files.append(out_name)
+                result_df.to_csv(out_path, index=True)
+                
+                generated_files.append({
+                    "name": out_name,
+                    "rows": len(result_df),
+                    "columns": len(result_df.columns)
+                })
         elif isinstance(results, pd.DataFrame):
-            out_name = "Result_Corrected.csv"
+            out_name = f"{args.output_prefix}_Corrected.csv"
             out_path = os.path.join(args.output_dir, out_name)
-            results.to_csv(out_path)
-            generated_files.append(out_name)
+            results.to_csv(out_path, index=True)
+            generated_files.append({
+                "name": out_name,
+                "rows": len(results),
+                "columns": len(results.columns)
+            })
         
         print(json.dumps({
             "success": True,

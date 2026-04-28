@@ -2,7 +2,7 @@
  * IMDAA Data Corrections Module
  * =============================
  * Handles scientific post-processing, unit transformation,
- * and bias correction for IMDAA datasets.
+ * temporal aggregation, and bias correction for IMDAA datasets.
  */
 
 (function () {
@@ -24,9 +24,13 @@
     const theoryCollapsible = $("theoryCollapsible");
     const theoryContent = $("theoryContent");
     const btnToggleTheory = $("btnToggleTheory");
-    const btnApplyCorrections = $("btnApplyCorrections");
     const btnNoCorrections = $("btnNoCorrections");
-    const correctionSpinner = $("correctionSpinner");
+    const outputPrefixInput = $("outputPrefix");
+    const resultsGrid = $("resultsGrid");
+    const resultsSpinner = $("resultsSpinner");
+    const resultsSummary = $("resultsSummary");
+    const resultsActions = $("resultsActions");
+    const btnNewPipeline = $("btnNewPipeline");
 
     let originalCSVData = [];
     let headers = [];
@@ -69,7 +73,6 @@
                 if (!UNIT_REGISTRY[u.source].includes(u.target)) UNIT_REGISTRY[u.source].push(u.target);
 
                 const key = `${u.source}_to_${u.target}`;
-                // Store raw formula for server-side use
                 UNIT_CONVERTERS_RAW[key] = u.formula;
                 try {
                     UNIT_CONVERTERS[key] = new Function('x', `return ${u.formula}`);
@@ -90,7 +93,6 @@
     }
 
     window.addEventListener("settingsUpdated", (e) => {
-        // Re-load if settings changed in Admin
         loadDynamicSettings();
     });
 
@@ -99,6 +101,36 @@
         if (raw.toLowerCase().endsWith(".csv")) return raw;
         return raw.replace(/\.zip$/i, "") + ".csv";
     }
+
+    // ── Aggregation Config Builder ─────────────────────────────────────────
+    function buildAggregations() {
+        const temporals = document.querySelectorAll(".agg-temporal:checked");
+        const aggregations = [];
+
+        temporals.forEach(tEl => {
+            const temporal = tEl.dataset.temporal;
+            const types = [];
+            document.querySelectorAll(`.agg-type[data-temporal="${temporal}"]:checked`).forEach(tpEl => {
+                types.push(tpEl.dataset.type);
+            });
+            if (types.length > 0) {
+                aggregations.push({ temporal, types });
+            }
+        });
+
+        return aggregations;
+    }
+
+    // ── Enable/disable type checkboxes based on temporal checkbox ──────────
+    document.querySelectorAll(".agg-temporal").forEach(tEl => {
+        tEl.addEventListener("change", () => {
+            const temporal = tEl.dataset.temporal;
+            document.querySelectorAll(`.agg-type[data-temporal="${temporal}"]`).forEach(cb => {
+                cb.disabled = !tEl.checked;
+                if (!tEl.checked) cb.checked = false;
+            });
+        });
+    });
 
     // ── Theory Toggle ────────────────────────────────────────────────────────
     if (btnToggleTheory) {
@@ -148,6 +180,12 @@
                                 if (unitDropZone) unitDropZone.classList.add("hidden");
                                 if (btnLoadMyFiles) btnLoadMyFiles.classList.add("hidden");
                                 if (unitStep1Action) unitStep1Action.classList.remove("hidden");
+
+                                // Auto-fill output prefix from filename
+                                if (outputPrefixInput) {
+                                    outputPrefixInput.value = fileName.replace(/\.csv$/i, "");
+                                }
+
                                 parseCSV(text);
                             } catch (e) { window.toast?.("Failed to download file", "error"); }
                         });
@@ -175,6 +213,11 @@
         ufcName.textContent = file.name;
         unitFileChosen.classList.remove("hidden");
         unitDropZone.classList.add("hidden");
+
+        // Auto-fill output prefix
+        if (outputPrefixInput) {
+            outputPrefixInput.value = file.name.replace(/\.csv$/i, "");
+        }
 
         const reader = new FileReader();
         reader.onload = (e) => {
@@ -232,7 +275,7 @@
                         </select>
                     </div>
                     <div>
-                        <label class="input-label" style="font-size:0.6rem;">CORRECTION</label>
+                        <label class="input-label" style="font-size:0.6rem;">CORRECTION MODULE</label>
                         <select class="tui-input correction-select" data-col="${idx}" style="padding:6px; font-size:0.7rem; width:100%;">
                             ${Object.entries(CORRECTION_METHODS).map(([k, v]) => `<option value="${k}">${v.label}</option>`).join("")}
                         </select>
@@ -299,17 +342,19 @@
         try {
             const isDynamic = CORRECTION_METHODS[cfg.correctionType]?.isDynamic;
 
-            let finalBlob = null;
-            let fileName = "";
-
             if (isDynamic) {
-                // Server-side Python
+                // Server-side Python with aggregation
+                const aggregations = buildAggregations();
+                const prefix = outputPrefixInput?.value?.trim() || headers[idx] || "Output";
+
                 window.toast?.(`Uplinking ${headers[idx]}...`, "info");
 
                 const payload = {
                     moduleId: cfg.correctionType,
                     frequency: freq,
-                    csvData: originalCSVData.join("\n")
+                    csvData: originalCSVData.join("\n"),
+                    aggregations: aggregations.length > 0 ? aggregations : null,
+                    outputPrefix: prefix
                 };
 
                 // Add unit conversion if selected
@@ -332,33 +377,38 @@
                     throw new Error(errData.error || "Server error.");
                 }
 
-                finalBlob = await res.blob();
-                fileName = `${headers[idx]}_Processed_${new Date().getTime()}.zip`;
+                const result = await res.json();
+
+                // Navigate to Results Dashboard (Step 3)
+                showResultsDashboard(result);
+
+                statusEl.textContent = "✅ PIPELINE_COMPLETE";
+                statusEl.style.color = "var(--green)";
+
             } else {
-                // Client-side JS
+                // Client-side JS correction
                 const result = processLocalCorrection(idx, cfg, freq);
-                finalBlob = new Blob([result], { type: "text/csv" });
-                fileName = `${headers[idx]}_Corrected.csv`;
+                const blob = new Blob([result], { type: "text/csv" });
+                const fileName = `${headers[idx]}_Corrected.csv`;
+
+                const url = URL.createObjectURL(blob);
+                const a = resultLink.querySelector("a");
+                a.href = url;
+                a.download = fileName;
+                resultLink.classList.remove("hidden");
+
+                // Auto-trigger download
+                const tempA = document.createElement("a");
+                tempA.href = url;
+                tempA.download = fileName;
+                document.body.appendChild(tempA);
+                tempA.click();
+                document.body.removeChild(tempA);
+
+                window.toast?.(`${headers[idx]} complete!`, "success");
+                statusEl.textContent = "✅ SUCCESS";
+                statusEl.style.color = "var(--green)";
             }
-
-            // Update UI with Download link
-            const url = URL.createObjectURL(finalBlob);
-            const a = resultLink.querySelector("a");
-            a.href = url;
-            a.download = fileName;
-            resultLink.classList.remove("hidden");
-
-            // Auto-trigger download too
-            const tempA = document.createElement("a");
-            tempA.href = url;
-            tempA.download = fileName;
-            document.body.appendChild(tempA);
-            tempA.click();
-            document.body.removeChild(tempA);
-
-            window.toast?.(`${headers[idx]} complete!`, "success");
-            statusEl.textContent = "✅ SUCCESS";
-            statusEl.style.color = "var(--green)";
         } catch (err) {
             statusEl.textContent = "❌ FAILED";
             statusEl.style.color = "var(--red)";
@@ -367,6 +417,45 @@
         } finally {
             btn.disabled = false;
         }
+    }
+
+    // ── Results Dashboard ─────────────────────────────────────────────────
+    function showResultsDashboard(result) {
+        // Navigate wizard to step 3
+        if (unitWizard) unitWizard.goTo(2);
+
+        // Hide spinner, show results
+        if (resultsSpinner) resultsSpinner.classList.add("hidden");
+        if (resultsGrid) resultsGrid.classList.remove("hidden");
+        if (resultsActions) resultsActions.classList.remove("hidden");
+
+        // Update summary
+        if (resultsSummary) {
+            resultsSummary.textContent = `✅ ${result.files.length} file(s) generated successfully`;
+        }
+
+        // Render individual CSV result cards
+        if (resultsGrid) {
+            resultsGrid.innerHTML = result.files.map((f, i) => {
+                const colorAccent = i % 3 === 0 ? "var(--red)" : i % 3 === 1 ? "var(--blue)" : "var(--green)";
+                return `
+                <div class="card" style="padding:16px; border:1px solid var(--border); border-left:3px solid ${colorAccent}; display:flex; align-items:center; gap:16px;">
+                    <div style="font-size:1.5rem;">📊</div>
+                    <div style="flex:1;">
+                        <div style="font-size:0.8rem; font-weight:700; color:var(--fg);">${f.name}</div>
+                        <div style="font-size:0.6rem; color:var(--fg-dark); margin-top:4px;">
+                            ${f.rows} rows · ${f.columns} columns
+                        </div>
+                    </div>
+                    <a href="${f.downloadUrl}" download="${f.name}" 
+                       class="btn btn-primary btn-sm" style="padding:6px 14px; font-size:0.65rem; text-decoration:none; display:flex; align-items:center; gap:4px;">
+                        💾 Download
+                    </a>
+                </div>`;
+            }).join("");
+        }
+
+        window.toast?.(`Pipeline complete: ${result.files.length} file(s) ready`, "success");
     }
 
     function processLocalCorrection(colIdx, cfg, freq) {
@@ -450,6 +539,21 @@
         theoryCollapsible.classList.add("hidden");
         if (unitWizard) unitWizard.goTo(0);
         unitStep1Action.classList.add("hidden");
+        if (outputPrefixInput) outputPrefixInput.value = "";
+        
+        // Reset results dashboard
+        if (resultsGrid) { resultsGrid.innerHTML = ""; resultsGrid.classList.add("hidden"); }
+        if (resultsSpinner) resultsSpinner.classList.remove("hidden");
+        if (resultsActions) resultsActions.classList.add("hidden");
+        if (resultsSummary) resultsSummary.textContent = "Processing...";
+    }
+
+    // ── New Pipeline button ───────────────────────────────────────────────
+    if (btnNewPipeline) {
+        btnNewPipeline.addEventListener("click", () => {
+            resetUnitConverter();
+            window.toast?.("Ready for a new pipeline.", "info");
+        });
     }
 
     window.loadRemoteCsvForUnits = async function (jobId, filename) {
@@ -462,6 +566,12 @@
             unitDropZone.classList.add("hidden");
             btnLoadMyFiles.classList.add("hidden");
             unitStep1Action.classList.remove("hidden");
+
+            // Auto-fill prefix
+            if (outputPrefixInput) {
+                outputPrefixInput.value = cleanName.replace(/\.csv$/i, "");
+            }
+
             parseCSV(text);
             if (unitWizard) unitWizard.updateUI();
         } catch (err) { window.toast?.(err.message, "error"); }
@@ -474,7 +584,7 @@
             titleId: "unitStepTitle",
             btnPrev: "btnPrevUnit",
             btnNext: "btnNextUnit",
-            titles: ["SOURCE_SELECTION", "CORRECTION_CONFIG"],
+            titles: ["SOURCE_SELECTION", "CORRECTION_CONFIG", "PIPELINE_RESULTS"],
             validate: (idx) => idx === 0 ? !!(originalCSVData.length > 0) : true
         });
         loadDynamicSettings();
