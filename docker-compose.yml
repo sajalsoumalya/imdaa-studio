@@ -22,6 +22,8 @@ services:
       MODE: online
       REDIS_URL: redis://redis:6379
       PYTHON_BIN: python3
+      MAX_UPLOAD_SIZE: 107374182400   # 100GB in bytes — read this in your app
+      UPLOAD_TIMEOUT: 7200000         # 2hrs in ms — read this in your app
     volumes:
       - /mnt/imdaa-storage/uploads:/app/app/uploads
       - /mnt/imdaa-storage/outputs:/app/app/outputs
@@ -36,26 +38,21 @@ services:
       - "traefik.enable=true"
       - "traefik.docker.network=coolify"
 
-      # ── HTTP router (required for ACME challenge + redirect to HTTPS) ──
+      # ── HTTP router (ACME challenge + redirect to HTTPS) ──
       - "traefik.http.routers.imdaa-api-http.rule=Host(`mynetcdf.soumalya.in`)"
       - "traefik.http.routers.imdaa-api-http.entrypoints=http"
       - "traefik.http.routers.imdaa-api-http.middlewares=redirect-to-https"
       - "traefik.http.middlewares.redirect-to-https.redirectscheme.scheme=https"
       - "traefik.http.middlewares.redirect-to-https.redirectscheme.permanent=true"
 
-      # ── HTTPS router ──
+      # ── HTTPS router (no buffering middleware — stream directly to app) ──
       - "traefik.http.routers.imdaa-api.rule=Host(`mynetcdf.soumalya.in`)"
       - "traefik.http.routers.imdaa-api.entrypoints=https"
       - "traefik.http.routers.imdaa-api.tls=true"
       - "traefik.http.routers.imdaa-api.tls.certresolver=letsencrypt"
       - "traefik.http.routers.imdaa-api.service=imdaa-api"
       - "traefik.http.routers.imdaa-api.priority=100"
-      - "traefik.http.routers.imdaa-api.middlewares=imdaa-api-limit"
       - "traefik.http.services.imdaa-api.loadbalancer.server.port=3000"
-
-      # ── Upload size limit (~100GB, maxDuration removed — invalid field) ──
-      - "traefik.http.middlewares.imdaa-api-limit.buffering.maxRequestBodyBytes=100000000000"
-      - "traefik.http.middlewares.imdaa-api-limit.buffering.memRequestBodyBytes=0"
 
       # ── Real-time telemetry optimization ──
       - "traefik.http.services.imdaa-api.loadbalancer.responseForwarding.flushInterval=100ms"
