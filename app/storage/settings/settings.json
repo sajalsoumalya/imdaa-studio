@@ -1,0 +1,26 @@
+{
+  "units": [
+    {
+      "id": "777a7fee-af66-4b65-bdae-dca1f05736cf",
+      "label": "Kelvin to Celsius",
+      "source": "K",
+      "target": "C",
+      "formula": "x - 273.15"
+    },
+    {
+      "id": "aa306743-b122-4d4f-9745-225ca78a65f3",
+      "label": "Fraction to %",
+      "source": "fraction",
+      "target": "%",
+      "formula": "x * 100"
+    },
+    {
+      "id": "8eed20ab-fea8-40ae-9ec2-ca30644ddfd8",
+      "label": "m to mm",
+      "source": "m",
+      "target": "mm",
+      "formula": "x * 1000"
+    }
+  ],
+  "corrections": []
+}

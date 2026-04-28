@@ -28,12 +28,16 @@ import { createVerify } from "crypto";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.join(__dirname, "..");
+
+// ── Persistent Storage Config (The Ideal Way) ──────────────────────────────
 const STORAGE_ROOT = path.join(__dirname, "storage");
 const GLOBAL_DIR = path.join(STORAGE_ROOT, "global");
+const SETTINGS_DIR = path.join(STORAGE_ROOT, "settings");
+const MODULES_DIR = path.join(GLOBAL_DIR, "modules");
 
 /**
  * Generates and ensures the existence of user-specific storage directories.
- * Structure: storage/users/<UID>/{uploads,processed,corrected}
+ * Structure: storage/users/<UID>/{uploads,outputs,corrected}
  */
 function getStoragePaths(uid) {
   if (!uid) return null;
@@ -41,7 +45,7 @@ function getStoragePaths(uid) {
   const paths = {
     root: userRoot,
     uploads: path.join(userRoot, "uploads"),
-    processed: path.join(userRoot, "processed"),
+    processed: path.join(userRoot, "outputs"),
     corrected: path.join(userRoot, "corrected"),
   };
 
@@ -53,16 +57,14 @@ function getStoragePaths(uid) {
   return paths;
 }
 
-// Ensure global directories
-[GLOBAL_DIR, path.join(GLOBAL_DIR, "modules")].forEach(d => {
-  if (!fs.existsSync(d)) fs.mkdirSync(d, { recursive: true });
+// Ensure base directories exist
+[STORAGE_ROOT, GLOBAL_DIR, SETTINGS_DIR, MODULES_DIR].forEach((dir) => {
+  if (!fs.existsSync(dir)) fs.mkdirSync(dir, { recursive: true });
 });
-const PWA_DIR = path.join(ROOT, "pwa");
-const PERSIST_DIR = path.join(__dirname, "settings");
-if (!fs.existsSync(PERSIST_DIR)) fs.mkdirSync(PERSIST_DIR, { recursive: true });
 
-const JOB_STORE_PATH = path.join(PERSIST_DIR, "job-store.json");
-const SETTINGS_PATH = path.join(PERSIST_DIR, "settings.json");
+const PWA_DIR = path.join(ROOT, "pwa");
+const JOB_STORE_PATH = path.join(SETTINGS_DIR, "job-store.json");
+const SETTINGS_PATH = path.join(SETTINGS_DIR, "settings.json");
 
 const PYTHON_BIN = process.env.PYTHON_BIN || "python3";
 const WORKER_PY = path.join(ROOT, "python", "worker_entry.py");
@@ -75,11 +77,6 @@ const FIREBASE_CERTS_URL =
   "https://www.googleapis.com/robot/v1/metadata/x509/securetoken@system.gserviceaccount.com";
 
 const engineBus = new EventEmitter();
-
-// ── Storage Initialization ───────────────────────────────────────────────
-[STORAGE_ROOT, GLOBAL_DIR, PERSIST_DIR].forEach((dir) => {
-  if (!fs.existsSync(dir)) fs.mkdirSync(dir, { recursive: true });
-});
 
 // ── Firebase Admin Setup ──────────────────────────────────────────────────
 let db = null;
@@ -297,10 +294,7 @@ const upload = multer({
   },
 });
 
-// ── Storage Initialization ───────────────────────────────────────────────
-[STORAGE_ROOT, GLOBAL_DIR, PERSIST_DIR].forEach((dir) => {
-  if (!fs.existsSync(dir)) fs.mkdirSync(dir, { recursive: true });
-});
+// ── Settings Management ───────────────────────────────────────────────────
 
 
 

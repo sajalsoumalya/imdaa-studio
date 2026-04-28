@@ -25,10 +25,7 @@ services:
       MAX_UPLOAD_SIZE: 107374182400   # 100GB in bytes — read this in your app
       UPLOAD_TIMEOUT: 7200000         # 2hrs in ms — read this in your app
     volumes:
-      - /mnt/imdaa-storage/uploads:/app/app/uploads
-      - /mnt/imdaa-storage/outputs:/app/app/outputs
-      - /mnt/imdaa-storage/modules:/app/app/modules
-      - /mnt/imdaa-storage/settings:/app/app/settings
+      - /mnt/imdaa-storage:/app/app/storage
     depends_on:
       redis:
         condition: service_healthy
