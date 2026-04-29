@@ -27,6 +27,7 @@
   <link rel="icon" type="image/svg+xml" href="icons/imdaa-studio-mark.svg">
   <link rel="shortcut icon" type="image/svg+xml" href="icons/imdaa-studio-mark.svg">
   <link rel="apple-touch-icon" href="icons/imdaa-studio-mark.svg">
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
   <link rel="stylesheet" href="css/style.css?v=20260429-15">
   <link rel="manifest" href="manifest.json?v=20260429-15">
   <meta name="theme-color" content="#f6f3ec">
@@ -861,10 +862,10 @@
         <!-- Header Actions -->
         <div style="position: absolute; top: 16px; right: 16px; display: flex; gap: 10px;">
           <button id="btnHeaderTheme" class="btn-icon-circle" title="Toggle Appearance">
-            <span id="headerThemeIcon">☀️</span>
+            <i id="headerThemeIcon" class="fa-solid fa-sun"></i>
           </button>
           <button id="btnHeaderLogout" class="btn-icon-circle" title="Sign Out" style="color: var(--red);">
-            <span>🚪</span>
+            <i class="fa-solid fa-right-from-bracket"></i>
           </button>
         </div>
 
@@ -899,7 +900,7 @@
           <!-- Research Profile Panel (Default Expanded) -->
           <details class="workspace-panel" open>
             <summary class="panel-header">
-              <span class="panel-icon">👤</span>
+              <span class="panel-icon"><i class="fa-solid fa-user-gear"></i></span>
               <div class="panel-title-group">
                 <div class="panel-title">Research Profile Setup</div>
                 <div class="panel-sub">Manage your scientific identity and research context.</div>
@@ -959,7 +960,7 @@
           <!-- Documentation Panel -->
           <details class="workspace-panel" style="margin-top: 12px;">
             <summary class="panel-header">
-              <span class="panel-icon">📚</span>
+              <span class="panel-icon"><i class="fa-solid fa-book-open"></i></span>
               <div class="panel-title-group">
                 <div class="panel-title">Technical Documentation</div>
                 <div class="panel-sub">Guides, user manuals, and API specifications.</div>
@@ -969,7 +970,7 @@
             <div class="panel-body">
               <div style="display: flex; flex-direction: column; gap: 8px;">
                 <a href="/correction_engine_docs.md" target="_blank" class="tui-link" style="display: flex; align-items: center; gap: 10px; padding: 10px; background: rgba(255,255,255,0.03); border-radius: 4px; text-decoration: none;">
-                  <span style="font-size: 1.2rem;">📖</span>
+                  <span style="font-size: 1.2rem;"><i class="fa-solid fa-file-pdf"></i></span>
                   <div>
                     <div style="font-size: 0.75rem; font-weight: 700; color: var(--fg);">Scientific Module Guide</div>
                     <div style="font-size: 0.6rem; color: var(--fg-dark);">Learn how to build and map correction pipelines</div>
@@ -984,7 +985,7 @@
           <!-- Citation Panel (Default Expanded) -->
           <details class="workspace-panel" open>
             <summary class="panel-header">
-              <span class="panel-icon">🎓</span>
+              <span class="panel-icon"><i class="fa-solid fa-graduation-cap"></i></span>
               <div class="panel-title-group">
                 <div class="panel-title">Tool Citation</div>
                 <div class="panel-sub">Reference this studio in your publications.</div>
@@ -997,7 +998,7 @@
                   Chowdhury, S. (2026). IMDAA Studio: A scientific correction and conversion pipeline for NCMRWF archives. https://doi.org/10.5281/imdaa-studio.v2.0
                 </div>
                 <div style="margin-top: 12px; font-size: 0.55rem; font-weight: 900; letter-spacing: 1px; color: var(--cyan); display: flex; align-items: center; gap: 6px;">
-                   <span>📋 CLICK_TO_COPY_DOI</span>
+                   <span><i class="fa-solid fa-copy"></i> CLICK_TO_COPY_DOI</span>
                 </div>
               </div>
             </div>
@@ -1006,7 +1007,7 @@
           <!-- Studio Maintenance Panel -->
           <details class="workspace-panel" style="margin-top: 12px;">
             <summary class="panel-header">
-              <span class="panel-icon">🛠️</span>
+              <span class="panel-icon"><i class="fa-solid fa-screwdriver-wrench"></i></span>
               <div class="panel-title-group">
                 <div class="panel-title">Studio Maintenance</div>
                 <div class="panel-sub">Clear cache and local engine artifacts.</div>
@@ -1201,6 +1202,21 @@
           <button class="btn btn-primary" id="setupWizardNext" type="button">NEXT</button>
           <button class="btn btn-primary hidden" id="setupWizardSubmit" type="button">SUBMIT_SETUP</button>
         </div>
+      </div>
+    </div>
+  </div>
+
+  <div id="confirmOverlay" class="modal-overlay hidden">
+    <div class="modal-card" style="border-color: var(--cyan);">
+      <div class="modal-header">
+        <div class="modal-title" id="confirmTitle">[ SYSTEM_CONFIRMATION ]</div>
+      </div>
+      <div class="modal-body" id="confirmBody" style="padding: 24px 20px; font-size: 0.85rem; line-height: 1.6; color: var(--fg);">
+        Are you sure you want to proceed?
+      </div>
+      <div class="modal-actions" style="justify-content: flex-end; gap: 12px; padding: 16px 20px;">
+        <button class="btn btn-ghost" id="confirmCancel" style="border-radius: 4px;">CANCEL</button>
+        <button class="btn btn-primary" id="confirmOk" style="border-radius: 4px; background: var(--magenta); border-color: var(--magenta);">PROCEED</button>
       </div>
     </div>
   </div>

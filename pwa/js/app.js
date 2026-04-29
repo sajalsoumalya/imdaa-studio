@@ -874,7 +874,7 @@ function renderThemeState() {
   
   const headerThemeIcon = $("headerThemeIcon");
   if (headerThemeIcon) {
-    headerThemeIcon.textContent = currentTheme === "light" ? "☀️" : "🌙";
+    headerThemeIcon.className = currentTheme === "light" ? "fa-solid fa-sun" : "fa-solid fa-moon";
   }
 
   if (workspaceThemeDetail) {
@@ -1523,17 +1523,22 @@ if (btnHeaderTheme) {
 const btnHeaderLogout = $("btnHeaderLogout");
 if (btnHeaderLogout) {
     btnHeaderLogout.onclick = () => {
-        if (window.confirm("Are you sure you want to sign out of IMDAA Studio?")) {
-            const btnLogout = $("btnAccLogout");
-            if (btnLogout) btnLogout.click();
-            else {
-                // Fallback direct logout
-                firebase?.auth?.().signOut().then(() => {
-                    window.dispatchEvent(new CustomEvent("user-logout"));
-                    navigateTo("login");
-                });
+        window.showConfirm({
+            title: "[ LOGOUT_CONFIRMATION ]",
+            body: "Are you sure you want to sign out of your IMDAA Studio session?",
+            okText: "SIGN_OUT",
+            isDestructive: true,
+            onOk: () => {
+                const btnLogout = $("btnAccLogout");
+                if (btnLogout) btnLogout.click();
+                else {
+                    firebase?.auth?.().signOut().then(() => {
+                        window.dispatchEvent(new CustomEvent("user-logout"));
+                        navigateTo("login");
+                    });
+                }
             }
-        }
+        });
     };
 }
 
@@ -1545,6 +1550,28 @@ if (btnCopyCitation) {
             window.toast?.("Citation copied to clipboard", "success");
         });
     };
+}
+
+const btnCleanup = $("btnCleanup");
+if (btnCleanup) {
+  btnCleanup.onclick = () => {
+    window.showConfirm({
+      title: "[ PURGE_STUDIO_FILES ]",
+      body: "This will permanently clear all IMDAA archives, processed CSVs, and correction outputs from your cloud studio. This action is IRREVERSIBLE. Proceed?",
+      okText: "EXECUTE_PURGE",
+      isDestructive: true,
+      onOk: async () => {
+        try {
+          const res = await apiFetch("/api/storage/purge", { method: "POST" });
+          if (!res.ok) throw new Error("Purge failed.");
+          window.toast?.("Studio cleared successfully", "success");
+          await refreshJobs({ quiet: false });
+        } catch (e) {
+          window.toast?.(e.message, "error");
+        }
+      }
+    });
+  };
 }
 
 if (accProfileForm) {
@@ -2129,6 +2156,52 @@ function updateTrackBanner(jobsData) {
   }
 }
 
+// ── System Confirmation Modal ─────────────────────────────────────────────
+window.showConfirm = function(options = {}) {
+    const { 
+        title = "[ SYSTEM_CONFIRMATION ]", 
+        body = "Are you sure you want to proceed?",
+        okText = "PROCEED",
+        cancelText = "CANCEL",
+        onOk = () => {},
+        onCancel = () => {},
+        isDestructive = false
+    } = options;
+
+    const overlay = $("confirmOverlay");
+    const titleEl = $("confirmTitle");
+    const bodyEl = $("confirmBody");
+    const okBtn = $("confirmOk");
+    const cancelBtn = $("confirmCancel");
+
+    if (!overlay || !okBtn || !cancelBtn) return;
+
+    titleEl.textContent = title;
+    bodyEl.textContent = body;
+    okBtn.textContent = okText;
+    cancelBtn.textContent = cancelText;
+
+    // Style for destructive actions
+    if (isDestructive) {
+        okBtn.style.background = "var(--red)";
+        okBtn.style.borderColor = "var(--red)";
+    } else {
+        okBtn.style.background = "var(--magenta)";
+        okBtn.style.borderColor = "var(--magenta)";
+    }
+
+    overlay.classList.remove("hidden");
+
+    const close = () => {
+        overlay.classList.add("hidden");
+        okBtn.onclick = null;
+        cancelBtn.onclick = null;
+    };
+
+    okBtn.onclick = () => { close(); onOk(); };
+    cancelBtn.onclick = () => { close(); onCancel(); };
+};
+
 // ── Quota Bar ─────────────────────────────────────────────────────────────
 const QUOTA_LIMIT = 10 * 1024 * 1024 * 1024; // 10 GB
 let storageQuotaLimit = QUOTA_LIMIT;
@@ -2188,10 +2261,11 @@ function renderDashboard(jobsData) {
   }
   if (reqEmpty) reqEmpty.style.display = "none";
 
-  globalJobFeed.innerHTML = jobs.map(([id, job]) => {
+    globalJobFeed.innerHTML = jobs.map(([id, job]) => {
     const isComplete = job.status === "done";
     const isCancelled = job.status === "cancelled";
     const isError = job.status === "error";
+    const isInterrupted = job.status === "interrupted";
     const isConverting = job.status === "converting";
     const isPeeking = job.status === "peeking";
     const isPeeked = job.status === "peeked";
@@ -2199,9 +2273,10 @@ function renderDashboard(jobsData) {
     const isUploaded = job.status === "uploaded";
     const isOffline = job.mode === "offline";
     const canDownload = !isOffline || job.deviceId === deviceId;
+    const canRestart = isInterrupted || isError || isCancelled;
 
-    const statusIcon = isComplete ? "✅" : isConverting ? "⚙️" : isPeeking ? "🔍" : isPeeked ? "🧪" : isCancelled ? "❌" : isError ? "⚠️" : isUploaded ? "📦" : "⏳";
-    const statusBadge = isComplete ? "badge-green" : isActive ? "badge-blue" : isCancelled ? "badge-red" : isError ? "badge-red" : "badge-orange";
+    const statusIcon = isComplete ? "✅" : isConverting ? "⚙️" : isPeeking ? "🔍" : isPeeked ? "🧪" : isCancelled ? "❌" : isError ? "⚠️" : isInterrupted ? "🕒" : isUploaded ? "📦" : "⏳";
+    const statusBadge = isComplete ? "badge-green" : isActive ? "badge-blue" : (isCancelled || isError || isInterrupted) ? "badge-red" : "badge-orange";
     const progressLabel = isPeeking ? "ANALYZING" : isConverting ? "CONVERTING" : "UPLOADED";
     const detailItems = formatRequestDetails(job);
     const outputName = job.outputFilename || defaultOutputName(job.filename || `Job_${id}.zip`);
@@ -2233,6 +2308,12 @@ function renderDashboard(jobsData) {
           </div>
         ` : ""}
 
+        ${isInterrupted ? `
+          <div style="font-size: 0.65rem; color: var(--red); background: rgba(224, 85, 85, 0.05); padding: 8px; border: 1px solid rgba(224, 85, 85, 0.1); border-radius: 4px; margin: 12px 0;">
+            <i class="fa-solid fa-triangle-exclamation"></i> INTERRUPTED_BY_SERVER_DEPLOY: The scientific engine was restarted. You can safely restart this job below.
+          </div>
+        ` : ""}
+
         ${isComplete ? `
           <div class="request-output-strip">
             <div class="request-output-copy">
@@ -2250,7 +2331,8 @@ function renderDashboard(jobsData) {
           <button class="btn-detail-toggle" onclick="toggleJobDetails('${id}')" style="font-size: 0.6rem; letter-spacing: 1px;">📋 SHOW REQUEST DETAILS</button>
           <div style="margin-left: auto; display: flex; gap: 8px;">
             ${isActive ? `<button class="btn-icon cancel" title="Cancel Job" onclick="controlJob('${id}', 'cancel')">✕ CANCEL</button>` : ""}
-            ${(isComplete || isCancelled || isError || isUploaded) ? `<button class="btn-icon cancel" title="Delete" onclick="deleteJob('${id}')">🗑️</button>` : ""}
+            ${canRestart ? `<button class="btn-icon" title="Restart Job" onclick="restartJob('${id}')" style="color:var(--cyan); border-color:var(--cyan); font-size: 0.6rem;"><i class="fa-solid fa-rotate-right"></i> RESTART</button>` : ""}
+            ${(isComplete || isCancelled || isError || isUploaded || isInterrupted) ? `<button class="btn-icon cancel" title="Delete" onclick="deleteJob('${id}')">🗑️</button>` : ""}
           </div>
         </div>
 
@@ -3156,6 +3238,20 @@ init().then(async () => {
       if (homeWizard) homeWizard.goTo(2);
     });
   }
+
+  async function restartJob(id) {
+    try {
+      const res = await apiFetch(`/api/jobs/restart/${id}`, { method: "POST" });
+      if (!res.ok) throw new Error("Failed to restart job.");
+      window.toast?.("Job re-queued successfully", "success");
+      await refreshJobs({ quiet: true });
+    } catch (err) {
+      window.toast?.(err.message, "error");
+    }
+  }
+
+  // Bind restart to global window for dynamic cards
+  window.restartJob = restartJob;
 
   handleRouting(window.location.pathname);
 });

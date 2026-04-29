@@ -483,7 +483,27 @@ app.use(express.urlencoded({ limit: "1024mb", extended: true }));
 // but we ensure they are prioritized over static files.
 
 // ── In-memory job store ───────────────────────────────────────────────────
+// ── In-memory job store ───────────────────────────────────────────────────
 const jobs = Object.create(null);
+Object.assign(jobs, localJobStore);
+
+// 🛡️ Self-Healing: Reset stuck jobs from previous session
+function healJobStore() {
+  let healed = 0;
+  Object.keys(jobs).forEach(id => {
+    const job = jobs[id];
+    if (job.status === "converting" || job.status === "processing" || job.status === "peeking") {
+      job.status = "interrupted";
+      job.progressNote = "INTERRUPTED_BY_SERVER_RESTART";
+      healed++;
+    }
+  });
+  if (healed > 0) {
+    console.log(`🛡️  Server Boot: Healed ${healed} stale jobs.`);
+    fs.writeFileSync(JOB_STORE_PATH, JSON.stringify(jobs, null, 2));
+  }
+}
+healJobStore();
 
 function now() {
   return Date.now();
@@ -2323,6 +2343,53 @@ app.get("/api/status/:jobId", requireAuth, async (req, res) => {
 });
 
 // ── Cancel active job ─────────────────────────────────────────────────────
+app.post("/api/jobs/restart/:jobId", requireAuth, async (req, res) => {
+  const { jobId } = req.params;
+  const job = await loadOwnedJob(req.user, jobId);
+
+  if (!job) {
+    res.status(404).json({ error: "Job not found." });
+    return;
+  }
+
+  // Only restart if it's in a terminable/interrupted/error state
+  const restartable = ["interrupted", "error", "cancelled", "done", "uploaded"].includes(job.status);
+  if (!restartable) {
+    res.status(400).json({ error: "Job is already running or cannot be restarted." });
+    return;
+  }
+
+  // Handle conversion jobs
+  if (!isCorrectionJob(job)) {
+    if (!job.variants || !job.outputPath) {
+      res.status(400).json({ error: "Missing conversion metadata for restart." });
+      return;
+    }
+
+    markJob(jobId, {
+      status: "converting",
+      done: 0,
+      percent: 0,
+      error: null
+    });
+    await persistJobSnapshot(jobId);
+    emitJobUpdate(jobId);
+
+    res.json({ ok: true });
+    void runConvert(
+      jobId, 
+      job.variants, 
+      job.outputPath, 
+      4, 
+      job.spatialFilters, 
+      job.distanceThreshold
+    );
+  } else {
+    // Handle correction jobs (Limited support if input data is still on disk)
+    res.status(501).json({ error: "Correction restart not yet implemented. Please re-apply from the original file." });
+  }
+});
+
 app.post("/api/job/:jobId/cancel", requireAuth, async (req, res) => {
   const { jobId } = req.params;
   const job = await loadOwnedJob(req.user, jobId);
