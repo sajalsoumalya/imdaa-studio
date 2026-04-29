@@ -1012,6 +1012,11 @@ function getZipPaths(jobId, jobLike = {}) {
   return [path.join(paths.uploads, `${jobId}${fallbackExt}`)];
 }
 
+function getZipPath(jobId, jobLike = {}) {
+  const paths = getZipPaths(jobId, jobLike);
+  return paths.length > 0 ? paths[0] : null;
+}
+
 function getOutputPath(jobId, jobLike = {}) {
   if (jobLike.outputPath && fs.existsSync(jobLike.outputPath)) return jobLike.outputPath;
 
@@ -1448,7 +1453,7 @@ function resolveOwnedStorageFile(user, bucket, rawFilename) {
 function matchesUploadFile(jobId, job, storageName) {
   return (
     job.uploadName === storageName ||
-    path.basename(getZipPath(jobId, job) || "") === storageName
+    getZipPaths(jobId, job).some(p => path.basename(p) === storageName)
   );
 }
 
@@ -2504,7 +2509,7 @@ app.delete("/api/job/:jobId", requireAuth, async (req, res) => {
   }
 
   if (await shouldDeleteUpload(req.user, job.uploadName, jobId)) {
-    deleteIfExists(getZipPath(jobId, job));
+    getZipPaths(jobId, job).forEach(p => deleteIfExists(p));
   }
   deleteIfExists(getOutputPath(jobId, job));
 
