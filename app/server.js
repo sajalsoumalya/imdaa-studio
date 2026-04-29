@@ -372,6 +372,7 @@ function bootstrapScientificModules(creatorUid = "system-admin") {
       const pyFile = files.find(f => f.endsWith(".py"));
       const mdFile = files.find(f => f.endsWith(".md"));
 
+      if (pyFile) {
         const pyPath = path.join(pPath, pyFile);
         const moduleId = pipeline.toLowerCase().replace(/_pipeline$/, "");
         const moduleLabel = pipeline.replace(/_/g, " ");
