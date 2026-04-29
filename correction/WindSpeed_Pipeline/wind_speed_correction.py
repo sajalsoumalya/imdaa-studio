@@ -56,7 +56,12 @@ def apply_correction(df, frequency="hourly", aggregations=None):
                 results["SubDaily_Wind_Speed_10m"] = df[cols].rename(columns={"ws_10m": "WindSpeed_10m"})
         
         if temp == "daily":
-            grouped = df.groupby(["loc_id", "date", "lat", "lon"])
+            # Defensive check for grouping columns
+            group_cols = ["date"]
+            for c in ["loc_id", "lat", "lon"]:
+                if c in df.columns: group_cols.append(c)
+                
+            grouped = df.groupby(group_cols)
             daily_ws = grouped["ws_10m"].mean().reset_index()
             
             if "ws_daily" in types:

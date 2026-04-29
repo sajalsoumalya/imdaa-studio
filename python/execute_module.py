@@ -46,9 +46,27 @@ def select_inputs_dataframe(df, indices, unit_formulas=None):
                 print(f"Warning: Failed to apply formula '{formula}' to {col}: {e}")
 
     keep_cols = [col for col in df.columns if col.lower() in META_COLUMNS or col in target_cols]
+    
+    # Ensure loc_id exists if lat/lon are present for grouping
+    col_map = {c.lower(): c for c in df.columns}
+    if "lat" in col_map and "lon" in col_map and "loc_id" not in col_map:
+        df["loc_id"] = (
+            df[col_map["lat"]].astype(float).round(4).astype(str)
+            + "_"
+            + df[col_map["lon"]].astype(float).round(4).astype(str)
+        )
+        if "loc_id" not in keep_cols:
+            keep_cols.append("loc_id")
+
     # Ensure columns are in the order requested if possible, but keep metadata first
-    meta = [c for c in df.columns if c.lower() in META_COLUMNS]
-    final_cols = meta + [c for c in target_cols if c not in meta]
+    meta = [c for c in df.columns if c.lower() in META_COLUMNS or c == "loc_id"]
+    final_cols = []
+    seen = set()
+    for c in meta + target_cols:
+        if c in df.columns and c not in seen:
+            final_cols.append(c)
+            seen.add(c)
+            
     return df.loc[:, final_cols].copy(), target_cols
 
 
