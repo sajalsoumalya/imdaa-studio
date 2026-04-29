@@ -31,6 +31,7 @@
     const resultsSummary = $("resultsSummary");
     const resultsActions = $("resultsActions");
     const btnNewPipeline = $("btnNewPipeline");
+    const DEFAULT_SOURCE_FREQUENCY = "hourly";
 
     let originalCSVData = [];
     let headers = [];
@@ -40,6 +41,45 @@
         "none": {
             label: "No Correction",
             theory: "Data remains unchanged from its source IMDAA output."
+        }
+    };
+    const DEFAULT_AGGREGATION_SCHEMA = {
+        baseline: {
+            options: [
+                { id: "original", label: "ORIGINAL", default: true },
+                { id: "converted", label: "UNIT CONVERTED", default: false }
+            ]
+        },
+        correctionOutputs: {
+            note: "Module-defined correction outputs will appear here.",
+            aggregations: [
+                {
+                    temporal: "daily",
+                    label: "DAILY",
+                    defaultEnabled: true,
+                    types: [
+                        { id: "max", label: "Max", default: true },
+                        { id: "min", label: "Min", default: true },
+                        { id: "avg", label: "Avg", default: true }
+                    ]
+                },
+                {
+                    temporal: "monthly",
+                    label: "MONTHLY",
+                    defaultEnabled: false,
+                    types: [
+                        { id: "max", label: "Max", default: true },
+                        { id: "avg", label: "Avg", default: true }
+                    ]
+                }
+            ]
+        }
+    };
+    const CORRECTION_NONE_SCHEMA = {
+        baseline: DEFAULT_AGGREGATION_SCHEMA.baseline,
+        correctionOutputs: {
+            note: "Choose a correction module to enable module-driven output groups.",
+            aggregations: []
         }
     };
 
@@ -78,6 +118,65 @@
         "pressure": "Pa"
     };
 
+    function cloneJson(value) {
+        return JSON.parse(JSON.stringify(value));
+    }
+
+    function normalizeAggregationSchema(schema) {
+        const source = schema && typeof schema === "object" ? schema : DEFAULT_AGGREGATION_SCHEMA;
+        const baselineOptions = Array.isArray(source?.baseline?.options) && source.baseline.options.length
+            ? source.baseline.options
+            : DEFAULT_AGGREGATION_SCHEMA.baseline.options;
+
+        const correctionAggregations = Array.isArray(source?.correctionOutputs?.aggregations)
+            ? source.correctionOutputs.aggregations
+            : DEFAULT_AGGREGATION_SCHEMA.correctionOutputs.aggregations;
+
+        return {
+            baseline: {
+                options: baselineOptions.map(option => ({
+                    id: option.id,
+                    label: option.label || String(option.id || "").toUpperCase(),
+                    default: option.default !== false
+                }))
+            },
+            correctionOutputs: {
+                note: source?.correctionOutputs?.note || DEFAULT_AGGREGATION_SCHEMA.correctionOutputs.note,
+                aggregations: correctionAggregations.map(group => ({
+                    temporal: group.temporal,
+                    label: group.label || String(group.temporal || "").toUpperCase(),
+                    defaultEnabled: !!group.defaultEnabled,
+                    types: (group.types || []).map(type => ({
+                        id: type.id,
+                        label: type.label || String(type.id || "").toUpperCase(),
+                        default: !!type.default
+                    }))
+                })).filter(group => group.temporal && group.types.length)
+            }
+        };
+    }
+
+    function getModuleAggregationSchema(moduleId) {
+        if (!moduleId || moduleId === "none") return cloneJson(CORRECTION_NONE_SCHEMA);
+        const rawSchema = CORRECTION_METHODS[moduleId]?.aggregationSchema;
+        return normalizeAggregationSchema(rawSchema || DEFAULT_AGGREGATION_SCHEMA);
+    }
+
+    function getAggregationAccent(typeId, idx = 0) {
+        const palette = {
+            max: "var(--red)",
+            min: "var(--blue)",
+            avg: "var(--green)",
+            mean: "var(--green)",
+            sum: "var(--yellow)",
+            standardized: "var(--cyan)",
+            corrected: "var(--accent)",
+            source: "var(--cyan)"
+        };
+        const fallbackColors = ["var(--red)", "var(--blue)", "var(--green)", "var(--yellow)", "var(--cyan)"];
+        return palette[typeId] || fallbackColors[idx % fallbackColors.length];
+    }
+
     function ensureCsvName(name) {
         if (!name) return "data.csv";
         if (name.toLowerCase().endsWith(".csv")) return name;
@@ -112,7 +211,8 @@
                     theory: "Loading module theory...",
                     isDynamic: true,
                     hasTheory: c.hasTheory,
-                    hasScript: c.hasScript
+                    hasScript: c.hasScript,
+                    aggregationSchema: normalizeAggregationSchema(c.aggregationSchema)
                 };
             });
         } catch (e) { console.warn("Failed to sync dynamic settings:", e); }
@@ -127,36 +227,6 @@
         if (raw.toLowerCase().endsWith(".csv")) return raw;
         return raw.replace(/\.zip$/i, "") + ".csv";
     }
-
-    // ── Aggregation Config Builder ─────────────────────────────────────────
-    function buildAggregations() {
-        const temporals = document.querySelectorAll(".agg-temporal:checked");
-        const aggregations = [];
-
-        temporals.forEach(tEl => {
-            const temporal = tEl.dataset.temporal;
-            const types = [];
-            document.querySelectorAll(`.agg-type[data-temporal="${temporal}"]:checked`).forEach(tpEl => {
-                types.push(tpEl.dataset.type);
-            });
-            if (types.length > 0) {
-                aggregations.push({ temporal, types });
-            }
-        });
-
-        return aggregations;
-    }
-
-    // ── Enable/disable type checkboxes based on temporal checkbox ──────────
-    document.querySelectorAll(".agg-temporal").forEach(tEl => {
-        tEl.addEventListener("change", () => {
-            const temporal = tEl.dataset.temporal;
-            document.querySelectorAll(`.agg-type[data-temporal="${temporal}"]`).forEach(cb => {
-                cb.disabled = !tEl.checked;
-                if (!tEl.checked) cb.checked = false;
-            });
-        });
-    });
 
     // ── Load from My Requests ───────────────────────────────────────────────
     if (btnLoadMyFiles) {
@@ -324,6 +394,193 @@
         }
     }
 
+    function resolveOutputPrefix(fallbackName) {
+        const raw = outputPrefixInput?.value?.trim() || fallbackName || "Output";
+        return raw
+            .replace(/[\\/]+/g, "_")
+            .replace(/["'`<>]+/g, "_")
+            .replace(/\s+/g, " ")
+            .trim() || "Output";
+    }
+
+    function syncTemporalTypeState(card, temporal, enabled) {
+        card.querySelectorAll(`.agg-type[data-temporal="${temporal}"]`).forEach(input => {
+            input.disabled = !enabled;
+            if (!enabled) input.checked = false;
+            const wrap = input.closest(".agg-type-wrap");
+            if (wrap) wrap.style.opacity = enabled ? "1" : "0.45";
+        });
+    }
+
+    function collectCardAggregations(card) {
+        const aggregations = [];
+        const baselineTypes = Array.from(
+            card.querySelectorAll(`.agg-type[data-temporal="none"]:checked`)
+        ).map(input => input.dataset.type);
+
+        if (baselineTypes.length) {
+            aggregations.push({ temporal: "none", types: baselineTypes });
+        }
+
+        card.querySelectorAll(".agg-temporal").forEach(toggle => {
+            if (!toggle.checked) return;
+            const temporal = toggle.dataset.temporal;
+            const types = Array.from(
+                card.querySelectorAll(`.agg-type[data-temporal="${temporal}"]:checked`)
+            ).map(input => input.dataset.type);
+            if (types.length) aggregations.push({ temporal, types });
+        });
+
+        return aggregations;
+    }
+
+    function renderCorrectionAggregationOptions(card, idx) {
+        const cfg = variableConfigs[idx] || {};
+        const schema = getModuleAggregationSchema(cfg.correctionType);
+        const container = card.querySelector(".agg-correction-options");
+        const note = card.querySelector(".agg-correction-note");
+        if (!container) return;
+
+        const groups = schema.correctionOutputs?.aggregations || [];
+        if (note) {
+            note.textContent = schema.correctionOutputs?.note || CORRECTION_NONE_SCHEMA.correctionOutputs.note;
+        }
+
+        if (!groups.length) {
+            container.innerHTML = `
+                <div class="agg-correction-empty" style="font-size:0.58rem; color:var(--fg-dark); border:1px dashed rgba(255,255,255,0.08); border-radius:6px; padding:10px 12px;">
+                    ${cfg.correctionType === "none"
+                        ? "Choose a correction module to configure module-specific output groups."
+                        : "This module defines no extra grouped outputs."}
+                </div>
+            `;
+            return;
+        }
+
+        container.innerHTML = groups.map(group => `
+            <div class="agg-correction-row" data-temporal-row="${group.temporal}" style="display:flex; align-items:center; gap:12px; margin-bottom:10px; opacity:0.45;">
+                <input
+                    type="checkbox"
+                    class="agg-temporal"
+                    data-col="${idx}"
+                    data-temporal="${group.temporal}"
+                    data-default-enabled="${group.defaultEnabled ? "true" : "false"}"
+                    style="width:14px; height:14px; accent-color:var(--cyan);"
+                    disabled
+                >
+                <label style="font-size:0.65rem; font-weight:700; color:var(--fg); min-width:72px;">${group.label}</label>
+                <div style="display:flex; gap:10px; flex-wrap:wrap;">
+                    ${group.types.map((type, typeIdx) => `
+                        <label class="agg-type-wrap" style="display:flex; align-items:center; gap:4px; font-size:0.6rem; color:var(--fg-dim); cursor:pointer; opacity:0.45;">
+                            <input
+                                type="checkbox"
+                                class="agg-type"
+                                data-col="${idx}"
+                                data-temporal="${group.temporal}"
+                                data-type="${type.id}"
+                                data-default-checked="${type.default ? "true" : "false"}"
+                                style="accent-color:${getAggregationAccent(type.id, typeIdx)};"
+                                disabled
+                            > ${type.label}
+                        </label>
+                    `).join("")}
+                </div>
+            </div>
+        `).join("");
+
+        container.querySelectorAll(".agg-temporal").forEach(toggle => {
+            toggle.addEventListener("change", () => {
+                card.dataset.correctionDefaultsApplied = "true";
+                syncTemporalTypeState(card, toggle.dataset.temporal, toggle.checked && variableConfigs[idx].correctionType !== "none");
+            });
+        });
+    }
+
+    function syncCardAggregationState(card, idx) {
+        const cfg = variableConfigs[idx] || {};
+        const hasUnitChange = Boolean(cfg.targetUnit);
+        const hasCorrection = cfg.correctionType && cfg.correctionType !== "none";
+        const schema = getModuleAggregationSchema(cfg.correctionType);
+
+        const convertedInput = card.querySelector(".agg-unit-converted");
+        const convertedWrap = card.querySelector(".agg-unit-converted-wrap");
+        const baselineNote = card.querySelector(".agg-baseline-note");
+
+        if (convertedInput) {
+            convertedInput.disabled = !hasUnitChange;
+            if (!hasUnitChange) {
+                convertedInput.checked = false;
+                delete convertedInput.dataset.autoEnabled;
+            } else if (convertedInput.dataset.autoEnabled !== "true") {
+                convertedInput.checked = true;
+                convertedInput.dataset.autoEnabled = "true";
+            }
+        }
+
+        if (convertedWrap) convertedWrap.style.opacity = hasUnitChange ? "1" : "0.45";
+        if (baselineNote) {
+            baselineNote.textContent = hasUnitChange
+                ? "Unit Converted keeps the source timestep and applies your selected target unit."
+                : "Select a target unit to enable Unit Converted output.";
+        }
+
+        const correctionNote = card.querySelector(".agg-correction-note");
+        const toggles = Array.from(card.querySelectorAll(".agg-temporal"));
+
+        card.querySelectorAll(".agg-correction-row").forEach(row => {
+            row.style.opacity = hasCorrection ? "1" : "0.45";
+        });
+
+        toggles.forEach(toggle => {
+            toggle.disabled = !hasCorrection;
+        });
+
+        if (!hasCorrection) {
+            card.dataset.correctionDefaultsApplied = "";
+            toggles.forEach(toggle => {
+                toggle.checked = false;
+                syncTemporalTypeState(card, toggle.dataset.temporal, false);
+            });
+            if (correctionNote) {
+                correctionNote.textContent = CORRECTION_NONE_SCHEMA.correctionOutputs.note;
+            }
+            return;
+        }
+
+        if (card.dataset.correctionDefaultsApplied !== "true") {
+            toggles.forEach(toggle => {
+                const enabled = toggle.dataset.defaultEnabled === "true";
+                toggle.checked = enabled;
+                card.querySelectorAll(`.agg-type[data-temporal="${toggle.dataset.temporal}"]`).forEach(input => {
+                    input.checked = enabled && input.dataset.defaultChecked === "true";
+                });
+            });
+            card.dataset.correctionDefaultsApplied = "true";
+        }
+
+        toggles.forEach(toggle => {
+            syncTemporalTypeState(card, toggle.dataset.temporal, Boolean(toggle.checked));
+        });
+
+        if (correctionNote) {
+            correctionNote.textContent = schema.correctionOutputs?.note || "Correction outputs are generated from corrected data using the selected source frequency.";
+        }
+    }
+
+    function renderLocalResultLinks(resultLinks, files) {
+        if (!resultLinks) return;
+        resultLinks.innerHTML = files.map(file => `
+            <a href="${file.url}" download="${file.name}" class="download-link" style="color:var(--green); text-decoration:none; display:flex; align-items:center; gap:8px; font-size:0.65rem; background:hsla(145,100%,50%,0.08); padding:8px 12px; border-radius:6px; border:1px solid hsla(145,100%,50%,0.15); transition:all 0.2s ease;">
+                <span style="font-size:1.1rem;">📄</span>
+                <div style="display:flex; flex-direction:column; gap:2px;">
+                    <span style="font-weight:700; letter-spacing:0.3px;">${file.name}</span>
+                    <span style="font-size:0.55rem; opacity:0.6; font-weight:600;">Ready for download</span>
+                </div>
+            </a>
+        `).join("");
+        resultLinks.classList.remove("hidden");
+    }
+
     function renderCorrectionGrid() {
         correctionGrid.innerHTML = "";
         variableConfigs = {};
@@ -385,61 +642,42 @@
                         <div id="theoryContent_${idx}" class="hidden" style="padding:12px; border-top:1px solid var(--border);"></div>
                     </div>
 
-                    <!-- Per-Variable Aggregation -->
+                    <!-- Per-Variable Output Plan -->
                     <div style="background: rgba(80,200,200,0.02); border: 1px dashed var(--cyan); border-radius: 6px; padding: 16px; margin-bottom: 20px;">
-                        <div style="font-weight: 800; font-size: 0.55rem; color: var(--cyan); letter-spacing: 1px; margin-bottom: 12px;">⚙️ AGGREGATION_CONFIG</div>
+                        <div style="font-weight: 800; font-size: 0.55rem; color: var(--cyan); letter-spacing: 1px; margin-bottom: 12px;">⚙️ OUTPUT_PLAN</div>
                         
-                        <div style="display:flex; flex-direction:column; gap:8px;">
+                        <div style="display:flex; flex-direction:column; gap:12px;">
                             <!-- Transpose Option -->
                             <div style="display:flex; align-items:center; gap:12px; margin-bottom:8px; border-bottom:1px solid rgba(255,255,255,0.05); padding-bottom:8px;">
                                 <input type="checkbox" class="agg-transpose" data-col="${idx}" checked style="width:14px; height:14px; accent-color:var(--yellow);">
                                 <label style="font-size:0.65rem; font-weight:800; color:var(--yellow); cursor:pointer;">🔄 TRANSPOSE_FORMAT (Time-Series Matrix)</label>
                             </div>
 
-                            <!-- Original / No Aggregation -->
-                            <div style="display:flex; align-items:center; gap:12px; margin-bottom:4px;">
-                                <label class="tui-checkbox-container" style="font-size:0.65rem;">
-                                    <input type="checkbox" class="agg-temporal" data-temporal="none" checked>
-                                    <span class="tui-checkbox"></span>
-                                    ORIGINAL
-                                </label>
-                                <div style="display:flex; gap:8px;">
-                                    <label class="tui-checkbox-container" style="font-size:0.55rem; opacity:0.8;">
-                                        <input type="checkbox" class="agg-type" data-temporal="none" data-type="raw" checked disabled>
+                            <div style="padding:12px; border:1px solid rgba(255,255,255,0.06); border-radius:6px; background:rgba(255,255,255,0.02);">
+                                <div style="font-size:0.58rem; font-weight:800; color:var(--yellow); letter-spacing:0.8px; margin-bottom:10px;">BASELINE_OUTPUTS</div>
+                                <div style="display:flex; flex-wrap:wrap; gap:10px;">
+                                    <label class="tui-checkbox-container" style="font-size:0.62rem;">
+                                        <input type="checkbox" class="agg-type agg-original" data-col="${idx}" data-temporal="none" data-type="original" checked>
                                         <span class="tui-checkbox"></span>
-                                        Raw
+                                        ORIGINAL
                                     </label>
+                                    <label class="tui-checkbox-container agg-unit-converted-wrap" style="font-size:0.62rem; opacity:0.45;">
+                                        <input type="checkbox" class="agg-type agg-unit-converted" data-col="${idx}" data-temporal="none" data-type="converted" disabled>
+                                        <span class="tui-checkbox"></span>
+                                        UNIT CONVERTED
+                                    </label>
+                                </div>
+                                <div class="agg-baseline-note" style="font-size:0.55rem; color:var(--fg-dark); margin-top:8px;">
+                                    Select a target unit to enable Unit Converted output.
                                 </div>
                             </div>
 
-                            <!-- Daily -->
-                            <div style="display:flex; align-items:center; gap:12px;">
-                                <input type="checkbox" class="agg-temporal" data-col="${idx}" data-temporal="daily" checked style="width:14px; height:14px; accent-color:var(--cyan);">
-                                <label style="font-size:0.65rem; font-weight:700; color:var(--fg); width:60px;">DAILY</label>
-                                <div style="display:flex; gap:10px;">
-                                    <label style="display:flex; align-items:center; gap:4px; font-size:0.6rem; color:var(--fg-dim); cursor:pointer;">
-                                        <input type="checkbox" class="agg-type" data-col="${idx}" data-temporal="daily" data-type="max" checked style="accent-color:var(--red);"> Max
-                                    </label>
-                                    <label style="display:flex; align-items:center; gap:4px; font-size:0.6rem; color:var(--fg-dim); cursor:pointer;">
-                                        <input type="checkbox" class="agg-type" data-col="${idx}" data-temporal="daily" data-type="min" checked style="accent-color:var(--blue);"> Min
-                                    </label>
-                                    <label style="display:flex; align-items:center; gap:4px; font-size:0.6rem; color:var(--fg-dim); cursor:pointer;">
-                                        <input type="checkbox" class="agg-type" data-col="${idx}" data-temporal="daily" data-type="avg" checked style="accent-color:var(--green);"> Avg
-                                    </label>
+                            <div style="padding:12px; border:1px solid rgba(255,255,255,0.06); border-radius:6px; background:rgba(255,255,255,0.02);">
+                                <div style="font-size:0.58rem; font-weight:800; color:var(--cyan); letter-spacing:0.8px; margin-bottom:10px;">CORRECTION_OUTPUTS</div>
+                                <div class="agg-correction-note" style="font-size:0.55rem; color:var(--fg-dark); margin-bottom:10px;">
+                                    Choose a correction module to enable module-specific output groups.
                                 </div>
-                            </div>
-                            <!-- Monthly -->
-                            <div style="display:flex; align-items:center; gap:12px;">
-                                <input type="checkbox" class="agg-temporal" data-col="${idx}" data-temporal="monthly" style="width:14px; height:14px; accent-color:var(--cyan);">
-                                <label style="font-size:0.65rem; font-weight:700; color:var(--fg); width:60px;">MONTHLY</label>
-                                <div style="display:flex; gap:10px;">
-                                    <label style="display:flex; align-items:center; gap:4px; font-size:0.6rem; color:var(--fg-dim); cursor:pointer;">
-                                        <input type="checkbox" class="agg-type" data-col="${idx}" data-temporal="monthly" data-type="max" style="accent-color:var(--red);"> Max
-                                    </label>
-                                    <label style="display:flex; align-items:center; gap:4px; font-size:0.6rem; color:var(--fg-dim); cursor:pointer;">
-                                        <input type="checkbox" class="agg-type" data-col="${idx}" data-temporal="monthly" data-type="avg" style="accent-color:var(--green);"> Avg
-                                    </label>
-                                </div>
+                                <div class="agg-correction-options"></div>
                             </div>
                         </div>
                     </div>
@@ -463,24 +701,17 @@
             // Listeners for this card
             card.querySelector(".target-unit-select").addEventListener("change", e => {
                 variableConfigs[idx].targetUnit = e.target.value;
+                syncCardAggregationState(card, idx);
             });
             card.querySelector(".correction-select").addEventListener("change", e => {
                 const type = e.target.value;
                 variableConfigs[idx].correctionType = type;
+                card.dataset.correctionDefaultsApplied = "";
+                renderCorrectionAggregationOptions(card, idx);
                 loadTheory(idx, type);
+                syncCardAggregationState(card, idx);
             });
             card.querySelector(`[id^="btnTheory_"]`).addEventListener("click", () => toggleTheory(idx));
-            
-            // Sync aggregation checkboxes (disable types if temporal is off)
-            card.querySelectorAll(".agg-temporal").forEach(tEl => {
-                const temp = tEl.dataset.temporal;
-                tEl.addEventListener("change", () => {
-                    card.querySelectorAll(`.agg-type[data-temporal="${temp}"]`).forEach(cb => {
-                        cb.disabled = !tEl.checked;
-                        if (!tEl.checked) cb.checked = false;
-                    });
-                });
-            });
 
             card.querySelector(".btn-apply-single").addEventListener("click", () => applyCorrectionToSingle(idx));
             
@@ -494,7 +725,12 @@
                 const newTargets = UNIT_REGISTRY[newSource] || [];
                 targetSelect.innerHTML = `<option value="">No Change</option>` + 
                     newTargets.map(t => `<option value="${t}">${t}</option>`).join("");
+                variableConfigs[idx].targetUnit = "";
+                syncCardAggregationState(card, idx);
             });
+
+            renderCorrectionAggregationOptions(card, idx);
+            syncCardAggregationState(card, idx);
         });
     }
 
@@ -510,15 +746,14 @@
         // Build per-variable aggregations
         const card = btn.closest(".card");
         const transpose = card.querySelector(".agg-transpose")?.checked || false;
-        const aggregations = [];
-        card.querySelectorAll(".agg-temporal:checked").forEach(tEl => {
-            const temporal = tEl.dataset.temporal;
-            const types = Array.from(card.querySelectorAll(`.agg-type[data-temporal="${temporal}"]:checked`)).map(tpEl => tpEl.dataset.type);
-            if (types.length > 0) aggregations.push({ temporal, types });
-        });
+        const aggregations = collectCardAggregations(card);
 
         if (cfg.correctionType === 'none' && !cfg.targetUnit) {
             return window.toast?.("Select a correction or unit first.", "warn");
+        }
+
+        if (!aggregations.length) {
+            return window.toast?.("Select at least one output to generate.", "warn");
         }
 
         statusEl.textContent = "⌛ EXECUTING...";
@@ -528,12 +763,13 @@
 
         try {
             const isDynamic = CORRECTION_METHODS[cfg.correctionType]?.isDynamic;
+            const prefix = resolveOutputPrefix(headers[idx] || "Output");
 
             if (isDynamic) {
-                const prefix = outputPrefixInput?.value?.trim() || headers[idx] || "Output";
                 const payload = {
                     moduleId: cfg.correctionType,
                     frequency: freq,
+                    colIdx: idx,
                     csvData: originalCSVData.join("\n"),
                     aggregations: aggregations.length > 0 ? aggregations : null,
                     outputPrefix: prefix,
@@ -582,22 +818,31 @@
 
             } else {
                 // Local Logic
-                const resultText = processLocalCorrection(idx, cfg, freq);
-                const blob = new Blob([resultText], { type: "text/csv" });
-                const url = URL.createObjectURL(blob);
-                if (resultLinks) {
-                    resultLinks.innerHTML = `
-                        <a href="${url}" download="${headers[idx]}_Corrected.csv" class="download-link" style="color:var(--green); text-decoration:none; display:flex; align-items:center; gap:6px; font-size:0.65rem; background:hsla(145,100%,50%,0.05); padding:4px 8px; border-radius:4px; border:1px solid hsla(145,100%,50%,0.1);">
-                            <span style="font-size:0.8rem;">📄</span>
-                            <span>${headers[idx]}_Corrected.csv</span>
-                        </a>
-                    `;
-                    resultLinks.classList.remove("hidden");
+                const baselineTypes = aggregations.find(agg => agg.temporal === "none")?.types || [];
+                const localFiles = [];
+
+                if (baselineTypes.includes("original")) {
+                    const originalBlob = new Blob([originalCSVData.join("\n")], { type: "text/csv" });
+                    localFiles.push({
+                        name: `${prefix}_Original.csv`,
+                        url: URL.createObjectURL(originalBlob)
+                    });
                 }
+
+                if (baselineTypes.includes("converted") && cfg.targetUnit) {
+                    const resultText = processLocalCorrection(idx, { ...cfg, correctionType: "none" }, freq);
+                    const convertedBlob = new Blob([resultText], { type: "text/csv" });
+                    localFiles.push({
+                        name: `${prefix}_UnitConverted.csv`,
+                        url: URL.createObjectURL(convertedBlob)
+                    });
+                }
+
+                renderLocalResultLinks(resultLinks, localFiles);
                 
                 statusEl.textContent = "✅ LOCAL_SUCCESS";
                 statusEl.style.color = "var(--green)";
-                window.toast?.(`${headers[idx]} processed.`, "success");
+                window.toast?.(`${headers[idx]} outputs are ready.`, "success");
             }
         } catch (err) {
             statusEl.textContent = "❌ ERROR";
@@ -762,6 +1007,7 @@ function showResultsDashboard(result) {
         if (unitWizard) unitWizard.goTo(0);
         unitStep1Action.classList.add("hidden");
         if (outputPrefixInput) outputPrefixInput.value = "";
+        if (selectFrequency) selectFrequency.value = DEFAULT_SOURCE_FREQUENCY;
         
         // Reset results dashboard
         if (resultsGrid) { resultsGrid.innerHTML = ""; resultsGrid.classList.add("hidden"); }
@@ -801,6 +1047,7 @@ function showResultsDashboard(result) {
 
     function initUnitWizard() {
         if (typeof Wizard === "undefined") return;
+        if (selectFrequency) selectFrequency.value = DEFAULT_SOURCE_FREQUENCY;
         unitWizard = new Wizard({
             id: "unitWizard",
             titleId: "unitStepTitle",

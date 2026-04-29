@@ -8,8 +8,42 @@ Handles temporal aggregation (Daily/Monthly/Yearly) and multi-location summary.
 import pandas as pd
 import numpy as np
 
+AGGREGATION_SCHEMA = {
+    "baseline": {
+        "options": [
+            {"id": "original", "label": "ORIGINAL", "default": True},
+            {"id": "converted", "label": "UNIT CONVERTED", "default": False},
+        ]
+    },
+    "correctionOutputs": {
+        "note": "Wind outputs are driven by the module's declared temporal groups.",
+        "aggregations": [
+            {
+                "temporal": "daily",
+                "label": "DAILY",
+                "defaultEnabled": True,
+                "types": [
+                    {"id": "max", "label": "Max", "default": False},
+                    {"id": "min", "label": "Min", "default": False},
+                    {"id": "avg", "label": "Avg", "default": True},
+                ],
+            },
+            {
+                "temporal": "monthly",
+                "label": "MONTHLY",
+                "defaultEnabled": False,
+                "types": [
+                    {"id": "max", "label": "Max", "default": False},
+                    {"id": "min", "label": "Min", "default": False},
+                    {"id": "avg", "label": "Avg", "default": True},
+                ],
+            },
+        ],
+    },
+}
 
-def apply_correction(df, frequency="hourly", aggregations=None, output_prefix="Output"):
+
+def apply_correction(df, frequency="hourly", aggregations=None, output_prefix="Output", transpose=True):
     """
     IMDAA Engine Entry Point.
     """
@@ -32,14 +66,29 @@ def apply_correction(df, frequency="hourly", aggregations=None, output_prefix="O
     ts_pivot = df.pivot_table(index="time", columns="loc_id", values=target_var)
 
     results = {}
-            method = "mean" if agg_type == "avg" else agg_type
-            label = "UWind_avg" if agg_type == "avg" else f"UWind_{agg_type}"
-            
+    for agg in aggregations:
+        temporal = agg.get("temporal", "daily")
+        if temporal == "none":
+            continue
+        resample_rule = RESAMPLE_MAP.get(temporal, "D")
+        for agg_type in agg.get("types", ["avg"]):
+            method = METHOD_MAP.get(agg_type, "mean")
+            label = LABEL_MAP.get(agg_type, agg_type.capitalize())
+
             try:
                 resampled = getattr(ts_pivot.resample(resample_rule), method)()
-                filename = f"{output_prefix}_{label}_{temporal}.csv"
-                results[filename] = resampled
             except AttributeError:
                 continue
+
+            if not transpose:
+                resampled = resampled.reset_index().melt(id_vars="time", var_name="loc_id", value_name=target_var)
+                try:
+                    resampled[["lat", "lon"]] = resampled["loc_id"].str.split("_", expand=True).astype(float)
+                    resampled = resampled.drop(columns=["loc_id"])
+                except Exception:
+                    pass
+
+            filename = f"{output_prefix}_{label}_{temporal}.csv"
+            results[filename] = resampled
 
     return results

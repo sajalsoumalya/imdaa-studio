@@ -11,6 +11,40 @@ Upload this via Settings → Correction Engine → UPLOAD_SCIENTIFIC_MODULE
 import pandas as pd
 import numpy as np
 
+AGGREGATION_SCHEMA = {
+    "baseline": {
+        "options": [
+            {"id": "original", "label": "ORIGINAL", "default": True},
+            {"id": "converted", "label": "UNIT CONVERTED", "default": False},
+        ]
+    },
+    "correctionOutputs": {
+        "note": "Temperature correction outputs can be generated at multiple temporal levels.",
+        "aggregations": [
+            {
+                "temporal": "daily",
+                "label": "DAILY",
+                "defaultEnabled": True,
+                "types": [
+                    {"id": "max", "label": "Max", "default": True},
+                    {"id": "min", "label": "Min", "default": True},
+                    {"id": "avg", "label": "Avg", "default": True},
+                ],
+            },
+            {
+                "temporal": "monthly",
+                "label": "MONTHLY",
+                "defaultEnabled": False,
+                "types": [
+                    {"id": "max", "label": "Max", "default": True},
+                    {"id": "min", "label": "Min", "default": True},
+                    {"id": "avg", "label": "Avg", "default": True},
+                ],
+            },
+        ],
+    },
+}
+
 
 def apply_correction(df, frequency="hourly", aggregations=None, output_prefix="Output", transpose=True):
     """

@@ -8,6 +8,28 @@ Inspired by the Colab IMDAA conversion pipeline.
 import pandas as pd
 import numpy as np
 
+AGGREGATION_SCHEMA = {
+    "baseline": {
+        "options": [
+            {"id": "original", "label": "ORIGINAL", "default": True},
+            {"id": "converted", "label": "UNIT CONVERTED", "default": False},
+        ]
+    },
+    "correctionOutputs": {
+        "note": "This utility module emits source-resolution standardized output instead of temporal aggregates.",
+        "aggregations": [
+            {
+                "temporal": "source",
+                "label": "SOURCE",
+                "defaultEnabled": True,
+                "types": [
+                    {"id": "standardized", "label": "Standardized", "default": True},
+                ],
+            },
+        ],
+    },
+}
+
 
 def apply_correction(df, frequency="hourly", aggregations=None, output_prefix="Output", transpose=False):
     """
@@ -24,6 +46,16 @@ def apply_correction(df, frequency="hourly", aggregations=None, output_prefix="O
     var_cols = [c for c in df.columns if c.lower() not in [m.lower() for m in meta_cols]]
     if not var_cols: return df
     target_var = var_cols[0]
+
+    requested = aggregations or [{"temporal": "source", "types": ["standardized"]}]
+    enabled_types = {
+        type_id
+        for agg in requested
+        if agg.get("temporal") != "none"
+        for type_id in agg.get("types", [])
+    }
+    if "standardized" not in enabled_types:
+        return {}
 
     if transpose:
         df["loc_id"] = df["lat"].astype(str) + "_" + df["lon"].astype(str)

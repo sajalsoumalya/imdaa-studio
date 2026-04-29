@@ -8,6 +8,40 @@ Handles spatial mapping to target coordinates and temporal aggregation.
 import pandas as pd
 import numpy as np
 
+AGGREGATION_SCHEMA = {
+    "baseline": {
+        "options": [
+            {"id": "original", "label": "ORIGINAL", "default": True},
+            {"id": "converted", "label": "UNIT CONVERTED", "default": False},
+        ]
+    },
+    "correctionOutputs": {
+        "note": "Relative humidity outputs are module-driven and can be expanded per workflow.",
+        "aggregations": [
+            {
+                "temporal": "daily",
+                "label": "DAILY",
+                "defaultEnabled": True,
+                "types": [
+                    {"id": "max", "label": "Max", "default": False},
+                    {"id": "min", "label": "Min", "default": False},
+                    {"id": "avg", "label": "Avg", "default": True},
+                ],
+            },
+            {
+                "temporal": "monthly",
+                "label": "MONTHLY",
+                "defaultEnabled": False,
+                "types": [
+                    {"id": "max", "label": "Max", "default": False},
+                    {"id": "min", "label": "Min", "default": False},
+                    {"id": "avg", "label": "Avg", "default": True},
+                ],
+            },
+        ],
+    },
+}
+
 
 def haversine(lat1, lon1, lat2, lon2):
     """Calculate the great circle distance between two points on the earth."""
@@ -81,6 +115,8 @@ def apply_correction(df, frequency="hourly", aggregations=None, output_prefix="O
     for agg_config in aggregations:
         temporal = agg_config.get("temporal", "daily")
         types = agg_config.get("types", ["avg"])
+        if temporal == "none":
+            continue
         
         resample_rule = RESAMPLE_MAP.get(temporal, "D")
         

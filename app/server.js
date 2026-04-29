@@ -22,7 +22,7 @@ import os from "os";
 import { fileURLToPath } from "url";
 import AdmZip from "adm-zip";
 import admin from "firebase-admin";
-import { spawn } from "child_process";
+import { spawn, spawnSync } from "child_process";
 import { EventEmitter } from "events";
 import { createVerify, createHmac } from "crypto";
 
@@ -72,6 +72,7 @@ const SETTINGS_PATH = path.join(SETTINGS_DIR, "settings.json");
 const PYTHON_BIN = process.env.PYTHON_BIN || "python3";
 const WORKER_PY = path.join(ROOT, "python", "worker_entry.py");
 const MODULE_EXEC_PY = path.join(ROOT, "python", "execute_module.py");
+const INSPECT_MODULE_PY = path.join(ROOT, "python", "inspect_module.py");
 const MODE = process.env.MODE || "online";
 const MAX_FILE_SIZE = null; // No software limit
 const USER_STORAGE_LIMIT = 500 * 1024 * 1024 * 1024; // Effectively unlimited (500GB)
@@ -80,6 +81,7 @@ const FIREBASE_CERTS_URL =
   "https://www.googleapis.com/robot/v1/metadata/x509/securetoken@system.gserviceaccount.com";
 
 const engineBus = new EventEmitter();
+const moduleSchemaCache = new Map();
 
 // ── Firebase Admin Setup ──────────────────────────────────────────────────
 let db = null;
@@ -456,6 +458,58 @@ function sanitizeOutputFilename(rawName, fallbackSourceName = "output.zip") {
     .trim();
   const base = normalized.replace(/\.[^/.]+$/, "").trim() || "output";
   return `${base}.csv`;
+}
+
+function resolveModuleStorageDir(metadata) {
+  const ownerPaths = getStoragePaths(metadata.ownerUid);
+  if (metadata.ownerUid === "system-admin") {
+    return path.join(ROOT, "correction");
+  }
+  return metadata.isShared ? path.join(GLOBAL_DIR, "modules") : ownerPaths.corrected;
+}
+
+function resolveModuleScriptPath(metadata) {
+  if (!metadata?.script?.internalName) return null;
+  return path.join(resolveModuleStorageDir(metadata), metadata.script.internalName);
+}
+
+function inspectModuleAggregationSchema(modulePath) {
+  if (!modulePath || !fs.existsSync(modulePath)) return null;
+
+  try {
+    const stat = fs.statSync(modulePath);
+    const cacheKey = `${modulePath}:${stat.mtimeMs}`;
+    if (moduleSchemaCache.has(cacheKey)) {
+      return moduleSchemaCache.get(cacheKey);
+    }
+
+    const result = spawnSync(PYTHON_BIN, [INSPECT_MODULE_PY, "--module_path", modulePath], {
+      encoding: "utf8",
+      maxBuffer: 1024 * 1024,
+    });
+
+    if (result.error) {
+      console.warn("Module schema inspection failed:", result.error.message);
+      return null;
+    }
+
+    const payload = JSON.parse((result.stdout || "{}").trim() || "{}");
+    const schema = payload.aggregationSchema || null;
+    if (schema) {
+      moduleSchemaCache.set(cacheKey, schema);
+    }
+    return schema;
+  } catch (err) {
+    console.warn("Module schema inspection failed:", err.message);
+    return null;
+  }
+}
+
+function attachModuleSchema(metadata) {
+  if (!metadata) return metadata;
+  const modulePath = resolveModuleScriptPath(metadata);
+  const aggregationSchema = inspectModuleAggregationSchema(modulePath);
+  return aggregationSchema ? { ...metadata, aggregationSchema } : { ...metadata };
 }
 
 function buildDownloadDisposition(filename) {
@@ -1673,7 +1727,7 @@ app.get("/api/settings", identifyUser, async (req, res) => {
   }
 
   // Include corrections from local settings
-  let corrections = [...(sysSettings.corrections || [])];
+  let corrections = [...(sysSettings.corrections || [])].map(attachModuleSchema);
 
   res.json({ ok: true, settings: { ...registry, corrections } });
 });
@@ -1844,7 +1898,7 @@ app.get("/api/settings/modules", identifyUser, async (req, res) => {
     }
   });
 
-  res.json({ ok: true, modules });
+  res.json({ ok: true, modules: modules.map(attachModuleSchema) });
 });
 
 // ── Theory Retrieval ──
@@ -1868,14 +1922,7 @@ app.get("/api/settings/theory/:id", identifyUser, async (req, res) => {
     if (!metadata) return res.status(404).json({ error: "Module metadata not found." });
     if (!metadata.theory) return res.status(404).json({ error: "No theory file associated." });
 
-    const ownerPaths = getStoragePaths(metadata.ownerUid);
-    let targetDir;
-    if (metadata.ownerUid === "system-admin") {
-      targetDir = path.join(ROOT, "correction");
-    } else {
-      targetDir = metadata.isShared ? path.join(GLOBAL_DIR, "modules") : ownerPaths.corrected;
-    }
-    const p = path.join(targetDir, metadata.theory.internalName);
+    const p = path.join(resolveModuleStorageDir(metadata), metadata.theory.internalName);
 
     if (!fs.existsSync(p)) return res.status(404).json({ error: "Theory file not found on disk." });
     res.sendFile(p);
@@ -1940,14 +1987,7 @@ app.post("/api/corrections/apply", identifyUser, largeJson, async (req, res) => 
 
     if (!metadata) return res.status(404).json({ error: "Correction module metadata not found." });
 
-    const ownerPaths = getStoragePaths(metadata.ownerUid);
-    let targetDir;
-    if (metadata.ownerUid === "system-admin") {
-      targetDir = path.join(ROOT, "correction");
-    } else {
-      targetDir = metadata.isShared ? path.join(GLOBAL_DIR, "modules") : ownerPaths.corrected;
-    }
-    const modulePath = path.join(targetDir, metadata.script.internalName);
+    const modulePath = resolveModuleScriptPath(metadata);
 
     if (!fs.existsSync(modulePath)) return res.status(404).json({ error: "Correction module script not found on disk." });
 
@@ -1967,15 +2007,18 @@ app.post("/api/corrections/apply", identifyUser, largeJson, async (req, res) => 
       "--module_path", modulePath,
       "--input_csv", inCsv,
       "--output_dir", outDir,
-      "--frequency", frequency || "daily",
+      "--frequency", frequency || "hourly",
       "--output_prefix", prefix
     ];
 
     if (transpose) args.push("--transpose");
 
-    if (unitFormula && colIdx !== undefined) {
-      args.push("--unit_formula", unitFormula);
+    if (colIdx !== undefined && colIdx !== null) {
       args.push("--target_col_idx", String(colIdx));
+    }
+
+    if (unitFormula) {
+      args.push("--unit_formula", unitFormula);
     }
 
     if (aggregations && Array.isArray(aggregations)) {

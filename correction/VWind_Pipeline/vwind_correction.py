@@ -8,6 +8,40 @@ Handles temporal aggregation (Daily/Monthly/Yearly) and multi-location summary.
 import pandas as pd
 import numpy as np
 
+AGGREGATION_SCHEMA = {
+    "baseline": {
+        "options": [
+            {"id": "original", "label": "ORIGINAL", "default": True},
+            {"id": "converted", "label": "UNIT CONVERTED", "default": False},
+        ]
+    },
+    "correctionOutputs": {
+        "note": "Wind outputs can be generated for any module-declared temporal level.",
+        "aggregations": [
+            {
+                "temporal": "daily",
+                "label": "DAILY",
+                "defaultEnabled": True,
+                "types": [
+                    {"id": "max", "label": "Max", "default": False},
+                    {"id": "min", "label": "Min", "default": False},
+                    {"id": "avg", "label": "Avg", "default": True},
+                ],
+            },
+            {
+                "temporal": "monthly",
+                "label": "MONTHLY",
+                "defaultEnabled": False,
+                "types": [
+                    {"id": "max", "label": "Max", "default": False},
+                    {"id": "min", "label": "Min", "default": False},
+                    {"id": "avg", "label": "Avg", "default": True},
+                ],
+            },
+        ],
+    },
+}
+
 
 def apply_correction(df, frequency="hourly", aggregations=None, output_prefix="Output", transpose=True):
     """
@@ -33,6 +67,8 @@ def apply_correction(df, frequency="hourly", aggregations=None, output_prefix="O
     results = {}
     for agg in aggregations:
         temporal = agg.get("temporal", "daily")
+        if temporal == "none":
+            continue
         rule = RESAMPLE_MAP.get(temporal, "D")
         for t in agg.get("types", ["avg"]):
             method = METHOD_MAP.get(t, "mean")

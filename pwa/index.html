@@ -576,7 +576,7 @@
                 <div class="step-num current">2</div>
                 <div>
                   <div class="step-title">Configure Corrections</div>
-                  <div class="step-sub">Select frequency, corrections, and output aggregation</div>
+                  <div class="step-sub">Set source frequency, unit conversion, and correction outputs</div>
                 </div>
               </div>
 
@@ -584,16 +584,13 @@
               <div style="margin-bottom: 24px;">
                 <label class="input-label">SOURCE DATA FREQUENCY</label>
                 <select id="selectFrequency" class="tui-input" style="width: 100%;">
-                  <option value="hourly">Hourly</option>
+                  <option value="hourly" selected>Hourly</option>
                   <option value="6hourly">6 Hourly</option>
-                  <option value="daily" selected>Daily</option>
+                  <option value="daily">Daily</option>
                 </select>
-              </div>
-
-              <!-- Variable Grid -->
-              <div id="correctionGrid"
-                style="display: grid; grid-template-columns: 1fr; gap: 16px; margin-bottom: 24px;">
-                <!-- Populated by JS: Each variable will have current unit, target unit, and correction dropdown -->
+                <div style="font-size: 0.58rem; color: var(--fg-dark); margin-top: 6px;">
+                  Baseline outputs keep this source timestep. Correction output groups are driven by the selected correction module.
+                </div>
               </div>
 
               <!-- Global Config -->
@@ -603,7 +600,7 @@
                 <input type="text" id="outputPrefix" class="tui-input" style="width: 100%;" placeholder="Archive"
                   value="">
                 <div style="font-size: 0.55rem; color: var(--fg-dark); margin-top: 4px;">Files will be named:
-                  {prefix}_{label}_{temporal}.csv</div>
+                  {prefix}_Original.csv, {prefix}_UnitConverted.csv, {prefix}_{label}_{temporal}.csv</div>
               </div>
 
               <!-- Variable Grid -->
