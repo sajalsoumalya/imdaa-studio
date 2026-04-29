@@ -42,22 +42,35 @@ def find_target_variable(df, preferred_col=None):
 
 def format_baseline_output(df, target_var, transpose):
     formatted = df.copy()
-    if "time" in formatted.columns:
-        formatted["time"] = pd.to_datetime(formatted["time"], errors="coerce")
+    
+    # Identify key columns case-insensitively
+    col_map = {c.lower(): c for c in formatted.columns}
+    time_col = col_map.get("time")
+    lat_col = col_map.get("lat")
+    lon_col = col_map.get("lon")
+
+    if time_col:
+        formatted[time_col] = pd.to_datetime(formatted[time_col], errors="coerce")
 
     if not transpose:
         return formatted
 
-    if not {"time", "lat", "lon"}.issubset(set(formatted.columns)) or not target_var:
+    if not all([time_col, lat_col, lon_col]) or not target_var:
         return formatted
 
+    # Create location IDs for spatial grouping
     formatted["loc_id"] = (
-        formatted["lat"].astype(float).round(4).astype(str)
+        formatted[lat_col].astype(float).round(4).astype(str)
         + "_"
-        + formatted["lon"].astype(float).round(4).astype(str)
+        + formatted[lon_col].astype(float).round(4).astype(str)
     )
-    pivot = formatted.pivot_table(index="time", columns="loc_id", values=target_var)
+    
+    # Pivot: rows=time, columns=locations, values=variable
+    pivot = formatted.pivot_table(index=time_col, columns="loc_id", values=target_var)
+    
+    # Ensure index is datetime for consistent sorting/formatting if needed
     pivot.index = pd.to_datetime(pivot.index, errors="coerce")
+    
     return pivot
 
 

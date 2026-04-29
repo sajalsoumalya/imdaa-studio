@@ -251,40 +251,43 @@ def nc_to_df(tmp_path: str, fv: str):
 
 
 # ── Peek ─────────────────────────────────────────────────────────────────────
-def peek_components(zip_path: str) -> list:
+def peek_components(zip_paths: list[str]) -> list:
     """
-    Scan one file per filename-variant.
+    Scan one file per filename-variant across multiple ZIPs.
     Returns a list of row-dicts suitable for JSON serialisation.
     """
-    with zipfile.ZipFile(zip_path, "r") as zf:
-        nc_names = sorted(
-            n for n in zf.namelist()
-            if n.endswith(".nc") and not os.path.basename(n).startswith("._")
-        )
+    all_nc_info = [] # list of (nc_name, zip_path)
+    for zp in zip_paths:
+        with zipfile.ZipFile(zp, "r") as zf:
+            nc_names = [
+                n for n in zf.namelist()
+                if n.endswith(".nc") and not os.path.basename(n).startswith("._")
+            ]
+            for n in nc_names:
+                all_nc_info.append((n, zp))
 
-    if not nc_names:
-        emit("error", message="No .nc files found in ZIP.")
+    if not all_nc_info:
+        emit("error", message="No .nc files found in any ZIP.")
         return []
 
-    total = len(nc_names)
-    emit("info", message=f"{total} .nc files found in ZIP.")
+    total = len(all_nc_info)
+    emit("info", message=f"{total} .nc files found across {len(zip_paths)} ZIP(s).")
 
-    var_to_file: dict = {}
-    for n in nc_names:
+    var_to_file: dict = {} # fv -> (nc_name, zip_path)
+    for n, zp in all_nc_info:
         fv = get_fname_var(n)
         if fv and fv not in var_to_file:
-            var_to_file[fv] = n
+            var_to_file[fv] = (n, zp)
 
     emit("info",
          message=f"{len(var_to_file)} filename variant(s) detected.",
          variants=sorted(var_to_file.keys()))
 
     rows = []
-
-    with zipfile.ZipFile(zip_path, "r") as zf:
-        for fv, nc_name in sorted(var_to_file.items()):
-            tmp_path = None
-            try:
+    for fv, (nc_name, zp) in sorted(var_to_file.items()):
+        tmp_path = None
+        try:
+            with zipfile.ZipFile(zp, "r") as zf:
                 with zf.open(nc_name) as f:
                     tmp = tempfile.NamedTemporaryFile(
                         suffix=".nc",
@@ -295,8 +298,8 @@ def peek_components(zip_path: str) -> list:
                     tmp.close()
                     tmp_path = tmp.name
 
-                ds    = xr.open_dataset(tmp_path)
-                dvars = get_data_vars(ds)
+            ds    = xr.open_dataset(tmp_path)
+            dvars = get_data_vars(ds)
 
                 if dvars:
                     for iv in dvars:
@@ -379,7 +382,7 @@ def peek_components(zip_path: str) -> list:
 
 
 # ── Parallel Worker ──────────────────────────────────────────────────────────
-def process_ts_chunk(ts_key: str, fv_to_nc: dict, sel_fvs: list, zip_path: str,
+def process_ts_chunk(ts_key: str, fv_to_nc_data: dict, sel_fvs: list,
                     spatial_filters: list | None = None,
                     threshold: float = 50.0):
     """Worker function to process all variants for a single time-step."""
@@ -388,13 +391,14 @@ def process_ts_chunk(ts_key: str, fv_to_nc: dict, sel_fvs: list, zip_path: str,
     errors = []
     
     try:
-        with zipfile.ZipFile(zip_path, "r") as zf:
-            for fv in sel_fvs:
-                nc_name = fv_to_nc.get(fv)
-                if not nc_name:
-                    errors.append(f"ts={ts_key}: missing variant {fv}")
-                    continue
-
+        for fv in sel_fvs:
+            nc_info = fv_to_nc_data.get(fv)
+            if not nc_info:
+                errors.append(f"ts={ts_key}: missing variant {fv}")
+                continue
+            
+            nc_name, zp = nc_info
+            with zipfile.ZipFile(zp, "r") as zf:
                 fd, tpath = tempfile.mkstemp(suffix=".nc", dir=str(TEMP_DIR))
                 with os.fdopen(fd, 'wb') as tmp:
                     with zf.open(nc_name) as f:
@@ -411,7 +415,6 @@ def process_ts_chunk(ts_key: str, fv_to_nc: dict, sel_fvs: list, zip_path: str,
                         lons = chunk["lon"].values
                         dists = haversine_vectorized(lats, lons, spatial_filters)
                         chunk = chunk[dists <= threshold].copy()
-                        # print(f"[DEBUG] Filtered {fv}: {before_cnt} -> {len(chunk)} rows")
 
                     variant_dfs.append(chunk)
 
@@ -436,33 +439,32 @@ def process_ts_chunk(ts_key: str, fv_to_nc: dict, sel_fvs: list, zip_path: str,
 
 
 # ── Converter ─────────────────────────────────────────────────────────────────
-def convert_imdaa(zip_path: str, output_csv: str,
+def convert_imdaa(zip_paths: list[str], output_csv: str,
                   selected_fname_vars: list | None = None,
                   threads: int = 4,
                   spatial_filters: list | None = None,
                   threshold: float = 50.0) -> dict:
     """
-    Convert a ZIP of IMDAA .nc files to a wide CSV.
-
-    Emits JSON events to stdout during execution.
-    Returns a summary dict.
+    Convert multiple ZIPs of IMDAA .nc files to a wide CSV.
     """
-    zip_path   = Path(zip_path)
     output_csv = Path(output_csv)
 
-    with zipfile.ZipFile(zip_path, "r") as zf:
-        all_nc = sorted(
-            n for n in zf.namelist()
-            if n.endswith(".nc") and not os.path.basename(n).startswith("._")
-        )
-
-    # Group:  ts_map[ts_key][fname_var] = nc_path_in_zip
+    # Group:  ts_map[ts_key][fname_var] = (nc_path_in_zip, zip_path)
     ts_map: dict = defaultdict(dict)
-    for n in all_nc:
-        fv = get_fname_var(n)
-        if selected_fname_vars and fv not in selected_fname_vars:
-            continue
-        ts_map[get_ts_key(n)][fv] = n
+    all_fvs_discovered = set()
+
+    for zp in zip_paths:
+        with zipfile.ZipFile(zp, "r") as zf:
+            all_nc = [
+                n for n in zf.namelist()
+                if n.endswith(".nc") and not os.path.basename(n).startswith("._")
+            ]
+            for n in all_nc:
+                fv = get_fname_var(n)
+                all_fvs_discovered.add(fv)
+                if selected_fname_vars and fv not in selected_fname_vars:
+                    continue
+                ts_map[get_ts_key(n)][fv] = (n, zp)
 
     if not ts_map:
         emit("error", message="No matching files for selected variants.")
@@ -470,7 +472,7 @@ def convert_imdaa(zip_path: str, output_csv: str,
 
     all_ts   = sorted(ts_map.keys())
     total_ts = len(all_ts)
-    sel_fvs  = selected_fname_vars or sorted({get_fname_var(n) for n in all_nc})
+    sel_fvs  = selected_fname_vars or sorted(all_fvs_discovered)
 
     emit("start", total=total_ts, variants=sel_fvs,
          message=f"{total_ts} time-steps × {len(sel_fvs)} variants to process." + 
@@ -481,14 +483,16 @@ def convert_imdaa(zip_path: str, output_csv: str,
     expect_cols = []
     diag_rows   = []
 
-    with zipfile.ZipFile(zip_path, "r") as zf:
-        for fv in sel_fvs:
-            nc_name = ts_map[first_ts].get(fv)
-            if not nc_name:
-                diag_rows.append({"fv": fv, "error": f"missing for ts={first_ts}"})
-                continue
-            tmp_path = None
-            try:
+    for fv in sel_fvs:
+        nc_info = ts_map[first_ts].get(fv)
+        if not nc_info:
+            diag_rows.append({"fv": fv, "error": f"missing for ts={first_ts}"})
+            continue
+        
+        nc_name, zp = nc_info
+        tmp_path = None
+        try:
+            with zipfile.ZipFile(zp, "r") as zf:
                 with zf.open(nc_name) as f:
                     tmp = tempfile.NamedTemporaryFile(
                         suffix=".nc",
@@ -527,7 +531,7 @@ def convert_imdaa(zip_path: str, output_csv: str,
         # NetCDF4/HDF5 is not thread-safe, so separate processes are required.
         with ProcessPoolExecutor(max_workers=max(1, int(threads))) as executor:
             future_to_ts = {
-                executor.submit(process_ts_chunk, tk, ts_map[tk], sel_fvs, str(zip_path),
+                executor.submit(process_ts_chunk, tk, ts_map[tk], sel_fvs,
                                 spatial_filters=spatial_filters,
                                 threshold=threshold): tk
                 for tk in all_ts

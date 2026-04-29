@@ -28,7 +28,7 @@ from convert import peek_components, convert_imdaa, emit
 def main():
     parser = argparse.ArgumentParser(description="IMDAA NetCDF → CSV Worker")
     parser.add_argument("--mode",     required=True, choices=["peek", "convert"])
-    parser.add_argument("--zip",      required=True, help="Path to the ZIP file")
+    parser.add_argument("--zip",      required=True, nargs="+", help="Path to one or more ZIP files")
     parser.add_argument("--variants", default=None,
                         help="Comma-separated filename variants (convert mode)")
     parser.add_argument("--output",   default=None,
@@ -38,13 +38,14 @@ def main():
     parser.add_argument("--threshold", type=float, default=50.0)
     args = parser.parse_args()
 
-    zip_path = Path(args.zip)
-    if not zip_path.exists():
-        emit("error", message=f"ZIP file not found: {zip_path}")
-        sys.exit(1)
+    zip_paths = [Path(z) for z in args.zip]
+    for zp in zip_paths:
+        if not zp.exists():
+            emit("error", message=f"ZIP file not found: {zp}")
+            sys.exit(1)
 
     if args.mode == "peek":
-        rows = peek_components(str(zip_path))
+        rows = peek_components([str(z) for z in zip_paths])
         emit("peek_result", rows=rows)
 
     elif args.mode == "convert":
@@ -54,7 +55,8 @@ def main():
 
         output = args.output
         if not output:
-            output = str(zip_path.parent / (zip_path.stem + "_wide.csv"))
+            first_zip = zip_paths[0]
+            output = str(first_zip.parent / (first_zip.stem + "_wide.csv"))
 
         spatial_filters = None
         if args.filters:
@@ -65,7 +67,7 @@ def main():
                 sys.exit(1)
 
         result = convert_imdaa(
-            str(zip_path), 
+            [str(z) for z in zip_paths], 
             output, 
             selected, 
             threads=args.threads,

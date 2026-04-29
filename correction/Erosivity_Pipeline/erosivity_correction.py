@@ -1,0 +1,198 @@
+"""
+IMDAA Rainfall Erosivity (EI30) Module
+======================================
+Calculates storm-based EI30 erosivity and aggregated rainfall metrics.
+Supports temporal aggregation (daily/monthly/yearly) for both rainfall and erosivity.
+
+Reference: Wischmeier & Smith (1978) USDA Handbook 537
+EI30 = Σ (E × I30)
+E    = 0.29 × [1 − 0.72 × exp(−0.05 × i)] × i
+
+Derived from user-provided reference code.
+"""
+
+import pandas as pd
+import numpy as np
+
+AGGREGATION_SCHEMA = {
+    "baseline": {
+        "options": [
+            {"id": "original", "label": "ORIGINAL", "default": True},
+            {"id": "converted", "label": "UNIT CONVERTED", "default": False},
+            {"id": "hourly_actual", "label": "HOURLY ACTUAL RAIN", "default": True},
+        ]
+    },
+    "correctionOutputs": {
+        "note": "Rainfall Erosivity (EI30) and Aggregated Rainfall outputs.",
+        "aggregations": [
+            {
+                "temporal": "daily",
+                "label": "DAILY",
+                "defaultEnabled": True,
+                "types": [
+                    {"id": "rain", "label": "Rainfall", "default": True},
+                    {"id": "ei30", "label": "Erosivity (EI30)", "default": True},
+                ],
+            },
+            {
+                "temporal": "monthly",
+                "label": "MONTHLY",
+                "defaultEnabled": True,
+                "types": [
+                    {"id": "rain", "label": "Rainfall", "default": True},
+                    {"id": "ei30", "label": "Erosivity (EI30)", "default": True},
+                    {"id": "mean_ei30", "label": "Mean Monthly EI30", "default": False},
+                ],
+            },
+            {
+                "temporal": "yearly",
+                "label": "YEARLY",
+                "defaultEnabled": True,
+                "types": [
+                    {"id": "rain", "label": "Rainfall", "default": True},
+                    {"id": "ei30", "label": "Erosivity (EI30)", "default": True},
+                    {"id": "mean_annual_ei30", "label": "Mean Annual EI30", "default": False},
+                ],
+            },
+        ],
+    },
+}
+
+def compute_ei30_events(series: pd.Series) -> pd.DataFrame:
+    """
+    Identify rainfall events and compute EI30 for each.
+    """
+    rainfall = series.fillna(0)
+    is_rain  = rainfall > 0
+    # Create groups of continuous rainfall
+    groups   = (is_rain != is_rain.shift()).cumsum()
+
+    events = []
+    for _, event in rainfall.groupby(groups):
+        if event.sum() == 0:
+            continue
+        # i is mm/hr intensity
+        i = event.values
+        # E = Σ 0.29 * [1 - 0.72 * exp(-0.05 * i)] * i
+        E = np.sum(0.29 * (1 - 0.72 * np.exp(-0.05 * i)) * i)
+        # I30 ≈ max hourly rate for hourly data
+        I30 = float(i.max())
+        events.append({"time": event.index[0], "EI30": E * I30})
+
+    return pd.DataFrame(events)
+
+def apply_correction(df, frequency="hourly", aggregations=None, output_prefix="Output", transpose=True):
+    """
+    REQUIRED ENTRY POINT: Called by the IMDAA Correction Engine.
+    """
+    
+    if not aggregations:
+        aggregations = [
+            {"temporal": "daily", "types": ["rain", "ei30"]},
+            {"temporal": "monthly", "types": ["rain", "ei30"]}
+        ]
+
+    # ── Identify variable columns ──────────────────────────────────────────
+    meta_cols = ["lat", "lon", "time", "station", "height", "grid", "loc_id"]
+    var_cols = [c for c in df.columns if c.lower() not in [m.lower() for m in meta_cols]]
+    
+    if not var_cols:
+        return {"error": pd.DataFrame({"message": ["No variable columns found"]})}
+    
+    target_var = var_cols[0]
+    
+    # ── Prepare time series ────────────────────────────────────────────────
+    df = df.copy()
+    df["time"] = pd.to_datetime(df["time"])
+    
+    # Create location IDs for spatial grouping
+    df["loc_id"] = df["lat"].round(4).astype(str) + "_" + df["lon"].round(4).astype(str)
+    
+    # Pivot: rows=time, columns=locations, values=variable
+    ts_pivot = df.pivot_table(index="time", columns="loc_id", values=target_var)
+    ts_pivot.index = pd.to_datetime(ts_pivot.index)
+    ts_pivot = ts_pivot.sort_index()
+
+    # ── Handle Accumulated vs Actual Rainfall based on Frequency ──────────
+    if frequency == "hourly":
+        # Standard IMDAA/ERA5 Hourly data is Accumulated
+        ts_actual = ts_pivot.diff()
+        ts_actual[ts_actual < 0] = 0
+        ts_actual.iloc[0] = ts_pivot.iloc[0] # Seed first row
+    else:
+        # Daily or other frequencies are usually provided as already differenced/actual
+        ts_actual = ts_pivot.copy()
+
+    # ── Compute Erosivity Events (Only valid for sub-daily data) ───────────
+    events_df = pd.DataFrame(columns=["EI30", "loc_id"])
+    if frequency != "daily":
+        all_events = []
+        for col in ts_actual.columns:
+            ev = compute_ei30_events(ts_actual[col])
+            if not ev.empty:
+                ev["loc_id"] = col
+                all_events.append(ev)
+        
+        if all_events:
+            events_df = pd.concat(all_events).set_index("time")
+    
+    # ── Generate outputs ───────────────────────────────────────────────────
+    results = {}
+
+    # Helper for melting back to long form
+    def format_output(res_df, var_name):
+        if not transpose:
+            res_df = res_df.reset_index().melt(id_vars="time", var_name="loc_id", value_name=var_name)
+            try:
+                res_df[['lat', 'lon']] = res_df['loc_id'].str.split('_', expand=True).astype(float)
+                res_df = res_df.drop(columns=['loc_id'])
+            except: pass
+        return res_df
+
+    for agg_config in aggregations:
+        temporal = agg_config.get("temporal", "daily")
+        types = agg_config.get("types", [])
+
+        if temporal == "none":
+            if "hourly_actual" in types:
+                results[f"{output_prefix}_Hourly_Actual_Rainfall.csv"] = format_output(ts_actual, "precipitation")
+            continue
+
+        resample_rule = "D" if temporal == "daily" else "ME" if temporal == "monthly" else "YE"
+        
+        # 1. Rainfall Aggregations
+        if "rain" in types:
+            if frequency == "daily" and temporal == "daily":
+                # Already daily, just copy
+                resampled_rain = ts_actual.copy()
+            else:
+                resampled_rain = ts_actual.resample(resample_rule).sum()
+            results[f"{output_prefix}_Rainfall_{temporal.capitalize()}.csv"] = format_output(resampled_rain, "rainfall_mm")
+
+        # 2. Erosivity Aggregations
+        if "ei30" in types:
+            if frequency == "daily":
+                # Skip EI30 for daily data as intensities are unknown
+                continue
+                
+            if not events_df.empty:
+                resampled_ei30 = events_df.groupby("loc_id").resample(resample_rule)["EI30"].sum().unstack(0)
+                results[f"{output_prefix}_Erosivity_EI30_{temporal.capitalize()}.csv"] = format_output(resampled_ei30, "EI30")
+            else:
+                results[f"{output_prefix}_Erosivity_EI30_{temporal.capitalize()}.csv"] = pd.DataFrame({"message": ["No erosivity events found"]})
+
+        # 3. Mean Aggregations
+        if "mean_ei30" in types and temporal == "monthly":
+             if not events_df.empty:
+                monthly_total = events_df.groupby("loc_id").resample("ME")["EI30"].sum().unstack(0)
+                mean_monthly = monthly_total.groupby(monthly_total.index.month).mean()
+                mean_monthly.index.name = "month"
+                results[f"{output_prefix}_Mean_Monthly_Erosivity.csv"] = mean_monthly # Usually kept wide
+        
+        if "mean_annual_ei30" in types and temporal == "yearly":
+             if not events_df.empty:
+                yearly_total = events_df.groupby("loc_id").resample("YE")["EI30"].sum().unstack(0)
+                mean_annual = yearly_total.mean().to_frame("Mean_Annual_EI30").T
+                results[f"{output_prefix}_Mean_Annual_Erosivity.csv"] = mean_annual
+
+    return results

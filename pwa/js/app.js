@@ -17,7 +17,7 @@ const THEME_STORAGE_KEY = "atmonexus_theme";
 let API_BASE = CLOUD_API;
 let currentMode = "online";
 let jobId = null;
-let selectedFile = null;
+let selectedFiles = []; // Changed from selectedFile to support multiple archives
 let selectedRemoteArchive = null;
 
 let currentUser = null;
@@ -425,7 +425,7 @@ function getReusableArchives() {
 function selectRemoteArchive(archive) {
   if (!archive) return;
   selectedRemoteArchive = archive;
-  selectedFile = null;
+  selectedFiles = [];
   jobId = archive.id;
 
   fcName.textContent = archive.filename || "Server Archive.zip";
@@ -1660,13 +1660,13 @@ dropZone.addEventListener("dragleave", () => dropZone.classList.remove("drag-ove
 dropZone.addEventListener("drop", e => {
   e.preventDefault();
   dropZone.classList.remove("drag-over");
-  if (e.dataTransfer.files.length) handleFile(e.dataTransfer.files[0]);
+  if (e.dataTransfer.files.length) handleFiles(e.dataTransfer.files);
 });
 fileInput.addEventListener("change", () => {
-  if (fileInput.files.length) handleFile(fileInput.files[0]);
+  if (fileInput.files.length) handleFiles(fileInput.files);
 });
 fcClear.addEventListener("click", () => {
-  selectedFile = null;
+  selectedFiles = [];
   selectedRemoteArchive = null;
   fileChosen.classList.add("hidden");
   dropZone.classList.remove("hidden");
@@ -1686,26 +1686,43 @@ if (btnLoadArchives) {
   });
 }
 
-function handleFile(file) {
-  if (!file.name.toLowerCase().endsWith(".zip")) {
-    toast("Please select a .zip file.", "error");
+function handleFiles(files) {
+  const fileArray = Array.from(files);
+  const invalid = fileArray.filter(f => !f.name.toLowerCase().endsWith(".zip"));
+  if (invalid.length) {
+    toast(`Skipping ${invalid.length} non-zip files.`, "warn");
+  }
+  const validFiles = fileArray.filter(f => f.name.toLowerCase().endsWith(".zip"));
+  if (!validFiles.length) {
+    toast("No valid .zip files selected.", "error");
     return;
   }
-  if (currentMode === "online" && file.size > 3221225472) {
-    toast("File exceeds 3 GB limit. Use Offline Mode for larger files.", "warn", 6000);
+
+  const totalSize = validFiles.reduce((s, f) => s + f.size, 0);
+  if (currentMode === "online" && totalSize > 3221225472) {
+    toast("Combined size exceeds 3 GB limit. Use Offline Mode.", "warn", 6000);
     return;
   }
+
   selectedRemoteArchive = null;
-  selectedFile = file;
-  fcName.textContent = file.name;
-  fcSize.textContent = fmtSize(file.size);
-  setSuggestedOutputName(file.name);
+  selectedFiles = validFiles;
+  
+  if (validFiles.length > 1) {
+    fcName.textContent = `${validFiles.length} archives selected`;
+    fcSize.textContent = fmtSize(totalSize);
+    setSuggestedOutputName("combined_dataset.zip");
+  } else {
+    const file = validFiles[0];
+    fcName.textContent = file.name;
+    fcSize.textContent = fmtSize(file.size);
+    setSuggestedOutputName(file.name);
+  }
+
   fileChosen.classList.remove("hidden");
   dropZone.classList.add("hidden");
   if (homeArchiveList) homeArchiveList.classList.add("hidden");
   btnPeek.disabled = false;
 
-  // Update wizard state
   if (homeWizard) {
     homeWizard.updateUI();
     const btnNextHome = document.getElementById("btnNextHome");
@@ -1715,17 +1732,19 @@ function handleFile(file) {
   }
 }
 
-async function uploadFile(file) {
+async function uploadFiles(files) {
   return new Promise((resolve, reject) => {
     (async () => {
       const formData = new FormData();
-      formData.append("file", file);
+      files.forEach(f => formData.append("files", f));
 
       const xhr = new XMLHttpRequest();
       xhr.open("POST", `${API_BASE}/api/upload`);
       xhr.timeout = 0; // Disable client-side timeout for massive uploads
 
-      const headers = await buildAuthHeaders({ "x-filename": file.name });
+      const headers = await buildAuthHeaders({ 
+        "x-filename": files.length > 1 ? "multiple_archives" : files[0].name 
+      });
       headers.forEach((value, key) => xhr.setRequestHeader(key, value));
 
       if (uploadProgress) uploadProgress.classList.remove("hidden");
@@ -1757,7 +1776,7 @@ async function uploadFile(file) {
 
 // ── Peek ─────────────────────────────────────────────────────────────────
 btnPeek.addEventListener("click", async () => {
-  if (!selectedFile && !selectedRemoteArchive) return;
+  if (!selectedFiles.length && !selectedRemoteArchive) return;
   if (!currentUser) return toast("Sign in to continue", "warn");
 
   btnPeek.disabled = true;
@@ -1781,8 +1800,9 @@ btnPeek.addEventListener("click", async () => {
       jobId = reuseData.jobId;
       if (reuseData.job) upsertJob(reuseData.job);
     } else {
-      addLog(`Uploading ${selectedFile.name}...`, "info");
-      const upData = await uploadFile(selectedFile);
+      const logName = selectedFiles.length > 1 ? `${selectedFiles.length} archives` : selectedFiles[0].name;
+      addLog(`Uploading ${logName}...`, "info");
+      const upData = await uploadFiles(selectedFiles);
       if (!upData.jobId) throw new Error(upData.error || "Upload failed.");
 
       jobId = upData.jobId;
@@ -1938,7 +1958,7 @@ function generateJobSummary() {
 
   area.innerHTML = `
         <div style="color:var(--cyan); margin-bottom:10px;">[ JOB_MANIFEST ]</div>
-        <div>SOURCE: ${selectedFile ? selectedFile.name : selectedRemoteArchive.filename}</div>
+        <div>SOURCE: ${selectedFiles.length ? (selectedFiles.length > 1 ? `${selectedFiles.length} Archives` : selectedFiles[0].name) : selectedRemoteArchive.filename}</div>
         <div>OUTPUT: ${outputNameInput.value || "auto_generated.csv"}</div>
         <div style="margin-top:10px; color:var(--fg-dim);">VARIABLES:</div>
         <div style="padding-left:12px; color:var(--fg-dark);">${vars.join(", ") || "None selected"}</div>
@@ -1970,7 +1990,7 @@ btnConvert.addEventListener("click", async () => {
   const selectedVariants = [...variantGrid.querySelectorAll(".variant-chip.selected")]
     .map(c => c.dataset.fv);
   if (!selectedVariants.length) { toast("Select at least one variant.", "warn"); return; }
-  const sourceNameForOutput = selectedRemoteArchive?.filename || selectedFile?.name || fcName.textContent || "output.zip";
+  const sourceNameForOutput = selectedRemoteArchive?.filename || (selectedFiles.length === 1 ? selectedFiles[0].name : (selectedFiles.length > 1 ? "combined_dataset.zip" : null)) || fcName.textContent || "output.zip";
   const outputName = normalizeOutputName(outputNameInput?.value, sourceNameForOutput);
   if (outputNameInput) outputNameInput.value = outputName;
 
@@ -2030,7 +2050,7 @@ btnConvert.addEventListener("click", async () => {
 });
 
 function resetHomeForNewJob() {
-  selectedFile = null;
+  selectedFiles = [];
   selectedRemoteArchive = null;
   jobId = null;
   if (fileInput) fileInput.value = "";
@@ -2791,7 +2811,7 @@ init().then(async () => {
       if (idx === 4) generateJobSummary();
     },
     validate: (idx) => {
-      if (idx === 0) return !!(selectedFile || selectedRemoteArchive);
+      if (idx === 0) return !!(selectedFiles.length || selectedRemoteArchive);
       if (idx === 1) return true;
       if (idx === 2) return [...variantGrid.querySelectorAll(".variant-chip.selected")].length > 0;
       if (idx === 3) return true; // Optional

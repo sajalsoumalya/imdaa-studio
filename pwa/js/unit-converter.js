@@ -950,8 +950,11 @@
                 const localFiles = [];
 
                 if (baselineTypes.includes("original")) {
-                    const originalContent = originalCSVData.join("\n");
-                    const originalBlob = new Blob([originalCSVData.join("\n")], { type: "text/csv" });
+                    let originalContent = originalCSVData.join("\n");
+                    if (transpose) {
+                        originalContent = transposeLocalCSV(originalContent, headers[idx]);
+                    }
+                    const originalBlob = new Blob([originalContent], { type: "text/csv" });
                     localFiles.push({
                         name: `${prefix}_Original.csv`,
                         url: URL.createObjectURL(originalBlob),
@@ -960,7 +963,12 @@
                 }
 
                 if (baselineTypes.includes("converted") && cfg.targetUnit) {
-                    const resultText = processLocalCorrection(idx, { ...cfg, correctionType: "none" }, freq);
+                    let resultText = processLocalCorrection(idx, { ...cfg, correctionType: "none" }, freq);
+                    if (transpose) {
+                        // The header in resultText has been updated by processLocalCorrection
+                        const newHeader = resultText.split("\n")[0].split(",")[idx];
+                        resultText = transposeLocalCSV(resultText, newHeader);
+                    }
                     const convertedBlob = new Blob([resultText], { type: "text/csv" });
                     localFiles.push({
                         name: `${prefix}_UnitConverted.csv`,
@@ -1060,7 +1068,7 @@ function showResultsDashboard(result) {
     };
 
     function processLocalCorrection(colIdx, cfg, freq) {
-        return originalCSVData.map((row, rIdx) => {
+        const rows = originalCSVData.map((row, rIdx) => {
             const cols = row.split(",");
             if (rIdx === 0) {
                 let name = cols[colIdx];
@@ -1086,7 +1094,61 @@ function showResultsDashboard(result) {
                 cols[colIdx] = val.toFixed(4);
             }
             return cols.join(",");
-        }).join("\n");
+        });
+
+        return rows.join("\n");
+    }
+
+    function transposeLocalCSV(text, targetVar) {
+        const lines = text.split(/\r?\n/).filter(line => line.trim());
+        if (lines.length < 2) return text;
+
+        const rawHeaders = lines[0].split(",");
+        const colMap = {};
+        rawHeaders.forEach((h, i) => colMap[h.trim().toLowerCase()] = i);
+
+        const timeIdx = colMap["time"];
+        const latIdx = colMap["lat"];
+        const lonIdx = colMap["lon"];
+        
+        // Find target variable index (might have changed due to unit conversion)
+        const varIdx = rawHeaders.findIndex(h => h.trim() === targetVar);
+
+        if (timeIdx === undefined || latIdx === undefined || lonIdx === undefined || varIdx === -1) {
+            console.warn("Local transpose failed: Missing required columns.", { timeIdx, latIdx, lonIdx, varIdx });
+            return text;
+        }
+
+        const pivot = {}; // time -> { loc_id -> value }
+        const locIds = new Set();
+
+        for (let i = 1; i < lines.length; i++) {
+            const cols = lines[i].split(",");
+            const time = cols[timeIdx];
+            const lat = parseFloat(cols[latIdx]).toFixed(4);
+            const lon = parseFloat(cols[lonIdx]).toFixed(4);
+            const locId = `${lat}_${lon}`;
+            const val = cols[varIdx];
+
+            if (!pivot[time]) pivot[time] = {};
+            pivot[time][locId] = val;
+            locIds.add(locId);
+        }
+
+        const sortedLocIds = Array.from(locIds).sort();
+        const header = ["time", ...sortedLocIds].join(",");
+        const outputRows = [header];
+
+        const sortedTimes = Object.keys(pivot).sort();
+        sortedTimes.forEach(time => {
+            const row = [time];
+            sortedLocIds.forEach(locId => {
+                row.push(pivot[time][locId] || "");
+            });
+            outputRows.push(row.join(","));
+        });
+
+        return outputRows.join("\n");
     }
 
     async function updateTheory(type) {

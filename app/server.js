@@ -998,14 +998,18 @@ function verifyDownloadToken(runId, filename, token) {
   }
 }
 
-function getZipPath(jobId, jobLike = {}) {
-  if (jobLike.zipPath) return jobLike.zipPath;
+function getZipPaths(jobId, jobLike = {}) {
+  if (Array.isArray(jobLike.zipFiles) && jobLike.zipFiles.length > 0) {
+    return jobLike.zipFiles.map(f => f.path);
+  }
+  if (jobLike.zipPath) return [jobLike.zipPath];
+  
   const paths = getStoragePaths(jobLike.uid);
-  if (!paths) return null;
+  if (!paths) return [];
 
-  if (jobLike.uploadName) return path.join(paths.uploads, jobLike.uploadName);
+  if (jobLike.uploadName) return [path.join(paths.uploads, jobLike.uploadName)];
   const fallbackExt = jobLike.uploadExt || path.extname(jobLike.filename || "") || ".zip";
-  return path.join(paths.uploads, `${jobId}${fallbackExt}`);
+  return [path.join(paths.uploads, `${jobId}${fallbackExt}`)];
 }
 
 function getOutputPath(jobId, jobLike = {}) {
@@ -1842,8 +1846,11 @@ async function runPeek(jobId) {
   if (!job) return;
 
   try {
+    const zipPaths = getZipPaths(jobId, job);
+    if (!zipPaths.length) throw new Error("No ZIP files found for peeking.");
+
     await spawnPython(
-      ["--mode", "peek", "--zip", getZipPath(jobId, job)],
+      ["--mode", "peek", "--zip", ...zipPaths],
       (evt) => {
         const currentJob = jobs[jobId];
         if (!currentJob) return;
@@ -1904,9 +1911,12 @@ async function runConvert(jobId, variants, outputPath, threads = 4, spatialFilte
   emitJobUpdate(jobId);
 
   try {
+    const zipPaths = getZipPaths(jobId, job);
+    if (!zipPaths.length) throw new Error("No ZIP files found for conversion.");
+
     const pythonArgs = [
       "--mode", "convert",
-      "--zip", getZipPath(jobId, job),
+      "--zip", ...zipPaths,
       "--variants", variants.join(","),
       "--output", outputPath,
       "--threads", String(Math.max(1, Number(threads) || 1)),
@@ -2021,7 +2031,7 @@ app.get("/api/health", async (_req, res) => {
   });
 });
 
-// ── Upload ZIP ────────────────────────────────────────────────────────────
+// ── Upload ZIP (Supports Multiple) ─────────────────────────────────────────
 app.post("/api/upload", requireAuth, async (req, res) => {
   const user = req.user;
   const storageUsed = await getUserStorageUsage(user);
@@ -2035,41 +2045,47 @@ app.post("/api/upload", requireAuth, async (req, res) => {
   const jobId = uuidv4();
   req._imdaaJobId = jobId;
 
-  upload.single("file")(req, res, async (err) => {
+  upload.array("files")(req, res, async (err) => {
     if (err) {
       console.error("Upload error:", err);
       return res.status(400).json({ error: err.message });
     }
 
-    if (!req.file) {
-      return res.status(400).json({ error: "No file uploaded." });
+    const files = req.files || [];
+    if (!files.length) {
+      return res.status(400).json({ error: "No files uploaded." });
     }
 
     try {
+      const firstFile = files[0];
       const originalName =
         (typeof req.headers["x-filename"] === "string" &&
           req.headers["x-filename"].trim()) ||
-        req.file.originalname ||
+        firstFile.originalname ||
         "Untitled.zip";
 
       const createdAt = now();
+      const totalSize = files.reduce((sum, f) => sum + (f.size || 0), 0);
 
-      // ✅ KEEPING YOUR FULL STRUCTURE
       jobs[jobId] = {
         id: jobId,
         uid: user.uid,
         authType: user.authType,
         deviceId: user.deviceId || null,
-        filename: originalName,
+        filename: files.length > 1 ? `${files.length} archives selected` : originalName,
         outputFilename: sanitizeOutputFilename(null, originalName),
         status: "uploaded",
         mode: MODE,
         timestamp: createdAt,
         updatedAt: createdAt,
-        zipPath: req.file.path,
-        uploadName: path.basename(req.file.path),
-        uploadExt: path.extname(req.file.originalname) || ".zip",
-        uploadSize: req.file.size || 0,
+        zipFiles: files.map(f => ({
+          path: f.path,
+          name: f.originalname,
+          size: f.size
+        })),
+        uploadName: path.basename(firstFile.path),
+        uploadExt: path.extname(firstFile.originalname) || ".zip",
+        uploadSize: totalSize,
         outputPath: getOutputPath(jobId),
         percent: 0,
         done: 0,
@@ -2090,7 +2106,7 @@ app.post("/api/upload", requireAuth, async (req, res) => {
         jobId,
         job: serializeJob(jobId, jobs[jobId]),
         quota: {
-          used: storageUsed + (req.file.size || 0),
+          used: storageUsed + totalSize,
           limit: USER_STORAGE_LIMIT,
         },
       });
@@ -2176,7 +2192,7 @@ app.post("/api/peek/:jobId", requireAuth, async (req, res) => {
     return;
   }
 
-  if (!statIfExists(getZipPath(jobId, job))) {
+  if (!getZipPaths(jobId, job).length) {
     res.status(400).json({ error: "No ZIP uploaded yet." });
     return;
   }
@@ -2199,7 +2215,7 @@ app.post("/api/convert/:jobId", requireAuth, async (req, res) => {
     return;
   }
 
-  if (!statIfExists(getZipPath(jobId, job))) {
+  if (!getZipPaths(jobId, job).length) {
     res.status(400).json({ error: "No ZIP uploaded yet." });
     return;
   }
