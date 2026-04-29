@@ -963,6 +963,14 @@
                     <div style="font-size: 0.6rem; color: var(--fg-dark);">Learn how to build and map correction pipelines</div>
                   </div>
                 </a>
+
+                <div class="tui-link" style="display: flex; align-items: center; gap: 10px; padding: 10px; background: rgba(255,0,255,0.05); border-radius: 4px; cursor: pointer;" onclick="navigateTo('designer')">
+                  <span style="font-size: 1.2rem; color: var(--magenta);"><i class="fa-solid fa-microchip"></i></span>
+                  <div>
+                    <div style="font-size: 0.75rem; font-weight: 700; color: var(--magenta);">AI Engine Designer</div>
+                    <div style="font-size: 0.6rem; color: var(--fg-dark);">Generate complex logic from formulas/images using LLMs.</div>
+                  </div>
+                </div>
               </div>
             </div>
           </details>
@@ -1054,12 +1062,116 @@
           <span class="badge badge-blue">Live Request Tracking</span>
           <span class="badge badge-green">CSV Preview Enabled</span>
           <span class="badge badge-orange">Cloud + Local Execution</span>
-          <span class="badge badge-blue">Correction-Ready Workflow</span>
         </div>
       </div>
     </div>
 
-    <div id="pageAbout" class="page-content"></div>
+    <!-- Page: AI Engine Designer -->
+    <div id="pageDesigner" class="page-content hidden">
+      <div class="account-header">
+        <h1 style="color: var(--magenta);"><i class="fa-solid fa-microchip"></i> AI Engine Designer</h1>
+        <p style="color: var(--fg-dark);">Convert scientific formulas and images into production-grade IMDAA modules.</p>
+      </div>
+
+      <div class="workspace-grid">
+        <!-- Left: Workbench Configuration -->
+        <div class="workspace-col-left">
+          <!-- AI Provider Config -->
+          <div class="card" style="border-color: var(--magenta);">
+            <div style="font-weight: 800; font-size: 0.6rem; color: var(--magenta); letter-spacing: 2px; margin-bottom: 16px; text-transform: uppercase;">1. AI_LAB_CONFIGURATION</div>
+            
+            <div style="margin-bottom: 16px;">
+              <label class="input-label">LLM PROVIDER</label>
+              <select id="designerAiProvider" class="tui-input" style="width: 100%; border-color: rgba(255,0,255,0.2);">
+                <option value="openai">OpenAI (GPT-4o / o1)</option>
+                <option value="anthropic">Anthropic (Claude 3.5 Sonnet)</option>
+                <option value="google">Google (Gemini 1.5 Pro)</option>
+                <option value="deepseek">DeepSeek (Coder-V2)</option>
+                <option value="local">Local Ollama (Experimental)</option>
+              </select>
+            </div>
+
+            <div style="margin-bottom: 16px;">
+              <label class="input-label">SECURE_API_KEY</label>
+              <div style="position: relative;">
+                <input type="password" id="designerApiKey" class="tui-input" style="width: 100%; border-color: rgba(255,0,255,0.2); padding-right: 40px;" placeholder="sk-...">
+                <button class="btn-ghost" style="position: absolute; right: 8px; top: 50%; transform: translateY(-50%); border: none; background: none; color: var(--magenta);" onclick="togglePassword('designerApiKey')">
+                  <i class="fa-solid fa-eye"></i>
+                </button>
+              </div>
+            </div>
+          </div>
+
+          <!-- Generation Specs -->
+          <div class="card" style="margin-top: 16px;">
+            <div style="font-weight: 800; font-size: 0.6rem; color: var(--cyan); letter-spacing: 2px; margin-bottom: 16px; text-transform: uppercase;">2. SCIENTIFIC_SPECIFICATIONS</div>
+            
+            <div style="margin-bottom: 16px;">
+              <label class="input-label">LOGIC DESCRIPTION / FORMULA</label>
+              <textarea id="designerPrompt" class="tui-input" rows="6" style="width: 100%;" placeholder="Example: Implement a Penman-Monteith Evapotranspiration correction..."></textarea>
+            </div>
+
+            <div style="margin-bottom: 20px;">
+              <label class="input-label">ATTACH FORMULA IMAGE (OCR Support)</label>
+              <div id="designerDropZone" style="border: 2px dashed rgba(255,255,255,0.1); border-radius: 8px; padding: 24px; text-align: center; cursor: pointer;">
+                <i class="fa-solid fa-image" style="font-size: 1.5rem; color: var(--fg-dark); margin-bottom: 12px;"></i>
+                <div style="font-size: 0.65rem; color: var(--fg);">DROP_IMAGE_HERE</div>
+                <input type="file" id="designerImageInput" accept="image/*" hidden>
+              </div>
+            </div>
+
+            <button class="btn btn-primary" id="btnGenerateModule" style="width: 100%; background: linear-gradient(45deg, var(--magenta), #8800ff); border: none;">
+              ✨ GENERATE_SCIENTIFIC_MODULE
+            </button>
+          </div>
+        </div>
+
+        <!-- Right: Output & Sandbox -->
+        <div class="workspace-col-right">
+          <div class="card" style="background: rgba(0,0,0,0.4); height: 100%; display: flex; flex-direction: column;">
+            <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 16px;">
+              <div style="font-weight: 800; font-size: 0.6rem; color: var(--yellow); letter-spacing: 2px; text-transform: uppercase;">3. LABORATORY_WORKBENCH</div>
+              <div id="designerStatus" style="font-size: 0.55rem; color: var(--fg-dark);">[ IDLE_STATE ]</div>
+            </div>
+
+            <div style="display: flex; gap: 4px; background: rgba(0,0,0,0.3); padding: 4px; border-radius: 6px; margin-bottom: 12px;">
+              <button class="btn-tab active" data-designer-tab="code">logic.py</button>
+              <button class="btn-tab" data-designer-tab="theory">theory.md</button>
+              <button class="btn-tab" data-designer-tab="sandbox">🔬 SANDBOX_TEST</button>
+            </div>
+
+            <div id="designerCodeArea" class="designer-tab-content" style="flex: 1; overflow: hidden; display: flex; flex-direction: column;">
+              <div style="background: #0d0d0d; border-radius: 4px; flex: 1; position: relative; border: 1px solid var(--border);">
+                <pre id="designerCode" style="margin: 0; padding: 16px; font-family: var(--font-mono); font-size: 0.65rem; color: #a9b7c6; overflow: auto; height: 100%;"># Generated logic will appear here...</pre>
+              </div>
+            </div>
+
+            <div id="designerTheoryArea" class="designer-tab-content hidden" style="flex: 1; overflow: hidden; display: flex; flex-direction: column;">
+               <div id="designerTheory" style="background: #0d0d0d; border-radius: 4px; flex: 1; padding: 20px; font-size: 0.7rem; color: var(--text-2); overflow-y: auto;">
+                 Scientific theory will be generated here...
+               </div>
+            </div>
+
+            <div id="designerSandboxArea" class="designer-tab-content hidden" style="flex: 1; overflow-y: auto;">
+              <div style="background: rgba(0,255,255,0.03); border: 1px solid var(--cyan); padding: 16px; border-radius: 6px; margin-bottom: 16px;">
+                <div style="font-size: 0.65rem; color: var(--cyan); font-weight: 800; margin-bottom: 8px;">🔬 VIRTUAL_SANDBOX</div>
+                <button class="btn btn-primary" id="btnRunSandbox" style="width: 100%; font-size: 0.65rem;">▶ RUN_DRY_TEST_ON_SERVER</button>
+              </div>
+              <div id="sandboxTerminal" style="background: #000; padding: 12px; font-family: var(--font-mono); font-size: 0.55rem; color: #0f0; border-radius: 4px; min-height: 150px;">
+                <div style="color: #666;">[SYSTEM] Sandbox initialized.</div>
+              </div>
+            </div>
+
+            <div style="margin-top: 16px; padding-top: 16px; border-top: 1px solid rgba(255,255,255,0.05); display: flex; gap: 12px;">
+              <button class="btn btn-ghost" id="btnDownloadGen" style="flex: 1; font-size: 0.65rem;">📥 DOWNLOAD_FILES</button>
+              <button class="btn btn-primary" id="btnDeployGen" style="flex: 1; font-size: 0.65rem; background: var(--cyan); color: #000; border: none;">🚀 DEPLOY_TO_STUDIO</button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div id="pageAbout" class="page-content hidden"></div>
 
   </div> <!-- End app-wrap -->
 

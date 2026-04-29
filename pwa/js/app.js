@@ -235,33 +235,36 @@ window.currentMode = currentMode;
 // ── Routing Module ───────────────────────────────────────────────────────
 const ROUTE_MAP = {
   "/": "pageHome",
-  "/login": "pageHome",
   "/requests": "pageRequests",
   "/files": "pageFiles",
   "/corrections": "pageCorrections",
   "/settings": "pageSettings",
   "/account": "pageAccount",
   "/profile": "pageAccount",
-  "/about": "pageAccount"
+  "/about": "pageAbout",
+  "/designer": "pageDesigner"
 };
 
 function handleRouting(path) {
   const pageId = ROUTE_MAP[path] || "pageHome";
+  
+  // Toggle Page Visibility
+  pages.forEach(p => {
+      if (p.id === pageId) p.classList.remove("hidden");
+      else p.classList.add("hidden");
+  });
+
+  // Highlight Nav Links
+  navLinks.forEach(l => {
+      const linkPage = l.dataset.page;
+      if (linkPage === pageId) l.classList.add("active");
+      else l.classList.remove("active");
+  });
+
+  if (pageId === "pageDesigner") initDesigner();
 
   if (path === "/login") {
     if (typeof showAuthOverlay === "function") showAuthOverlay(true);
-  }
-
-  pages.forEach(p => p.classList.toggle("active", p.id === pageId));
-  navLinks.forEach(l => {
-    const linkPath = "/" + l.dataset.page.replace("page", "").toLowerCase();
-    const finalLinkPath = linkPath === "/home" ? "/" : linkPath;
-    const isProfileRoute = l.dataset.page === "pageAccount" && ["/account", "/profile", "/about"].includes(path);
-    l.classList.toggle("active", finalLinkPath === path || isProfileRoute);
-  });
-
-  // Load file manager data when navigating to Files
-  if (pageId === "pageHome" && homeWizard) {
     homeWizard.container.classList.remove("hidden");
   }
   if (pageId === "pageFiles" && currentUser) {

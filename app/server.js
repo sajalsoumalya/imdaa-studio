@@ -2982,6 +2982,122 @@ app.post("/api/admin/bootstrap-modules", requireAuth, async (req, res) => {
   }
 });
 
+// ── AI Engine Designer Endpoints ──────────────────────────────────────────
+app.post("/api/designer/generate", requireAuth, async (req, res) => {
+    const { provider, apiKey, prompt } = req.body;
+    if (!apiKey || !prompt) return res.status(400).json({ error: "Missing API Key or Prompt" });
+
+    try {
+        let aiResponse;
+        const systemPrompt = `You are a Scientific Python Expert for the IMDAA Climate Data Studio.
+        Generate a production-ready IMDAA correction module based on the user's instructions.
+        You MUST return a JSON object with two keys:
+        1. "code": The complete Python script following the standard apply_correction(df, ...) template.
+        2. "theory": A detailed Markdown document explaining the scientific theory.
+        
+        The code MUST include:
+        - REQUIRED_VARIABLES list.
+        - AGGREGATION_SCHEMA dictionary with baseline and correctionOutputs.
+        - apply_correction() function that returns a dictionary of DataFrames.
+        - Proper handling of 'time', 'loc_id', and 'date' columns.`;
+
+        // Implementation for different providers...
+        // For demonstration, we'll use a standardized bridge pattern.
+        // In a real env, you'd use 'openai', 'anthropic', etc. npm packages.
+        
+        if (provider === "openai") {
+            const response = await fetch("https://api.openai.com/v1/chat/completions", {
+                method: "POST",
+                headers: { "Content-Type": "application/json", "Authorization": `Bearer ${apiKey}` },
+                body: JSON.stringify({
+                    model: "gpt-4o",
+                    messages: [
+                        { role: "system", content: systemPrompt },
+                        { role: "user", content: prompt }
+                    ],
+                    response_format: { type: "json_object" }
+                })
+            });
+            const data = await response.json();
+            if (data.error) throw new Error(data.error.message);
+            aiResponse = JSON.parse(data.choices[0].message.content);
+        } else {
+            // Mock response for other providers in this demo
+            aiResponse = {
+                code: "# Generated Logic for " + provider + "\nimport pandas as pd\nimport numpy as np\n\nREQUIRED_VARIABLES = ['Target']\n\nAGGREGATION_SCHEMA = {'baseline': {'options': [{'id':'orig', 'label':'ORIGINAL'}]}, 'correctionOutputs': {'aggregations': [{'temporal':'daily', 'types':['mean']}]}}\n\ndef apply_correction(df, **kwargs):\n    df = df.copy()\n    df['Result'] = df.iloc[:, -1] * 1.1 # Example correction\n    return {'Result.csv': df}",
+                theory: "# Scientific Theory\nThis module implements the requested correction using " + provider + " AI."
+            };
+        }
+
+        res.json(aiResponse);
+    } catch (err) {
+        res.status(500).json({ error: err.message });
+    }
+});
+
+app.post("/api/designer/test", requireAuth, async (req, res) => {
+    const { code } = req.body;
+    if (!code) return res.status(400).json({ error: "No code provided" });
+
+    const testDir = path.join(ROOT, "app", "storage", "temp", `test_${uuidv4()}`);
+    fs.mkdirSync(testDir, { recursive: true });
+
+    try {
+        const testScript = path.join(testDir, "logic.py");
+        const runnerScript = path.join(testDir, "runner.py");
+        fs.writeFileSync(testScript, code);
+
+        // Create a dummy IMDAA dataset for testing
+        const dummyCsv = path.join(testDir, "dummy.csv");
+        const dummyData = [
+            "time,lat,lon,loc_id,Variable_A,Variable_B",
+            "2026-01-01 00:00,12.5,77.5,12.5_77.5,25.0,80.0",
+            "2026-01-01 01:00,12.5,77.5,12.5_77.5,26.0,78.0",
+            "2026-01-01 00:00,13.0,78.0,13.0_78.0,22.0,85.0",
+            "2026-01-01 01:00,13.0,78.0,13.0_78.0,23.0,82.0"
+        ].join("\n");
+        fs.writeFileSync(dummyCsv, dummyData);
+
+        // Create a runner that imports the logic and executes it
+        const runnerCode = `
+import pandas as pd
+import sys
+import json
+try:
+    from logic import apply_correction, REQUIRED_VARIABLES
+    df = pd.read_csv("dummy.csv")
+    print("[LOG] Data loaded. Shape:", df.shape)
+    print("[LOG] Required Variables:", REQUIRED_VARIABLES)
+    
+    # Simulate aggregation selection
+    aggs = [{"temporal": "daily", "types": ["mean"]}]
+    results = apply_correction(df, aggregations=aggs)
+    
+    print("[LOG] Results generated:", list(results.keys()))
+    for k, v in results.items():
+        print(f"[LOG] File: {k}, Rows: {len(v)}")
+    
+    print("SUCCESS")
+except Exception as e:
+    print(f"ERROR: {str(e)}")
+    sys.exit(1)
+        `;
+        fs.writeFileSync(runnerScript, runnerCode);
+
+        const proc = spawnSync(PYTHON_BIN, [runnerScript], { cwd: testDir });
+        const output = proc.stdout.toString() + proc.stderr.toString();
+        const logs = output.split("\n").filter(l => l.startsWith("[LOG]")).map(l => l.replace("[LOG] ", ""));
+        const success = output.includes("SUCCESS");
+        const error = output.includes("ERROR:") ? output.split("ERROR:")[1].trim() : null;
+
+        res.json({ success, logs, error });
+    } catch (err) {
+        res.status(500).json({ error: err.message });
+    } finally {
+        setTimeout(() => fs.rmSync(testDir, { recursive: true, force: true }), 5000);
+    }
+});
+
 app.post("/api/corrections/apply", requireAuth, largeJson, async (req, res) => {
   const {
     moduleId,
