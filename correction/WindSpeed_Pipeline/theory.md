@@ -22,8 +22,9 @@ For a source height ($z$) of 10m, this simplifies to the standard FAO conversion
 $$u_2 = 0.748 \times WS_{10m}$$
 
 ## Expected Outputs
-- **Daily_Wind_Speed_10m**: The daily average of the calculated instantaneous wind speed at 10m.
-- **Corrected_Wind_Speed_2m**: The daily average wind speed scaled to a 2-meter height, ready for evapotranspiration modeling.
+- **SubDaily_Wind_Speed_10m**: Instantaneous wind speed calculated at each source time step (e.g., hourly).
+- **Daily_Wind_Speed_10m**: The daily average of the calculated instantaneous wind speed at 10m ($WS_{daily}$).
+- **Corrected_Wind_Speed_2m**: The daily average wind speed scaled to a 2-meter height ($u_2$), ready for evapotranspiration modeling.
 
 ---
 **Reference**: FAO Irrigation and Drainage Paper No. 56 (Crop Evapotranspiration).
