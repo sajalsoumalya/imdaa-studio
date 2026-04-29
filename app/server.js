@@ -2600,6 +2600,23 @@ app.put("/api/profile", requireAuth, async (req, res) => {
 });
 
 // ── Settings API ──────────────────────────────────────────────────────────
+app.get("/api/settings/public", async (req, res) => {
+  res.json(sysSettings);
+});
+
+// Scientific theory for PWA
+app.get("/api/corrections/theory/:id", async (req, res) => {
+    const moduleId = req.params.id;
+    const metadata = sysSettings.corrections.find(c => c.id === moduleId);
+    if (!metadata || !metadata.theory) return res.status(404).json({ error: "Theory not found." });
+    
+    const theoryPath = path.join(ROOT, "correction", metadata.theory.internalName);
+    if (!fs.existsSync(theoryPath)) return res.status(404).json({ error: "Theory file missing." });
+    
+    const content = fs.readFileSync(theoryPath, "utf-8");
+    res.json({ theory: content });
+});
+
 app.get("/api/settings", identifyUser, async (req, res) => {
   const user = req.user;
   let registry = { units: [...sysSettings.units] };
