@@ -20,7 +20,7 @@
       }
     })();
   </script>
-  <link rel="stylesheet" href="css/style.css?v=20260429-10">
+  <link rel="stylesheet" href="css/style.css?v=20260429-11">
   <link rel="manifest" href="manifest.json">
   <meta name="theme-color" content="#f6f3ec">
 
@@ -138,14 +138,13 @@
       </div>
 
       <!-- TUI Console Logs -->
-      <div class="card" style="margin-bottom: 24px; padding: 12px; border-color: var(--border-hi);">
+      <div class="card telemetry-card">
         <div
           style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; padding: 0 4px;">
           <span style="font-size: 0.7rem; color: var(--fg-dark); font-weight: 700;">[ TELEMETRY_FEED ]</span>
           <span style="font-size: 0.65rem; color: var(--fg-dark);" id="logStatus">READY</span>
         </div>
-        <div id="tuiLog"
-          style="height: 100px; overflow-y: auto; font-size: 0.72rem; font-family: 'JetBrains Mono', monospace; background: rgba(0,0,0,0.4); padding: 8px; border: 1px solid var(--border);">
+        <div id="tuiLog" class="telemetry-console">
           <div style="color: var(--fg-dark); font-style: italic;">>> INITIALIZING SYSTEM...</div>
           <div style="color: var(--green-dim);">>> BOOT_SEQ_COMPLETE [OK]</div>
         </div>
@@ -1096,12 +1095,12 @@
   </div>
 
   <!-- App Logic -->
-  <script src="js/firebase-config.js?v=20260429-10"></script>
-  <script src="js/auth.js?v=20260429-10"></script>
+  <script src="js/firebase-config.js?v=20260429-11"></script>
+  <script src="js/auth.js?v=20260429-11"></script>
   <script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
-  <script src="js/app.js?v=20260429-10"></script>
-  <script src="js/unit-converter.js?v=20260429-10"></script>
-  <script src="js/settings.js?v=20260429-10"></script>
+  <script src="js/app.js?v=20260429-11"></script>
+  <script src="js/unit-converter.js?v=20260429-11"></script>
+  <script src="js/settings.js?v=20260429-11"></script>
 </body>
 
 </html>

@@ -45,6 +45,7 @@
 
   --t: 0.15s ease;
   --scanline-color: rgba(17, 17, 17, 0.02);
+  --scanline-opacity: 0;
   --overlay-bg: rgba(246, 243, 236, 0.96);
   --modal-overlay-bg: rgba(17, 17, 17, 0.48);
   --modal-shadow-strong: 0 18px 48px rgba(17, 17, 17, 0.18);
@@ -59,6 +60,11 @@
   --panel-soft-bg: rgba(17, 17, 17, 0.025);
   --panel-soft-divider: rgba(17, 17, 17, 0.08);
   --panel-deep-bg: rgba(17, 17, 17, 0.05);
+  --glass: var(--panel-soft-bg);
+  --glass-border: var(--panel-soft-border);
+  --page-bg: linear-gradient(180deg, #fbf8f2 0%, #f6f2ea 55%, #efe8dc 100%);
+  --telemetry-bg: linear-gradient(180deg, rgba(17, 17, 17, 0.05), rgba(17, 17, 17, 0.035));
+  --telemetry-border: rgba(17, 17, 17, 0.1);
 }
 
 :root[data-theme="dark"] {
@@ -77,6 +83,7 @@
   --border-hi:  #555555;
 
   --scanline-color: rgba(0, 0, 0, 0.03);
+  --scanline-opacity: 1;
   --overlay-bg: rgba(0, 0, 0, 0.95);
   --modal-overlay-bg: rgba(0, 0, 0, 0.75);
   --modal-shadow-strong: 0 20px 60px rgba(0, 0, 0, 0.6);
@@ -91,6 +98,11 @@
   --panel-soft-bg: rgba(255, 255, 255, 0.02);
   --panel-soft-divider: rgba(255, 255, 255, 0.06);
   --panel-deep-bg: rgba(0, 0, 0, 0.2);
+  --glass: var(--panel-soft-bg);
+  --glass-border: var(--panel-soft-border);
+  --page-bg: var(--bg);
+  --telemetry-bg: rgba(0, 0, 0, 0.4);
+  --telemetry-border: var(--border);
 }
 
 /* ── Reset ─────────────────────────────────────────────────────────────── */
@@ -99,7 +111,7 @@ html { scroll-behavior: smooth; font-size: 14px; }
 
 body {
   font-family: 'JetBrains Mono', 'Consolas', 'Courier New', monospace;
-  background: var(--bg);
+  background: var(--page-bg);
   color: var(--fg);
   min-height: 100vh;
   overflow-x: hidden;
@@ -125,6 +137,7 @@ body::after {
     var(--scanline-color) 2px,
     var(--scanline-color) 4px
   );
+  opacity: var(--scanline-opacity);
   pointer-events: none;
   z-index: 99999;
 }
@@ -495,6 +508,25 @@ body::after {
   background:
     radial-gradient(circle at top right, rgba(80, 200, 200, 0.12), transparent 36%),
     linear-gradient(180deg, rgba(255, 255, 255, 0.02), rgba(255, 255, 255, 0.01));
+}
+
+.telemetry-card {
+  margin-bottom: 24px;
+  padding: 12px;
+  border-color: var(--border-hi);
+  background:
+    linear-gradient(180deg, rgba(255, 255, 255, 0.18), transparent),
+    var(--surface);
+}
+
+.telemetry-console {
+  height: 100px;
+  overflow-y: auto;
+  font-size: 0.72rem;
+  font-family: 'JetBrains Mono', monospace;
+  background: var(--telemetry-bg);
+  padding: 8px;
+  border: 1px solid var(--telemetry-border);
 }
 
 .app-hero-grid {

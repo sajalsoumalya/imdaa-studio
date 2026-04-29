@@ -10,7 +10,7 @@
 // ── API Base URL ─────────────────────────────────────────────────────────
 const CLOUD_API = "";           // empty = same origin
 const LOCAL_API = "http://localhost:3000";
-const APP_VERSION = "20260429-10";
+const APP_VERSION = "20260429-11";
 const APP_PROFILE_STORAGE_KEY = "atmonexus_pending_profile";
 const THEME_STORAGE_KEY = "atmonexus_theme";
 
