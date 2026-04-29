@@ -510,11 +510,11 @@ def convert_imdaa(zip_paths: list[str], output_csv: str,
                         "height": str(hval) if hval is not None else None,
                         "column": col,
                     })
-            except Exception as exc:
-                diag_rows.append({"fv": fv, "error": str(exc)})
-            finally:
-                if tmp_path and os.path.exists(tmp_path):
-                    os.unlink(tmp_path)
+        except Exception as exc:
+            diag_rows.append({"fv": fv, "error": str(exc)})
+        finally:
+            if tmp_path and os.path.exists(tmp_path):
+                os.unlink(tmp_path)
 
     emit("diagnostic", columns=expect_cols, rows=diag_rows)
 
