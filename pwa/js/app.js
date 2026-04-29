@@ -1552,7 +1552,6 @@ if (btnCopyCitation) {
     };
 }
 
-const btnCleanup = $("btnCleanup");
 if (btnCleanup) {
   btnCleanup.onclick = () => {
     window.showConfirm({
@@ -1562,10 +1561,14 @@ if (btnCleanup) {
       isDestructive: true,
       onOk: async () => {
         try {
-          const res = await apiFetch("/api/storage/purge", { method: "POST" });
+          const res = await apiFetch("/api/cleanup", { method: "POST" });
           if (!res.ok) throw new Error("Purge failed.");
-          window.toast?.("Studio cleared successfully", "success");
-          await refreshJobs({ quiet: false });
+          dashboardJobs = {};
+          fileInventory = [];
+          storageQuotaUsed = 0;
+          storageQuotaLimit = QUOTA_LIMIT;
+          refreshJobViews();
+          window.toast?.("Studio storage cleared successfully", "success");
         } catch (e) {
           window.toast?.(e.message, "error");
         }
@@ -3115,23 +3118,7 @@ window.loadInventoryFileInUnits = (id) => {
   }
 };
 
-// ── Cleanup ───────────────────────────────────────────────────────────────
-btnCleanup.addEventListener("click", () => {
-  showConfirm("This will clear ALL files and settings from your server account. This action is IRREVERSIBLE. Proceed?", async () => {
-    try {
-      const res = await apiFetch(`/api/cleanup`, { method: "POST" });
-      if (!res.ok) throw new Error((await res.json()).error || "Cleanup failed.");
-      dashboardJobs = {};
-      fileInventory = [];
-      storageQuotaUsed = 0;
-      storageQuotaLimit = QUOTA_LIMIT;
-      refreshJobViews();
-      toast("Your server storage was cleared.", "success");
-    } catch (err) {
-      toast(err.message, "error");
-    }
-  });
-});
+// ── Cleanup (Handled in early listener) ──────────────────────────────────
 
 // ── Setup Wizard ──────────────────────────────────────────────────────────
 btnCopySetup.addEventListener("click", () => {
