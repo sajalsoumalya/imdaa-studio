@@ -10,7 +10,9 @@
 // ── API Base URL ─────────────────────────────────────────────────────────
 const CLOUD_API = "";           // empty = same origin
 const LOCAL_API = "http://localhost:3000";
-const APP_VERSION = "2026.04.29.4";
+const APP_VERSION = "20260429-10";
+const APP_PROFILE_STORAGE_KEY = "atmonexus_pending_profile";
+const THEME_STORAGE_KEY = "atmonexus_theme";
 
 let API_BASE = CLOUD_API;
 let currentMode = "online";
@@ -23,6 +25,10 @@ let localSocket = null;
 let jobsPollTimer = null;
 let joinedJobRooms = new Set();
 let dashboardJobs = {};
+let userProfile = null;
+let profileApiAvailable = null;
+let setupWizardIndex = 0;
+let currentTheme = document.documentElement.dataset.theme === "dark" ? "dark" : "light";
 
 // Unique Device ID for Offline Mode Download Guard
 let deviceId = localStorage.getItem("imdaa_device_id");
@@ -108,6 +114,39 @@ const csvPreviewMeta = $("csvPreviewMeta");
 const csvPreviewNote = $("csvPreviewNote");
 const csvPreviewTableWrap = $("csvPreviewTableWrap");
 const csvPreviewClose = $("csvPreviewClose");
+const accName = $("accName");
+const accEmail = $("accEmail");
+const accSummary = $("accSummary");
+const accBackgroundBadge = $("accBackgroundBadge");
+const accModeBadge = $("accModeBadge");
+const accProfileForm = $("accProfileForm");
+const accFirstName = $("accFirstName");
+const accLastName = $("accLastName");
+const accProfileEmail = $("accProfileEmail");
+const accPhone = $("accPhone");
+const accBackground = $("accBackground");
+const accPurpose = $("accPurpose");
+const accSaveStatus = $("accSaveStatus");
+const btnSaveProfile = $("btnSaveProfile");
+const workspaceModeSummary = $("workspaceModeSummary");
+const workspaceModeDetail = $("workspaceModeDetail");
+const themeLight = $("themeLight");
+const themeDark = $("themeDark");
+const workspaceThemeDetail = $("workspaceThemeDetail");
+const setupWizardOverlay = $("setupWizardOverlay");
+const setupWizardHeading = $("setupWizardHeading");
+const setupWizardSub = $("setupWizardSub");
+const setupWizardNotice = $("setupWizardNotice");
+const setupWizardPrev = $("setupWizardPrev");
+const setupWizardNext = $("setupWizardNext");
+const setupWizardSubmit = $("setupWizardSubmit");
+const setupWizardSignOut = $("setupWizardSignOut");
+const setupWizardProgress = $("setupWizardProgress");
+const setupFirstName = $("setupFirstName");
+const setupLastName = $("setupLastName");
+const setupPhone = $("setupPhone");
+const setupBackground = $("setupBackground");
+const setupPurpose = $("setupPurpose");
 
 // ── Wizard Logic ─────────────────────────────────────────────────────────
 class Wizard {
@@ -202,7 +241,8 @@ const ROUTE_MAP = {
   "/corrections": "pageCorrections",
   "/settings": "pageSettings",
   "/account": "pageAccount",
-  "/about": "pageAbout"
+  "/profile": "pageAccount",
+  "/about": "pageAccount"
 };
 
 function handleRouting(path) {
@@ -216,7 +256,8 @@ function handleRouting(path) {
   navLinks.forEach(l => {
     const linkPath = "/" + l.dataset.page.replace("page", "").toLowerCase();
     const finalLinkPath = linkPath === "/home" ? "/" : linkPath;
-    l.classList.toggle("active", finalLinkPath === path);
+    const isProfileRoute = l.dataset.page === "pageAccount" && ["/account", "/profile", "/about"].includes(path);
+    l.classList.toggle("active", finalLinkPath === path || isProfileRoute);
   });
 
   // Load file manager data when navigating to Files
@@ -396,7 +437,7 @@ function renderHomeArchiveList() {
     <div class="my-file-item" data-id="${archive.id}" style="padding: 14px 20px; border-bottom: 1px solid var(--glass-border); cursor: pointer; display: flex; align-items: center; gap: 14px; transition: background 0.2s ease;">
       <div style="width: 40px; height: 40px; background: hsla(32, 100%, 60%, 0.1); border-radius: 12px; display: flex; align-items: center; justify-content: center; font-size: 1.2rem;">📦</div>
       <div style="flex: 1;">
-        <div style="font-size: 0.9rem; font-weight: 700; color: #fff;">${archive.filename || "Uploaded Archive.zip"}</div>
+        <div style="font-size: 0.9rem; font-weight: 700; color: var(--fg);">${archive.filename || "Uploaded Archive.zip"}</div>
         <div style="font-size: 0.72rem; color: var(--text-3); font-weight: 500;">
           ${fmtSize(archive.zipSize || 0)} · ${new Date(archive.updatedAt || archive.timestamp).toLocaleDateString()} · ${(archive.status || "unknown").toUpperCase()}
         </div>
@@ -545,6 +586,501 @@ window.resolveDownloadName = resolveDownloadName;
 window.prepareSaveTarget = prepareSaveTarget;
 window.persistBlobWithExactName = persistBlobWithExactName;
 window.fetchAndSaveFile = fetchAndSaveFile;
+
+function formatProfileDate(value) {
+  if (!value) return "";
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return "";
+  return date.toLocaleDateString([], { year: "numeric", month: "short", day: "numeric" });
+}
+
+function truncateCopy(value, maxLength = 140) {
+  const clean = String(value || "").trim();
+  if (!clean) return "";
+  return clean.length > maxLength ? `${clean.slice(0, maxLength - 1).trimEnd()}…` : clean;
+}
+
+function deriveProfileName(profile = {}, user = currentUser) {
+  if (profile?.fullName) return profile.fullName;
+  if (user?.displayName) return user.displayName;
+  if (user?.email) return user.email.split("@")[0];
+  return "Research Profile";
+}
+
+function getLocalProfileStorageKey(user = currentUser) {
+  if (!user?.uid) return null;
+  return `atmonexus_profile_cache_${user.uid}`;
+}
+
+function normalizeLocalProfile(profile = {}, user = currentUser) {
+  const firstName = String(profile?.firstName || "").trim();
+  const lastName = String(profile?.lastName || "").trim();
+  const fallbackFullName = [firstName, lastName].filter(Boolean).join(" ").trim();
+  return {
+    firstName,
+    lastName,
+    fullName: String(
+      profile?.fullName ||
+      fallbackFullName ||
+      user?.displayName ||
+      ""
+    ).trim(),
+    email: String(profile?.email || user?.email || "").trim(),
+    phone: String(profile?.phone || "").trim(),
+    background: String(profile?.background || "").trim(),
+    purpose: String(profile?.purpose || "").trim(),
+    createdAt: profile?.createdAt || Date.now(),
+    updatedAt: profile?.updatedAt || Date.now(),
+  };
+}
+
+function shouldUseLocalProfileOnly() {
+  try {
+    const localOrigin = new URL(LOCAL_API).origin;
+    return currentMode === "offline" || window.location.origin === localOrigin;
+  } catch {
+    return currentMode === "offline";
+  }
+}
+
+function isProfileComplete(profile = {}) {
+  return ["firstName", "lastName", "phone", "background", "purpose"].every((key) => {
+    const value = profile?.[key];
+    return typeof value === "string" ? value.trim().length > 0 : Boolean(value);
+  });
+}
+
+function syncSetupWizardWithProfile(profile = userProfile) {
+  if (setupFirstName) setupFirstName.value = profile?.firstName || "";
+  if (setupLastName) setupLastName.value = profile?.lastName || "";
+  if (setupPhone) setupPhone.value = profile?.phone || "";
+  if (setupBackground) setupBackground.value = profile?.background || "";
+  if (setupPurpose) setupPurpose.value = profile?.purpose || "";
+}
+
+function getFirstIncompleteSetupStep(profile = userProfile) {
+  const payload = {
+    firstName: String(profile?.firstName || "").trim(),
+    lastName: String(profile?.lastName || "").trim(),
+    phone: String(profile?.phone || "").trim(),
+    background: String(profile?.background || "").trim(),
+    purpose: String(profile?.purpose || "").trim(),
+  };
+
+  if (!payload.firstName || !payload.lastName || !payload.phone) return 0;
+  if (!payload.background) return 1;
+  if (!payload.purpose) return 2;
+  return 0;
+}
+
+function collectSetupWizardPayload() {
+  return {
+    firstName: setupFirstName?.value || "",
+    lastName: setupLastName?.value || "",
+    phone: setupPhone?.value || "",
+    background: setupBackground?.value || "",
+    purpose: setupPurpose?.value || "",
+  };
+}
+
+function setSetupWizardNotice(message, type = "info") {
+  if (!setupWizardNotice) return;
+  setupWizardNotice.textContent = message;
+  setupWizardNotice.classList.remove("success", "error");
+  if (type === "success" || type === "error") {
+    setupWizardNotice.classList.add(type);
+  }
+}
+
+function getSetupWizardSteps() {
+  return Array.from(document.querySelectorAll(".setup-step"));
+}
+
+function validateSetupWizardStep(index, { showFeedback = true } = {}) {
+  const payload = collectSetupWizardPayload();
+  let message = "";
+
+  if (index === 0) {
+    if (!payload.firstName.trim()) message = "First name is required.";
+    else if (!payload.lastName.trim()) message = "Last name is required.";
+    else if (!payload.phone.trim()) message = "Phone number is required.";
+  } else if (index === 1) {
+    if (!payload.background.trim()) message = "Please select your background.";
+  } else if (index === 2) {
+    if (!payload.purpose.trim()) message = "Please describe the purpose of your data processing.";
+  }
+
+  if (message && showFeedback) {
+    setSetupWizardNotice(message, "error");
+    toast(message, "warn");
+  }
+
+  if (!message && showFeedback) {
+    setSetupWizardNotice("These details are required to unlock the workspace.");
+  }
+
+  return !message;
+}
+
+function renderSetupWizard() {
+  const steps = getSetupWizardSteps();
+  const progressDots = setupWizardProgress ? Array.from(setupWizardProgress.querySelectorAll(".setup-progress-dot")) : [];
+  const titles = [
+    {
+      heading: "Complete your research profile",
+      sub: "Step 1 of 3. Tell us who is using this workspace."
+    },
+    {
+      heading: "Choose your background",
+      sub: "Step 2 of 3. This helps frame the atmospheric workflow context."
+    },
+    {
+      heading: "Describe your purpose",
+      sub: "Step 3 of 3. This is required before you can use the workspace."
+    }
+  ];
+  const currentCopy = titles[setupWizardIndex] || titles[0];
+
+  steps.forEach((step, index) => {
+    step.classList.toggle("hidden", index !== setupWizardIndex);
+    step.classList.toggle("active", index === setupWizardIndex);
+  });
+
+  progressDots.forEach((dot, index) => {
+    dot.classList.toggle("active", index === setupWizardIndex);
+    dot.classList.toggle("complete", index < setupWizardIndex);
+  });
+
+  if (setupWizardHeading) setupWizardHeading.textContent = currentCopy.heading;
+  if (setupWizardSub) setupWizardSub.textContent = currentCopy.sub;
+  if (setupWizardPrev) setupWizardPrev.classList.toggle("hidden", setupWizardIndex === 0);
+  if (setupWizardNext) setupWizardNext.classList.toggle("hidden", setupWizardIndex === steps.length - 1);
+  if (setupWizardSubmit) setupWizardSubmit.classList.toggle("hidden", setupWizardIndex !== steps.length - 1);
+
+  const focusTargets = [
+    setupFirstName,
+    setupBackground,
+    setupPurpose,
+  ];
+  const focusTarget = focusTargets[setupWizardIndex];
+  if (focusTarget) {
+    requestAnimationFrame(() => focusTarget.focus());
+  }
+}
+
+function openSetupWizard() {
+  if (!setupWizardOverlay || !currentUser) return;
+  const profile = userProfile || readLocalProfileFallback();
+  syncSetupWizardWithProfile(profile);
+  setupWizardIndex = getFirstIncompleteSetupStep(profile);
+  renderSetupWizard();
+  setSetupWizardNotice("These details are required to unlock the workspace.");
+  setupWizardOverlay.classList.remove("hidden");
+}
+
+function closeSetupWizard() {
+  if (setupWizardOverlay) setupWizardOverlay.classList.add("hidden");
+}
+
+function ensureResearchProfileSetup() {
+  const profile = userProfile || readLocalProfileFallback();
+  if (isProfileComplete(profile)) {
+    closeSetupWizard();
+    return true;
+  }
+
+  openSetupWizard();
+  setProfileSaveStatus("Finish the required setup wizard to unlock the workspace.", "error");
+  return false;
+}
+
+function readLocalProfileFallback(user = currentUser) {
+  const storageKey = getLocalProfileStorageKey(user);
+  if (!storageKey) return null;
+  try {
+    const raw = localStorage.getItem(storageKey);
+    if (!raw) return null;
+    return normalizeLocalProfile(JSON.parse(raw), user);
+  } catch (err) {
+    console.warn("Local profile cache read failed:", err);
+    return null;
+  }
+}
+
+function writeLocalProfileFallback(profileInput = {}, user = currentUser) {
+  const storageKey = getLocalProfileStorageKey(user);
+  if (!storageKey) return null;
+  const merged = normalizeLocalProfile({
+    ...(readLocalProfileFallback(user) || {}),
+    ...(userProfile || {}),
+    ...profileInput,
+  }, user);
+  localStorage.setItem(storageKey, JSON.stringify(merged));
+  return merged;
+}
+
+function isProfileApiMissingResponse(response) {
+  return response?.status === 404 || response?.status === 501;
+}
+
+function getModePresentation() {
+  if (currentMode === "offline") {
+    return {
+      badge: "OFFLINE",
+      heroStatus: "Offline engine mode is selected. Use the local engine for large, device-bound processing runs.",
+      workspaceSummary: "Offline mode uses the local engine on this device, which is best for very large archives or long historical extractions.",
+      workspaceDetail: "Keep this mode selected when you want unlimited local processing on the current machine instead of cloud-backed execution.",
+    };
+  }
+
+  return {
+    badge: "ONLINE",
+    heroStatus: "Cloud workspace ready for secure upload, live progress, and shared access.",
+    workspaceSummary: "Online mode keeps request history, files, previews, and correction outputs available in your signed-in cloud workspace.",
+    workspaceDetail: "Switch to offline mode when the local engine is better for exceptionally large source archives or long-running local jobs.",
+  };
+}
+
+function setThemeMetaColor(theme = currentTheme) {
+  const meta = document.querySelector('meta[name="theme-color"]');
+  if (!meta) return;
+  meta.setAttribute("content", theme === "dark" ? "#0a0a0a" : "#f6f3ec");
+}
+
+function renderThemeState() {
+  if (themeLight) themeLight.classList.toggle("active", currentTheme === "light");
+  if (themeDark) themeDark.classList.toggle("active", currentTheme === "dark");
+  if (workspaceThemeDetail) {
+    workspaceThemeDetail.textContent = currentTheme === "dark"
+      ? "Dark mode restores the higher-contrast terminal workspace for late-night review or console-heavy sessions."
+      : "Light mode uses the off-white research canvas by default. Switch to dark mode for the higher-contrast terminal view.";
+  }
+}
+
+function applyTheme(theme, { persist = true } = {}) {
+  currentTheme = theme === "dark" ? "dark" : "light";
+  document.documentElement.dataset.theme = currentTheme;
+  window.currentTheme = currentTheme;
+  if (persist) {
+    localStorage.setItem(THEME_STORAGE_KEY, currentTheme);
+  }
+  setThemeMetaColor(currentTheme);
+  renderThemeState();
+}
+
+function setProfileSaveStatus(message, type = "info") {
+  if (!accSaveStatus) return;
+  accSaveStatus.textContent = message;
+  accSaveStatus.classList.remove("success", "error");
+  if (type === "success" || type === "error") {
+    accSaveStatus.classList.add(type);
+  }
+}
+
+function renderWorkspaceState() {
+  const modeCopy = getModePresentation();
+  if (accModeBadge) accModeBadge.textContent = modeCopy.badge;
+  if (workspaceModeSummary) workspaceModeSummary.textContent = modeCopy.workspaceSummary;
+  if (workspaceModeDetail) workspaceModeDetail.textContent = modeCopy.workspaceDetail;
+  if (localStatus) localStatus.textContent = modeCopy.heroStatus;
+  renderThemeState();
+}
+
+function applyLoadedUserProfile(profile = null) {
+  userProfile = profile;
+  const displayName = deriveProfileName(profile, currentUser);
+  const backgroundLabel = profile?.background || "Needs setup";
+  const purposePreview = truncateCopy(profile?.purpose, 150);
+  const joinedLabel = formatProfileDate(currentUser?.creationTime || profile?.createdAt);
+
+  if (currentUser) {
+    currentUser.displayName = profile?.fullName || currentUser.displayName || displayName;
+  }
+
+  if (accName) accName.textContent = displayName;
+  if (accEmail) accEmail.textContent = currentUser?.email || profile?.email || "No email";
+  if (accProfileEmail) accProfileEmail.value = currentUser?.email || profile?.email || "";
+  if (accBackgroundBadge) accBackgroundBadge.textContent = backgroundLabel;
+
+  if (accFirstName) accFirstName.value = profile?.firstName || "";
+  if (accLastName) accLastName.value = profile?.lastName || "";
+  if (accPhone) accPhone.value = profile?.phone || "";
+  if (accBackground) accBackground.value = profile?.background || "";
+  if (accPurpose) accPurpose.value = profile?.purpose || "";
+  syncSetupWizardWithProfile(profile);
+
+  if (accSummary) {
+    if (purposePreview) {
+      accSummary.textContent = `${backgroundLabel} · ${purposePreview}`;
+    } else if (joinedLabel) {
+      accSummary.textContent = `Workspace profile ready. Joined ${joinedLabel}. Add your processing purpose so future runs retain clear research context.`;
+    } else {
+      accSummary.textContent = "Set up your researcher identity, manage processing mode, and keep your atmospheric workflow context in one place.";
+    }
+  }
+
+  renderWorkspaceState();
+
+  if (currentUser && isProfileComplete(profile)) {
+    closeSetupWizard();
+  } else if (currentUser && setupWizardOverlay && !setupWizardOverlay.classList.contains("hidden")) {
+    renderSetupWizard();
+  }
+}
+
+async function loadUserProfile({ quiet = true } = {}) {
+  if (!currentUser) return null;
+
+  if (shouldUseLocalProfileOnly()) {
+    profileApiAvailable = false;
+    const localProfile = readLocalProfileFallback();
+    applyLoadedUserProfile(localProfile || userProfile);
+    setProfileSaveStatus("Profile storage is running locally in this browser for this engine build.");
+    return localProfile;
+  }
+
+  if (profileApiAvailable === false) {
+    const localProfile = readLocalProfileFallback();
+    applyLoadedUserProfile(localProfile || userProfile);
+    setProfileSaveStatus("Profile storage is running locally in this browser for this engine build.");
+    return localProfile;
+  }
+
+  try {
+    const res = await apiFetch("/api/profile");
+    if (!res.ok) {
+      if (isProfileApiMissingResponse(res)) {
+        profileApiAvailable = false;
+        const localProfile = readLocalProfileFallback();
+        applyLoadedUserProfile(localProfile || userProfile);
+        setProfileSaveStatus("Profile storage is running locally in this browser for this engine build.");
+        return localProfile;
+      }
+      const payload = await res.json().catch(() => ({}));
+      throw new Error(payload.error || "Failed to load profile.");
+    }
+    const data = await res.json();
+    profileApiAvailable = true;
+    if (data.profile) {
+      writeLocalProfileFallback(data.profile);
+    }
+    applyLoadedUserProfile(data.profile || readLocalProfileFallback());
+    return data.profile || null;
+  } catch (err) {
+    console.error("Profile refresh failed:", err);
+    applyLoadedUserProfile(readLocalProfileFallback() || userProfile);
+    if (!quiet) toast(err.message, "error");
+    return null;
+  }
+}
+
+function collectProfileFormPayload() {
+  return {
+    firstName: accFirstName?.value || "",
+    lastName: accLastName?.value || "",
+    phone: accPhone?.value || "",
+    background: accBackground?.value || "",
+    purpose: accPurpose?.value || "",
+  };
+}
+
+async function saveUserProfileToServer(payload, { quiet = false, showToast = true, persistPendingOnFailure = true } = {}) {
+  if (!currentUser) {
+    throw new Error("Sign in to save your profile.");
+  }
+
+  if (shouldUseLocalProfileOnly()) {
+    profileApiAvailable = false;
+    const localProfile = writeLocalProfileFallback(payload);
+    applyLoadedUserProfile(localProfile);
+    setProfileSaveStatus("Profile saved locally in this browser. Restart the local engine to enable server sync.", "success");
+    if (showToast) {
+      toast("Profile saved locally.", "success");
+    }
+    if (persistPendingOnFailure) {
+      localStorage.setItem(APP_PROFILE_STORAGE_KEY, JSON.stringify(payload));
+    }
+    return localProfile;
+  }
+
+  if (profileApiAvailable === false) {
+    const localProfile = writeLocalProfileFallback(payload);
+    applyLoadedUserProfile(localProfile);
+    setProfileSaveStatus("Profile saved locally in this browser. Restart the local engine to enable server sync.", "success");
+    if (showToast) {
+      toast("Profile saved locally.", "success");
+    }
+    if (persistPendingOnFailure) {
+      localStorage.setItem(APP_PROFILE_STORAGE_KEY, JSON.stringify(payload));
+    }
+    return localProfile;
+  }
+
+  try {
+    if (btnSaveProfile) btnSaveProfile.disabled = true;
+    const res = await apiFetch("/api/profile", {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload),
+    });
+    if (!res.ok) {
+      if (isProfileApiMissingResponse(res)) {
+        profileApiAvailable = false;
+        const localProfile = writeLocalProfileFallback(payload);
+        applyLoadedUserProfile(localProfile);
+        setProfileSaveStatus("Profile saved locally in this browser. Restart the local engine to enable server sync.", "success");
+        if (showToast) {
+          toast("Profile saved locally.", "success");
+        }
+        if (persistPendingOnFailure) {
+          localStorage.setItem(APP_PROFILE_STORAGE_KEY, JSON.stringify(payload));
+        }
+        return localProfile;
+      }
+      const responsePayload = await res.json().catch(() => ({}));
+      throw new Error(responsePayload.error || "Failed to save profile.");
+    }
+
+    const data = await res.json();
+    profileApiAvailable = true;
+    localStorage.removeItem(APP_PROFILE_STORAGE_KEY);
+    if (data.profile) {
+      writeLocalProfileFallback(data.profile);
+    }
+    applyLoadedUserProfile(data.profile || null);
+    setProfileSaveStatus("Profile saved. Your workspace context is up to date.", "success");
+    if (showToast) {
+      toast("Profile updated.", "success");
+    }
+    return data.profile || null;
+  } catch (err) {
+    setProfileSaveStatus(err.message, "error");
+    if (persistPendingOnFailure) {
+      localStorage.setItem(APP_PROFILE_STORAGE_KEY, JSON.stringify(payload));
+    }
+    if (!quiet && showToast) {
+      toast(err.message, "error");
+    }
+    throw err;
+  } finally {
+    if (btnSaveProfile) btnSaveProfile.disabled = false;
+  }
+}
+
+async function flushPendingProfile() {
+  if (!currentUser) return;
+  const raw = localStorage.getItem(APP_PROFILE_STORAGE_KEY);
+  if (!raw) return;
+
+  try {
+    const payload = JSON.parse(raw);
+    await saveUserProfileToServer(payload, { quiet: true, showToast: false, persistPendingOnFailure: true });
+  } catch (err) {
+    console.warn("Pending profile sync failed:", err.message);
+  }
+}
+
+window.saveUserProfileToServer = saveUserProfileToServer;
 
 function escapeHtml(value) {
   return String(value ?? "")
@@ -793,10 +1329,13 @@ async function activateUserSession(user) {
   if (!user) return;
   currentUser = user;
   window.currentUser = currentUser;
-  if ($("accEmail")) $("accEmail").textContent = currentUser.email;
+  applyLoadedUserProfile(userProfile);
 
   await connectSocket();
   await refreshJobs({ quiet: false });
+  await loadUserProfile({ quiet: true });
+  await flushPendingProfile();
+  ensureResearchProfileSetup();
   startJobsPolling();
 }
 
@@ -807,6 +1346,9 @@ window.addEventListener("user-ready", async (e) => {
 window.addEventListener("user-logout", () => {
   currentUser = null;
   window.currentUser = null;
+  userProfile = null;
+  profileApiAvailable = null;
+  setupWizardIndex = 0;
   dashboardJobs = {};
   if (jobsPollTimer) {
     clearInterval(jobsPollTimer);
@@ -817,6 +1359,9 @@ window.addEventListener("user-logout", () => {
     localSocket = null;
     joinedJobRooms = new Set();
   }
+  closeSetupWizard();
+  applyLoadedUserProfile(null);
+  setProfileSaveStatus("Complete this profile so your workspace keeps the right research context.");
   refreshJobViews();
 });
 
@@ -826,6 +1371,9 @@ async function syncCurrentAuthSession() {
     await activateUserSession({
       uid: firebaseUser.uid,
       email: firebaseUser.email,
+      displayName: firebaseUser.displayName || "",
+      creationTime: firebaseUser.metadata?.creationTime || null,
+      lastSignInTime: firebaseUser.metadata?.lastSignInTime || null,
     });
   }
 }
@@ -899,22 +1447,26 @@ async function setMode(m) {
       cardSetup.classList.remove("hidden");
       if (navigator.userAgent.includes("Win")) { setupWin.classList.remove("hidden"); setupMac.classList.add("hidden"); }
       else { setupMac.classList.remove("hidden"); setupWin.classList.add("hidden"); }
+      renderWorkspaceState();
+      if (localStatus) {
+        localStatus.textContent = "Offline engine not detected yet. Start the local engine to unlock large local processing on this device.";
+      }
       return;
     }
     cardSetup.classList.add("hidden");
     cardPerf.classList.remove("hidden");
     cardUpload.classList.remove("hidden");
     if (dzLimit) dzLimit.textContent = "[ UNRESTRICTED_ACCESS ]";
-    if (localStatus) localStatus.textContent = "[ OFFLINE_ENGINE_ACTIVE ]";
     addLog("LINKED TO LOCAL ENGINE", "success");
   } else {
     cardSetup.classList.add("hidden");
     cardPerf.classList.add("hidden");
     cardUpload.classList.remove("hidden");
     if (dzLimit) dzLimit.textContent = "[ 3GB_UPLINK_LIMIT ]";
-    if (localStatus) localStatus.textContent = "[ READY_FOR_UPLINK ]";
     addLog("CONNECTED TO CLOUD STATION", "info");
   }
+
+  renderWorkspaceState();
 
   if (currentUser) {
     await connectSocket(jobId);
@@ -925,6 +1477,81 @@ async function setMode(m) {
 btnCheckAgain.addEventListener("click", () => setMode("offline"));
 modeOnline.addEventListener("click", () => setMode("online"));
 modeOffline.addEventListener("click", () => setMode("offline"));
+if (themeLight) themeLight.addEventListener("click", () => applyTheme("light"));
+if (themeDark) themeDark.addEventListener("click", () => applyTheme("dark"));
+
+if (accProfileForm) {
+  accProfileForm.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    try {
+      await saveUserProfileToServer(collectProfileFormPayload(), { quiet: false, showToast: true });
+      ensureResearchProfileSetup();
+    } catch {
+      // Error feedback already handled in saveUserProfileToServer.
+    }
+  });
+}
+
+if (setupWizardPrev) {
+  setupWizardPrev.addEventListener("click", () => {
+    if (setupWizardIndex === 0) return;
+    setupWizardIndex -= 1;
+    setSetupWizardNotice("These details are required to unlock the workspace.");
+    renderSetupWizard();
+  });
+}
+
+if (setupWizardNext) {
+  setupWizardNext.addEventListener("click", () => {
+    if (!validateSetupWizardStep(setupWizardIndex)) return;
+    const maxStep = Math.max(0, getSetupWizardSteps().length - 1);
+    setupWizardIndex = Math.min(maxStep, setupWizardIndex + 1);
+    setSetupWizardNotice("These details are required to unlock the workspace.");
+    renderSetupWizard();
+  });
+}
+
+if (setupWizardSubmit) {
+  setupWizardSubmit.addEventListener("click", async () => {
+    if (!validateSetupWizardStep(setupWizardIndex)) return;
+
+    const originalText = setupWizardSubmit.textContent;
+    setupWizardSubmit.disabled = true;
+    setupWizardSubmit.innerHTML = '<span class="spinner"></span>';
+
+    try {
+      const savedProfile = await saveUserProfileToServer(collectSetupWizardPayload(), {
+        quiet: false,
+        showToast: true,
+      });
+      if (isProfileComplete(savedProfile || userProfile)) {
+        setSetupWizardNotice("Setup complete. Your workspace is unlocked.", "success");
+        closeSetupWizard();
+      } else {
+        ensureResearchProfileSetup();
+      }
+    } catch {
+      // Error feedback already handled in saveUserProfileToServer.
+    } finally {
+      setupWizardSubmit.disabled = false;
+      setupWizardSubmit.textContent = originalText;
+    }
+  });
+}
+
+if (setupWizardSignOut) {
+  setupWizardSignOut.addEventListener("click", async () => {
+    try {
+      await firebase?.auth?.().signOut();
+    } catch (err) {
+      toast(err?.message || "Failed to sign out.", "error");
+    }
+  });
+}
+
+applyTheme(currentTheme, { persist: false });
+renderWorkspaceState();
+applyLoadedUserProfile(null);
 
 // ── Socket.IO ─────────────────────────────────────────────────────────────
 function joinJobRoom(id) {

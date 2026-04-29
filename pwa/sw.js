@@ -7,9 +7,9 @@
  *  - /socket.io/*: Network-only (skip SW)
  */
 
-const CACHE_NAME   = "imdaa-v2.1";
+const CACHE_NAME   = "imdaa-v2.3";
 const OFFLINE_URL  = "/offline.html";
-const ASSET_VERSION = "20260429-4";
+const ASSET_VERSION = "20260429-10";
 
 const PRECACHE = [
   "/",

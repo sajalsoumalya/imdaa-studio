@@ -1,12 +1,12 @@
 {
-  "name": "IMDAA Converter",
-  "short_name": "IMDAA",
-  "description": "Convert IMDAA NetCDF (.nc) files in ZIP archives to wide-format CSV with real-time progress.",
+  "name": "AtmoNexus Workspace",
+  "short_name": "AtmoNexus",
+  "description": "Convert IMDAA NetCDF archives, track live progress, preview CSVs, and launch correction-ready atmospheric workflows.",
   "start_url": "/",
   "display": "standalone",
   "orientation": "any",
   "background_color": "#080c12",
-  "theme_color": "#2979ff",
+  "theme_color": "#0f172a",
   "lang": "en",
   "categories": ["utilities", "productivity"],
   "icons": [
@@ -29,7 +29,7 @@
       "name": "New Conversion",
       "short_name": "Convert",
       "url": "/",
-      "description": "Start a new NetCDF to CSV conversion"
+      "description": "Start a new IMDAA archive conversion in AtmoNexus"
     }
   ]
 }

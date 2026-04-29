@@ -68,6 +68,7 @@ function getStoragePaths(uid) {
 
 const PWA_DIR = path.join(ROOT, "pwa");
 const JOB_STORE_PATH = path.join(SETTINGS_DIR, "job-store.json");
+const PROFILE_STORE_PATH = path.join(SETTINGS_DIR, "profile-store.json");
 const SETTINGS_PATH = path.join(SETTINGS_DIR, "settings.json");
 
 const PYTHON_BIN = process.env.PYTHON_BIN || "python3";
@@ -131,6 +132,29 @@ function loadLocalJobStore() {
 }
 
 const localJobStore = loadLocalJobStore();
+
+function loadLocalProfileStore() {
+  try {
+    if (!fs.existsSync(PROFILE_STORE_PATH)) {
+      return {};
+    }
+    const raw = fs.readFileSync(PROFILE_STORE_PATH, "utf8");
+    return raw.trim() ? JSON.parse(raw) : {};
+  } catch (err) {
+    console.warn("⚠️  Failed to load local profile store:", err.message);
+    return {};
+  }
+}
+
+const localProfileStore = loadLocalProfileStore();
+
+function saveLocalProfileStore() {
+  try {
+    fs.writeFileSync(PROFILE_STORE_PATH, JSON.stringify(localProfileStore, null, 2));
+  } catch (err) {
+    console.error("Failed to save local profile store:", err.message);
+  }
+}
 
 function saveLocalJobStore() {
   try {
@@ -268,6 +292,7 @@ async function verifyFirebaseTokenWithPublicCerts(token) {
   return {
     uid: payload.user_id || payload.sub,
     email: payload.email || null,
+    displayName: payload.name || null,
     authType: "firebase",
     deviceId: null,
   };
@@ -440,6 +465,117 @@ const jobs = Object.create(null);
 
 function now() {
   return Date.now();
+}
+
+function cleanProfileText(value, maxLength = 240) {
+  if (typeof value !== "string") return "";
+  return value
+    .replace(/[\x00-\x1f\x7f]+/g, " ")
+    .replace(/\s+/g, " ")
+    .trim()
+    .slice(0, maxLength);
+}
+
+function cleanProfileMultiline(value, maxLength = 600) {
+  if (typeof value !== "string") return "";
+  return value
+    .replace(/\r\n/g, "\n")
+    .replace(/\r/g, "\n")
+    .replace(/[^\S\n]+/g, " ")
+    .split("\n")
+    .map(line => line.trim())
+    .filter(Boolean)
+    .join("\n")
+    .slice(0, maxLength);
+}
+
+function splitDisplayName(displayName) {
+  const cleanName = cleanProfileText(displayName, 120);
+  if (!cleanName) {
+    return { firstName: "", lastName: "" };
+  }
+  const parts = cleanName.split(" ").filter(Boolean);
+  return {
+    firstName: parts.shift() || "",
+    lastName: parts.join(" "),
+  };
+}
+
+function normalizeProfilePayload(rawProfile = {}, fallbackUser = {}, existingProfile = null) {
+  const existing = existingProfile || {};
+  const fallbackName = splitDisplayName(
+    rawProfile.fullName ||
+    existing.fullName ||
+    fallbackUser.displayName ||
+    ""
+  );
+
+  const firstName = cleanProfileText(
+    rawProfile.firstName ?? existing.firstName ?? fallbackName.firstName,
+    80
+  );
+  const lastName = cleanProfileText(
+    rawProfile.lastName ?? existing.lastName ?? fallbackName.lastName,
+    80
+  );
+  const fullName = cleanProfileText(
+    [firstName, lastName].filter(Boolean).join(" ") ||
+    rawProfile.fullName ||
+    existing.fullName ||
+    fallbackUser.displayName ||
+    "",
+    160
+  );
+
+  return {
+    firstName,
+    lastName,
+    fullName,
+    email: cleanProfileText(
+      fallbackUser.email || existing.email || rawProfile.email || "",
+      160
+    ).toLowerCase(),
+    phone: cleanProfileText(rawProfile.phone ?? existing.phone, 40),
+    purpose: cleanProfileMultiline(rawProfile.purpose ?? existing.purpose, 600),
+    background: cleanProfileText(rawProfile.background ?? existing.background, 120),
+    createdAt: existing.createdAt || rawProfile.createdAt || now(),
+    updatedAt: now(),
+  };
+}
+
+async function loadUserProfileRecord(user) {
+  let profile = localProfileStore[user.uid] ? { ...localProfileStore[user.uid] } : null;
+
+  if (FIREBASE_ADMIN_READY && user.authType === "firebase") {
+    try {
+      const snap = await db.ref(`profiles/${user.uid}`).once("value");
+      if (snap.exists()) {
+        profile = { ...(profile || {}), ...(snap.val() || {}) };
+      }
+    } catch (err) {
+      console.warn("Profile lookup fallback to local store:", err.message);
+    }
+  }
+
+  return normalizeProfilePayload(profile || {}, user, profile);
+}
+
+async function persistUserProfileRecord(user, incomingProfile = {}) {
+  const existing = await loadUserProfileRecord(user);
+  const profile = normalizeProfilePayload(incomingProfile, user, existing);
+
+  localProfileStore[user.uid] = profile;
+  saveLocalProfileStore();
+
+  if (FIREBASE_ADMIN_READY && user.authType === "firebase") {
+    try {
+      await db.ref(`profiles/${user.uid}`).set(profile);
+    } catch (err) {
+      console.warn("Profile sync failed, continuing with local store:", err.message);
+    }
+  }
+
+  return profile;
 }
 
 function defaultOutputFilename(sourceName = "output.zip") {
@@ -667,6 +803,7 @@ async function verifyFirebaseToken(token) {
       return {
         uid: decoded.uid,
         email: decoded.email || null,
+        displayName: decoded.name || decoded.displayName || null,
         authType: "firebase",
         deviceId: null,
       };
@@ -691,7 +828,13 @@ async function resolveRequestUser(req) {
         if (parts.length === 3) {
           const payload = JSON.parse(decodeBase64Url(parts[1]).toString("utf8"));
           if (payload.sub) {
-            return { uid: payload.sub, authType: "unverified-jwt", deviceId };
+            return {
+              uid: payload.sub,
+              email: payload.email || null,
+              displayName: payload.name || null,
+              authType: "unverified-jwt",
+              deviceId
+            };
           }
         }
       } catch (e) {
@@ -1830,6 +1973,27 @@ app.post("/api/cleanup", requireAuth, async (req, res) => {
     message: "Your storage was cleared successfully.",
     removed: removed.length,
   });
+});
+
+// ── Research Profile API ───────────────────────────────────────────────────
+app.get("/api/profile", requireAuth, async (req, res) => {
+  try {
+    const profile = await loadUserProfileRecord(req.user);
+    res.json({ ok: true, profile });
+  } catch (err) {
+    console.error("Failed to load profile:", err.message);
+    res.status(500).json({ error: "Failed to load your research profile." });
+  }
+});
+
+app.put("/api/profile", requireAuth, async (req, res) => {
+  try {
+    const profile = await persistUserProfileRecord(req.user, req.body || {});
+    res.json({ ok: true, profile });
+  } catch (err) {
+    console.error("Failed to save profile:", err.message);
+    res.status(500).json({ error: "Failed to save your research profile." });
+  }
 });
 
 // ── Settings API ──────────────────────────────────────────────────────────
