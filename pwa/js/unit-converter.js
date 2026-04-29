@@ -461,7 +461,8 @@
                     isDynamic: true,
                     hasTheory: c.hasTheory,
                     hasScript: c.hasScript,
-                    requiredVariables: c.requiredVariables || ["Target Variable"]
+                    requiredVariables: c.requiredVariables || ["Target Variable"],
+                    aggregationSchema: c.aggregationSchema
                 };
             });
             renderModuleOptions();
