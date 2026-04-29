@@ -635,7 +635,7 @@
 
               <!-- Module Selection -->
               <div style="margin-bottom: 24px; padding: 20px; background: rgba(255,255,255,0.02); border: 1px solid var(--border); border-radius: 8px;">
-                <div style="display: grid; grid-template-columns: 1.5fr 1fr; gap: 16px; margin-bottom: 20px;">
+                <div class="workspace-grid" style="display: grid; grid-template-columns: minmax(0, 1.65fr) minmax(280px, 0.65fr); gap: 16px; margin-bottom: 20px;">
                     <div>
                         <label class="input-label" style="color: var(--yellow); letter-spacing: 1.5px; font-size: 0.55rem;">1. SELECT CORRECTION ENGINE</label>
                         <select id="selectCorrectionModule" class="tui-input" style="width: 100%; font-size: 0.8rem; padding: 10px; margin-top: 8px;">
@@ -979,20 +979,45 @@
               </div>
             </div>
           </details>
+          <!-- About Studio (Multi-Section Integration) -->
+          <div class="workspace-panel-group" style="margin-top: 12px; display: flex; flex-direction: column; gap: 12px;">
+            <div class="card" style="padding: 16px; background: rgba(255,255,255,0.02); border: 1px solid var(--border);">
+              <div style="font-size: 0.6rem; font-weight: 800; color: var(--cyan); letter-spacing: 1px; margin-bottom: 8px;">◎ STUDIO_FUNCTIONALITY</div>
+              <div style="font-size: 0.75rem; font-weight: 700; margin-bottom: 4px;">What it does</div>
+              <p style="font-size: 0.65rem; color: var(--fg-dark); line-height: 1.5; margin: 0;">IMDAA Studio turns large IMDAA archives into structured processed CSV outputs, keeps request progress visible, and supports correction pipelines with previewable research-ready files.</p>
+            </div>
+
+            <div class="card" style="padding: 16px; background: rgba(255,255,255,0.02); border: 1px solid var(--border);">
+              <div style="font-size: 0.6rem; font-weight: 800; color: var(--cyan); letter-spacing: 1px; margin-bottom: 8px;">◎ USER_ECOSYSTEM</div>
+              <div style="font-size: 0.75rem; font-weight: 700; margin-bottom: 4px;">Who it is for</div>
+              <p style="font-size: 0.65rem; color: var(--fg-dark); line-height: 1.5; margin: 0;">Built for meteorologists, climate analysts, hydrology teams, students, planners, and researchers working with IMDAA archives and downstream mapped atmospheric datasets.</p>
+            </div>
+
+            <div class="card" style="padding: 16px; background: rgba(255,255,255,0.02); border: 1px solid var(--border);">
+              <div style="font-size: 0.6rem; font-weight: 800; color: var(--cyan); letter-spacing: 1px; margin-bottom: 8px;">◎ PROCESSING_MODES</div>
+              <div style="font-size: 0.75rem; font-weight: 700; margin-bottom: 4px;">Hybrid Execution</div>
+              <p style="font-size: 0.65rem; color: var(--fg-dark); line-height: 1.5; margin: 0;">Use online mode for cloud-backed sync and remote access. Use offline mode when you want the local engine to process very large IMDAA archives on your own machine.</p>
+            </div>
+
+            <div class="card" style="padding: 16px; background: rgba(255,255,255,0.02); border: 1px solid var(--border);">
+              <div style="font-size: 0.6rem; font-weight: 800; color: var(--cyan); letter-spacing: 1px; margin-bottom: 8px;">◎ DATA_STEWARDSHIP</div>
+              <div style="font-size: 0.75rem; font-weight: 700; margin-bottom: 4px;">Privacy & Purge</div>
+              <p style="font-size: 0.65rem; color: var(--fg-dark); line-height: 1.5; margin: 0;">Your studio separates uploads, processed CSV outputs, and correction results. The purge action removes website-entered files from your signed-in IMDAA Studio account when you need a clean slate.</p>
+            </div>
+          </div>
         </div>
 
         <div class="workspace-col-right">
-          <!-- Citation Panel (Default Expanded) -->
-          <details class="workspace-panel" open>
-            <summary class="panel-header">
+          <!-- Citation Panel (Permanent) -->
+          <div class="workspace-panel-no-collapse" style="margin-bottom: 12px;">
+            <div class="panel-header" style="cursor: default; border-bottom: none;">
               <span class="panel-icon"><i class="fa-solid fa-graduation-cap"></i></span>
               <div class="panel-title-group">
                 <div class="panel-title">Tool Citation</div>
                 <div class="panel-sub">Reference this studio in your publications.</div>
               </div>
-              <span class="panel-arrow">▼</span>
-            </summary>
-            <div class="panel-body">
+            </div>
+            <div class="panel-body" style="padding-top: 0;">
               <div class="citation-card" id="btnCopyCitation" style="cursor: pointer; background: var(--surface); border: 1px solid var(--border); padding: 16px; border-radius: 6px; position: relative; transition: var(--t);">
                 <div style="font-size: 0.7rem; color: var(--text-2); line-height: 1.5; font-family: var(--font-mono);">
                   Chowdhury, S. (2026). IMDAA Studio: A scientific correction and conversion pipeline for NCMRWF archives. https://doi.org/10.5281/imdaa-studio.v2.0
@@ -1002,7 +1027,7 @@
                 </div>
               </div>
             </div>
-          </details>
+          </div>
 
           <!-- Studio Maintenance Panel -->
           <details class="workspace-panel" style="margin-top: 12px;">
@@ -1035,40 +1060,6 @@
         </div>
       </div>
 
-      <div class="card about-workspace-card">
-        <div class="step-label">
-          <div class="step-num">◎</div>
-          <div>
-            <div class="step-title">About IMDAA Studio</div>
-            <div class="step-sub">A studio for IMDAA archives, processed CSV outputs, research-ready datasets, and data mapping workflows.</div>
-          </div>
-        </div>
-
-        <div class="about-grid">
-          <div class="about-block">
-            <h3>What it does</h3>
-            <p>IMDAA Studio turns large IMDAA archives into structured processed CSV outputs, keeps request progress visible, and supports correction pipelines with previewable research-ready files.</p>
-          </div>
-          <div class="about-block">
-            <h3>Who it is for</h3>
-            <p>Built for meteorologists, climate analysts, hydrology teams, students, planners, and researchers working with IMDAA archives and downstream mapped atmospheric datasets.</p>
-          </div>
-          <div class="about-block">
-            <h3>Processing modes</h3>
-            <p>Use online mode for cloud-backed sync and remote access. Use offline mode when you want the local engine to process very large IMDAA archives on your own machine.</p>
-          </div>
-          <div class="about-block">
-            <h3>Data stewardship</h3>
-            <p>Your studio separates uploads, processed CSV outputs, and correction results. The purge action removes website-entered files from your signed-in IMDAA Studio account when you need a clean slate.</p>
-          </div>
-        </div>
-
-        <div class="about-badge-row">
-          <span class="badge badge-blue">Live Request Tracking</span>
-          <span class="badge badge-green">CSV Preview Enabled</span>
-          <span class="badge badge-orange">Cloud + Local Execution</span>
-        </div>
-      </div>
     </div>
 
     <!-- Page: AI Engine Designer -->
