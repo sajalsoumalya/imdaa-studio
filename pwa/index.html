@@ -1072,7 +1072,7 @@
     </div>
 
     <!-- Page: AI Engine Designer -->
-    <div id="pageDesigner" class="page-content hidden">
+    <div id="pageDesigner" class="page-content">
       <div class="account-header">
         <h1 style="color: var(--magenta);"><i class="fa-solid fa-microchip"></i> AI Engine Designer</h1>
         <p style="color: var(--fg-dark);">Convert scientific formulas and images into production-grade IMDAA modules.</p>
@@ -1085,6 +1085,11 @@
           <div class="card" style="border-color: var(--magenta);">
             <div style="font-weight: 800; font-size: 0.6rem; color: var(--magenta); letter-spacing: 2px; margin-bottom: 16px; text-transform: uppercase;">1. AI_LAB_CONFIGURATION</div>
             
+            <div style="margin-bottom: 16px;">
+              <label class="input-label">NEW MODULE NAME</label>
+              <input type="text" id="designerModuleName" class="tui-input" style="width: 100%; border-color: rgba(255,0,255,0.2);" placeholder="e.g. Penman-Monteith">
+            </div>
+
             <div style="margin-bottom: 16px;">
               <label class="input-label">LLM PROVIDER</label>
               <select id="designerAiProvider" class="tui-input" style="width: 100%; border-color: rgba(255,0,255,0.2);">
@@ -1176,7 +1181,7 @@
       </div>
     </div>
 
-    <div id="pageAbout" class="page-content hidden"></div>
+    <div id="pageAbout" class="page-content"></div>
 
   </div> <!-- End app-wrap -->
 
@@ -1329,6 +1334,7 @@
   <script src="js/firebase-config.js?v=20260429-15"></script>
   <script src="js/auth.js?v=20260429-15"></script>
   <script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
   <script src="js/app.js?v=20260429-15"></script>
   <script src="js/unit-converter.js?v=20260429-15"></script>
   <script src="js/settings.js?v=20260429-15"></script>

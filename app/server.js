@@ -3098,6 +3098,30 @@ except Exception as e:
     }
 });
 
+app.post("/api/designer/deploy", requireAuth, async (req, res) => {
+    const { name, code, theory } = req.body;
+    if (!name || !code) return res.status(400).json({ error: "Missing Name or Code" });
+
+    const safeName = name.replace(/[^a-z0-9]/gi, '_');
+    const moduleDir = path.join(ROOT, "correction", safeName);
+
+    try {
+        if (!fs.existsSync(moduleDir)) {
+            fs.mkdirSync(moduleDir, { recursive: true });
+        }
+
+        fs.writeFileSync(path.join(moduleDir, "logic.py"), code);
+        fs.writeFileSync(path.join(moduleDir, "theory.md"), theory || "");
+
+        // Re-bootstrap modules to include the new one
+        await bootstrapScientificModules();
+
+        res.json({ success: true, moduleId: safeName });
+    } catch (err) {
+        res.status(500).json({ error: err.message });
+    }
+});
+
 app.post("/api/corrections/apply", requireAuth, largeJson, async (req, res) => {
   const {
     moduleId,

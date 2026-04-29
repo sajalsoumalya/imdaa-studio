@@ -250,8 +250,7 @@ function handleRouting(path) {
   
   // Toggle Page Visibility
   pages.forEach(p => {
-      if (p.id === pageId) p.classList.remove("hidden");
-      else p.classList.add("hidden");
+      p.classList.toggle("active", p.id === pageId);
   });
 
   // Highlight Nav Links
@@ -382,6 +381,60 @@ function initDesigner() {
                 }
             } catch (e) {
                 terminal.innerHTML += `<div style="color:var(--error)">[FATAL] ${e.message}</div>`;
+            }
+        };
+    if (btnDownload && !btnDownload.dataset.init) {
+        btnDownload.dataset.init = "true";
+        btnDownload.onclick = () => {
+            if (!designerGeneratedCode) return toast("NO_FILES_TO_DOWNLOAD", "warn");
+            
+            const name = $("designerModuleName").value || "AI_Module";
+            const zip = new JSZip();
+            zip.file("logic.py", designerGeneratedCode);
+            zip.file("theory.md", designerGeneratedTheory);
+            
+            zip.generateAsync({ type: "blob" }).then(content => {
+                const link = document.createElement("a");
+                link.href = URL.createObjectURL(content);
+                link.download = `${name.replace(/\s+/g, "_")}_Pipeline.zip`;
+                link.click();
+            });
+        };
+    }
+
+    if (btnDeploy && !btnDeploy.dataset.init) {
+        btnDeploy.dataset.init = "true";
+        btnDeploy.onclick = async () => {
+            if (!designerGeneratedCode) return toast("NO_CODE_TO_DEPLOY", "warn");
+            const name = $("designerModuleName").value;
+            if (!name) return toast("MODULE_NAME_REQUIRED", "warn");
+
+            btnDeploy.disabled = true;
+            $("designerStatus").innerText = "[ DEPLOYING... ]";
+            
+            try {
+                const resp = await apiFetch("/api/designer/deploy", {
+                    method: "POST",
+                    body: JSON.stringify({ 
+                        name, 
+                        code: designerGeneratedCode, 
+                        theory: designerGeneratedTheory 
+                    })
+                });
+
+                if (resp.error) throw new Error(resp.error);
+
+                toast("MODULE_DEPLOYED_TO_STUDIO", "success");
+                $("designerStatus").innerText = "[ DEPLOYED_SUCCESS ]";
+                $("designerStatus").style.color = "var(--cyan)";
+                
+                // Refresh settings to show new module
+                if (typeof fetchSettings === "function") fetchSettings();
+            } catch (e) {
+                $("designerStatus").innerText = "[ DEPLOY_FAILED ]";
+                toast(e.message, "error");
+            } finally {
+                btnDeploy.disabled = false;
             }
         };
     }
