@@ -1117,14 +1117,27 @@
             </div>
             <div class="panel-body" style="padding-top: 0;">
               <div class="citation-card" id="btnCopyCitation"
-                style="cursor: pointer; background: var(--surface); border: 1px solid var(--border); padding: 16px; border-radius: 6px; position: relative; transition: var(--t);">
-                <div style="font-size: 0.7rem; color: var(--text-2); line-height: 1.5; font-family: var(--font-mono);">
-                  Chowdhury, S. (2026). IMDAA Studio: A scientific correction and conversion pipeline for NCMRWF
-                  archives. https://doi.org/10.5281/imdaa-studio.v2.0
+                style="cursor: pointer; background: #080808; border: 1px solid var(--border); padding: 24px; border-radius: 12px; position: relative; border-left: 4px solid var(--cyan); box-shadow: 0 4px 20px rgba(0,0,0,0.4);">
+                
+                <div style="display: flex; justify-content: space-between; margin-bottom: 16px; align-items: center; opacity: 0.6;">
+                    <span style="font-size: 0.55rem; font-weight: 800; color: var(--fg); letter-spacing: 2px; text-transform: uppercase;">[ Manuscript_Citation ]</span>
+                    <div style="display: flex; gap: 6px;">
+                        <span style="background: rgba(0,255,255,0.08); color: var(--cyan); padding: 2px 8px; border-radius: 100px; font-size: 0.5rem; font-weight: 800; border: 1px solid rgba(0,255,255,0.1);">APA</span>
+                        <span style="background: rgba(255,255,255,0.05); color: var(--text-3); padding: 2px 8px; border-radius: 100px; font-size: 0.5rem; font-weight: 800;">BIBTEX</span>
+                    </div>
                 </div>
-                <div
-                  style="margin-top: 12px; font-size: 0.55rem; font-weight: 900; letter-spacing: 1px; color: var(--cyan); display: flex; align-items: center; gap: 6px;">
-                  <span><i class="fa-solid fa-copy"></i> CLICK_TO_COPY_DOI</span>
+
+                <div style="font-size: 0.72rem; color: #e0e0e0; line-height: 1.7; font-family: 'JetBrains Mono', monospace; word-break: break-word;">
+                  Chowdhury, S. (2026). <span style="color: var(--fg); font-weight: 700;">IMDAA Studio: A scientific correction and conversion pipeline for NCMRWF archives.</span> 
+                  <br/>
+                  <span style="color: var(--cyan); margin-top: 8px; display: inline-block;">https://doi.org/10.5281/imdaa-studio.v2.0</span>
+                </div>
+
+                <div style="margin-top: 20px; padding-top: 15px; border-top: 1px solid rgba(255,255,255,0.05); display: flex; align-items: center; justify-content: space-between;">
+                    <div style="font-size: 0.55rem; font-weight: 800; color: var(--cyan); display: flex; align-items: center; gap: 8px;">
+                      <i class="fa-solid fa-copy"></i> CLICK_TO_COPY_CITATION
+                    </div>
+                    <div style="font-size: 0.5rem; color: var(--text-3);">DOI_VERIFIED_V2.0</div>
                 </div>
               </div>
             </div>
