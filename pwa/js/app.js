@@ -383,6 +383,7 @@ function initDesigner() {
                 terminal.innerHTML += `<div style="color:var(--error)">[FATAL] ${e.message}</div>`;
             }
         };
+    }
     if (btnDownload && !btnDownload.dataset.init) {
         btnDownload.dataset.init = "true";
         btnDownload.onclick = () => {
