@@ -433,15 +433,26 @@
         `).join("");
 
         resultsGrid.querySelectorAll(".js-remote-preview").forEach(btn => {
-            btn.onclick = () => {
+            btn.onclick = async () => {
                 const file = files[btn.dataset.fileIndex];
-                if (file.storageName) window.previewFile("corrected", file.storageName);
+                if (!file.previewUrl) return;
+                try {
+                    const res = await window.apiFetch(file.previewUrl);
+                    if (!res.ok) throw new Error("Failed to load preview");
+                    const data = await res.json();
+                    if (window.showCsvPreview) {
+                        window.showCsvPreview(file.name, data.headers, data.rows);
+                    }
+                } catch (e) {
+                    window.toast?.("Preview failed: " + e.message, "error");
+                }
             };
         });
+
         resultsGrid.querySelectorAll(".js-remote-download").forEach(btn => {
             btn.onclick = () => {
                 const file = files[btn.dataset.fileIndex];
-                if (file.downloadUrl) window.location.href = file.downloadUrl;
+                if (file.downloadUrl) window.open(file.downloadUrl, "_blank");
             };
         });
     }
