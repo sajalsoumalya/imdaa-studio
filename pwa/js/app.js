@@ -283,6 +283,8 @@ let designerGeneratedTheory = "";
 function initDesigner() {
     const btnGenerate = $("btnGenerateModule");
     const btnRunSandbox = $("btnRunSandbox");
+    const btnDownload = $("btnDownloadGen");
+    const btnDeploy = $("btnDeployGen");
     const tabs = document.querySelectorAll("[data-designer-tab]");
     
     // Tab switching

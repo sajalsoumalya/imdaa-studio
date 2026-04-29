@@ -465,7 +465,32 @@ function bootstrapUnits() {
 }
 
 const sysSettings = loadSettings();
+function cleanupStuckJobs() {
+  console.log("🔍 [SYSTEM] Checking for orphaned background jobs...");
+  let repaired = 0;
+  for (const uid in localJobStore) {
+    for (const jobId in localJobStore[uid]) {
+      const job = localJobStore[uid][jobId];
+      // At startup, no workers can be active yet. Any 'peeking' or 'converting' jobs are stuck.
+      if (["peeking", "converting", "uploaded"].includes(job.status)) {
+        job.status = "interrupted";
+        job.updatedAt = Date.now();
+        job.errors = job.errors || [];
+        if (!job.errors.some(e => e.includes("redeploy"))) {
+          job.errors.push("Process interrupted by server redeploy/restart. You can safely restart or delete this request.");
+        }
+        repaired++;
+      }
+    }
+  }
+  if (repaired > 0) {
+    console.log(`✅ [SYSTEM] Repaired ${repaired} stuck job(s).`);
+    saveLocalJobStore();
+  }
+}
+
 bootstrapScientificModules();
+cleanupStuckJobs();
 bootstrapUnits();
 
 function saveSettings() {
@@ -2393,9 +2418,16 @@ app.post("/api/job/:jobId/cancel", requireAuth, async (req, res) => {
     return;
   }
 
-  if (!["peeking", "converting"].includes(job.status)) {
-    res.status(409).json({ error: "Only active jobs can be cancelled." });
-    return;
+  // Detect orphaned jobs (no background worker listening)
+  const listeners = engineBus.listenerCount(`cmd:${jobId}`);
+  if (listeners === 0 && ["peeking", "converting"].includes(job.status)) {
+      job.status = "interrupted";
+      job.updatedAt = Date.now();
+      job.errors = job.errors || [];
+      job.errors.push("Job force-cancelled: Background worker was inactive.");
+      await persistJobSnapshot(jobId);
+      emitJobUpdate(jobId);
+      return res.json({ ok: true, jobId, message: "Orphaned job marked as interrupted." });
   }
 
   engineBus.emit(`cmd:${jobId}`, "cancel");
@@ -2989,22 +3021,41 @@ app.post("/api/designer/generate", requireAuth, async (req, res) => {
 
     try {
         let aiResponse;
-        const systemPrompt = `You are a Scientific Python Expert for the IMDAA Climate Data Studio.
-        Generate a production-ready IMDAA correction module based on the user's instructions.
-        You MUST return a JSON object with two keys:
-        1. "code": The complete Python script following the standard apply_correction(df, ...) template.
-        2. "theory": A detailed Markdown document explaining the scientific theory.
+        const systemPrompt = `You are a Senior Atmospheric Scientist and Lead Python Engineer for the IMDAA Climate Data Studio.
         
-        The code MUST include:
-        - REQUIRED_VARIABLES list.
-        - AGGREGATION_SCHEMA dictionary with baseline and correctionOutputs.
-        - apply_correction() function that returns a dictionary of DataFrames.
-        - Proper handling of 'time', 'loc_id', and 'date' columns.`;
+        ### MISSION:
+        Generate a production-grade IMDAA Correction Module that strictly follows the NCMRWF/IMDAA scientific processing standards.
+        
+        ### OUTPUT FORMAT:
+        You MUST return a JSON object with exactly two keys:
+        1. "code": A complete, self-contained Python script.
+        2. "theory": A high-fidelity Markdown document with LaTeX formulas (using $ and $$) explaining the physics/logic.
 
-        // Implementation for different providers...
-        // For demonstration, we'll use a standardized bridge pattern.
-        // In a real env, you'd use 'openai', 'anthropic', etc. npm packages.
-        
+        ### CODE SPECIFICATIONS:
+        - IMPORTS: Use pandas as pd, numpy as np.
+        - REQUIRED_VARIABLES: A list of internal variable names (e.g., ['air_temp_10m', 'u_wind_10m']).
+        - AGGREGATION_SCHEMA: A dictionary defining the UI options. It MUST have:
+            - "baseline": { "options": [ {"id": "original", "label": "ORIGINAL", "default": true} ] }
+            - "correctionOutputs": { "note": "Brief description", "aggregations": [ {"temporal": "daily", "label": "DAILY", "defaultEnabled": true, "types": [ {"id": "avg", "label": "Average", "default": true} ] } ] }
+        - ENTRY POINT: apply_correction(df, metadata=None, transpose=False, **kwargs)
+            - 'df' is a long-form DataFrame with columns [loc_id, time, date, latitude, longitude, and variables].
+            - It MUST return a dictionary of DataFrames: { "filename.csv": df_result }.
+            - If 'transpose' is True, pivot variables to columns and dates to rows for wide-matrix output.
+            - Ensure Kelvin-to-Celsius conversion if requested.
+
+        ### THEORY SPECIFICATIONS:
+        - Use professional meteorological terminology.
+        - Include all mathematical relationships in KaTeX/LaTeX format.
+        - Explain the impact on downstream hydrology/climate modeling.`;
+
+        const userContextPrompt = `SCIENTIFIC_REQUEST:
+        ${prompt}
+
+        CRITICAL_INSTRUCTION:
+        Ensure the 'apply_correction' function correctly handles multi-station data grouped by 'loc_id'. 
+        The 'date' column should be converted to datetime objects. 
+        Always return a dictionary of result DataFrames.`;
+
         if (provider === "openai") {
             const response = await fetch("https://api.openai.com/v1/chat/completions", {
                 method: "POST",
@@ -3013,7 +3064,7 @@ app.post("/api/designer/generate", requireAuth, async (req, res) => {
                     model: "gpt-4o",
                     messages: [
                         { role: "system", content: systemPrompt },
-                        { role: "user", content: prompt }
+                        { role: "user", content: userContextPrompt }
                     ],
                     response_format: { type: "json_object" }
                 })
@@ -3021,10 +3072,31 @@ app.post("/api/designer/generate", requireAuth, async (req, res) => {
             const data = await response.json();
             if (data.error) throw new Error(data.error.message);
             aiResponse = JSON.parse(data.choices[0].message.content);
+        } else if (provider === "anthropic") {
+             // Claude implementation (proxy)
+             const response = await fetch("https://api.anthropic.com/v1/messages", {
+                method: "POST",
+                headers: { 
+                    "Content-Type": "application/json", 
+                    "x-api-key": apiKey,
+                    "anthropic-version": "2023-06-01" 
+                },
+                body: JSON.stringify({
+                    model: "claude-3-5-sonnet-20240620",
+                    max_tokens: 4096,
+                    system: systemPrompt,
+                    messages: [{ role: "user", content: userContextPrompt + "\n\nResponse MUST be valid JSON." }]
+                })
+            });
+            const data = await response.json();
+            if (data.error) throw new Error(data.error.message);
+            // Extract JSON from Claude's text response if needed, or assume raw JSON if prompted
+            const raw = data.content[0].text;
+            aiResponse = JSON.parse(raw.substring(raw.indexOf("{"), raw.lastIndexOf("}") + 1));
         } else {
-            // Mock response for other providers in this demo
+            // Placeholder for other providers
             aiResponse = {
-                code: "# Generated Logic for " + provider + "\nimport pandas as pd\nimport numpy as np\n\nREQUIRED_VARIABLES = ['Target']\n\nAGGREGATION_SCHEMA = {'baseline': {'options': [{'id':'orig', 'label':'ORIGINAL'}]}, 'correctionOutputs': {'aggregations': [{'temporal':'daily', 'types':['mean']}]}}\n\ndef apply_correction(df, **kwargs):\n    df = df.copy()\n    df['Result'] = df.iloc[:, -1] * 1.1 # Example correction\n    return {'Result.csv': df}",
+                code: "# Generated Logic for " + provider + "\nimport pandas as pd\nimport numpy as np\n\nREQUIRED_VARIABLES = ['Target']\n\nAGGREGATION_SCHEMA = {'baseline': {'options': [{'id':'orig', 'label':'ORIGINAL'}]}, 'correctionOutputs': {'aggregations': [{'temporal':'daily', 'types':['mean']}]}}\n\ndef apply_correction(df, metadata=None, transpose=False, **kwargs):\n    df = df.copy()\n    df['Result'] = df.iloc[:, -1] * 1.1\n    return {'Result.csv': df}",
                 theory: "# Scientific Theory\nThis module implements the requested correction using " + provider + " AI."
             };
         }
