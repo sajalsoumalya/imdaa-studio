@@ -84,7 +84,7 @@
 
     async function loadCsvFromSource(url, name, sourceContext = null) {
         try {
-            const res = await fetch(url);
+            const res = await window.apiFetch(url);
             if (!res.ok) throw new Error("Failed to fetch file.");
             const text = await res.text();
             currentSourceContext = sourceContext;
@@ -127,8 +127,8 @@
                 const res = await window.apiFetch("/api/storage/inventory");
                 const inventory = await res.json();
                 
-                // Show processed (outputs) and corrected CSVs
-                const files = (inventory || []).filter(f => f.bucket !== "uploads" && f.storageName.endsWith(".csv"));
+                // Show ONLY processed (outputs) CSVs - exclude corrected ones as requested
+                const files = (inventory || []).filter(f => f.bucket === "processed" && f.storageName.endsWith(".csv"));
                 
                 if (files.length === 0) {
                     unitMyFilesList.innerHTML = `<div style="text-align:center; padding:20px; color:var(--fg-dark); font-size:0.6rem;">No processed files found.</div>`;
@@ -137,9 +137,9 @@
                 
                 unitMyFilesList.innerHTML = files.map(f => `
                     <div class="card js-load-file" 
-                         data-job-id="${f.runId || ''}" 
                          data-storage-name="${f.storageName}" 
                          data-bucket="${f.bucket}"
+                         data-url="${f.downloadUrl}"
                          style="padding:12px; margin-bottom:8px; display:flex; justify-content:space-between; align-items:center; cursor:pointer; background:rgba(255,255,255,0.02); border:1px solid rgba(255,255,255,0.05);">
                         <div style="display:flex; align-items:center; gap:10px;">
                             <span style="font-size:1rem;">📄</span>
@@ -154,8 +154,8 @@
 
                 unitMyFilesList.querySelectorAll(".js-load-file").forEach(el => {
                     el.onclick = () => {
-                        const { jobId, storageName, bucket } = el.dataset;
-                        window.loadRemoteCsvForUnits(jobId, storageName, { sourceBucket: bucket, sourceName: storageName });
+                        const { url, storageName, bucket } = el.dataset;
+                        loadCsvFromSource(url, storageName, { sourceBucket: bucket, sourceName: storageName });
                     };
                 });
             } catch (e) {
