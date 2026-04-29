@@ -65,7 +65,7 @@ _EI30_NOT_AVAILABLE_MSG = (
 
 # ── Core EI30 computation ──────────────────────────────────────────────────────
 
-def compute_ei30_events(series: pd.Series) -> pd.DataFrame:
+def compute_ei30_events(series: pd.Series, hr_interval: float = 1.0) -> pd.DataFrame:
     """
     Identify continuous rainfall events and compute EI30 for each.
     Returns a DataFrame with columns ['time', 'EI30'].
@@ -78,9 +78,19 @@ def compute_ei30_events(series: pd.Series) -> pd.DataFrame:
     for g, event in rainfall[is_rain].groupby(groups):
         if event.sum() == 0:
             continue
-        i   = event.values                                          # mm/hr intensity
-        E   = np.sum(0.29 * (1 - 0.72 * np.exp(-0.05 * i)) * i)   # kinetic energy
-        I30 = float(i.max())                                        # peak 30-min proxy
+        
+        depth = event.values                            # mm in interval
+        intensity = depth / hr_interval                 # mm/hr intensity
+        
+        # e_r = 0.29 * [1 - 0.72 * exp(-0.05 * i)] (MJ / ha / mm)
+        unit_energy = 0.29 * (1 - 0.72 * np.exp(-0.05 * intensity))
+        
+        # E = Σ (unit_energy * depth) (MJ / ha)
+        E = np.sum(unit_energy * depth)
+        
+        # I30 proxy = max intensity during the storm (mm/hr)
+        I30 = float(intensity.max())
+        
         events.append({"time": event.index[0], "EI30": E * I30})
 
     return pd.DataFrame(events)
@@ -155,25 +165,34 @@ def apply_correction(
     ts_pivot.index = pd.to_datetime(ts_pivot.index)
     ts_pivot = ts_pivot.sort_index()
 
-    # ── Convert accumulated → actual rainfall (hourly IMDAA/ERA5) ─────────
-    if frequency == "hourly":
+    # ── Convert accumulated → actual rainfall (hourly/6-hourly IMDAA/ERA5) ──
+    # Standard IMDAA/ERA5 precipitation is usually accumulated.
+    if frequency in ["hourly", "6hourly"]:
         ts_actual = ts_pivot.diff()
         ts_actual[ts_actual < 0] = 0
-        ts_actual.iloc[0] = ts_pivot.iloc[0]      # seed first timestep
+        ts_actual.iloc[0] = ts_pivot.iloc[0]
     else:
-        ts_actual = ts_pivot.copy()               # daily / 6-hourly already actual
+        ts_actual = ts_pivot.copy()
+
+    # ── Smart Unit Detection ───────────────────────────────────────────────
+    # The EI30 formula requires values in mm. 
+    # IMDAA 'tp' is in meters. If max value is small, assume meters and convert.
+    max_val = ts_actual.max().max()
+    if max_val < 5.0:  # Threshold: >5m in one interval is unlikely for rain
+        ts_actual = ts_actual * 1000.0
 
     # ── Compute EI30 events (only valid for sub-daily frequencies) ─────────
-    #    FIX: always build events_df; it stays empty only for daily data.
-    #    This ensures EI30 blocks below can emit informative outputs
-    #    instead of silently being skipped.
     ei30_available = frequency != "daily"
     events_df = pd.DataFrame(columns=["EI30", "loc_id"])
+
+    # Interval in hours for intensity calculation
+    hr_interval = 1.0 if frequency == "hourly" else 6.0 if frequency == "6hourly" else 1.0
 
     if ei30_available:
         all_events = []
         for col in ts_actual.columns:
-            ev = compute_ei30_events(ts_actual[col])
+            # We pass the depth; compute_ei30_events handles intensity
+            ev = compute_ei30_events(ts_actual[col], hr_interval)
             if not ev.empty:
                 ev["loc_id"] = col
                 all_events.append(ev)
