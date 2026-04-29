@@ -55,11 +55,14 @@ def main():
         if callable(getattr(user_module, "get_aggregation_schema", None)):
             schema = user_module.get_aggregation_schema()
 
+        required_variables = getattr(user_module, "REQUIRED_VARIABLES", ["Target Variable"])
+
         print(
             json.dumps(
                 {
                     "ok": True,
                     "aggregationSchema": schema or DEFAULT_SCHEMA,
+                    "requiredVariables": required_variables,
                 }
             )
         )

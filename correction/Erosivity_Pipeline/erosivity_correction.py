@@ -1,5 +1,7 @@
 import pandas as pd
 import numpy as np
+
+REQUIRED_VARIABLES = ["Precipitation"]
 import zipfile
 import tempfile
 import os

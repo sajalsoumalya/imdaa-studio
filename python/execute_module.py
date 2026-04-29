@@ -18,26 +18,38 @@ def load_user_module(module_path):
     return user_module
 
 
-def select_target_dataframe(df, target_col_idx):
-    if target_col_idx is None:
-        return df.copy(), None
+def select_inputs_dataframe(df, indices, unit_formulas=None):
+    """
+    Selects the metadata columns plus all requested variable indices.
+    Applies unit formulas if provided.
+    """
+    if not indices:
+        return df.copy(), []
 
-    if target_col_idx < 0 or target_col_idx >= len(df.columns):
-        raise IndexError("Selected column index is outside the CSV header range.")
+    target_cols = []
+    for idx in indices:
+        if idx < 0 or idx >= len(df.columns):
+            raise IndexError(f"Column index {idx} is outside the CSV header range.")
+        target_cols.append(df.columns[idx])
 
-    target_col = df.columns[target_col_idx]
-    keep_cols = [col for col in df.columns if col.lower() in META_COLUMNS or col == target_col]
-    return df.loc[:, keep_cols].copy(), target_col
+    # Apply formulas
+    if unit_formulas:
+        for i, formula in enumerate(unit_formulas):
+            if not formula or formula == "x" or i >= len(target_cols):
+                continue
+            col = target_cols[i]
+            try:
+                # Basic x replacement for security/simplicity in this context
+                f_safe = formula.replace("x", "val")
+                df[col] = df[col].apply(lambda val: eval(f_safe, {"__builtins__": None}, {"val": val}))
+            except Exception as e:
+                print(f"Warning: Failed to apply formula '{formula}' to {col}: {e}")
 
-
-def find_target_variable(df, preferred_col=None):
-    if preferred_col and preferred_col in df.columns and preferred_col.lower() not in META_COLUMNS:
-        return preferred_col
-
-    for column in df.columns:
-        if column.lower() not in META_COLUMNS:
-            return column
-    return None
+    keep_cols = [col for col in df.columns if col.lower() in META_COLUMNS or col in target_cols]
+    # Ensure columns are in the order requested if possible, but keep metadata first
+    meta = [c for c in df.columns if c.lower() in META_COLUMNS]
+    final_cols = meta + [c for c in target_cols if c not in meta]
+    return df.loc[:, final_cols].copy(), target_cols
 
 
 def format_baseline_output(df, target_var, transpose):
@@ -65,9 +77,14 @@ def format_baseline_output(df, target_var, transpose):
         + formatted[lon_col].astype(float).round(4).astype(str)
     )
     
-    # Pivot: rows=time, columns=locations, values=variable
+    # Pivot: rows=time, columns=locations, values=variable(s)
+    # If target_var is a list, pivot_table will produce a MultiIndex column set.
     pivot = formatted.pivot_table(index=time_col, columns="loc_id", values=target_var)
     
+    # Flatten MultiIndex if it exists (e.g. if target_var was a list)
+    if isinstance(pivot.columns, pd.MultiIndex):
+        pivot.columns = [f"{v}_{loc}" for v, loc in pivot.columns]
+
     # Ensure index is datetime for consistent sorting/formatting if needed
     pivot.index = pd.to_datetime(pivot.index, errors="coerce", format="mixed")
     
@@ -130,11 +147,8 @@ def main():
     parser.add_argument("--input_csv", required=True)
     parser.add_argument("--output_dir", required=True)
     parser.add_argument("--unit_formula", help="JS-style formula for unit conversion")
-    parser.add_argument(
-        "--target_col_idx",
-        type=int,
-        help="CSV column index for the variable selected in the Corrections UI",
-    )
+    parser.add_argument("--input_indices", help="Comma-separated CSV column indices")
+    parser.add_argument("--unit_formulas", help="Comma-separated JS-style formulas")
     parser.add_argument("--frequency", default="hourly", help="Data frequency")
     parser.add_argument("--aggregations", default=None, help="JSON array of aggregation configs")
     parser.add_argument("--output_prefix", default="Output", help="Base name for output CSVs")
@@ -155,15 +169,15 @@ def main():
         return
 
     try:
-        df_selected, selected_col_name = select_target_dataframe(df_raw, args.target_col_idx)
+        indices = [int(i.strip()) for i in args.input_indices.split(",")] if args.input_indices else []
+        formulas = args.unit_formulas.split(",") if args.unit_formulas else []
+        df_selected, selected_col_names = select_inputs_dataframe(df_raw, indices, formulas)
     except Exception as exc:
-        print(json.dumps({"error": f"Selected column is invalid: {str(exc)}"}))
+        print(json.dumps({"error": f"Selected columns are invalid: {str(exc)}"}))
         return
 
-    target_var = find_target_variable(df_selected, selected_col_name)
-    if not target_var:
-        print(json.dumps({"error": "No variable columns found in the selected CSV slice."}))
-        return
+    # Primary variable for naming (usually the first one mapped)
+    target_var = selected_col_names[0] if selected_col_names else "Variable"
 
     aggregations = []
     if args.aggregations:
@@ -182,21 +196,16 @@ def main():
         agg for agg in aggregations if agg.get("temporal") not in (None, "", "none")
     ]
 
-    df_original = df_selected.copy()
-    df_converted = df_selected.copy()
+    # For baseline: Original is before formulas, Converted is after formulas
+    meta_cols = [c for c in df_raw.columns if c.lower() in META_COLUMNS]
+    df_original = df_raw[meta_cols + selected_col_names].copy()
+    df_converted = df_selected.copy() 
 
-    if args.unit_formula and target_var:
-        try:
-            formula = args.unit_formula.replace("x", f"df_converted[{target_var!r}]")
-            df_converted[target_var] = eval(formula)
-        except Exception as exc:
-            print(json.dumps({"error": f"Unit conversion failed: {str(exc)}"}))
-            return
 
     generated_results = build_baseline_results(
         df_original,
-        df_converted if args.unit_formula else None,
-        target_var,
+        df_converted if args.unit_formulas else None,
+        selected_col_names,
         baseline_types,
         args.output_prefix,
         args.transpose,

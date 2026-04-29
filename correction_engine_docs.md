@@ -14,17 +14,35 @@ The current engine is no longer limited to a fixed `daily / monthly / max / min 
 - `daily`, `monthly`, `weekly`, `seasonal`, `source`
 - `max`, `min`, `avg`, `sum`, `standardized`, `median`
 
-## Current UI Flow
+## New Module-Centric UI Flow
+
+The system has shifted from a per-variable card model to a **Module-Centric** workflow. Users now select a scientific engine first and then map their dataset columns to the engine's required inputs.
 
 ```mermaid
-graph LR
-    A["1. Load Processed CSV"] --> B["2. Pick Source Frequency"]
-    B --> C["3. Choose Target Unit (optional)"]
-    C --> D["4. Choose Correction Module (optional)"]
-    D --> E["5. UI loads module-defined output schema"]
-    E --> F["6. Run pipeline for selected variable"]
-    F --> G["7. Download generated CSVs"]
+graph TD
+    A["1. Load Processed CSV"] --> B["2. Set Global Config (Frequency, Prefix)"]
+    B --> C["3. Select Correction Module (Engine)"]
+    C --> D["4. Map CSV Columns to Module Inputs"]
+    D --> E["5. Set Units for each mapped variable"]
+    E --> F["6. Run Pipeline (Global)"]
+    F --> G["7. Download Batch Results"]
 ```
+
+## Module Metadata: `requiredVariables`
+
+To support the new flow, modules should declare their required input variables in their metadata (either as a constant `REQUIRED_VARIABLES` or inside the `AGGREGATION_SCHEMA`).
+
+Example for a Wind Speed module:
+```python
+REQUIRED_VARIABLES = ["U-Wind (m/s)", "V-Wind (m/s)"]
+```
+
+Example for a Precipitation module:
+```python
+REQUIRED_VARIABLES = ["Precipitation (mm)"]
+```
+
+The UI will dynamically generate dropdowns for each item in this list, allowing the user to select the corresponding column from their uploaded CSV.
 
 ## Important Runtime Behavior
 
@@ -53,16 +71,16 @@ def apply_correction(df, **kwargs):
 Your module receives a `pandas.DataFrame` containing:
 
 - metadata columns such as `time`, `lat`, `lon`, `station`, `height`, `grid`, `loc_id`, `date` when present
-- exactly one selected variable column
+- **One or more variable columns** based on the user's mapping in the UI.
 
-Example:
+Example for a Wind Speed module mapping:
 
-| time | lat | lon | TMP_2maboveground (K) |
-|---|---|---|---|
-| 2020-01-01 00:00:00 | 23.47 | 86.00 | 295.32 |
-| 2020-01-01 01:00:00 | 23.47 | 86.00 | 294.15 |
+| time | lat | lon | U_component (m/s) | V_component (m/s) |
+|---|---|---|---|---|
+| 2020-01-01 00:00:00 | 23.47 | 86.00 | 2.5 | -1.2 |
+| 2020-01-01 01:00:00 | 23.47 | 86.00 | 2.1 | -0.9 |
 
-This means your module does not need to guess which variable card the user clicked. The wrapper already isolates it.
+Your module can access these columns using their names or by identifying all non-metadata columns. The order of columns in `df` matches the order of `requiredVariables` declared in your metadata.
 
 ## Keyword Arguments Passed To Modules
 

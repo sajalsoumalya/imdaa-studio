@@ -372,24 +372,43 @@ function bootstrapScientificModules(creatorUid = "system-admin") {
       const pyFile = files.find(f => f.endsWith(".py"));
       const mdFile = files.find(f => f.endsWith(".md"));
 
-      if (pyFile) {
+        const pyPath = path.join(pPath, pyFile);
         const moduleId = pipeline.toLowerCase().replace(/_pipeline$/, "");
         const moduleLabel = pipeline.replace(/_/g, " ");
 
-        const existing = sysSettings.corrections.find(c => c.id === moduleId);
-        if (!existing) {
-          sysSettings.corrections.push({
-            id: moduleId,
-            label: moduleLabel,
-            ownerUid: creatorUid,
-            isShared: true,
-            script: { name: pyFile, internalName: path.join(pipeline, pyFile) },
-            theory: mdFile ? { name: mdFile, internalName: path.join(pipeline, mdFile) } : null,
-            hasScript: true,
-            hasTheory: !!mdFile,
-            timestamp: Date.now()
-          });
+        // Inspect module for schema and required variables
+        let schema = null;
+        let reqVars = ["Target Variable"];
+        try {
+            const inspect = spawnSync(PYTHON_BIN, [INSPECT_MODULE_PY, "--module_path", pyPath]);
+            if (inspect.status === 0) {
+                const out = JSON.parse(inspect.stdout.toString());
+                schema = out.aggregationSchema;
+                reqVars = out.requiredVariables;
+            }
+        } catch (e) { console.error(`Failed to inspect ${pyFile}:`, e.message); }
+
+        const existingIdx = sysSettings.corrections.findIndex(c => c.id === moduleId);
+        const moduleData = {
+          id: moduleId,
+          label: moduleLabel,
+          ownerUid: creatorUid,
+          isShared: true,
+          script: { name: pyFile, internalName: path.join(pipeline, pyFile) },
+          theory: mdFile ? { name: mdFile, internalName: path.join(pipeline, mdFile) } : null,
+          hasScript: true,
+          hasTheory: !!mdFile,
+          timestamp: Date.now(),
+          requiredVariables: reqVars,
+          aggregationSchema: schema
+        };
+
+        if (existingIdx === -1) {
+          sysSettings.corrections.push(moduleData);
           addedCount++;
+        } else {
+          // Update metadata if missing or changed
+          sysSettings.corrections[existingIdx] = { ...sysSettings.corrections[existingIdx], ...moduleData };
         }
       }
     }
@@ -2847,13 +2866,10 @@ app.post("/api/corrections/apply", identifyUser, largeJson, async (req, res) => 
     moduleId,
     csvData,
     frequency,
-    unitFormula,
-    colIdx,
-    aggregations,
+    mappings, // [{ colIndex, sourceUnit, targetUnit }]
     outputPrefix,
     transpose,
     sourceContext,
-    variableHeader,
   } = req.body;
   const user = req.user;
   let runId = null;
@@ -2867,7 +2883,6 @@ app.post("/api/corrections/apply", identifyUser, largeJson, async (req, res) => 
       if (doc.exists) metadata = doc.data();
     }
 
-    // Fallback to local
     if (!metadata) {
       metadata = (sysSettings.corrections || []).find(c => c.id === moduleId);
     }
@@ -2875,7 +2890,6 @@ app.post("/api/corrections/apply", identifyUser, largeJson, async (req, res) => 
     if (!metadata) return res.status(404).json({ error: "Correction module metadata not found." });
 
     const modulePath = resolveModuleScriptPath(metadata);
-
     if (!fs.existsSync(modulePath)) return res.status(404).json({ error: "Correction module script not found on disk." });
 
     const userPaths = getStoragePaths(user.uid);
@@ -2889,17 +2903,29 @@ app.post("/api/corrections/apply", identifyUser, largeJson, async (req, res) => 
     fs.writeFileSync(inCsv, csvData);
 
     const prefix = outputPrefix || "Output";
-    const csvHeaderRow = String(csvData || "").split(/\r?\n/, 1)[0] || "";
-    const parsedHeaders = csvHeaderRow ? csvHeaderRow.split(",").map((value) => value.trim()) : [];
-    const derivedVariableHeader = Number.isInteger(colIdx) ? parsedHeaders[colIdx] || "" : "";
+
+    // Resolve formulas for each mapping
+    const inputIndices = [];
+    const unitFormulas = [];
+    const mappingArray = Array.isArray(mappings) ? mappings : [];
+
+    mappingArray.forEach(m => {
+        inputIndices.push(m.colIndex);
+        let formula = "";
+        if (m.sourceUnit && m.targetUnit && m.sourceUnit !== m.targetUnit) {
+            const registry = sysSettings.units || [];
+            const unitDef = registry.find(u => u.source === m.sourceUnit && u.target === m.targetUnit);
+            if (unitDef) formula = unitDef.formula;
+        }
+        unitFormulas.push(formula);
+    });
+
     const correctionMeta = normalizeCorrectionMeta({
       ...(sourceContext && typeof sourceContext === "object" ? sourceContext : {}),
-      variableHeader: variableHeader || derivedVariableHeader,
       moduleId,
       moduleLabel: metadata.label || moduleId,
       frequency: frequency || "hourly",
       outputPrefix: prefix,
-      aggregations,
     });
 
     const args = [
@@ -2908,20 +2934,16 @@ app.post("/api/corrections/apply", identifyUser, largeJson, async (req, res) => 
       "--input_csv", inCsv,
       "--output_dir", outDir,
       "--frequency", frequency || "hourly",
-      "--output_prefix", prefix
+      "--output_prefix", prefix,
+      "--input_indices", inputIndices.join(","),
+      "--unit_formulas", unitFormulas.join(",")
     ];
 
     if (transpose) args.push("--transpose");
 
-    if (colIdx !== undefined && colIdx !== null) {
-      args.push("--target_col_idx", String(colIdx));
-    }
-
-    if (unitFormula) {
-      args.push("--unit_formula", unitFormula);
-    }
-
-    if (aggregations && Array.isArray(aggregations)) {
+    // Standard aggregations (Baseline + Default for module)
+    const aggregations = metadata.aggregationSchema ? [] : null; // Logic for default aggregations if not provided
+    if (aggregations) {
       args.push("--aggregations", JSON.stringify(aggregations));
     }
 
