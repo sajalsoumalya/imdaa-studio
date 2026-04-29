@@ -25,13 +25,16 @@ import AdmZip from "adm-zip";
 import admin from "firebase-admin";
 import { spawn, spawnSync } from "child_process";
 import { EventEmitter } from "events";
-import { createVerify, createHmac } from "crypto";
+import { createVerify, createHmac, randomBytes } from "crypto";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.join(__dirname, "..");
 
 // ── Global Server Secret for Secure Tokens ────────────────────────────────
-const SERVER_SECRET = process.env.SERVER_SECRET || "imdaa-scientific-nexus-2026-secret-key";
+const SERVER_SECRET = process.env.SERVER_SECRET || randomBytes(32).toString("hex");
+if (!process.env.SERVER_SECRET) {
+  console.warn("⚠️  SERVER_SECRET not set. Generated an ephemeral secret for this server process.");
+}
 
 // ── Persistent Storage Config (The Ideal Way) ──────────────────────────────
 const STORAGE_ROOT = process.env.STORAGE_ROOT || 
@@ -80,6 +83,7 @@ const MODE = process.env.MODE || "online";
 const MAX_FILE_SIZE = null; // No software limit
 const USER_STORAGE_LIMIT = 10 * 1024 * 1024 * 1024; // 10 GB
 const ALLOW_INSECURE_LOCAL_AUTH = process.env.ALLOW_INSECURE_LOCAL_AUTH === "true";
+const ALLOW_CUSTOM_MODULE_UPLOADS = process.env.ALLOW_CUSTOM_MODULE_UPLOADS === "true";
 const FIREBASE_CERTS_URL =
   "https://www.googleapis.com/robot/v1/metadata/x509/securetoken@system.gserviceaccount.com";
 
@@ -691,6 +695,12 @@ function attachModuleSchema(metadata) {
   return aggregationSchema ? { ...metadata, aggregationSchema } : { ...metadata };
 }
 
+function canUserAccessModule(user, metadata) {
+  if (!user || !metadata) return false;
+  if (metadata.isShared) return true;
+  return metadata.ownerUid === user.uid;
+}
+
 function sanitizeAttachmentFilename(rawName, fallback = "download.bin") {
   const candidate = String(rawName || fallback || "download.bin")
     .replace(/[\\/]+/g, "_")
@@ -882,31 +892,9 @@ async function verifyFirebaseToken(token) {
 async function resolveRequestUser(req) {
   const token = getBearerToken(req.headers.authorization);
   const deviceId = normalizeDeviceId(req.headers["x-device"]);
-
-  // 🚨 REFINED CONSISTENCY: If Firebase is not configured, we extract the UID from the token
-  // without verification to maintain storage continuity (so users see their old files).
-  if (!FIREBASE_ADMIN_READY && MODE !== "offline") {
-    if (token) {
-      try {
-        const parts = token.split(".");
-        if (parts.length === 3) {
-          const payload = JSON.parse(decodeBase64Url(parts[1]).toString("utf8"));
-          if (payload.sub) {
-            return {
-              uid: payload.sub,
-              email: payload.email || null,
-              displayName: payload.name || null,
-              authType: "unverified-jwt",
-              deviceId
-            };
-          }
-        }
-      } catch (e) {
-        console.warn("⚠️ Failed to parse unverified JWT for storage continuity.");
-      }
-    }
-    return { uid: "anonymous", authType: "anonymous", deviceId };
-  }
+  const insecureUid = ALLOW_INSECURE_LOCAL_AUTH && typeof req.headers["x-uid"] === "string"
+    ? req.headers["x-uid"].trim()
+    : "";
 
   if (token) {
     const user = await verifyFirebaseToken(token);
@@ -924,9 +912,6 @@ async function resolveRequestUser(req) {
   }
 
   if (ALLOW_INSECURE_LOCAL_AUTH) {
-    const insecureUid = typeof req.headers["x-uid"] === "string"
-      ? req.headers["x-uid"].trim()
-      : "";
     if (insecureUid) {
       console.warn("⚠️  Using insecure local auth fallback for UID:", insecureUid);
       return {
@@ -991,13 +976,9 @@ async function resolveSocketUser(auth = {}) {
 async function requireAuth(req, res, next) {
   try {
     const user = await resolveRequestUser(req);
-    
-    // If Firebase is ready, we enforce real auth.
-    // If NOT ready, we allow anonymous users to pass through as guest researchers.
-    if (FIREBASE_ADMIN_READY) {
-      if (!user || user.uid === "anonymous" || user.uid === "guest-researcher") {
-        throw makeAuthError(401, "Sign in to continue.");
-      }
+
+    if (!user || user.uid === "anonymous" || user.uid === "guest-researcher") {
+      throw makeAuthError(401, "Sign in to continue.");
     }
 
     req.user = user;
@@ -2698,10 +2679,13 @@ app.get("/api/settings/public", async (req, res) => {
 });
 
 // Scientific theory for PWA
-app.get("/api/corrections/theory/:id", async (req, res) => {
+app.get("/api/corrections/theory/:id", requireAuth, async (req, res) => {
     const moduleId = req.params.id;
     const metadata = sysSettings.corrections.find(c => c.id === moduleId);
     if (!metadata || !metadata.theory) return res.status(404).json({ error: "Theory not found." });
+    if (!canUserAccessModule(req.user, metadata)) {
+      return res.status(403).json({ error: "FORBIDDEN" });
+    }
     
     const theoryPath = path.join(ROOT, "correction", metadata.theory.internalName);
     if (!fs.existsSync(theoryPath)) return res.status(404).json({ error: "Theory file missing." });
@@ -2839,11 +2823,18 @@ app.post("/api/settings/modules", requireAuth, (req, res, next) => {
   const { label, isShared } = req.body;
   const user = req.user;
   const moduleId = req.generatedModuleId;
-  const shared = isShared === "true" || isShared === true;
+  const requestedShared = isShared === "true" || isShared === true;
+  const shared = requestedShared && user.uid === "system-admin";
   const scriptFile = req.files["script"]?.[0];
   const theoryFile = req.files["theory"]?.[0];
 
   if (!label || !scriptFile) return res.status(400).json({ error: "Label and script required" });
+  if (MODE !== "offline" && user.uid !== "system-admin" && !ALLOW_CUSTOM_MODULE_UPLOADS) {
+    return res.status(403).json({ error: "Custom module uploads are disabled on this server." });
+  }
+  if (requestedShared && !shared) {
+    return res.status(403).json({ error: "Only system-admin can publish shared modules." });
+  }
 
   const metadata = {
     id: moduleId, label, ownerUid: user.uid, isShared: shared,
@@ -2925,6 +2916,9 @@ app.get("/api/settings/theory/:id", identifyUser, async (req, res) => {
 
     if (!metadata) return res.status(404).json({ error: "Module metadata not found." });
     if (!metadata.theory) return res.status(404).json({ error: "No theory file associated." });
+    if (!canUserAccessModule(user, metadata)) {
+      return res.status(403).json({ error: "FORBIDDEN" });
+    }
 
     const p = path.join(resolveModuleStorageDir(metadata), metadata.theory.internalName);
 
@@ -2963,8 +2957,11 @@ app.delete("/api/settings/modules/:id", requireAuth, async (req, res) => {
 // Unlimited JSON limit for corrections (uplinking massive CSV data)
 const largeJson = express.json({ limit: "5000mb" });
 
-app.post("/api/admin/bootstrap-modules", identifyUser, async (req, res) => {
+app.post("/api/admin/bootstrap-modules", requireAuth, async (req, res) => {
   try {
+    if (req.user.uid !== "system-admin") {
+      return res.status(403).json({ error: "FORBIDDEN" });
+    }
     bootstrapScientificModules(req.user.uid);
     res.json({ message: "Bootstrap successful", registered: sysSettings.corrections.map(c => c.id) });
   } catch (err) {
@@ -2972,7 +2969,7 @@ app.post("/api/admin/bootstrap-modules", identifyUser, async (req, res) => {
   }
 });
 
-app.post("/api/corrections/apply", identifyUser, largeJson, async (req, res) => {
+app.post("/api/corrections/apply", requireAuth, largeJson, async (req, res) => {
   const {
     moduleId,
     csvData,
@@ -2999,6 +2996,9 @@ app.post("/api/corrections/apply", identifyUser, largeJson, async (req, res) => 
     }
 
     if (!metadata) return res.status(404).json({ error: "Correction module metadata not found." });
+    if (!canUserAccessModule(user, metadata)) {
+      return res.status(403).json({ error: "FORBIDDEN" });
+    }
 
     const modulePath = resolveModuleScriptPath(metadata);
     if (!fs.existsSync(modulePath)) return res.status(404).json({ error: "Correction module script not found on disk." });
