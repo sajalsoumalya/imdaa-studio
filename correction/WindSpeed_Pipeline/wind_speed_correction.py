@@ -4,16 +4,32 @@ import numpy as np
 # ── Module Metadata ───────────────────────────────────────────────────────────
 REQUIRED_VARIABLES = ["U-component", "V-component"]
 
-AGGREGATION_SCHEMA = [
-    {
-        "temporal": "sub-daily",
-        "types": ["ws_10m"]
+AGGREGATION_SCHEMA = {
+    "baseline": {
+        "options": [
+            {"id": "original", "label": "ORIGINAL (U/V)", "default": True},
+        ]
     },
-    {
-        "temporal": "daily",
-        "types": ["ws_daily", "u2"]
+    "correctionOutputs": {
+        "aggregations": [
+            {
+                "temporal": "sub-daily",
+                "label": "Sub-Daily",
+                "types": [
+                    {"id": "ws_10m", "label": "Wind Speed (10m)", "default": True}
+                ]
+            },
+            {
+                "temporal": "daily",
+                "label": "Daily",
+                "types": [
+                    {"id": "ws_daily", "label": "Mean Wind Speed (Daily)", "default": True},
+                    {"id": "u2", "label": "Wind Speed at 2m (u2)", "default": False}
+                ]
+            }
+        ]
     }
-]
+}
 
 def apply_correction(df, frequency="hourly", aggregations=None, transpose=True):
     """
