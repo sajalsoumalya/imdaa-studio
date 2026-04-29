@@ -34,7 +34,8 @@ const ROOT = path.join(__dirname, "..");
 const SERVER_SECRET = process.env.SERVER_SECRET || "imdaa-scientific-nexus-2026-secret-key";
 
 // ── Persistent Storage Config (The Ideal Way) ──────────────────────────────
-const STORAGE_ROOT = path.join(__dirname, "storage");
+const STORAGE_ROOT = process.env.STORAGE_ROOT || 
+                     (fs.existsSync("/mnt/imdaa-storage") ? "/mnt/imdaa-storage" : path.join(__dirname, "storage"));
 const GLOBAL_DIR = path.join(STORAGE_ROOT, "global");
 const SETTINGS_DIR = path.join(STORAGE_ROOT, "settings");
 const MODULES_DIR = path.join(GLOBAL_DIR, "modules");
@@ -1573,7 +1574,15 @@ function buildUserFileInventory(user, hydratedJobs = {}) {
   for (const bucket of bucketSequence) {
     const bucketConfig = getStorageBucketConfig(bucket);
     const dirPath = userPaths[bucketConfig.dirKey];
+    console.log(`[INVENTORY] Scanning bucket: ${bucket}, Path: ${dirPath}`);
+    
+    if (!fs.existsSync(dirPath)) {
+      console.log(`[INVENTORY] Path does not exist: ${dirPath}`);
+      continue;
+    }
+    
     const storedFiles = listStoredDataFiles(dirPath, bucketConfig.extensions);
+    console.log(`[INVENTORY] Found ${storedFiles.length} files in ${bucket}`);
 
     for (const entry of storedFiles) {
       const relatedJobs = getRelatedStorageJobs(bucket, entry.name, hydratedJobs);
@@ -2432,10 +2441,15 @@ app.get("/api/storage/download/:bucket/:filename", requireAuth, async (req, res)
 app.get("/api/storage/inventory", identifyUser, async (req, res) => {
   try {
     const user = req.user;
+    console.log(`[STORAGE] Inventory requested for UID: ${user.uid}`);
+    
     const hydratedJobs = await loadHydratedUserJobsMap(user);
     const files = buildUserFileInventory(user, hydratedJobs);
+    
+    console.log(`[STORAGE] Found ${files.length} files in inventory for ${user.uid}`);
     res.json(files);
   } catch (err) {
+    console.error("[STORAGE] Inventory failed:", err.message);
     res.status(500).json({ error: "Failed to load inventory." });
   }
 });
