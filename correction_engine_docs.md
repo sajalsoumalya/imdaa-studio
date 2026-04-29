@@ -62,11 +62,26 @@ Your Python script must define these constants for the UI to recognize it:
 # Variables the user must map in the UI
 REQUIRED_VARIABLES = ["U-component", "V-component"]
 
-# Output options shown in the Pipeline Controls
-AGGREGATION_SCHEMA = [
-    { "temporal": "sub-daily", "types": ["ws_10m"] },
-    { "temporal": "daily", "types": ["ws_daily", "u2"] }
-]
+# Output options shown in the Pipeline Controls (Standard Procedure)
+AGGREGATION_SCHEMA = {
+    "baseline": {
+        "options": [
+            {"id": "original", "label": "ORIGINAL (U/V)", "default": True}
+        ]
+    },
+    "correctionOutputs": {
+        "aggregations": [
+            {
+                "temporal": "daily",
+                "label": "Daily",
+                "types": [
+                    {"id": "ws_daily", "label": "Mean Wind Speed (Daily)", "default": True},
+                    {"id": "u2", "label": "Wind Speed at 2m (u2)", "default": False}
+                ]
+            }
+        ]
+    }
+}
 ```
 
 ### The `apply_correction` Entry Point
