@@ -743,6 +743,10 @@
                         <b style="color:var(--yellow); font-size:0.85rem; letter-spacing:0.5px;">${h}</b>
                     </div>
                     <div style="display:flex; align-items:center; gap:14px;">
+                        <div style="text-align:right; margin-right:8px;">
+                            <div style="font-size:0.5rem; color:var(--fg-dark); letter-spacing:1px; margin-bottom:2px;">STATUS</div>
+                            <div class="processing-status-badge" data-col="${idx}" style="font-size:0.58rem; font-weight:800; color:var(--yellow); letter-spacing:1px;">READY</div>
+                        </div>
                         <div style="display:flex; align-items:center; gap:8px;">
                             <span style="font-size:0.55rem; color:var(--text-3); font-weight:800;">SOURCE_UNIT:</span>
                             <select class="tui-input source-unit-select" data-col="${idx}" style="padding:2px 8px; font-size:0.6rem; border-radius:4px; background:hsla(0,0%,100%,0.03);">
@@ -870,7 +874,7 @@
         const idx = parseInt(colIdx);
         const cfg = variableConfigs[colIdx];
         
-        const statusEl = correctionGrid.querySelector(`.processing-status[data-col="${colIdx}"]`);
+        const statusEl = correctionGrid.querySelector(`.processing-status-badge[data-col="${colIdx}"]`);
         const resultLinks = correctionGrid.querySelector(`.result-links[data-col="${colIdx}"]`);
         const btn = correctionGrid.querySelector(`.btn-apply-single[data-col="${colIdx}"]`);
         const freq = selectFrequency.value;
@@ -1196,7 +1200,7 @@ function showResultsDashboard(result) {
         unitDropZone.classList.remove("hidden");
         btnLoadMyFiles.classList.remove("hidden");
         unitFileInput.value = "";
-        theoryCollapsible.classList.add("hidden");
+        if (theoryCollapsible) theoryCollapsible.classList.add("hidden");
         if (unitWizard) unitWizard.goTo(0);
         unitStep1Action.classList.add("hidden");
         if (outputPrefixInput) outputPrefixInput.value = "";
