@@ -10,7 +10,7 @@
 // ── API Base URL ─────────────────────────────────────────────────────────
 const CLOUD_API = "";           // empty = same origin
 const LOCAL_API = "http://localhost:3000";
-const APP_VERSION = "20260429-11";
+const APP_VERSION = "20260429-15";
 const APP_PROFILE_STORAGE_KEY = "atmonexus_pending_profile";
 const THEME_STORAGE_KEY = "atmonexus_theme";
 
@@ -25,10 +25,12 @@ let localSocket = null;
 let jobsPollTimer = null;
 let joinedJobRooms = new Set();
 let dashboardJobs = {};
+let fileInventory = [];
 let userProfile = null;
 let profileApiAvailable = null;
 let setupWizardIndex = 0;
 let currentTheme = document.documentElement.dataset.theme === "dark" ? "dark" : "light";
+let storageQuotaUsed = 0;
 
 // Unique Device ID for Offline Mode Download Guard
 let deviceId = localStorage.getItem("imdaa_device_id");
@@ -365,12 +367,30 @@ function getJobList() {
   return Object.values(dashboardJobs).sort((a, b) => (b.updatedAt || b.timestamp || 0) - (a.updatedAt || a.timestamp || 0));
 }
 
-function setJobStore(jobs) {
+function getFileInventoryList() {
+  return [...fileInventory].sort((a, b) => (b.updatedAt || b.timestamp || 0) - (a.updatedAt || a.timestamp || 0));
+}
+
+function getFileInventoryItem(id) {
+  return fileInventory.find((file) => file.id === id) || null;
+}
+
+function setJobStore(jobs, { refresh = true } = {}) {
   dashboardJobs = {};
   jobs.forEach(job => {
     if (job && job.id) dashboardJobs[job.id] = job;
   });
-  refreshJobViews();
+  if (refresh) refreshJobViews();
+}
+
+function setFileInventory(files, { refresh = true } = {}) {
+  fileInventory = Array.isArray(files) ? files.filter((file) => file && file.id) : [];
+  if (refresh) refreshJobViews();
+}
+
+function setStorageQuota(quota = {}) {
+  storageQuotaUsed = Number.isFinite(quota.used) ? quota.used : calculateQuotaBytesFromInventory(fileInventory);
+  storageQuotaLimit = Number.isFinite(quota.limit) && quota.limit > 0 ? quota.limit : QUOTA_LIMIT;
 }
 
 function upsertJob(job) {
@@ -426,7 +446,7 @@ function renderHomeArchiveList() {
   if (!archives.length) {
     homeArchiveList.innerHTML = `
       <div style="padding: 16px 18px; color: var(--text-3); font-size: 0.82rem;">
-        No reusable ZIP archives found yet.
+        No reusable IMDAA archives found yet.
       </div>
     `;
     homeArchiveList.classList.remove("hidden");
@@ -716,7 +736,7 @@ function validateSetupWizardStep(index, { showFeedback = true } = {}) {
   }
 
   if (!message && showFeedback) {
-    setSetupWizardNotice("These details are required to unlock the workspace.");
+    setSetupWizardNotice("These details are required to unlock IMDAA Studio.");
   }
 
   return !message;
@@ -728,15 +748,15 @@ function renderSetupWizard() {
   const titles = [
     {
       heading: "Complete your research profile",
-      sub: "Step 1 of 3. Tell us who is using this workspace."
+      sub: "Step 1 of 3. Tell us who is using IMDAA Studio."
     },
     {
       heading: "Choose your background",
-      sub: "Step 2 of 3. This helps frame the atmospheric workflow context."
+      sub: "Step 2 of 3. This helps frame your IMDAA archive-processing and mapping context."
     },
     {
       heading: "Describe your purpose",
-      sub: "Step 3 of 3. This is required before you can use the workspace."
+      sub: "Step 3 of 3. This is required before you can use IMDAA Studio."
     }
   ];
   const currentCopy = titles[setupWizardIndex] || titles[0];
@@ -774,7 +794,7 @@ function openSetupWizard() {
   syncSetupWizardWithProfile(profile);
   setupWizardIndex = getFirstIncompleteSetupStep(profile);
   renderSetupWizard();
-  setSetupWizardNotice("These details are required to unlock the workspace.");
+  setSetupWizardNotice("These details are required to unlock IMDAA Studio.");
   setupWizardOverlay.classList.remove("hidden");
 }
 
@@ -790,7 +810,7 @@ function ensureResearchProfileSetup() {
   }
 
   openSetupWizard();
-  setProfileSaveStatus("Finish the required setup wizard to unlock the workspace.", "error");
+  setProfileSaveStatus("Finish the required setup wizard to unlock IMDAA Studio.", "error");
   return false;
 }
 
@@ -827,17 +847,17 @@ function getModePresentation() {
   if (currentMode === "offline") {
     return {
       badge: "OFFLINE",
-      heroStatus: "Offline engine mode is selected. Use the local engine for large, device-bound processing runs.",
-      workspaceSummary: "Offline mode uses the local engine on this device, which is best for very large archives or long historical extractions.",
-      workspaceDetail: "Keep this mode selected when you want unlimited local processing on the current machine instead of cloud-backed execution.",
+      heroStatus: "Offline studio mode is selected. Use the local engine for large, device-bound IMDAA archive processing runs.",
+      workspaceSummary: "Offline mode uses the local engine on this device, which is best for very large IMDAA archives, long historical extractions, and local research-ready output generation.",
+      workspaceDetail: "Keep this mode selected when you want unlimited local IMDAA archive processing on the current machine instead of cloud-backed execution.",
     };
   }
 
   return {
     badge: "ONLINE",
-    heroStatus: "Cloud workspace ready for secure upload, live progress, and shared access.",
-    workspaceSummary: "Online mode keeps request history, files, previews, and correction outputs available in your signed-in cloud workspace.",
-    workspaceDetail: "Switch to offline mode when the local engine is better for exceptionally large source archives or long-running local jobs.",
+    heroStatus: "IMDAA Studio is ready for secure archive upload, live progress, processed CSV generation, and shared access.",
+    workspaceSummary: "Online mode keeps request history, processed CSV files, previews, correction outputs, and research-ready data flow available in your signed-in studio.",
+    workspaceDetail: "Switch to offline mode when the local engine is better for exceptionally large IMDAA archives, mapping-heavy extractions, or long-running local jobs.",
   };
 }
 
@@ -852,8 +872,8 @@ function renderThemeState() {
   if (themeDark) themeDark.classList.toggle("active", currentTheme === "dark");
   if (workspaceThemeDetail) {
     workspaceThemeDetail.textContent = currentTheme === "dark"
-      ? "Dark mode restores the higher-contrast terminal workspace for late-night review or console-heavy sessions."
-      : "Light mode uses the off-white research canvas by default. Switch to dark mode for the higher-contrast terminal view.";
+      ? "Dark mode restores the higher-contrast IMDAA Studio console view for late-night review or console-heavy sessions."
+      : "Light mode uses the off-white IMDAA Studio canvas by default. Switch to dark mode for the higher-contrast terminal view.";
   }
 }
 
@@ -913,9 +933,9 @@ function applyLoadedUserProfile(profile = null) {
     if (purposePreview) {
       accSummary.textContent = `${backgroundLabel} · ${purposePreview}`;
     } else if (joinedLabel) {
-      accSummary.textContent = `Workspace profile ready. Joined ${joinedLabel}. Add your processing purpose so future runs retain clear research context.`;
+      accSummary.textContent = `Studio profile ready. Joined ${joinedLabel}. Add your processing purpose so future IMDAA archive runs retain clear research context.`;
     } else {
-      accSummary.textContent = "Set up your researcher identity, manage processing mode, and keep your atmospheric workflow context in one place.";
+      accSummary.textContent = "Set up your researcher identity, manage studio mode, and keep your IMDAA archive-processing context in one place.";
     }
   }
 
@@ -1048,7 +1068,7 @@ async function saveUserProfileToServer(payload, { quiet = false, showToast = tru
       writeLocalProfileFallback(data.profile);
     }
     applyLoadedUserProfile(data.profile || null);
-    setProfileSaveStatus("Profile saved. Your workspace context is up to date.", "success");
+    setProfileSaveStatus("Profile saved. Your IMDAA Studio context is up to date.", "success");
     if (showToast) {
       toast("Profile updated.", "success");
     }
@@ -1305,7 +1325,10 @@ async function refreshJobs({ quiet = true } = {}) {
       throw new Error(payload.error || "Failed to load jobs.");
     }
     const data = await res.json();
-    setJobStore(data.files || []);
+    setJobStore(data.jobs || data.files || [], { refresh: false });
+    setFileInventory(data.files || [], { refresh: false });
+    setStorageQuota(data.quota || {});
+    refreshJobViews();
   } catch (err) {
     console.error("Job refresh failed:", err);
     if (!quiet) toast(err.message, "error");
@@ -1350,6 +1373,9 @@ window.addEventListener("user-logout", () => {
   profileApiAvailable = null;
   setupWizardIndex = 0;
   dashboardJobs = {};
+  fileInventory = [];
+  storageQuotaUsed = 0;
+  storageQuotaLimit = QUOTA_LIMIT;
   if (jobsPollTimer) {
     clearInterval(jobsPollTimer);
     jobsPollTimer = null;
@@ -1361,7 +1387,7 @@ window.addEventListener("user-logout", () => {
   }
   closeSetupWizard();
   applyLoadedUserProfile(null);
-  setProfileSaveStatus("Complete this profile so your workspace keeps the right research context.");
+  setProfileSaveStatus("Complete this profile so IMDAA Studio keeps the right research context.");
   refreshJobViews();
 });
 
@@ -1496,7 +1522,7 @@ if (setupWizardPrev) {
   setupWizardPrev.addEventListener("click", () => {
     if (setupWizardIndex === 0) return;
     setupWizardIndex -= 1;
-    setSetupWizardNotice("These details are required to unlock the workspace.");
+    setSetupWizardNotice("These details are required to unlock IMDAA Studio.");
     renderSetupWizard();
   });
 }
@@ -1506,7 +1532,7 @@ if (setupWizardNext) {
     if (!validateSetupWizardStep(setupWizardIndex)) return;
     const maxStep = Math.max(0, getSetupWizardSteps().length - 1);
     setupWizardIndex = Math.min(maxStep, setupWizardIndex + 1);
-    setSetupWizardNotice("These details are required to unlock the workspace.");
+    setSetupWizardNotice("These details are required to unlock IMDAA Studio.");
     renderSetupWizard();
   });
 }
@@ -1525,7 +1551,7 @@ if (setupWizardSubmit) {
         showToast: true,
       });
       if (isProfileComplete(savedProfile || userProfile)) {
-        setSetupWizardNotice("Setup complete. Your workspace is unlocked.", "success");
+        setSetupWizardNotice("Setup complete. IMDAA Studio is unlocked.", "success");
         closeSetupWizard();
       } else {
         ensureResearchProfileSetup();
@@ -1611,7 +1637,10 @@ async function connectSocket(id) {
   });
 
   localSocket.on("job_removed", evt => {
-    if (evt?.id) removeJobFromStore(evt.id);
+    if (evt?.id) {
+      removeJobFromStore(evt.id);
+      refreshJobs({ quiet: true });
+    }
   });
 
   localSocket.on("peek_result", evt => {
@@ -2041,10 +2070,12 @@ function updateTrackBanner(jobsData) {
 
 // ── Quota Bar ─────────────────────────────────────────────────────────────
 const QUOTA_LIMIT = 10 * 1024 * 1024 * 1024; // 10 GB
+let storageQuotaLimit = QUOTA_LIMIT;
 
 function updateQuotaBar(totalBytes) {
-  const pct = Math.min(100, (totalBytes / QUOTA_LIMIT) * 100);
-  const label = `${fmtSize(totalBytes)} / 10 GB`;
+  const limit = storageQuotaLimit > 0 ? storageQuotaLimit : QUOTA_LIMIT;
+  const pct = limit > 0 ? Math.min(100, (totalBytes / limit) * 100) : 0;
+  const label = `${fmtSize(totalBytes)} / ${fmtSize(limit)}`;
 
   if (quotaBar) { quotaBar.style.width = `${pct}%`; }
   if (quotaText) { quotaText.textContent = label; }
@@ -2072,19 +2103,28 @@ function calculateQuotaBytes(jobMap) {
   return totalBytes;
 }
 
+function calculateQuotaBytesFromInventory(files) {
+  if (!Array.isArray(files)) return 0;
+  return files.reduce((total, file) => total + (file.size || 0), 0);
+}
+
+function getEffectiveQuotaBytes() {
+  return storageQuotaUsed || calculateQuotaBytesFromInventory(fileInventory) || calculateQuotaBytes(dashboardJobs);
+}
+
 // ── Dashboard (Requests Page) ─────────────────────────────────────────────
 function renderDashboard(jobsData) {
   if (!jobsData || Object.keys(jobsData).length === 0) {
     if (reqEmpty) reqEmpty.style.display = "block";
     if (globalJobFeed) globalJobFeed.innerHTML = "";
-    updateQuotaBar(0);
+    updateQuotaBar(getEffectiveQuotaBytes());
     return;
   }
   if (reqEmpty) reqEmpty.style.display = "none";
 
   const jobs = Object.entries(jobsData).sort((a, b) => (b[1].updatedAt || b[1].timestamp || 0) - (a[1].updatedAt || a[1].timestamp || 0));
 
-  updateQuotaBar(calculateQuotaBytes(jobsData));
+  updateQuotaBar(getEffectiveQuotaBytes());
 
   if (!globalJobFeed) return;
 
@@ -2210,6 +2250,7 @@ window.deleteJob = async (id) => {
       const res = await apiFetch(`/api/job/${id}`, { method: "DELETE" });
       if (!res.ok) throw new Error((await res.json()).error || "Delete failed.");
       removeJobFromStore(id);
+      await refreshJobs({ quiet: true });
       toast("Job deleted.", "info");
     } catch (err) {
       toast(err.message, "error");
@@ -2233,16 +2274,186 @@ window.downloadJob = async (id) => {
 };
 
 // ── File Manager (Files Page) ─────────────────────────────────────────────
-let fmCurrentTab = "uploaded";
+function getRootDashboardJob(job) {
+  let currentJob = job || null;
+  const seen = new Set();
 
-if (fmTabProcessed) fmTabProcessed.addEventListener("click", () => setFmTab("processed"));
-if (fmTabUploaded) fmTabUploaded.addEventListener("click", () => setFmTab("uploaded"));
+  while (currentJob?.sourceJobId && dashboardJobs[currentJob.sourceJobId] && !seen.has(currentJob.sourceJobId)) {
+    seen.add(currentJob.sourceJobId);
+    currentJob = dashboardJobs[currentJob.sourceJobId];
+  }
 
-function setFmTab(tab) {
-  fmCurrentTab = tab;
-  if (fmTabProcessed) fmTabProcessed.classList.toggle("active", tab === "processed");
-  if (fmTabUploaded) fmTabUploaded.classList.toggle("active", tab === "uploaded");
-  renderFileManager();
+  return currentJob || job || null;
+}
+
+function buildUnitSourceContextFromInventory(file) {
+  if (!file) return null;
+
+  if (file.bucket === "corrected") {
+    const meta = file.correctionMeta || {};
+    return {
+      sourceBucket: "corrected",
+      sourceStorageName: file.storageName || "",
+      sourceDisplayName: file.outputFilename || file.storageName || "Data.csv",
+      sourceJobId: file.relatedJobId || "",
+      sourceArchiveName: meta.sourceArchiveName || file.archiveFilename || "",
+      sourceArchiveStorageName: meta.sourceArchiveStorageName || file.archiveStorageName || "",
+      parentProcessedStorageName: meta.parentProcessedStorageName || meta.sourceStorageName || "",
+    };
+  }
+
+  return {
+    sourceBucket: "processed",
+    sourceStorageName: file.storageName || "",
+    sourceDisplayName: file.outputFilename || file.storageName || "Data.csv",
+    sourceJobId: file.relatedJobId || "",
+    sourceArchiveName: file.archiveFilename || file.sourceFilename || "",
+    sourceArchiveStorageName: file.archiveStorageName || "",
+    parentProcessedStorageName: "",
+  };
+}
+
+function buildFileManagerHierarchy() {
+  const files = getFileInventoryList();
+  const groups = new Map();
+  const processedNodes = new Map();
+
+  const ensureArchiveGroup = (key, seed = {}) => {
+    if (!groups.has(key)) {
+      groups.set(key, {
+        key,
+        title: seed.title || "Standalone CSV Source",
+        archiveFilename: seed.archiveFilename || seed.title || "Standalone CSV Source",
+        archiveStorageName: seed.archiveStorageName || null,
+        uploadItem: seed.uploadItem || null,
+        processed: [],
+        orphanCorrections: [],
+        processedMap: new Map(),
+        orphanMap: new Map(),
+        standaloneType: seed.standaloneType || null,
+        updatedAt: seed.updatedAt || 0,
+      });
+    }
+    return groups.get(key);
+  };
+
+  const ensureCorrectionGroup = (collection, map, file) => {
+    const meta = file.correctionMeta || {};
+    const key = file.relatedJobId || file.runId || file.id;
+    const aggregationSummary = Array.isArray(meta.aggregations)
+      ? meta.aggregations
+        .map((agg) => `${agg.temporal}: ${Array.isArray(agg.types) ? agg.types.join(", ") : ""}`)
+        .filter(Boolean)
+        .join(" • ")
+      : "";
+
+    if (!map.has(key)) {
+      map.set(key, {
+        key,
+        title: `${meta.variableHeader || "Corrected Output"} -> ${meta.moduleLabel || meta.moduleId || "Correction"}`,
+        detail: [
+          meta.frequency ? `Source: ${meta.frequency}` : "",
+          aggregationSummary,
+        ].filter(Boolean).join(" • "),
+        files: [],
+        updatedAt: 0,
+      });
+      collection.push(map.get(key));
+    }
+
+    const group = map.get(key);
+    group.files.push(file);
+    group.updatedAt = Math.max(group.updatedAt || 0, file.updatedAt || file.timestamp || 0);
+  };
+
+  files.filter((file) => file.bucket === "uploads").forEach((upload) => {
+    const group = ensureArchiveGroup(`archive:${upload.storageName}`, {
+      title: upload.filename || upload.storageName || "Uploaded Archive.zip",
+      archiveFilename: upload.filename || upload.storageName || "Uploaded Archive.zip",
+      archiveStorageName: upload.storageName || null,
+      uploadItem: upload,
+      updatedAt: upload.updatedAt || upload.timestamp || 0,
+    });
+    group.uploadItem = upload;
+    group.updatedAt = Math.max(group.updatedAt || 0, upload.updatedAt || upload.timestamp || 0);
+  });
+
+  files.filter((file) => file.bucket === "processed").forEach((file) => {
+    const relatedJob = file.relatedJobId ? dashboardJobs[file.relatedJobId] : null;
+    const rootJob = getRootDashboardJob(relatedJob);
+    const archiveStorageName = file.archiveStorageName || rootJob?.uploadName || null;
+    const archiveTitle = file.archiveFilename || rootJob?.filename || file.sourceFilename || file.outputFilename || "Standalone CSV Source";
+    const groupKey = archiveStorageName ? `archive:${archiveStorageName}` : `standalone:${file.storageName}`;
+    const group = ensureArchiveGroup(groupKey, {
+      title: archiveTitle,
+      archiveFilename: archiveTitle,
+      archiveStorageName,
+      standaloneType: archiveStorageName ? null : "processed",
+      updatedAt: file.updatedAt || file.timestamp || 0,
+    });
+
+    const node = {
+      key: file.storageName,
+      file,
+      corrections: [],
+      correctionMap: new Map(),
+      updatedAt: file.updatedAt || file.timestamp || 0,
+    };
+
+    group.processed.push(node);
+    group.processedMap.set(file.storageName, node);
+    processedNodes.set(file.storageName, node);
+    group.updatedAt = Math.max(group.updatedAt || 0, node.updatedAt || 0);
+  });
+
+  files.filter((file) => file.bucket === "corrected").forEach((file) => {
+    const meta = file.correctionMeta || {};
+    const processedKey = meta.parentProcessedStorageName || (meta.sourceBucket === "processed" ? meta.sourceStorageName : "");
+    const processedNode = processedKey ? processedNodes.get(processedKey) : null;
+
+    if (processedNode) {
+      ensureCorrectionGroup(processedNode.corrections, processedNode.correctionMap, file);
+      processedNode.updatedAt = Math.max(processedNode.updatedAt || 0, file.updatedAt || file.timestamp || 0);
+      return;
+    }
+
+    const archiveStorageName = meta.sourceArchiveStorageName || file.archiveStorageName || null;
+    const fallbackTitle = meta.sourceArchiveName || meta.sourceDisplayName || file.archiveFilename || file.outputFilename || "Standalone Corrections";
+    const groupKey = archiveStorageName ? `archive:${archiveStorageName}` : `orphan:${file.relatedJobId || file.id}`;
+    const group = ensureArchiveGroup(groupKey, {
+      title: fallbackTitle,
+      archiveFilename: fallbackTitle,
+      archiveStorageName,
+      standaloneType: archiveStorageName ? null : "corrected",
+      updatedAt: file.updatedAt || file.timestamp || 0,
+    });
+
+    ensureCorrectionGroup(group.orphanCorrections, group.orphanMap, file);
+    group.updatedAt = Math.max(group.updatedAt || 0, file.updatedAt || file.timestamp || 0);
+  });
+
+  return [...groups.values()]
+    .map((group) => ({
+      ...group,
+      processed: group.processed
+        .map((node) => ({
+          ...node,
+          corrections: [...node.corrections]
+            .map((correction) => ({
+              ...correction,
+              files: [...correction.files].sort((a, b) => (b.updatedAt || b.timestamp || 0) - (a.updatedAt || a.timestamp || 0)),
+            }))
+            .sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0)),
+        }))
+        .sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0)),
+      orphanCorrections: [...group.orphanCorrections]
+        .map((correction) => ({
+          ...correction,
+          files: [...correction.files].sort((a, b) => (b.updatedAt || b.timestamp || 0) - (a.updatedAt || a.timestamp || 0)),
+        }))
+        .sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0)),
+    }))
+    .sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0));
 }
 
 async function loadFileManager() {
@@ -2254,54 +2465,166 @@ async function loadFileManager() {
 function renderFileManager() {
   if (!fmFileGrid) return;
 
-  const files = getJobList();
-  updateQuotaBar(calculateQuotaBytes(dashboardJobs));
+  const archiveGroups = buildFileManagerHierarchy();
+  updateQuotaBar(getEffectiveQuotaBytes());
 
-  const filtered = fmCurrentTab === "processed"
-    ? files.filter(f => f.hasCsv && f.status === "done")
-    : files.filter(f => !f.sourceJobId && (f.hasZip || ["uploaded", "peeking", "peeked", "converting", "error", "cancelled"].includes(f.status)));
-
-  if (filtered.length === 0) {
+  if (!archiveGroups.length) {
     fmFileGrid.innerHTML = "";
     if (fmEmpty) fmEmpty.classList.remove("hidden");
     return;
   }
   if (fmEmpty) fmEmpty.classList.add("hidden");
 
-  fmFileGrid.innerHTML = filtered.map(f => {
-    const size = fmCurrentTab === "processed"
-      ? f.csvSize
-      : (f.hasZip ? f.zipSize : f.csvSize);
-    const icon = f.status === 'done'
-      ? '📊'
-      : f.status === 'converting'
-        ? '⚙️'
-        : f.status === 'peeking'
-          ? '🔍'
-          : f.status === 'error'
-            ? '⚠️'
-            : '📦';
-    const dateStr = new Date(f.updatedAt || f.timestamp).toLocaleDateString([], { month: 'short', day: 'numeric', year: 'numeric' });
-    const statusBadge = f.status === 'done' ? 'badge-green' : f.status === 'converting' || f.status === 'peeking' ? 'badge-blue' : f.status === 'error' ? 'badge-red' : f.status === 'cancelled' ? 'badge-red' : 'badge-orange';
+  const renderBadge = (label, tone = "") => `<span class="badge ${tone}">${escapeHtml(label)}</span>`;
+  const renderStatusBadge = (file) => {
+    const tone = file.status === "done"
+      ? "badge-green"
+      : file.status === "converting" || file.status === "peeking"
+        ? "badge-blue"
+        : file.status === "error" || file.status === "cancelled"
+          ? "badge-red"
+          : "badge-orange";
+    return renderBadge((file.status || "unknown").toUpperCase(), tone);
+  };
+  const renderArchiveActions = (uploadItem) => {
+    if (!uploadItem) return "";
+    return `
+      <div class="fm-row-actions">
+        ${uploadItem.downloadUrl ? `<button class="btn-icon" title="Download ZIP" onclick="downloadInventoryFile('${uploadItem.id}')" style="color: var(--success);">💾</button>` : ""}
+        <button class="btn-icon cancel" title="Delete archive" onclick="deleteFileFromManager('${uploadItem.id}')">🗑️</button>
+      </div>
+    `;
+  };
+  const renderCsvActions = (file) => `
+    <div class="fm-row-actions">
+      <button class="btn-icon" title="Load in Unit Converter" onclick="loadInventoryFileInUnits('${file.id}')">🌡️</button>
+      ${file.previewUrl ? `<button class="btn-icon" title="Preview CSV" onclick="previewInventoryFileCsv('${file.id}')" style="color: var(--cyan);">👁️</button>` : ""}
+      ${file.downloadUrl ? `<button class="btn-icon" title="Download CSV" onclick="downloadInventoryFile('${file.id}')" style="color: var(--success);">💾</button>` : ""}
+      <button class="btn-icon cancel" title="Delete CSV" onclick="deleteFileFromManager('${file.id}')">🗑️</button>
+    </div>
+  `;
+  const renderProcessedNode = (node) => {
+    const file = node.file;
+    const correctedCount = node.corrections.reduce((total, correction) => total + correction.files.length, 0);
+    return `
+      <div class="fm-branch-block">
+        <div class="fm-branch-label">Processed CSV</div>
+        <div class="fm-row-card">
+          <div class="fm-row-main">
+            <div class="fm-row-icon">📊</div>
+            <div class="fm-row-copy">
+              <div class="fm-row-title">${escapeHtml(file.outputFilename || file.storageName || "Processed.csv")}</div>
+              <div class="fm-row-meta">
+                ${fmtSize(file.size || file.csvSize || 0)} · ${new Date(file.updatedAt || file.timestamp).toLocaleDateString()} ·
+                ${renderBadge("PROCESSED")}
+                ${renderStatusBadge(file)}
+                ${correctedCount ? renderBadge(`${correctedCount} corrected`) : ""}
+              </div>
+            </div>
+          </div>
+          ${renderCsvActions(file)}
+        </div>
+        ${node.corrections.length ? `
+          <div class="fm-correction-stack">
+            ${node.corrections.map((correction) => `
+              <div class="fm-correction-group">
+                <div class="fm-correction-head">
+                  <div>
+                    <div class="fm-correction-title">${escapeHtml(correction.title)}</div>
+                    ${correction.detail ? `<div class="fm-correction-detail">${escapeHtml(correction.detail)}</div>` : ""}
+                  </div>
+                </div>
+                <div class="fm-correction-files">
+                  ${correction.files.map((file) => `
+                    <div class="fm-row-card fm-row-card-compact">
+                      <div class="fm-row-main">
+                        <div class="fm-row-icon">🧪</div>
+                        <div class="fm-row-copy">
+                          <div class="fm-row-title">${escapeHtml(file.outputFilename || file.storageName || "Corrected.csv")}</div>
+                          <div class="fm-row-meta">
+                            ${fmtSize(file.size || file.csvSize || 0)} · ${new Date(file.updatedAt || file.timestamp).toLocaleDateString()} ·
+                            ${renderBadge("CORRECTED")}
+                          </div>
+                        </div>
+                      </div>
+                      ${renderCsvActions(file)}
+                    </div>
+                  `).join("")}
+                </div>
+              </div>
+            `).join("")}
+          </div>
+        ` : `<div class="fm-branch-note">No correction outputs stored for this processed CSV yet.</div>`}
+      </div>
+    `;
+  };
+
+  fmFileGrid.innerHTML = archiveGroups.map((group) => {
+    const processedCount = group.processed.length;
+    const correctedCount = group.processed.reduce((total, node) => total + node.corrections.reduce((sum, correction) => sum + correction.files.length, 0), 0)
+      + group.orphanCorrections.reduce((total, correction) => total + correction.files.length, 0);
+    const uploadItem = group.uploadItem;
+    const archiveMeta = [
+      uploadItem ? fmtSize(uploadItem.size || uploadItem.zipSize || 0) : "",
+      renderBadge(uploadItem ? "ARCHIVE" : group.standaloneType === "processed" ? "STANDALONE CSV" : "STANDALONE CORRECTIONS"),
+      uploadItem ? renderStatusBadge(uploadItem) : "",
+      processedCount ? renderBadge(`${processedCount} processed`) : "",
+      correctedCount ? renderBadge(`${correctedCount} corrected`) : "",
+    ].filter(Boolean).join(" ");
 
     return `
-        <div class="file-card">
-            <div class="fc-icon">${icon}</div>
-            <div class="fc-meta">
-                <div class="fc-name">${fmCurrentTab === "processed" ? getJobDisplayName(f, "processed") : (f.filename || "Untitled.zip")}</div>
-                <div class="fc-detail">
-                    ${fmtSize(size)} · ${dateStr} · 
-                    <span class="badge ${statusBadge}">${(f.status || 'unknown').toUpperCase()}</span>
-                    ${f.status === 'converting' ? ` · ${f.percent || 0}%` : ''}
-                </div>
+      <section class="fm-archive-card">
+        <div class="fm-archive-head">
+          <div class="fm-archive-main">
+            <div class="fm-archive-icon">${uploadItem ? "📦" : "🗂️"}</div>
+            <div class="fm-archive-copy">
+              <div class="fm-archive-title">${escapeHtml(group.title)}</div>
+              <div class="fm-archive-meta">${archiveMeta}</div>
             </div>
-            <div class="fc-actions">
-                ${f.status === 'done' && f.hasCsv ? `<button class="btn-icon" title="Load in Unit Converter" onclick="loadFileInUnits('${f.id}', '${f.outputFilename || defaultOutputName(f.filename)}')">🌡️</button>` : ''}
-                ${f.status === 'done' && f.hasCsv ? `<button class="btn-icon" title="Preview CSV" onclick="previewJobCsv('${f.id}')" style="color: var(--cyan);">👁️</button>` : ''}
-                ${f.status === 'done' && f.hasCsv ? `<button class="btn-icon" title="Download CSV" onclick="downloadJob('${f.id}')" style="color: var(--success);">💾</button>` : ''}
-                <button class="btn-icon cancel" title="Delete" onclick="deleteFileFromManager('${f.id}')">🗑️</button>
+          </div>
+          ${renderArchiveActions(uploadItem)}
+        </div>
+        <div class="fm-archive-body">
+          ${group.processed.length
+            ? group.processed.map(renderProcessedNode).join("")
+            : `<div class="fm-branch-note">No processed CSV has been stored under this archive yet.</div>`}
+          ${group.orphanCorrections.length ? `
+            <div class="fm-branch-block">
+              <div class="fm-branch-label">Corrections</div>
+              <div class="fm-correction-stack">
+                ${group.orphanCorrections.map((correction) => `
+                  <div class="fm-correction-group">
+                    <div class="fm-correction-head">
+                      <div>
+                        <div class="fm-correction-title">${escapeHtml(correction.title)}</div>
+                        ${correction.detail ? `<div class="fm-correction-detail">${escapeHtml(correction.detail)}</div>` : ""}
+                      </div>
+                    </div>
+                    <div class="fm-correction-files">
+                      ${correction.files.map((file) => `
+                        <div class="fm-row-card fm-row-card-compact">
+                          <div class="fm-row-main">
+                            <div class="fm-row-icon">🧪</div>
+                            <div class="fm-row-copy">
+                              <div class="fm-row-title">${escapeHtml(file.outputFilename || file.storageName || "Corrected.csv")}</div>
+                              <div class="fm-row-meta">
+                                ${fmtSize(file.size || file.csvSize || 0)} · ${new Date(file.updatedAt || file.timestamp).toLocaleDateString()} ·
+                                ${renderBadge("CORRECTED")}
+                              </div>
+                            </div>
+                          </div>
+                          ${renderCsvActions(file)}
+                        </div>
+                      `).join("")}
+                    </div>
+                  </div>
+                `).join("")}
+              </div>
             </div>
-        </div>`;
+          ` : ""}
+        </div>
+      </section>
+    `;
   }).join("");
 }
 
@@ -2327,25 +2650,60 @@ window.showConfirm = (msg, onYes) => {
 window.deleteFileFromManager = (id) => {
   showConfirm("Are you sure you want to delete this file permanently from the server?", async () => {
     try {
-      const res = await apiFetch(`/api/job/${id}`, { method: "DELETE" });
+      const file = getFileInventoryItem(id);
+      if (!file?.deleteUrl) throw new Error("File action is no longer available. Refresh and try again.");
+      const res = await apiFetch(file.deleteUrl, { method: "DELETE" });
       if (!res.ok) throw new Error((await res.json()).error || "Delete failed.");
-      removeJobFromStore(id);
+      await refreshJobs({ quiet: true });
       toast("File deleted.", "info");
-      setTimeout(loadFileManager, 300);
     } catch (err) {
       toast(err.message, "error");
     }
   });
 };
 
-window.loadFileInUnits = (id, filename) => {
-  // Navigate to Unit Converter and trigger file load from server
-  navigateTo("pageCorrections", "/corrections");
-  toast(`Loading ${filename} into Unit Converter...`, "info");
+window.downloadInventoryFile = async (id) => {
+  const file = getFileInventoryItem(id);
+  if (!file?.downloadUrl) return;
 
-  // Trigger the "Load from My Requests" logic in unit-converter.js
-  if (typeof window.loadRemoteCsvForUnits === "function") {
-    window.loadRemoteCsvForUnits(id, filename);
+  const fallbackName = file.outputFilename || file.filename || file.storageName || "download.bin";
+  try {
+    const savedName = await fetchAndSaveFile(file.downloadUrl, fallbackName);
+    toast(`Download started: ${savedName}`, "success");
+  } catch (err) {
+    if (err?.name !== "AbortError") {
+      toast(err.message, "error");
+    }
+  }
+};
+
+window.previewInventoryFileCsv = async (id) => {
+  const file = getFileInventoryItem(id);
+  if (!file?.previewUrl) return;
+
+  const previewName = file.outputFilename || file.storageName || "Preview.csv";
+  try {
+    await previewCsvFromApi(file.previewUrl, previewName, file.kind === "corrected" ? "CORRECTED_PREVIEW" : "CSV_PREVIEW");
+  } catch (err) {
+    toast(err.message, "error");
+  }
+};
+
+window.loadInventoryFileInUnits = (id) => {
+  const file = getFileInventoryItem(id);
+  if (!file?.downloadUrl) return;
+
+  navigateTo("pageCorrections", "/corrections");
+  const targetName = file.outputFilename || file.storageName || "Data.csv";
+  toast(`Loading ${targetName} into Unit Converter...`, "info");
+
+  if (typeof window.loadCsvFromUrlForUnits === "function") {
+    window.loadCsvFromUrlForUnits(file.downloadUrl, targetName, buildUnitSourceContextFromInventory(file));
+    return;
+  }
+
+  if (file.relatedJobId && typeof window.loadRemoteCsvForUnits === "function") {
+    window.loadRemoteCsvForUnits(file.relatedJobId, targetName, buildUnitSourceContextFromInventory(file));
   }
 };
 
@@ -2356,6 +2714,9 @@ btnCleanup.addEventListener("click", () => {
       const res = await apiFetch(`/api/cleanup`, { method: "POST" });
       if (!res.ok) throw new Error((await res.json()).error || "Cleanup failed.");
       dashboardJobs = {};
+      fileInventory = [];
+      storageQuotaUsed = 0;
+      storageQuotaLimit = QUOTA_LIMIT;
       refreshJobViews();
       toast("Your server storage was cleared.", "success");
     } catch (err) {

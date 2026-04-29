@@ -40,10 +40,10 @@ function setAuthMode(nextIsLoginMode) {
         if (isLoginMode) authPassConfirm.value = "";
     }
 
-    authTitle.textContent = isLoginMode ? "Access AtmoNexus" : "Create Your Account";
+    authTitle.textContent = isLoginMode ? "Access IMDAA Studio" : "Create Your Account";
     authSub.textContent = isLoginMode
-        ? "Secure conversion, live tracking, and correction-ready atmospheric workflows."
-        : "Create your account first. We will guide you through the required workspace setup right after sign in.";
+        ? "IMDAA archives to processed CSV, research-ready data, and data mapping workflows."
+        : "Create your account first. We will guide you through the required IMDAA Studio setup right after sign in.";
     btnAction.textContent = isLoginMode ? "Sign In" : "Create Account";
     toggleTxt.textContent = isLoginMode ? "Need an account?" : "Already have access?";
     btnToggle.textContent = isLoginMode ? "Create Account" : "Sign In";
@@ -84,7 +84,7 @@ const handleAuth = async () => {
             }
 
             await auth.createUserWithEmailAndPassword(email, pass);
-            toast("Account created. Complete the setup wizard to unlock your workspace.", "success");
+            toast("Account created. Complete the setup wizard to unlock IMDAA Studio.", "success");
         }
     } catch (err) {
         toast(err.message, "error");

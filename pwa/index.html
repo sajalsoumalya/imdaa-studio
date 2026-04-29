@@ -4,7 +4,11 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>AtmoNexus | IMDAA Climate Workspace</title>
+  <title>IMDAA Studio | IMDAA Archives to Processed CSV and Data Mapping</title>
+  <meta name="description" content="IMDAA Studio processes IMDAA archives into structured CSV, research-ready datasets, and mapping-ready outputs with live progress tracking, previews, and correction pipelines.">
+  <meta name="keywords" content="IMDAA, NetCDF to CSV, climate data, reanalysis, meteorology, processed CSV, research-ready data, data mapping, archive processing, correction pipeline">
+  <meta name="application-name" content="IMDAA Studio">
+  <meta name="apple-mobile-web-app-title" content="IMDAA Studio">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link
@@ -20,9 +24,25 @@
       }
     })();
   </script>
-  <link rel="stylesheet" href="css/style.css?v=20260429-11">
-  <link rel="manifest" href="manifest.json">
+  <link rel="icon" type="image/svg+xml" href="icons/imdaa-studio-mark.svg">
+  <link rel="shortcut icon" type="image/svg+xml" href="icons/imdaa-studio-mark.svg">
+  <link rel="apple-touch-icon" href="icons/imdaa-studio-mark.svg">
+  <link rel="stylesheet" href="css/style.css?v=20260429-15">
+  <link rel="manifest" href="manifest.json?v=20260429-15">
   <meta name="theme-color" content="#f6f3ec">
+  <meta property="og:site_name" content="IMDAA Studio">
+  <meta property="og:type" content="website">
+  <meta property="og:title" content="IMDAA Studio | IMDAA Archives to Processed CSV and Data Mapping">
+  <meta property="og:description" content="Process IMDAA archives into structured CSV, research-ready datasets, and mapping-ready outputs with live tracking, previews, and correction pipelines.">
+  <meta property="og:image" content="/icons/imdaa-studio-social.svg">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:image:alt" content="IMDAA Studio social card showing IMDAA archive processing, processed CSV outputs, research-ready data, and data mapping workflows.">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="IMDAA Studio | IMDAA Archives to Processed CSV and Data Mapping">
+  <meta name="twitter:description" content="Process IMDAA archives into structured CSV, research-ready datasets, and mapping-ready outputs with live tracking, previews, and correction pipelines.">
+  <meta name="twitter:image" content="/icons/imdaa-studio-social.svg">
+  <meta name="twitter:image:alt" content="IMDAA Studio social card for IMDAA archive processing and data mapping.">
 
   <!-- Firebase SDKs (Compat Mode) -->
   <script src="https://www.gstatic.com/firebasejs/10.7.1/firebase-app-compat.js"></script>
@@ -43,9 +63,9 @@
           <span></span><span></span><span></span>
         </div>
         <div class="auth-brand-copy">
-          <div class="auth-kicker">IMDAA Climate Workspace</div>
-          <h2 id="authTitle" style="color: var(--fg); font-size: 1rem;">Access AtmoNexus</h2>
-          <p id="authSub" style="color: var(--fg-dim); font-size: 0.8rem;">Secure conversion, live tracking, and correction-ready atmospheric workflows.</p>
+          <div class="auth-kicker">IMDAA Archive to CSV Studio</div>
+          <h2 id="authTitle" style="color: var(--fg); font-size: 1rem;">Access IMDAA Studio</h2>
+          <p id="authSub" style="color: var(--fg-dim); font-size: 0.8rem;">IMDAA archives to processed CSV, research-ready data, and data mapping workflows.</p>
         </div>
       </div>
 
@@ -79,8 +99,8 @@
           <span></span><span></span><span></span>
         </div>
         <div class="nav-brand-copy">
-          <span class="nav-brand-title">AtmoNexus</span>
-          <span class="nav-brand-sub">IMDAA Workspace</span>
+          <span class="nav-brand-title">IMDAA Studio</span>
+          <span class="nav-brand-sub">Archives • CSV • Mapping</span>
         </div>
       </div>
       <div class="nav-links">
@@ -101,37 +121,37 @@
       <div class="card app-hero" style="margin-bottom: 24px;">
         <div class="app-hero-grid">
           <div class="app-hero-main">
-            <div class="hero-kicker">IMDAA Climate Data Workspace</div>
+            <div class="hero-kicker">IMDAA Archive to CSV Studio</div>
             <div class="hero-brand-lockup">
               <div class="brand-emblem brand-emblem-hero" aria-hidden="true">
                 <span></span><span></span><span></span>
               </div>
               <div>
-                <h1 class="hero-title">AtmoNexus</h1>
-                <p class="hero-description">Convert long-horizon IMDAA archives, track active processing jobs, and launch correction-ready CSV pipelines from one focused research workspace.</p>
+                <h1 class="hero-title">IMDAA Studio</h1>
+                <p class="hero-description">Transform IMDAA archives into processed CSV, research-ready tables, and mapping-ready data products with live tracking, correction pipelines, and reusable archive management.</p>
               </div>
             </div>
             <div class="hero-chip-row">
-              <span class="hero-chip">NetCDF to CSV</span>
-              <span class="hero-chip">Live Progress Tracking</span>
-              <span class="hero-chip">Correction Pipelines</span>
+              <span class="hero-chip">IMDAA Archive Intake</span>
+              <span class="hero-chip">Processed CSV Outputs</span>
+              <span class="hero-chip">Data Mapping Ready</span>
             </div>
-            <p id="localStatus" class="hero-status-copy">Cloud workspace ready for secure upload, live progress, and shared access.</p>
+            <p id="localStatus" class="hero-status-copy">IMDAA Studio is ready for secure archive upload, live progress, and processed CSV delivery.</p>
           </div>
 
           <div class="hero-side-panel">
             <div class="hero-panel-label">WHY RESEARCHERS USE IT</div>
             <div class="hero-panel-item">
               <div class="hero-panel-title">Archive Reuse</div>
-              <p>Pick previously uploaded ZIP archives and rerun new variants without re-uploading source data.</p>
+              <p>Pick previously uploaded IMDAA archives and rerun new processed CSV variants without re-uploading source data.</p>
             </div>
             <div class="hero-panel-item">
-              <div class="hero-panel-title">Request Visibility</div>
-              <p>Track conversion progress, files, previews, and correction outputs from a single signed-in workspace.</p>
+              <div class="hero-panel-title">Research-Ready Outputs</div>
+              <p>Track progress, processed CSV files, previews, correction outputs, and research-ready datasets from one signed-in studio.</p>
             </div>
             <div class="hero-panel-item">
-              <div class="hero-panel-title">Flexible Execution</div>
-              <p>Stay online for shared cloud sync or switch to the local engine for very large historical extractions.</p>
+              <div class="hero-panel-title">Data Mapping Flow</div>
+              <p>Move from archive conversion to mapping-friendly data preparation and downstream spatial analysis without leaving IMDAA Studio.</p>
             </div>
           </div>
         </div>
@@ -503,19 +523,18 @@
         </div>
       </div>
 
-      <!-- Tab Switcher -->
-      <div class="fm-tabs">
-        <button class="fm-tab" data-fm-tab="processed" id="fmTabProcessed">[ PROCESSED_DATA ]</button>
-        <button class="fm-tab active" data-fm-tab="uploaded" id="fmTabUploaded">[ RAW_AND_ACTIVE ]</button>
+      <div class="card" style="padding: 14px 16px; margin-bottom: 20px; background: var(--surface); border: 1px solid var(--border);">
+        <div style="font-size: 0.74rem; font-weight: 800; letter-spacing: 1px; color: var(--fg);">ARCHIVE TREE</div>
+        <div style="font-size: 0.68rem; color: var(--fg-dim); margin-top: 6px;">
+          Each source archive is shown first, then its processed CSV files, then the correction outputs stored for those CSVs.
+        </div>
       </div>
 
-      <!-- File Grid -->
       <div id="fmFileGrid" class="file-grid"></div>
 
-      <!-- Empty State -->
       <div id="fmEmpty" class="fm-empty hidden">
         <div class="fm-empty-icon">📂</div>
-        <p>No files found in this category yet.</p>
+        <p>No archive, processed CSV, or correction output is stored yet.</p>
       </div>
     </div>
 
@@ -809,7 +828,7 @@
           <div>
             <div class="hero-kicker">Profile & Workspace</div>
             <h2 id="accName">Research Profile</h2>
-            <p id="accSummary" class="workspace-summary">Set up your researcher identity, manage processing mode, and keep your atmospheric workflow context in one place.</p>
+            <p id="accSummary" class="workspace-summary">Set up your researcher identity, manage studio mode, and keep your IMDAA archive-processing context in one place.</p>
           </div>
         </div>
         <div class="workspace-hero-stats">
@@ -834,7 +853,7 @@
             <div class="step-num">👤</div>
             <div>
               <div class="step-title">Research Profile Setup</div>
-              <div class="step-sub">Keep your name, contact, and data-processing context attached to this workspace.</div>
+              <div class="step-sub">Keep your name, contact, and IMDAA data-processing context attached to this studio.</div>
             </div>
           </div>
 
@@ -879,7 +898,7 @@
               </div>
             </div>
 
-            <div id="accSaveStatus" class="profile-save-note">Complete this profile so your workspace keeps the right research context.</div>
+            <div id="accSaveStatus" class="profile-save-note">Complete this profile so IMDAA Studio keeps the right research context for your archive-processing work.</div>
 
             <div class="profile-actions">
               <button class="btn btn-primary" id="btnSaveProfile" type="submit">SAVE_PROFILE</button>
@@ -892,20 +911,20 @@
           <div class="step-label">
             <div class="step-num">⚙️</div>
             <div>
-              <div class="step-title">Workspace Controls</div>
-              <div class="step-sub">Choose where processing should run and clear files created from this website account.</div>
+              <div class="step-title">Studio Controls</div>
+              <div class="step-sub">Choose where processing should run and clear files created from this IMDAA Studio account.</div>
             </div>
           </div>
 
-          <p id="workspaceModeSummary" class="workspace-control-copy">Online mode keeps request tracking and files synced in your cloud workspace.</p>
+          <p id="workspaceModeSummary" class="workspace-control-copy">Online mode keeps request tracking and files synced in your cloud studio.</p>
 
           <div class="workspace-theme-block">
-            <div class="workspace-theme-label">WORKSPACE APPEARANCE</div>
+            <div class="workspace-theme-label">STUDIO APPEARANCE</div>
             <div class="mode-toggle account-mode-toggle">
               <button class="mode-btn active" id="themeLight">[ LIGHT ]</button>
               <button class="mode-btn" id="themeDark">[ DARK ]</button>
             </div>
-            <div id="workspaceThemeDetail" class="workspace-control-note">Light mode uses the off-white research canvas by default. Switch to dark mode for the higher-contrast terminal view.</div>
+            <div id="workspaceThemeDetail" class="workspace-control-note">Light mode uses the off-white IMDAA Studio canvas by default. Switch to dark mode for the higher-contrast terminal view.</div>
           </div>
 
           <div class="mode-toggle account-mode-toggle">
@@ -913,10 +932,10 @@
             <button class="mode-btn" id="modeOffline">[ OFFLINE ]</button>
           </div>
 
-          <div id="workspaceModeDetail" class="workspace-control-note">Switch to offline mode when you want the local engine to handle large, long-running extractions on this device.</div>
+          <div id="workspaceModeDetail" class="workspace-control-note">Switch to offline mode when you want the local engine to handle very large IMDAA archives on this device.</div>
 
-          <button class="btn btn-ghost workspace-purge-btn" id="btnCleanup" title="Clear website workspace files">PURGE_WEBSITE_FILES</button>
-          <div class="workspace-control-note">This clears uploaded ZIP archives, converted CSV files, and server-side workspace artifacts tied to your signed-in website account.</div>
+          <button class="btn btn-ghost workspace-purge-btn" id="btnCleanup" title="Clear IMDAA Studio files">PURGE_STUDIO_FILES</button>
+          <div class="workspace-control-note">This clears uploaded IMDAA archives, processed CSV files, and server-side studio artifacts tied to your signed-in account.</div>
 
           <button class="btn btn-primary" id="btnAccLogout"
             style="background:var(--error); border-color:var(--error); justify-content:center; width:100%;">SIGN_OUT</button>
@@ -927,27 +946,27 @@
         <div class="step-label">
           <div class="step-num">◎</div>
           <div>
-            <div class="step-title">About AtmoNexus</div>
-            <div class="step-sub">A research workspace for conversion, inspection, correction, and review of atmospheric data products.</div>
+            <div class="step-title">About IMDAA Studio</div>
+            <div class="step-sub">A studio for IMDAA archives, processed CSV outputs, research-ready datasets, and data mapping workflows.</div>
           </div>
         </div>
 
         <div class="about-grid">
           <div class="about-block">
             <h3>What it does</h3>
-            <p>AtmoNexus turns large IMDAA ZIP archives into structured CSV outputs, keeps request progress visible, and supports correction pipelines with previewable result files.</p>
+            <p>IMDAA Studio turns large IMDAA archives into structured processed CSV outputs, keeps request progress visible, and supports correction pipelines with previewable research-ready files.</p>
           </div>
           <div class="about-block">
             <h3>Who it is for</h3>
-            <p>Built for meteorologists, climate analysts, hydrology teams, students, planners, and researchers working with historical or operational atmospheric datasets.</p>
+            <p>Built for meteorologists, climate analysts, hydrology teams, students, planners, and researchers working with IMDAA archives and downstream mapped atmospheric datasets.</p>
           </div>
           <div class="about-block">
             <h3>Processing modes</h3>
-            <p>Use online mode for cloud-backed sync and remote access. Use offline mode when you want the local engine to process very large source archives on your own machine.</p>
+            <p>Use online mode for cloud-backed sync and remote access. Use offline mode when you want the local engine to process very large IMDAA archives on your own machine.</p>
           </div>
           <div class="about-block">
             <h3>Data stewardship</h3>
-            <p>Your workspace separates uploads, converted outputs, and correction results. The purge action removes website-entered files from your signed-in workspace when you need a clean slate.</p>
+            <p>Your studio separates uploads, processed CSV outputs, and correction results. The purge action removes website-entered files from your signed-in IMDAA Studio account when you need a clean slate.</p>
           </div>
         </div>
 
@@ -1007,7 +1026,7 @@
         <div class="setup-wizard-top">
           <div>
             <div id="setupWizardHeading" class="setup-wizard-heading">Complete your research profile</div>
-            <div id="setupWizardSub" class="setup-wizard-sub">These details are required before you can use the workspace.</div>
+            <div id="setupWizardSub" class="setup-wizard-sub">These details are required before you can use IMDAA Studio.</div>
           </div>
           <div class="setup-wizard-progress" id="setupWizardProgress">
             <span class="setup-progress-dot active">1</span>
@@ -1021,7 +1040,7 @@
             <div class="step-num">1</div>
             <div>
               <div class="step-title">Identity</div>
-              <div class="step-sub">Tell us who is using this workspace.</div>
+              <div class="step-sub">Tell us who is using IMDAA Studio.</div>
             </div>
           </div>
           <div class="profile-form-grid">
@@ -1071,7 +1090,7 @@
             <div class="step-num">3</div>
             <div>
               <div class="step-title">Purpose</div>
-              <div class="step-sub">Describe why you need data processing in this workspace.</div>
+              <div class="step-sub">Describe why you need archive processing in IMDAA Studio.</div>
             </div>
           </div>
           <div>
@@ -1081,7 +1100,7 @@
           </div>
         </div>
 
-        <div id="setupWizardNotice" class="profile-save-note" style="margin-top: 16px;">These details are required to unlock the workspace.</div>
+        <div id="setupWizardNotice" class="profile-save-note" style="margin-top: 16px;">These details are required to unlock IMDAA Studio.</div>
       </div>
       <div class="modal-actions setup-wizard-actions">
         <button class="btn btn-ghost" id="setupWizardSignOut" type="button">SIGN_OUT</button>
@@ -1095,12 +1114,12 @@
   </div>
 
   <!-- App Logic -->
-  <script src="js/firebase-config.js?v=20260429-11"></script>
-  <script src="js/auth.js?v=20260429-11"></script>
+  <script src="js/firebase-config.js?v=20260429-15"></script>
+  <script src="js/auth.js?v=20260429-15"></script>
   <script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
-  <script src="js/app.js?v=20260429-11"></script>
-  <script src="js/unit-converter.js?v=20260429-11"></script>
-  <script src="js/settings.js?v=20260429-11"></script>
+  <script src="js/app.js?v=20260429-15"></script>
+  <script src="js/unit-converter.js?v=20260429-15"></script>
+  <script src="js/settings.js?v=20260429-15"></script>
 </body>
 
 </html>

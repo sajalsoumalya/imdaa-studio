@@ -1,25 +1,31 @@
 {
-  "name": "AtmoNexus Workspace",
-  "short_name": "AtmoNexus",
-  "description": "Convert IMDAA NetCDF archives, track live progress, preview CSVs, and launch correction-ready atmospheric workflows.",
+  "name": "IMDAA Studio",
+  "short_name": "IMDAA Studio",
+  "description": "Process IMDAA archives into structured CSV, research-ready datasets, and mapping-ready outputs with live progress, previews, and correction tools.",
   "start_url": "/",
   "display": "standalone",
   "orientation": "any",
-  "background_color": "#080c12",
-  "theme_color": "#0f172a",
+  "background_color": "#f6f3ec",
+  "theme_color": "#f6f3ec",
   "lang": "en",
   "categories": ["utilities", "productivity"],
   "icons": [
     {
-      "src": "icons/icon-192.png",
-      "sizes": "192x192",
-      "type": "image/png",
+      "src": "icons/imdaa-studio-mark.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
       "purpose": "any maskable"
     },
     {
-      "src": "icons/icon-512.png",
+      "src": "icons/imdaa-studio-mark.svg",
+      "sizes": "192x192",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "icons/imdaa-studio-mark.svg",
       "sizes": "512x512",
-      "type": "image/png",
+      "type": "image/svg+xml",
       "purpose": "any maskable"
     }
   ],
@@ -29,7 +35,7 @@
       "name": "New Conversion",
       "short_name": "Convert",
       "url": "/",
-      "description": "Start a new IMDAA archive conversion in AtmoNexus"
+      "description": "Start a new IMDAA archive to processed CSV run in IMDAA Studio"
     }
   ]
 }

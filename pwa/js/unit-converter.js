@@ -36,6 +36,7 @@
     let originalCSVData = [];
     let headers = [];
     let variableConfigs = {}; // colIndex -> { currentUnit, targetUnit, correctionType }
+    let currentSourceContext = null;
 
     const CORRECTION_METHODS = {
         "none": {
@@ -185,6 +186,57 @@
         return name + ".csv";
     }
 
+    function cleanSourceText(value, maxLength = 220) {
+        return String(value || "")
+            .replace(/[\x00-\x1f\x7f]+/g, " ")
+            .replace(/\s+/g, " ")
+            .trim()
+            .slice(0, maxLength);
+    }
+
+    function buildSourceContext(rawContext = null, fallbackName = "data.csv") {
+        const source = rawContext && typeof rawContext === "object" ? rawContext : {};
+        const bucket = ["processed", "corrected", "external"].includes(source.sourceBucket)
+            ? source.sourceBucket
+            : "external";
+
+        return {
+            sourceBucket: bucket,
+            sourceStorageName: cleanSourceText(source.sourceStorageName, 220),
+            sourceDisplayName: cleanSourceText(source.sourceDisplayName || ensureCsvName(fallbackName), 220),
+            sourceJobId: cleanSourceText(source.sourceJobId, 120),
+            sourceArchiveName: cleanSourceText(source.sourceArchiveName, 220),
+            sourceArchiveStorageName: cleanSourceText(source.sourceArchiveStorageName, 220),
+            parentProcessedStorageName: cleanSourceText(source.parentProcessedStorageName, 220)
+        };
+    }
+
+    function getSourceContextFromJob(job) {
+        if (!job) return buildSourceContext(null, "data.csv");
+
+        if (job.runId) {
+            const meta = job.correctionMeta || {};
+            return buildSourceContext({
+                sourceBucket: "corrected",
+                sourceStorageName: job.outputFilename || "",
+                sourceDisplayName: job.outputFilename || job.filename || "Data.csv",
+                sourceJobId: job.id,
+                sourceArchiveName: meta.sourceArchiveName || "",
+                sourceArchiveStorageName: meta.sourceArchiveStorageName || "",
+                parentProcessedStorageName: meta.parentProcessedStorageName || meta.sourceStorageName || ""
+            }, job.outputFilename || job.filename || "Data.csv");
+        }
+
+        return buildSourceContext({
+            sourceBucket: "processed",
+            sourceStorageName: job.outputFilename || "",
+            sourceDisplayName: job.outputFilename || job.filename || "Data.csv",
+            sourceJobId: job.id,
+            sourceArchiveName: job.filename || "",
+            sourceArchiveStorageName: job.uploadName || ""
+        }, job.outputFilename || job.filename || "Data.csv");
+    }
+
     // ── Settings Sync ────────────────────────────────────────────────────────
     async function loadDynamicSettings() {
         try {
@@ -228,6 +280,33 @@
         return raw.replace(/\.zip$/i, "") + ".csv";
     }
 
+    function applyLoadedUnitCsv(text, filename, sourceContext = null) {
+        const cleanName = ensureCsvName(filename);
+        currentSourceContext = buildSourceContext(sourceContext, cleanName);
+        if (ufcName) ufcName.textContent = cleanName;
+        if (unitFileChosen) unitFileChosen.classList.remove("hidden");
+        if (unitDropZone) unitDropZone.classList.add("hidden");
+        if (btnLoadMyFiles) btnLoadMyFiles.classList.add("hidden");
+        if (unitStep1Action) unitStep1Action.classList.remove("hidden");
+
+        if (outputPrefixInput) {
+            outputPrefixInput.value = cleanName.replace(/\.csv$/i, "");
+        }
+
+        parseCSV(text);
+        if (unitWizard) unitWizard.updateUI();
+    }
+
+    async function loadCsvFromSource(downloadUrl, filename, sourceContext = null) {
+        const cleanName = ensureCsvName(filename);
+        const response = await window.apiFetch(downloadUrl);
+        if (!response.ok) {
+            throw new Error("Could not download file.");
+        }
+        const text = await response.text();
+        applyLoadedUnitCsv(text, cleanName, sourceContext);
+    }
+
     // ── Load from My Requests ───────────────────────────────────────────────
     if (btnLoadMyFiles) {
         btnLoadMyFiles.addEventListener("click", async () => {
@@ -235,7 +314,7 @@
             try {
                 const res = await window.apiFetch("/api/files");
                 const data = await res.json();
-                const doneJobs = (data.files || []).filter(j => j.status === "done" && j.hasCsv);
+                const doneJobs = (data.jobs || data.files || []).filter(j => j.status === "done" && j.hasCsv);
                 if (!doneJobs.length) return window.toast?.("No processed files found.", "info");
 
                 if (unitMyFilesList) {
@@ -255,24 +334,15 @@
                         item.addEventListener("click", async () => {
                             const jobId = item.dataset.id;
                             const fileName = ensureCsvName(item.dataset.name);
+                            const selectedJob = doneJobs.find((job) => job.id === jobId);
                             unitMyFilesList.classList.add("hidden");
                             window.toast?.(`Loading ${fileName}...`, "info");
                             try {
-                                const dres = await window.apiFetch(`/api/download/${jobId}/${encodeURIComponent(fileName)}`);
-                                if (!dres.ok) throw new Error("Could not download file.");
-                                const text = await dres.text();
-                                
-                                if (ufcName) ufcName.textContent = fileName;
-                                if (unitFileChosen) unitFileChosen.classList.remove("hidden");
-                                if (unitDropZone) unitDropZone.classList.add("hidden");
-                                if (btnLoadMyFiles) btnLoadMyFiles.classList.add("hidden");
-                                if (unitStep1Action) unitStep1Action.classList.remove("hidden");
-
-                                if (outputPrefixInput) {
-                                    outputPrefixInput.value = fileName.replace(/\.csv$/i, "");
-                                }
-
-                                parseCSV(text);
+                                await loadCsvFromSource(
+                                    `/api/download/${jobId}/${encodeURIComponent(fileName)}`,
+                                    fileName,
+                                    getSourceContextFromJob(selectedJob)
+                                );
                             } catch (e) { window.toast?.("Failed to download file", "error"); }
                         });
                     });
@@ -302,6 +372,10 @@
 
     function handleUnitFile(file) {
         if (!file.name.endsWith(".csv")) return alert("Upload a .csv file.");
+        currentSourceContext = buildSourceContext({
+            sourceBucket: "external",
+            sourceDisplayName: file.name
+        }, file.name);
         ufcName.textContent = file.name;
         unitFileChosen.classList.remove("hidden");
         unitDropZone.classList.add("hidden");
@@ -835,7 +909,9 @@
                     csvData: originalCSVData.join("\n"),
                     aggregations: aggregations.length > 0 ? aggregations : null,
                     outputPrefix: prefix,
-                    transpose: transpose
+                    transpose: transpose,
+                    variableHeader: headers[idx] || "",
+                    sourceContext: currentSourceContext
                 };
 
                 if (cfg.targetUnit) {
@@ -1056,6 +1132,7 @@ function showResultsDashboard(result) {
         originalCSVData = [];
         headers = [];
         variableConfigs = {};
+        currentSourceContext = null;
         correctionGrid.innerHTML = "";
         unitFileChosen.classList.add("hidden");
         unitDropZone.classList.remove("hidden");
@@ -1082,24 +1159,16 @@ function showResultsDashboard(result) {
         });
     }
 
-    window.loadRemoteCsvForUnits = async function (jobId, filename) {
+    window.loadRemoteCsvForUnits = async function (jobId, filename, sourceContext = null) {
         try {
             const cleanName = ensureCsvName(filename);
-            const res = await window.apiFetch(`/api/download/${jobId}/${encodeURIComponent(cleanName)}`);
-            const text = await res.text();
-            ufcName.textContent = cleanName;
-            unitFileChosen.classList.remove("hidden");
-            unitDropZone.classList.add("hidden");
-            btnLoadMyFiles.classList.add("hidden");
-            unitStep1Action.classList.remove("hidden");
+            await loadCsvFromSource(`/api/download/${jobId}/${encodeURIComponent(cleanName)}`, cleanName, sourceContext);
+        } catch (err) { window.toast?.(err.message, "error"); }
+    };
 
-            // Auto-fill prefix
-            if (outputPrefixInput) {
-                outputPrefixInput.value = cleanName.replace(/\.csv$/i, "");
-            }
-
-            parseCSV(text);
-            if (unitWizard) unitWizard.updateUI();
+    window.loadCsvFromUrlForUnits = async function (downloadUrl, filename, sourceContext = null) {
+        try {
+            await loadCsvFromSource(downloadUrl, filename, sourceContext);
         } catch (err) { window.toast?.(err.message, "error"); }
     };
 

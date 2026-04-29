@@ -1,0 +1,85 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 630" role="img" aria-labelledby="title desc">
+  <title id="title">IMDAA Studio social card</title>
+  <desc id="desc">IMDAA Studio processes IMDAA archives into structured CSV, research-ready data, and mapping-ready outputs.</desc>
+  <defs>
+    <linearGradient id="bg" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#fbf8f2"/>
+      <stop offset="58%" stop-color="#f6f2ea"/>
+      <stop offset="100%" stop-color="#efe8dc"/>
+    </linearGradient>
+    <linearGradient id="flow" x1="0%" y1="50%" x2="100%" y2="50%">
+      <stop offset="0%" stop-color="#2a7a2a"/>
+      <stop offset="48%" stop-color="#50c8c8"/>
+      <stop offset="100%" stop-color="#2a5580"/>
+    </linearGradient>
+  </defs>
+
+  <rect width="1200" height="630" fill="url(#bg)"/>
+  <rect x="44" y="44" width="1112" height="542" rx="34" fill="none" stroke="#121212" stroke-width="3" opacity="0.34"/>
+
+  <g transform="translate(92 116)">
+    <rect x="0" y="0" width="250" height="250" rx="52" fill="#fffdf7" stroke="#121212" stroke-width="10"/>
+
+    <g stroke="#121212" stroke-width="9" fill="none" stroke-linejoin="round">
+      <rect x="34" y="84" width="72" height="46" rx="9"/>
+      <rect x="48" y="70" width="72" height="46" rx="9" opacity="0.82"/>
+      <rect x="62" y="56" width="72" height="46" rx="9" opacity="0.64"/>
+    </g>
+
+    <g stroke="url(#flow)" stroke-width="11" stroke-linecap="round" stroke-linejoin="round" fill="none">
+      <path d="M122 106h52"/>
+      <path d="M156 86l32 20-32 20"/>
+    </g>
+
+    <g stroke="#121212" stroke-width="4" opacity="0.18">
+      <path d="M184 42v138"/>
+      <path d="M212 42v138"/>
+      <path d="M240 42v138"/>
+      <path d="M170 60h84"/>
+      <path d="M170 92h84"/>
+      <path d="M170 124h84"/>
+      <path d="M170 156h84"/>
+    </g>
+
+    <g fill="#121212">
+      <circle cx="184" cy="60" r="6"/>
+      <circle cx="212" cy="92" r="6"/>
+      <circle cx="240" cy="60" r="6"/>
+      <circle cx="212" cy="156" r="6"/>
+      <circle cx="240" cy="124" r="6"/>
+    </g>
+
+    <g stroke="url(#flow)" stroke-width="8" stroke-linecap="round" stroke-linejoin="round" fill="none">
+      <path d="M184 60l28 32 28-32"/>
+      <path d="M212 92v64"/>
+      <path d="M212 156l28-32"/>
+    </g>
+
+    <rect x="34" y="194" width="182" height="26" rx="13" fill="#121212"/>
+    <text x="125" y="212" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-size="11" font-weight="700" fill="#fffdf7" letter-spacing="2">IMDAA STUDIO</text>
+  </g>
+
+  <text x="390" y="154" font-family="Arial, Helvetica, sans-serif" font-size="22" font-weight="700" fill="#2a5580" letter-spacing="3.2">
+    IMDAA ARCHIVES • PROCESSED CSV • RESEARCH-READY DATA • MAPPING
+  </text>
+  <text x="390" y="258" font-family="Arial, Helvetica, sans-serif" font-size="78" font-weight="800" fill="#121212" letter-spacing="1.2">
+    IMDAA Studio
+  </text>
+  <text x="390" y="332" font-family="Arial, Helvetica, sans-serif" font-size="31" fill="#2f2b26">
+    Process large IMDAA archives into structured CSV,
+  </text>
+  <text x="390" y="376" font-family="Arial, Helvetica, sans-serif" font-size="31" fill="#2f2b26">
+    previewable research-ready outputs, and mapping-ready datasets.
+  </text>
+
+  <g transform="translate(390 438)">
+    <rect x="0" y="0" width="222" height="46" rx="23" fill="rgba(17,17,17,0.04)" stroke="rgba(17,17,17,0.12)"/>
+    <text x="111" y="29" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-size="17" font-weight="700" fill="#121212">Live Request Tracking</text>
+
+    <rect x="240" y="0" width="184" height="46" rx="23" fill="rgba(80,200,200,0.08)" stroke="rgba(42,85,128,0.24)"/>
+    <text x="332" y="29" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-size="17" font-weight="700" fill="#2a5580">CSV Preview</text>
+
+    <rect x="442" y="0" width="246" height="46" rx="23" fill="rgba(78,201,78,0.08)" stroke="rgba(42,122,42,0.24)"/>
+    <text x="565" y="29" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-size="17" font-weight="700" fill="#2a7a2a">Correction Pipelines</text>
+  </g>
+</svg>

@@ -84,6 +84,7 @@ const FIREBASE_CERTS_URL =
 
 const engineBus = new EventEmitter();
 const moduleSchemaCache = new Map();
+const activeCorrectionRuns = new Set();
 
 // ── Firebase Admin Setup ──────────────────────────────────────────────────
 let db = null;
@@ -649,30 +650,48 @@ function attachModuleSchema(metadata) {
   return aggregationSchema ? { ...metadata, aggregationSchema } : { ...metadata };
 }
 
-function buildDownloadDisposition(filename) {
-  const safeName = sanitizeOutputFilename(filename, filename);
+function sanitizeAttachmentFilename(rawName, fallback = "download.bin") {
+  const candidate = String(rawName || fallback || "download.bin")
+    .replace(/[\\/]+/g, "_")
+    .replace(/["'`<>]+/g, "_")
+    .replace(/[\x00-\x1f\x7f]+/g, "")
+    .replace(/\s+/g, " ")
+    .trim();
+  return candidate || fallback;
+}
+
+function buildAttachmentDisposition(filename, fallback = "download.bin") {
+  const safeName = sanitizeAttachmentFilename(filename, fallback);
   const asciiName = safeName.replace(/[^a-zA-Z0-9._ -]/g, "_");
   const encodedName = encodeURIComponent(safeName)
     .replace(/['()]/g, (char) => `%${char.charCodeAt(0).toString(16).toUpperCase()}`)
     .replace(/\*/g, "%2A");
+
   return {
     safeName,
     header: `attachment; filename="${asciiName.replace(/"/g, "")}"; filename*=UTF-8''${encodedName}`,
   };
 }
 
-function sendCsvDownload(res, filePath, filename) {
+function buildDownloadDisposition(filename) {
+  return buildAttachmentDisposition(
+    sanitizeOutputFilename(filename, filename),
+    "download.csv"
+  );
+}
+
+function sendFileDownload(res, filePath, filename, contentType = "application/octet-stream") {
   const stat = statIfExists(filePath);
   if (!stat) return false;
 
-  const { safeName, header } = buildDownloadDisposition(filename);
+  const { safeName, header } = buildAttachmentDisposition(filename);
   res.setHeader(
     "Access-Control-Expose-Headers",
     "Content-Disposition, X-Download-Filename, Content-Type, Content-Length"
   );
   res.setHeader("Content-Disposition", header);
   res.setHeader("X-Download-Filename", safeName);
-  res.setHeader("Content-Type", "text/csv; charset=utf-8");
+  res.setHeader("Content-Type", contentType);
   res.setHeader("Content-Length", stat.size);
   res.setHeader("Cache-Control", "no-store, no-cache, must-revalidate, max-age=0");
   res.setHeader("Pragma", "no-cache");
@@ -690,6 +709,10 @@ function sendCsvDownload(res, filePath, filename) {
   });
   stream.pipe(res);
   return true;
+}
+
+function sendCsvDownload(res, filePath, filename) {
+  return sendFileDownload(res, filePath, filename, "text/csv; charset=utf-8");
 }
 
 function getPreviewRowLimit(rawValue) {
@@ -1033,6 +1056,56 @@ function cloneArray(value) {
   return Array.isArray(value) ? [...value] : [];
 }
 
+function cloneObject(value) {
+  if (!value || typeof value !== "object") return null;
+  try {
+    return JSON.parse(JSON.stringify(value));
+  } catch {
+    return null;
+  }
+}
+
+function normalizeCorrectionMeta(rawMeta = null) {
+  if (!rawMeta || typeof rawMeta !== "object") return null;
+
+  const sourceBucket = ["processed", "corrected", "external"].includes(rawMeta.sourceBucket)
+    ? rawMeta.sourceBucket
+    : null;
+  const aggregations = Array.isArray(rawMeta.aggregations)
+    ? rawMeta.aggregations
+      .map((agg) => ({
+        temporal: cleanProfileText(agg?.temporal, 40),
+        types: Array.isArray(agg?.types)
+          ? agg.types.map((type) => cleanProfileText(type, 40)).filter(Boolean)
+          : [],
+      }))
+      .filter((agg) => agg.temporal && agg.types.length)
+    : [];
+
+  const meta = {
+    sourceBucket,
+    sourceStorageName: cleanProfileText(rawMeta.sourceStorageName, 220),
+    sourceDisplayName: cleanProfileText(rawMeta.sourceDisplayName, 220),
+    sourceJobId: cleanProfileText(rawMeta.sourceJobId, 120),
+    sourceArchiveName: cleanProfileText(rawMeta.sourceArchiveName, 220),
+    sourceArchiveStorageName: cleanProfileText(rawMeta.sourceArchiveStorageName, 220),
+    parentProcessedStorageName: cleanProfileText(rawMeta.parentProcessedStorageName, 220),
+    variableHeader: cleanProfileText(rawMeta.variableHeader, 220),
+    moduleId: cleanProfileText(rawMeta.moduleId, 120),
+    moduleLabel: cleanProfileText(rawMeta.moduleLabel, 160),
+    frequency: cleanProfileText(rawMeta.frequency, 40),
+    outputPrefix: cleanProfileText(rawMeta.outputPrefix, 120),
+    aggregations,
+  };
+
+  const hasValue = Object.values(meta).some((value) => {
+    if (Array.isArray(value)) return value.length > 0;
+    return Boolean(value);
+  });
+
+  return hasValue ? meta : null;
+}
+
 function hydratePersistedJob(jobId, persisted, user) {
   const uid = user.uid;
   const authType = user.authType;
@@ -1068,6 +1141,7 @@ function hydratePersistedJob(jobId, persisted, user) {
     sourceJobId: persisted.sourceJobId || null,
     runId: persisted.runId || null,
     files: cloneArray(persisted.files),
+    correctionMeta: normalizeCorrectionMeta(persisted.correctionMeta),
     spatialFilters: Array.isArray(persisted.spatialFilters) ? persisted.spatialFilters : [],
     distanceThreshold: persisted.distanceThreshold || 50,
   };
@@ -1158,6 +1232,7 @@ function serializeJob(jobId, jobLike) {
     sourceJobId: jobLike.sourceJobId || null,
     runId: jobLike.runId || null,
     files: cloneArray(jobLike.files),
+    correctionMeta: normalizeCorrectionMeta(jobLike.correctionMeta),
     errors: cloneArray(jobLike.errors),
     columns: cloneArray(jobLike.columns),
     variants: cloneArray(jobLike.variants),
@@ -1197,6 +1272,7 @@ async function persistJobSnapshot(jobId) {
     sourceJobId: job.sourceJobId || null,
     runId: job.runId || null,
     files: cloneArray(job.files),
+    correctionMeta: normalizeCorrectionMeta(job.correctionMeta),
   };
 
   localJobStore[job.uid] = localJobStore[job.uid] || {};
@@ -1244,22 +1320,395 @@ function emitJobRemoved(job) {
   io.to(userRoom(job.uid)).emit("job_removed", { id: job.id });
 }
 
-async function getUserStorageUsage(user) {
-  const allJobs = await listUserJobs(user);
-  let total = 0;
-  const countedUploads = new Set();
+function sortByRecent(a, b) {
+  return (b.updatedAt || b.timestamp || 0) - (a.updatedAt || a.timestamp || 0);
+}
 
-  for (const [jobId, jobLike] of Object.entries(allJobs)) {
-    const serialized = serializeJob(jobId, jobLike);
-    total += serialized.csvSize || 0;
+function getUserJobSnapshot(user, jobId, jobLike) {
+  const liveJob = jobs[jobId];
+  if (liveJob && liveJob.uid === user.uid) {
+    return liveJob;
+  }
 
-    if (serialized.uploadName && serialized.hasZip && !countedUploads.has(serialized.uploadName)) {
-      countedUploads.add(serialized.uploadName);
-      total += serialized.zipSize || 0;
+  const hydrated = hydratePersistedJob(jobId, jobLike, user);
+  jobs[jobId] = hydrated;
+  return hydrated;
+}
+
+async function loadHydratedUserJobsMap(user) {
+  const rawJobs = await listUserJobs(user);
+  const hydratedJobs = {};
+
+  for (const [jobId, jobLike] of Object.entries(rawJobs)) {
+    hydratedJobs[jobId] = getUserJobSnapshot(user, jobId, jobLike);
+  }
+
+  return hydratedJobs;
+}
+
+function listStoredDataFiles(dirPath, allowedExtensions = []) {
+  if (!dirPath || !fs.existsSync(dirPath)) return [];
+
+  const normalizedExts = allowedExtensions.map((ext) => ext.toLowerCase());
+  return fs.readdirSync(dirPath, { withFileTypes: true })
+    .filter((entry) => entry.isFile())
+    .filter((entry) => {
+      if (!normalizedExts.length) return true;
+      return normalizedExts.includes(path.extname(entry.name).toLowerCase());
+    })
+    .map((entry) => {
+      const filePath = path.join(dirPath, entry.name);
+      const stat = statIfExists(filePath);
+      return stat ? { name: entry.name, filePath, stat } : null;
+    })
+    .filter(Boolean);
+}
+
+function buildStorageFileId(bucket, filename) {
+  return `${bucket}:${Buffer.from(String(filename || ""), "utf8").toString("base64url")}`;
+}
+
+function getStorageBucketConfig(bucket) {
+  const buckets = {
+    uploads: {
+      bucket: "uploads",
+      dirKey: "uploads",
+      extensions: [".zip"],
+      kind: "upload",
+      contentType: "application/zip",
+    },
+    processed: {
+      bucket: "processed",
+      dirKey: "processed",
+      extensions: [".csv"],
+      kind: "processed",
+      contentType: "text/csv; charset=utf-8",
+    },
+    corrected: {
+      bucket: "corrected",
+      dirKey: "corrected",
+      extensions: [".csv"],
+      kind: "corrected",
+      contentType: "text/csv; charset=utf-8",
+    },
+  };
+
+  return buckets[bucket] || null;
+}
+
+function decodeStorageFilename(rawFilename) {
+  if (typeof rawFilename !== "string" || !rawFilename.trim()) return null;
+
+  let decodedName = rawFilename.trim();
+  try {
+    decodedName = decodeURIComponent(decodedName);
+  } catch {
+    decodedName = rawFilename.trim();
+  }
+
+  if (
+    decodedName !== path.basename(decodedName) ||
+    decodedName.includes("/") ||
+    decodedName.includes("\\")
+  ) {
+    return null;
+  }
+
+  return decodedName;
+}
+
+function resolveOwnedStorageFile(user, bucket, rawFilename) {
+  const bucketConfig = getStorageBucketConfig(bucket);
+  if (!bucketConfig) return null;
+
+  const filename = decodeStorageFilename(rawFilename);
+  if (!filename) return null;
+
+  const ext = path.extname(filename).toLowerCase();
+  if (bucketConfig.extensions.length && !bucketConfig.extensions.includes(ext)) {
+    return null;
+  }
+
+  const userPaths = getStoragePaths(user.uid);
+  const dirPath = userPaths?.[bucketConfig.dirKey];
+  if (!dirPath) return null;
+
+  const filePath = path.join(dirPath, filename);
+  return {
+    ...bucketConfig,
+    filename,
+    filePath,
+  };
+}
+
+function matchesUploadFile(jobId, job, storageName) {
+  return (
+    job.uploadName === storageName ||
+    path.basename(getZipPath(jobId, job) || "") === storageName
+  );
+}
+
+function matchesProcessedFile(jobId, job, storageName) {
+  if (!storageName) return false;
+  if (job.runId) return false;
+  const outputPath = getOutputPath(jobId, job);
+  return (
+    job.outputFilename === storageName ||
+    path.basename(outputPath || "") === storageName
+  );
+}
+
+function matchesCorrectedFile(jobId, job, storageName) {
+  if (!storageName) return false;
+
+  const listedFiles = Array.isArray(job.files) ? job.files : [];
+  if (listedFiles.includes(storageName)) return true;
+  if (job.outputFilename === storageName && job.runId) return true;
+
+  const resolved = job.runId
+    ? resolveCorrectionResultPath(getStoragePaths(job.uid), job.runId, storageName)
+    : null;
+
+  return Boolean(resolved?.filePath && resolved.storageLabel === "perm");
+}
+
+function getRelatedStorageJobs(bucket, storageName, hydratedJobs) {
+  const matcher = bucket === "uploads"
+    ? matchesUploadFile
+    : bucket === "corrected"
+      ? matchesCorrectedFile
+      : matchesProcessedFile;
+
+  return Object.entries(hydratedJobs)
+    .filter(([jobId, job]) => matcher(jobId, job, storageName))
+    .map(([jobId, job]) => ({ id: jobId, ...job }))
+    .sort(sortByRecent);
+}
+
+function summarizeStorageStatus(bucket, relatedJobs = []) {
+  if (bucket === "uploads") {
+    const activeJob = relatedJobs.find((job) => ["peeking", "converting"].includes(job.status));
+    if (activeJob) {
+      return {
+        status: activeJob.status,
+        percent: activeJob.percent || 0,
+        relatedJobId: activeJob.id,
+      };
+    }
+
+    const recentJob = relatedJobs[0];
+    return {
+      status: recentJob?.status === "error"
+        ? "error"
+        : recentJob?.status === "cancelled"
+          ? "cancelled"
+          : recentJob?.status === "peeked"
+            ? "peeked"
+            : "uploaded",
+      percent: recentJob?.percent || 0,
+      relatedJobId: recentJob?.id || null,
+    };
+  }
+
+  const recentJob = relatedJobs[0];
+  const status = recentJob && ["converting", "peeking"].includes(recentJob.status)
+    ? recentJob.status
+    : "done";
+
+  return {
+    status,
+    percent: status === "done" ? 100 : (recentJob?.percent || 0),
+    relatedJobId: recentJob?.id || null,
+  };
+}
+
+function resolveRootSourceJob(job, hydratedJobs = {}) {
+  let currentJob = job || null;
+  const seen = new Set();
+
+  while (currentJob?.sourceJobId && hydratedJobs[currentJob.sourceJobId] && !seen.has(currentJob.sourceJobId)) {
+    seen.add(currentJob.sourceJobId);
+    currentJob = hydratedJobs[currentJob.sourceJobId];
+  }
+
+  return currentJob || job || null;
+}
+
+function buildUserFileInventory(user, hydratedJobs = {}) {
+  const userPaths = getStoragePaths(user.uid);
+  if (!userPaths) return [];
+
+  const bucketSequence = ["uploads", "processed", "corrected"];
+  const inventory = [];
+
+  for (const bucket of bucketSequence) {
+    const bucketConfig = getStorageBucketConfig(bucket);
+    const dirPath = userPaths[bucketConfig.dirKey];
+    const storedFiles = listStoredDataFiles(dirPath, bucketConfig.extensions);
+
+    for (const entry of storedFiles) {
+      const relatedJobs = getRelatedStorageJobs(bucket, entry.name, hydratedJobs);
+      const statusSummary = summarizeStorageStatus(bucket, relatedJobs);
+      const primaryJob = relatedJobs[0] || null;
+      const rootJob = primaryJob ? resolveRootSourceJob(primaryJob, hydratedJobs) : null;
+      const correctionMeta = normalizeCorrectionMeta(primaryJob?.correctionMeta);
+      const downloadName = bucket === "uploads"
+        ? (primaryJob?.filename || entry.name)
+        : entry.name;
+      const encodedStorageName = encodeURIComponent(entry.name);
+      const encodedDownloadName = encodeURIComponent(downloadName);
+      const updatedAt = Math.max(
+        entry.stat.mtimeMs || 0,
+        primaryJob?.updatedAt || 0,
+        primaryJob?.timestamp || 0
+      );
+
+      inventory.push({
+        id: buildStorageFileId(bucket, entry.name),
+        bucket,
+        kind: bucketConfig.kind,
+        storageName: entry.name,
+        filename: bucket === "uploads"
+          ? (primaryJob?.filename || entry.name)
+          : (primaryJob?.filename || null),
+        outputFilename: bucket === "uploads" ? null : entry.name,
+        sourceFilename: primaryJob?.filename || null,
+        archiveStorageName: bucket === "uploads"
+          ? entry.name
+          : (correctionMeta?.sourceArchiveStorageName || rootJob?.uploadName || primaryJob?.uploadName || null),
+        archiveFilename: bucket === "uploads"
+          ? (primaryJob?.filename || entry.name)
+          : (correctionMeta?.sourceArchiveName || rootJob?.filename || primaryJob?.filename || null),
+        status: statusSummary.status,
+        percent: statusSummary.percent,
+        timestamp: primaryJob?.timestamp || entry.stat.mtimeMs || now(),
+        updatedAt,
+        size: entry.stat.size,
+        zipSize: bucket === "uploads" ? entry.stat.size : 0,
+        csvSize: bucket === "uploads" ? 0 : entry.stat.size,
+        totalSize: entry.stat.size,
+        hasZip: bucket === "uploads",
+        hasCsv: bucket !== "uploads",
+        runId: primaryJob?.runId || null,
+        relatedJobId: statusSummary.relatedJobId,
+        files: Array.isArray(primaryJob?.files) ? [...primaryJob.files] : [],
+        correctionMeta,
+        downloadUrl: `/api/storage/download/${bucket}/${encodedStorageName}?name=${encodedDownloadName}`,
+        previewUrl: bucket === "uploads"
+          ? null
+          : `/api/storage/preview/${bucket}/${encodedStorageName}?name=${encodedDownloadName}`,
+        deleteUrl: `/api/storage/${bucket}/${encodedStorageName}`,
+      });
     }
   }
 
-  return total;
+  return inventory.sort(sortByRecent);
+}
+
+async function buildUserDashboardPayload(user) {
+  pruneExpiredCorrectionRunDirs(user);
+  const hydratedJobs = await loadHydratedUserJobsMap(user);
+  const jobsList = Object.entries(hydratedJobs)
+    .map(([jobId, job]) => serializeJob(jobId, job))
+    .sort(sortByRecent);
+  const files = buildUserFileInventory(user, hydratedJobs);
+  const used = files.reduce((total, file) => total + (file.size || 0), 0);
+
+  return {
+    jobs: jobsList,
+    files,
+    quota: {
+      used,
+      limit: USER_STORAGE_LIMIT,
+    },
+  };
+}
+
+async function getUserStorageUsage(user) {
+  const payload = await buildUserDashboardPayload(user);
+  return payload.quota.used;
+}
+
+function pruneExpiredCorrectionRunDirs(user, maxAgeMs = 5 * 60 * 1000) {
+  const userPaths = getStoragePaths(user.uid);
+  if (!userPaths?.root || !fs.existsSync(userPaths.root)) return;
+
+  const cutoff = now() - maxAgeMs;
+  const entries = fs.readdirSync(userPaths.root, { withFileTypes: true });
+
+  for (const entry of entries) {
+    if (!entry.isDirectory() || !entry.name.startsWith("run_")) continue;
+    const runId = entry.name.slice(4);
+    if (!runId || activeCorrectionRuns.has(runId)) continue;
+
+    const runPath = path.join(userPaths.root, entry.name);
+    const stat = statIfExists(runPath);
+    if (!stat || stat.mtimeMs > cutoff) continue;
+
+    fs.rmSync(runPath, { recursive: true, force: true });
+  }
+}
+
+async function syncDeletedStorageFile(user, bucket, storageName, hydratedJobs = null) {
+  const userPaths = getStoragePaths(user.uid);
+  const jobsMap = hydratedJobs || await loadHydratedUserJobsMap(user);
+
+  for (const [jobId, job] of Object.entries(jobsMap)) {
+    if (bucket === "uploads" && matchesUploadFile(jobId, job, storageName)) {
+      const hasOutput = Boolean(statIfExists(getOutputPath(jobId, job)));
+      const hasCorrectionFiles = Array.isArray(job.files) && job.files.length > 0;
+
+      if (!hasOutput && !job.runId && !hasCorrectionFiles) {
+        await removePersistedJob(job);
+        delete jobs[jobId];
+        emitJobRemoved(job);
+        continue;
+      }
+
+      markJob(jobId, {
+        zipPath: null,
+        uploadName: null,
+        uploadSize: 0,
+      });
+      await persistJobSnapshot(jobId);
+      emitJobUpdate(jobId);
+      continue;
+    }
+
+    if (bucket === "processed" && matchesProcessedFile(jobId, job, storageName)) {
+      markJob(jobId, {
+        size: 0,
+      });
+      await persistJobSnapshot(jobId);
+      emitJobUpdate(jobId);
+      continue;
+    }
+
+    if (bucket === "corrected" && matchesCorrectedFile(jobId, job, storageName)) {
+      const remainingFiles = cloneArray(job.files).filter((name) => name !== storageName);
+      const nextOutputName = job.outputFilename === storageName
+        ? (remainingFiles[0] || null)
+        : job.outputFilename;
+
+      if (!nextOutputName && remainingFiles.length === 0) {
+        await removePersistedJob(job);
+        delete jobs[jobId];
+        emitJobRemoved(job);
+        continue;
+      }
+
+      markJob(jobId, {
+        files: remainingFiles,
+        outputFilename: nextOutputName || job.outputFilename,
+        outputPath: nextOutputName ? path.join(userPaths.corrected, nextOutputName) : null,
+        size: nextOutputName
+          ? statIfExists(path.join(userPaths.corrected, nextOutputName))?.size || 0
+          : 0,
+      });
+      await persistJobSnapshot(jobId);
+      emitJobUpdate(jobId);
+    }
+  }
 }
 
 async function shouldDeleteUpload(user, uploadName, excludingJobId) {
@@ -1708,12 +2157,13 @@ app.post("/api/reuse/:jobId", requireAuth, async (req, res) => {
 
 // ── Job inventory (used by Requests + Files tabs) ────────────────────────
 app.get(["/api/files", "/api/files/:uid", "/api/jobs"], requireAuth, async (req, res) => {
-  const allJobs = await listUserJobs(req.user);
-  const files = Object.entries(allJobs)
-    .map(([jobId, jobLike]) => serializeJob(jobId, jobLike))
-    .sort((a, b) => (b.updatedAt || b.timestamp || 0) - (a.updatedAt || a.timestamp || 0));
-
-  res.json({ files });
+  try {
+    const payload = await buildUserDashboardPayload(req.user);
+    res.json({ ok: true, ...payload });
+  } catch (err) {
+    console.error("Failed to build job inventory:", err.message);
+    res.status(500).json({ error: "Failed to load your files." });
+  }
 });
 
 // ── Trigger peek ──────────────────────────────────────────────────────────
@@ -1911,24 +2361,112 @@ app.get(["/api/preview/:jobId", "/api/preview/:jobId/:filename"], requireAuth, a
   }
 });
 
-
-// ── List all files/jobs for researcher ───────────────────────────────────
-app.get("/api/files", requireAuth, async (req, res) => {
-  try {
-    const rawJobs = await listUserJobs(req.user);
-    const files = Object.entries(rawJobs).map(([jobId, jobLike]) => {
-      const job = jobs[jobId] || hydratePersistedJob(jobId, jobLike, req.user);
-      return serializeJob(jobId, job);
-    });
-
-    // Sort by timestamp descending
-    files.sort((a, b) => (b.timestamp || 0) - (a.timestamp || 0));
-
-    res.json({ ok: true, files });
-  } catch (err) {
-    console.error("Failed to list files:", err.message);
-    res.status(500).json({ error: "Failed to load your research files." });
+// ── Storage inventory actions (used by Files tab) ────────────────────────
+app.get("/api/storage/download/:bucket/:filename", requireAuth, async (req, res) => {
+  const resolved = resolveOwnedStorageFile(req.user, req.params.bucket, req.params.filename);
+  if (!resolved) {
+    res.status(400).json({ error: "Invalid storage file." });
+    return;
   }
+
+  if (!statIfExists(resolved.filePath)) {
+    res.status(404).json({ error: "File not found." });
+    return;
+  }
+
+  const requestedName = sanitizeAttachmentFilename(req.query.name, resolved.filename);
+  const sent = sendFileDownload(
+    res,
+    resolved.filePath,
+    requestedName,
+    resolved.contentType || "application/octet-stream"
+  );
+
+  if (!sent) {
+    res.status(500).json({ error: "Download failed." });
+  }
+});
+
+app.get("/api/storage/preview/:bucket/:filename", requireAuth, async (req, res) => {
+  const resolved = resolveOwnedStorageFile(req.user, req.params.bucket, req.params.filename);
+  if (!resolved) {
+    res.status(400).json({ error: "Invalid storage file." });
+    return;
+  }
+
+  if (resolved.bucket === "uploads") {
+    res.status(400).json({ error: "Preview is only available for CSV files." });
+    return;
+  }
+
+  if (!statIfExists(resolved.filePath)) {
+    res.status(404).json({ error: "File not found." });
+    return;
+  }
+
+  const previewName = sanitizeAttachmentFilename(req.query.name, resolved.filename);
+
+  try {
+    const sent = await sendCsvPreview(
+      res,
+      resolved.filePath,
+      previewName,
+      getPreviewRowLimit(req.query.rows)
+    );
+    if (!sent) {
+      res.status(404).json({ error: "File not found." });
+    }
+  } catch (err) {
+    console.error("Storage preview failed:", err.message);
+    if (!res.headersSent) {
+      res.status(500).json({ error: "Preview failed." });
+    }
+  }
+});
+
+app.delete("/api/storage/:bucket/:filename", requireAuth, async (req, res) => {
+  const resolved = resolveOwnedStorageFile(req.user, req.params.bucket, req.params.filename);
+  if (!resolved) {
+    res.status(400).json({ error: "Invalid storage file." });
+    return;
+  }
+
+  if (!statIfExists(resolved.filePath)) {
+    res.status(404).json({ error: "File not found." });
+    return;
+  }
+
+  const hydratedJobs = await loadHydratedUserJobsMap(req.user);
+  const relatedJobs = getRelatedStorageJobs(resolved.bucket, resolved.filename, hydratedJobs);
+  if (
+    resolved.bucket === "uploads" &&
+    relatedJobs.some((job) => ["peeking", "converting"].includes(job.status))
+  ) {
+    res.status(409).json({
+      error: "This ZIP is currently in use by an active request. Cancel or finish that request first.",
+    });
+    return;
+  }
+
+  deleteIfExists(resolved.filePath);
+
+  if (resolved.bucket === "corrected") {
+    for (const job of relatedJobs) {
+      if (!job.runId) continue;
+      const tempCopy = path.join(getStoragePaths(req.user.uid).root, `run_${job.runId}`, "output", resolved.filename);
+      deleteIfExists(tempCopy);
+    }
+  }
+
+  await syncDeletedStorageFile(req.user, resolved.bucket, resolved.filename, hydratedJobs);
+
+  res.json({
+    ok: true,
+    removed: {
+      bucket: resolved.bucket,
+      filename: sanitizeAttachmentFilename(req.query.name, resolved.filename),
+    },
+  });
 });
 
 // ── Delete one job ────────────────────────────────────────────────────────
@@ -1939,6 +2477,14 @@ app.delete("/api/job/:jobId", requireAuth, async (req, res) => {
   if (!job) {
     res.status(404).json({ error: "Job not found." });
     return;
+  }
+
+  if (job.runId && Array.isArray(job.files) && job.files.length > 0) {
+    const userPaths = getStoragePaths(req.user.uid);
+    for (const fileName of job.files) {
+      deleteIfExists(path.join(userPaths.corrected, fileName));
+      deleteIfExists(path.join(userPaths.root, `run_${job.runId}`, "output", fileName));
+    }
   }
 
   if (await shouldDeleteUpload(req.user, job.uploadName, jobId)) {
@@ -1955,23 +2501,38 @@ app.delete("/api/job/:jobId", requireAuth, async (req, res) => {
 
 // ── Cleanup current user's storage ────────────────────────────────────────
 app.post("/api/cleanup", requireAuth, async (req, res) => {
-  const allJobs = await listUserJobs(req.user);
-  const removed = [];
+  const payload = await buildUserDashboardPayload(req.user);
+  const userPaths = getStoragePaths(req.user.uid);
+  let removedFiles = 0;
 
+  for (const file of payload.files) {
+    const resolved = resolveOwnedStorageFile(req.user, file.bucket, file.storageName);
+    if (!resolved) continue;
+    if (statIfExists(resolved.filePath)) {
+      deleteIfExists(resolved.filePath);
+      removedFiles += 1;
+    }
+  }
+
+  const rootEntries = fs.readdirSync(userPaths.root, { withFileTypes: true });
+  for (const entry of rootEntries) {
+    if (entry.isDirectory() && entry.name.startsWith("run_")) {
+      fs.rmSync(path.join(userPaths.root, entry.name), { recursive: true, force: true });
+    }
+  }
+
+  const allJobs = await listUserJobs(req.user);
   for (const [jobId, jobLike] of Object.entries(allJobs)) {
-    const job = jobs[jobId] || hydratePersistedJob(jobId, jobLike, req.user);
-    deleteIfExists(getZipPath(jobId, job));
-    deleteIfExists(getOutputPath(jobId, job));
+    const job = getUserJobSnapshot(req.user, jobId, jobLike);
     await removePersistedJob(job);
     delete jobs[jobId];
     emitJobRemoved(job);
-    removed.push(jobId);
   }
 
   res.json({
     ok: true,
     message: "Your storage was cleared successfully.",
-    removed: removed.length,
+    removed: removedFiles,
   });
 });
 
@@ -2260,8 +2821,21 @@ app.post("/api/admin/bootstrap-modules", identifyUser, async (req, res) => {
 });
 
 app.post("/api/corrections/apply", identifyUser, largeJson, async (req, res) => {
-  const { moduleId, csvData, frequency, unitFormula, colIdx, aggregations, outputPrefix, transpose } = req.body;
+  const {
+    moduleId,
+    csvData,
+    frequency,
+    unitFormula,
+    colIdx,
+    aggregations,
+    outputPrefix,
+    transpose,
+    sourceContext,
+    variableHeader,
+  } = req.body;
   const user = req.user;
+  let runId = null;
+  let runDir = null;
   if (!moduleId || !csvData) return res.status(400).json({ error: "Missing moduleId or csvData." });
 
   try {
@@ -2283,15 +2857,28 @@ app.post("/api/corrections/apply", identifyUser, largeJson, async (req, res) => 
     if (!fs.existsSync(modulePath)) return res.status(404).json({ error: "Correction module script not found on disk." });
 
     const userPaths = getStoragePaths(user.uid);
-    const runId = uuidv4();
-    const runDir = path.join(userPaths.root, `run_${runId}`);
+    runId = uuidv4();
+    runDir = path.join(userPaths.root, `run_${runId}`);
     const outDir = path.join(runDir, "output");
     const inCsv = path.join(runDir, "input.csv");
+    activeCorrectionRuns.add(runId);
 
     fs.mkdirSync(outDir, { recursive: true });
     fs.writeFileSync(inCsv, csvData);
 
     const prefix = outputPrefix || "Output";
+    const csvHeaderRow = String(csvData || "").split(/\r?\n/, 1)[0] || "";
+    const parsedHeaders = csvHeaderRow ? csvHeaderRow.split(",").map((value) => value.trim()) : [];
+    const derivedVariableHeader = Number.isInteger(colIdx) ? parsedHeaders[colIdx] || "" : "";
+    const correctionMeta = normalizeCorrectionMeta({
+      ...(sourceContext && typeof sourceContext === "object" ? sourceContext : {}),
+      variableHeader: variableHeader || derivedVariableHeader,
+      moduleId,
+      moduleLabel: metadata.label || moduleId,
+      frequency: frequency || "hourly",
+      outputPrefix: prefix,
+      aggregations,
+    });
 
     const args = [
       MODULE_EXEC_PY,
@@ -2323,7 +2910,7 @@ app.post("/api/corrections/apply", identifyUser, largeJson, async (req, res) => 
     proc.stdout.on("data", (data) => stdout += data.toString());
     proc.stderr.on("data", (data) => stderr += data.toString());
 
-    proc.on("close", (code) => {
+    proc.on("close", async (code) => {
       try {
         const result = JSON.parse(stdout.trim() || "{}");
         if (code !== 0 || result.error) {
@@ -2346,14 +2933,10 @@ app.post("/api/corrections/apply", identifyUser, largeJson, async (req, res) => 
           console.log(`[PIPELINE_FILE_GEN] RunId: ${runId}, File: ${f.name}`);
           console.log(`[PIPELINE_FILE_GEN] Source: ${srcPath} (Exists: ${fs.existsSync(srcPath)})`);
 
-          // Copy to permanent storage (skip if same name exists)
+          // Copy to permanent storage and replace any older file with the same name.
           if (fs.existsSync(srcPath)) {
-            if (!fs.existsSync(destPath)) {
-              fs.copyFileSync(srcPath, destPath);
-              console.log(`[PIPELINE_FILE_GEN] Copied to Perm: ${destPath}`);
-            } else {
-              console.log(`[PIPELINE_FILE_GEN] Perm copy skipped (Already exists): ${destPath}`);
-            }
+            fs.copyFileSync(srcPath, destPath);
+            console.log(`[PIPELINE_FILE_GEN] Copied to Perm: ${destPath}`);
           } else {
             console.error(`[PIPELINE_FILE_GEN] ERROR: Source file NOT FOUND on disk!`);
           }
@@ -2371,22 +2954,45 @@ app.post("/api/corrections/apply", identifyUser, largeJson, async (req, res) => 
 
         // ── PERSIST AS JOB (FOR REQUESTS TAB) ──────────────────────────────
         const jobId = `correction-${runId}`;
-        const jobLike = {
+        const primaryOutput = files[0]?.name || `IMDAA_Studio_Result_${runId.substring(0, 8)}.csv`;
+        const primaryOutputPath = path.join(correctedDir, primaryOutput);
+        const primaryStat = statIfExists(primaryOutputPath);
+        const createdAt = now();
+
+        jobs[jobId] = {
           id: jobId,
           uid: req.user.uid,
-          filename: `AtmoStream_Result_${runId.substring(0, 8)}.csv`,
-          outputFilename: files[0]?.name || `AtmoStream_Result_${runId.substring(0, 8)}.csv`,
+          authType: req.user.authType,
+          deviceId: req.user.deviceId || null,
+          filename: correctionMeta?.sourceDisplayName || `IMDAA_Studio_Result_${runId.substring(0, 8)}.csv`,
+          outputFilename: primaryOutput,
           status: "done",
-          timestamp: now(),
-          hasCsv: true,
-          csvSize: 1024 * 1024, 
           mode: MODE,
-          runId: runId,
-          files: files.map(f => f.name)
+          timestamp: createdAt,
+          updatedAt: createdAt,
+          zipPath: null,
+          uploadName: null,
+          uploadExt: null,
+          uploadSize: 0,
+          outputPath: primaryOutputPath,
+          percent: 100,
+          done: files.length,
+          total: files.length,
+          size: primaryStat?.size || 0,
+          errors: [],
+          columns: [],
+          variants: [],
+          peekRows: null,
+          diagnosticCols: [],
+          sourceJobId: null,
+          runId,
+          files: files.map((f) => f.name),
+          correctionMeta,
         };
-        markJob(jobId, jobLike);
-        persistJobSnapshot(jobId);
+        await persistJobSnapshot(jobId);
         emitJobUpdate(jobId);
+
+        fs.rmSync(runDir, { recursive: true, force: true });
 
         res.json({
           success: true,
@@ -2396,18 +3002,21 @@ app.post("/api/corrections/apply", identifyUser, largeJson, async (req, res) => 
           message: `AtmoStream Synthesis complete: ${files.length} file(s) generated.`
         });
 
-        // Auto-cleanup temp run directory after 2 hours
-        setTimeout(() => {
-          fs.rmSync(runDir, { recursive: true, force: true });
-        }, 2 * 60 * 60 * 1000);
-
       } catch (err) {
         console.error("Module result processing error:", err.message);
         if (!res.headersSent) res.status(500).json({ error: "Failed to process results.", details: err.message });
+      } finally {
+        activeCorrectionRuns.delete(runId);
       }
     });
 
   } catch (err) {
+    if (typeof runId === "string") {
+      activeCorrectionRuns.delete(runId);
+    }
+    if (runDir) {
+      fs.rmSync(runDir, { recursive: true, force: true });
+    }
     res.status(500).json({ error: "Server error during module execution.", details: err.message });
   }
 });
