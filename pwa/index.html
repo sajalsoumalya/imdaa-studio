@@ -629,12 +629,30 @@
 
               <!-- Module Selection -->
               <div style="margin-bottom: 24px; padding: 20px; background: rgba(255,255,255,0.02); border: 1px solid var(--border); border-radius: 8px;">
-                <label class="input-label" style="color: var(--yellow); letter-spacing: 1.5px;">1. SELECT CORRECTION ENGINE</label>
-                <select id="selectCorrectionModule" class="tui-input" style="width: 100%; font-size: 0.85rem; padding: 12px; margin-top: 10px;">
-                  <!-- Populated by JS -->
-                </select>
-                <div style="font-size: 0.6rem; color: var(--fg-dark); margin-top: 8px;">
-                  Choose the scientific calibration module to apply to your dataset. Different engines require different input variables.
+                <div style="display: grid; grid-template-columns: 1.5fr 1fr; gap: 16px; margin-bottom: 20px;">
+                    <div>
+                        <label class="input-label" style="color: var(--yellow); letter-spacing: 1.5px; font-size: 0.55rem;">1. SELECT CORRECTION ENGINE</label>
+                        <select id="selectCorrectionModule" class="tui-input" style="width: 100%; font-size: 0.8rem; padding: 10px; margin-top: 8px;">
+                          <!-- Populated by JS -->
+                        </select>
+                    </div>
+                    <div>
+                        <label class="input-label" style="color: var(--cyan); letter-spacing: 1.5px; font-size: 0.55rem;">SOURCE_FREQUENCY</label>
+                        <select id="selectFrequency" class="tui-input" style="width: 100%; font-size: 0.8rem; padding: 10px; margin-top: 8px;">
+                          <option value="hourly">Hourly / Sub-Daily</option>
+                          <option value="daily">Daily / 24h</option>
+                          <option value="monthly">Monthly Mean</option>
+                        </select>
+                    </div>
+                </div>
+                
+                <div style="margin-top: 10px;">
+                    <label class="input-label" style="font-size: 0.55rem; color: var(--fg-dark);">OUTPUT_FILENAME_PREFIX</label>
+                    <input type="text" id="outputPrefix" class="tui-input" placeholder="e.g. IMDAA_Correction" style="width: 100%; font-size: 0.75rem; padding: 10px; margin-top: 8px;">
+                </div>
+
+                <div style="font-size: 0.6rem; color: var(--fg-dark); margin-top: 12px; line-height: 1.4;">
+                  Choose the scientific calibration module and source frequency. The output files will be prefixed with the name provided above.
                 </div>
               </div>
 
