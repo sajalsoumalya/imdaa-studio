@@ -301,65 +301,65 @@ def peek_components(zip_paths: list[str]) -> list:
             ds    = xr.open_dataset(tmp_path)
             dvars = get_data_vars(ds)
 
-                if dvars:
-                    for iv in dvars:
-                        attrs = ds[iv].attrs
-                        ln    = attrs.get("long_name",
-                                attrs.get("standard_name", iv))
-                        u     = attrs.get("units")
-                        if not u or u == "—":
-                            u = GRIB_UNIT_FALLBACK.get(iv, "—")
-                        
-                        dims  = list(ds[iv].dims)
-                        base  = col_base_name(fv, iv)
-                        h_dim = next(
-                            (d for d in dims if d.lower() in HEIGHT_DIMS), None
-                        )
+            if dvars:
+                for iv in dvars:
+                    attrs = ds[iv].attrs
+                    ln    = attrs.get("long_name",
+                            attrs.get("standard_name", iv))
+                    u     = attrs.get("units")
+                    if not u or u == "—":
+                        u = GRIB_UNIT_FALLBACK.get(iv, "—")
+                    
+                    dims  = list(ds[iv].dims)
+                    base  = col_base_name(fv, iv)
+                    h_dim = next(
+                        (d for d in dims if d.lower() in HEIGHT_DIMS), None
+                    )
 
-                        if h_dim:
-                            h_units   = ds[h_dim].attrs.get("units", "m")
-                            h_vals    = list(ds[h_dim].values)
-                            h_labels  = []
-                            col_names = []
-                            for hv in h_vals:
-                                try:
-                                    hl = f"{int(float(hv))}{h_units}"
-                                except Exception:
-                                    hl = safe_col(str(hv))
-                                h_labels.append(hl)
-                                col_names.append(f"{base}_{hl}")
-                            rows.append({
-                                "fname_var": fv,
-                                "internal_var": iv,
-                                "long_name": ln,
-                                "units": u,
-                                "dims": dims,
-                                "height_dim": h_dim,
-                                "height_labels": h_labels,
-                                "csv_columns": col_names,
-                            })
-                        else:
-                            rows.append({
-                                "fname_var": fv,
-                                "internal_var": iv,
-                                "long_name": ln,
-                                "units": u,
-                                "dims": dims,
-                                "height_dim": None,
-                                "height_labels": [],
-                                "csv_columns": [base],
-                            })
-                else:
-                    rows.append({
-                        "fname_var": fv,
-                        "internal_var": None,
-                        "long_name": "(no gridded data vars)",
-                        "units": "—",
-                        "dims": [],
-                        "height_dim": None,
-                        "height_labels": [],
-                        "csv_columns": [],
-                    })
+                    if h_dim:
+                        h_units   = ds[h_dim].attrs.get("units", "m")
+                        h_vals    = list(ds[h_dim].values)
+                        h_labels  = []
+                        col_names = []
+                        for hv in h_vals:
+                            try:
+                                hl = f"{int(float(hv))}{h_units}"
+                            except Exception:
+                                hl = safe_col(str(hv))
+                            h_labels.append(hl)
+                            col_names.append(f"{base}_{hl}")
+                        rows.append({
+                            "fname_var": fv,
+                            "internal_var": iv,
+                            "long_name": ln,
+                            "units": u,
+                            "dims": dims,
+                            "height_dim": h_dim,
+                            "height_labels": h_labels,
+                            "csv_columns": col_names,
+                        })
+                    else:
+                        rows.append({
+                            "fname_var": fv,
+                            "internal_var": iv,
+                            "long_name": ln,
+                            "units": u,
+                            "dims": dims,
+                            "height_dim": None,
+                            "height_labels": [],
+                            "csv_columns": [base],
+                        })
+            else:
+                rows.append({
+                    "fname_var": fv,
+                    "internal_var": None,
+                    "long_name": "(no gridded data vars)",
+                    "units": "—",
+                    "dims": [],
+                    "height_dim": None,
+                    "height_labels": [],
+                    "csv_columns": [],
+                })
 
                 ds.close()
 
