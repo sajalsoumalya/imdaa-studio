@@ -732,12 +732,23 @@ body::after {
 }
 
 .btn-icon.cancel {
-  border-color: var(--red-dim);
   color: var(--red);
+  border: 1px solid rgba(224, 85, 85, 0.4);
+  background: rgba(224, 85, 85, 0.05);
+  font-size: 0.65rem;
+  padding: 4px 10px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  text-transform: uppercase;
+  font-weight: 800;
+  letter-spacing: 0.5px;
 }
 .btn-icon.cancel:hover {
-  background: rgba(224, 85, 85, 0.08);
+  background: var(--red);
+  color: #fff;
   border-color: var(--red);
+  box-shadow: 0 4px 12px rgba(224, 85, 85, 0.3);
 }
 
 /* ── Step Labels ───────────────────────────────────────────────────────── */
@@ -812,28 +823,32 @@ tr:hover td { background: var(--surface); }
 
 /* ── Progress Bar ──────────────────────────────────────────────────────── */
 .prog-bar-bg {
-  height: 8px;
-  background: var(--surface);
-  border: 1px solid var(--border);
+  height: 6px;
+  background: rgba(255,255,255,0.03);
+  border: 1px solid rgba(255,255,255,0.05);
+  border-radius: 100px;
   overflow: hidden;
+  position: relative;
 }
 
 .prog-bar-fill {
-  background: var(--green);
+  background: linear-gradient(90deg, var(--accent), var(--cyan));
   height: 100%;
-  transition: width 0.4s ease;
-  box-shadow: 0 0 6px var(--green-dim);
+  transition: width 0.4s cubic-bezier(0.4, 0, 0.2, 1);
+  box-shadow: 0 0 10px rgba(85, 153, 221, 0.3);
+  border-radius: 100px;
 }
 
-/* Block-style fill (TUI look) */
-.prog-bar-fill {
-  background: repeating-linear-gradient(
-    90deg,
-    var(--green) 0px,
-    var(--green) 6px,
-    var(--green-dim) 6px,
-    var(--green-dim) 8px
-  );
+/* Animated Pulse for Active Jobs */
+.prog-bar-fill.active {
+  background: linear-gradient(90deg, var(--accent), var(--cyan), var(--accent));
+  background-size: 200% 100%;
+  animation: bar-pulse 2s infinite linear;
+}
+
+@keyframes bar-pulse {
+  0% { background-position: 100% 0; }
+  100% { background-position: -100% 0; }
 }
 
 /* ── Mode Toggle ───────────────────────────────────────────────────────── */

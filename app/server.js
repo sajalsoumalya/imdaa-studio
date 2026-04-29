@@ -3076,6 +3076,7 @@ app.post("/api/corrections/apply", identifyUser, largeJson, async (req, res) => 
           peekRows: null,
           diagnosticCols: [],
           sourceJobId: null,
+          jobType: "correction",
           runId,
           files: files.map((f) => f.name),
           correctionMeta,

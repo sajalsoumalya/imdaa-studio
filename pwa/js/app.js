@@ -336,6 +336,9 @@ function setSuggestedOutputName(sourceName) {
 
 function getJobDisplayName(job, view = "requests") {
   if (!job) return "Untitled Job";
+  if (job.jobType === "correction") {
+    return job.correctionMeta?.moduleLabel || "Correction Pipeline";
+  }
   if (view === "processed") {
     return job.outputFilename || defaultOutputName(job.filename);
   }
@@ -2162,18 +2165,26 @@ function renderDashboard(jobsData) {
     const statusBadge = isComplete ? 'badge-green' : isActive ? 'badge-blue' : isCancelled ? 'badge-red' : isError ? 'badge-red' : 'badge-orange';
     const progressLabel = isPeeking ? 'ANALYZING' : isConverting ? 'CONVERTING' : 'UPLOADED';
 
+    const isCorrection = job.jobType === 'correction';
+    const typeLabel = isCorrection ? 'SCIENTIFIC_CORRECTION' : 'DATA_CONVERSION';
+    const typeColor = isCorrection ? 'var(--yellow)' : 'var(--cyan)';
+
     return `
-      <div class="job-item">
+      <div class="job-item" style="position: relative;">
+        <div style="position:absolute; top:12px; right:16px; font-size:0.5rem; font-weight:900; letter-spacing:1px; color:${typeColor}; opacity:0.8;">
+            [ ${typeLabel} ]
+        </div>
+
         <div class="job-meta-row">
             <div class="job-icon">${statusIcon}</div>
             <div class="job-meta" style="flex: 1;">
-              <div class="job-title">${getJobDisplayName(job, "requests")}</div>
-              ${job.outputFilename && job.filename && getJobDisplayName(job, "requests") !== job.filename ? `
-                <div style="font-size:0.68rem; color:var(--fg-dim); margin-top: 4px;">
-                  Source: ${job.filename}
-                </div>
-              ` : ""}
-              <div style="font-size:0.7rem; color:var(--text-3); font-weight: 500;">
+              <div class="job-title" style="font-size: 0.85rem;">${getJobDisplayName(job, "requests")}</div>
+              
+              <div style="font-size:0.68rem; color:var(--fg-dim); margin-top: 4px;">
+                Reference: ${isCorrection ? (job.correctionMeta?.sourceDisplayName || job.filename) : (job.filename || 'Source Archive')}
+              </div>
+              
+              <div style="font-size:0.7rem; color:var(--text-3); font-weight: 500; margin-top: 6px;">
                 <span class="badge ${statusBadge}">${(job.status || 'unknown').toUpperCase()}</span>
                 ${new Date(job.timestamp || 0).toLocaleString([], { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })}
               </div>
@@ -2181,64 +2192,81 @@ function renderDashboard(jobsData) {
         </div>
         
         ${isActive ? `
-          <div style="height: 6px; background: rgba(255,255,255,0.05); border-radius: 100px; overflow: hidden; margin: 4px 0;">
-            <div style="width: ${job.percent || 0}%; height: 100%; background: var(--accent); transition: width 0.4s ease;"></div>
+          <div class="prog-bar-bg" style="margin: 16px 0 8px 0;">
+            <div class="prog-bar-fill active" style="width: ${job.percent || 0}%;"></div>
           </div>
-          <div style="display: flex; justify-content: space-between; font-size: 0.65rem; color: var(--text-3);">
-            <span>${progressLabel}</span>
-            <span>${job.total ? `${job.percent || 0}%` : 'WORKING'}</span>
+          <div style="display: flex; justify-content: space-between; font-size: 0.65rem; font-weight: 600; color: var(--text-3); margin-bottom: 4px;">
+            <span style="letter-spacing: 0.5px;">${progressLabel}</span>
+            <span style="color: var(--fg);">${job.total ? `${job.percent || 0}%` : 'INITIALIZING'}</span>
           </div>
         ` : ''}
 
-        <div class="job-controls" style="margin-top: 10px;">
-          <button class="btn-detail-toggle" onclick="toggleJobDetails('${id}')">📋 DETAILS</button>
+        <div class="job-controls" style="margin-top: 14px; border-top: 1px solid rgba(255,255,255,0.03); padding-top: 12px;">
+          <button class="btn-detail-toggle" onclick="toggleJobDetails('${id}')" style="font-size: 0.6rem; letter-spacing: 1px;">📋 SHOW_DETAILS</button>
           
           <div style="margin-left: auto; display: flex; gap: 8px;">
             ${isActive ? `
-              <button class="btn-icon cancel" title="Cancel" onclick="controlJob('${id}', 'cancel')">✕ Cancel</button>
-            ` : ''}
-            ${isUploaded || isPeeked ? `
-              <button class="btn-icon cancel" title="Delete" onclick="deleteJob('${id}')">🗑️ Remove</button>
+              <button class="btn-icon cancel" title="Cancel Job" onclick="controlJob('${id}', 'cancel')">✕ CANCEL</button>
             ` : ''}
             ${isComplete ? `
               ${canDownload ?
-          `<button class="btn-icon" title="Preview CSV" onclick="previewJobCsv('${id}')" style="color: var(--cyan);">👁️</button>
-          <button class="btn btn-primary" style="padding: 6px 14px; font-size: 0.7rem; text-transform: none;" onclick="downloadJob('${id}')">💾 Save CSV</button>` :
+          `<button class="btn btn-primary" style="padding: 6px 14px; font-size: 0.7rem; text-transform: none;" onclick="downloadJob('${id}')">💾 Save ${isCorrection ? 'All Files' : 'CSV'}</button>` :
           `<span style="font-size:0.65rem; color:var(--text-3);">Remote Device</span>`
         }
             ` : ''}
-            ${(isComplete || isCancelled || isError) ? `
+            ${(isComplete || isCancelled || isError || isUploaded) ? `
               <button class="btn-icon cancel" title="Delete" onclick="deleteJob('${id}')">🗑️</button>
             ` : ''}
           </div>
         </div>
 
-        <div id="details-${id}" class="job-details hidden">
+        <div id="details-${id}" class="job-details hidden" style="margin-top: 12px; background: rgba(0,0,0,0.2); border-radius: 6px; padding: 12px; border: 1px solid rgba(255,255,255,0.03);">
           <div class="job-details-grid">
-            <div class="job-details-item">
-              <div class="job-details-label">SOURCE_FILE</div>
-              <div class="job-details-val">${job.filename || '—'}</div>
-            </div>
-            <div class="job-details-item">
-              <div class="job-details-label">OUTPUT_NAME</div>
-              <div class="job-details-val">${job.outputFilename || '—'}</div>
-            </div>
-            <div class="job-details-item">
-              <div class="job-details-label">VARIABLES</div>
-              <div class="job-details-val">
-                ${(job.variants || []).map(v => `<span class="variant-tag">${v}</span>`).join('') || '<span style="color:var(--fg-dark)">Global/All</span>'}
+            ${isCorrection ? `
+              <div class="job-details-item">
+                <div class="job-details-label">MODULE_ID</div>
+                <div class="job-details-val">${job.correctionMeta?.moduleId || '—'}</div>
               </div>
-            </div>
+              <div class="job-details-item">
+                <div class="job-details-label">SOURCE_FREQ</div>
+                <div class="job-details-val">${job.correctionMeta?.frequency || '—'}</div>
+              </div>
+            ` : `
+              <div class="job-details-item">
+                <div class="job-details-label">SOURCE_ARCHIVE</div>
+                <div class="job-details-val" style="word-break: break-all;">${job.filename || '—'}</div>
+              </div>
+            `}
+            
             <div class="job-details-item">
-              <div class="job-details-label">SPATIAL_FILTER</div>
-              <div class="job-details-val">
-                ${(job.spatialFilters || []).length > 0 ?
-        (job.spatialFilters || []).map(p => `<span class="coord-tag">${p.lat.toFixed(2)}, ${p.lon.toFixed(2)}</span>`).join('') :
-        '<span style="color:var(--fg-dark)">None (Global)</span>'}
-                ${(job.spatialFilters || []).length > 0 ? `<div style="margin-top:4px; font-size:0.6rem; color:var(--cyan)">Threshold: ${job.distanceThreshold || 50}km</div>` : ''}
+                <div class="job-details-label">OUTPUT_FOLDER</div>
+                <div class="job-details-val">${isCorrection ? 'corrected/' : 'outputs/'}</div>
+            </div>
+
+            <div class="job-details-item" style="grid-column: 1 / -1;">
+              <div class="job-details-label">${isCorrection ? 'MAPPED_VARIABLES' : 'EXTRACTED_VARIABLES'}</div>
+              <div class="job-details-val" style="display: flex; flex-wrap: wrap; gap: 4px; margin-top: 4px;">
+                ${(job.variants || []).map(v => `<span class="variant-tag" style="background:rgba(255,255,255,0.05); border: 1px solid rgba(255,255,255,0.1); padding: 2px 6px; border-radius: 4px; font-size:0.6rem;">${v}</span>`).join('') || '<span style="color:var(--fg-dark)">Default</span>'}
               </div>
             </div>
           </div>
+
+          ${isComplete && isCorrection && job.files?.length > 0 ? `
+            <div style="margin-top: 12px; border-top: 1px solid rgba(255,255,255,0.05); padding-top: 10px;">
+                <div class="job-details-label" style="margin-bottom: 8px;">GENERATED_OUTPUTS</div>
+                <div style="display: flex; flex-direction: column; gap: 6px;">
+                    ${job.files.map(f => `
+                        <div style="display:flex; justify-content:space-between; align-items:center; background: rgba(0,0,0,0.3); padding: 6px 10px; border-radius: 4px;">
+                            <span style="font-size:0.65rem; color:var(--fg); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 200px;">${f}</span>
+                            <div style="display: flex; gap: 8px;">
+                                <button class="btn-icon" style="color: var(--cyan); font-size: 0.7rem;" onclick="previewFileFromJob('${id}', '${f}')">👁️</button>
+                                <button class="btn-icon" style="color: var(--yellow); font-size: 0.7rem;" onclick="downloadFileFromJob('${id}', '${f}')">💾</button>
+                            </div>
+                        </div>
+                    `).join('')}
+                </div>
+            </div>
+          ` : ''}
         </div>
       </div>`;
   }).join("");
