@@ -106,9 +106,62 @@
         unitFileChosen.classList.remove("hidden");
         unitDropZone.classList.add("hidden");
         unitStep1Action.classList.remove("hidden");
-        btnLoadMyFiles.classList.add("hidden");
+        if (btnLoadMyFiles) btnLoadMyFiles.classList.add("hidden");
+        if (unitMyFilesList) unitMyFilesList.classList.add("hidden");
         
         window.toast?.("CSV Loaded. Configure mapping in next step.", "success");
+    }
+
+    if (ufcClear) {
+        ufcClear.onclick = () => resetUnitConverter();
+    }
+
+    if (btnLoadMyFiles) {
+        btnLoadMyFiles.onclick = async () => {
+            if (!unitMyFilesList) return;
+            
+            unitMyFilesList.innerHTML = `<div style="text-align:center; padding:20px; color:var(--cyan); font-size:0.6rem;">⌛ SYNCING_CLOUD_ARCHIVE...</div>`;
+            unitMyFilesList.classList.remove("hidden");
+            
+            try {
+                const res = await window.apiFetch("/api/storage/inventory");
+                const inventory = await res.json();
+                
+                // Show processed (outputs) and corrected CSVs
+                const files = (inventory || []).filter(f => f.bucket !== "uploads" && f.storageName.endsWith(".csv"));
+                
+                if (files.length === 0) {
+                    unitMyFilesList.innerHTML = `<div style="text-align:center; padding:20px; color:var(--fg-dark); font-size:0.6rem;">No processed files found.</div>`;
+                    return;
+                }
+                
+                unitMyFilesList.innerHTML = files.map(f => `
+                    <div class="card js-load-file" 
+                         data-job-id="${f.runId || ''}" 
+                         data-storage-name="${f.storageName}" 
+                         data-bucket="${f.bucket}"
+                         style="padding:12px; margin-bottom:8px; display:flex; justify-content:space-between; align-items:center; cursor:pointer; background:rgba(255,255,255,0.02); border:1px solid rgba(255,255,255,0.05);">
+                        <div style="display:flex; align-items:center; gap:10px;">
+                            <span style="font-size:1rem;">📄</span>
+                            <div>
+                                <b style="font-size:0.65rem; color:var(--fg);">${f.storageName}</b>
+                                <div style="font-size:0.5rem; color:var(--fg-dark);">${f.bucket.toUpperCase()} · ${new Date(f.timestamp).toLocaleDateString()}</div>
+                            </div>
+                        </div>
+                        <span style="color:var(--cyan); font-size:0.8rem;">📥</span>
+                    </div>
+                `).join("");
+
+                unitMyFilesList.querySelectorAll(".js-load-file").forEach(el => {
+                    el.onclick = () => {
+                        const { jobId, storageName, bucket } = el.dataset;
+                        window.loadRemoteCsvForUnits(jobId, storageName, { sourceBucket: bucket, sourceName: storageName });
+                    };
+                });
+            } catch (e) {
+                unitMyFilesList.innerHTML = `<div style="text-align:center; padding:20px; color:var(--magenta); font-size:0.6rem;">FAILED_TO_FETCH_ARCHIVE</div>`;
+            }
+        };
     }
 
     if (btnGoToConfig) {
