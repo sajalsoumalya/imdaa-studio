@@ -361,22 +361,21 @@ def peek_components(zip_paths: list[str]) -> list:
                     "csv_columns": [],
                 })
 
-                ds.close()
-
-            except Exception as exc:
-                rows.append({
-                    "fname_var": fv,
-                    "internal_var": "error",
-                    "long_name": str(exc),
-                    "units": "—",
-                    "dims": [],
-                    "height_dim": None,
-                    "height_labels": [],
-                    "csv_columns": [],
-                })
-            finally:
-                if tmp_path and os.path.exists(tmp_path):
-                    os.unlink(tmp_path)
+            ds.close()
+        except Exception as exc:
+            rows.append({
+                "fname_var": fv,
+                "internal_var": "error",
+                "long_name": str(exc),
+                "units": "—",
+                "dims": [],
+                "height_dim": None,
+                "height_labels": [],
+                "csv_columns": [],
+            })
+        finally:
+            if tmp_path and os.path.exists(tmp_path):
+                os.unlink(tmp_path)
 
     return rows
 
