@@ -78,7 +78,7 @@ const MODULE_EXEC_PY = path.join(ROOT, "python", "execute_module.py");
 const INSPECT_MODULE_PY = path.join(ROOT, "python", "inspect_module.py");
 const MODE = process.env.MODE || "online";
 const MAX_FILE_SIZE = null; // No software limit
-const USER_STORAGE_LIMIT = 500 * 1024 * 1024 * 1024; // Effectively unlimited (500GB)
+const USER_STORAGE_LIMIT = 10 * 1024 * 1024 * 1024; // 10 GB
 const ALLOW_INSECURE_LOCAL_AUTH = process.env.ALLOW_INSECURE_LOCAL_AUTH === "true";
 const FIREBASE_CERTS_URL =
   "https://www.googleapis.com/robot/v1/metadata/x509/securetoken@system.gserviceaccount.com";
