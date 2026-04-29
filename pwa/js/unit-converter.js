@@ -220,20 +220,22 @@
                     </div>
                 ` : ""}
 
-                <div style="display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 10px;">
+                <div style="display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 12px;">
                     ${correctionAggs.map(agg => (agg.types || []).map(type => {
                         const typeId = typeof type === "object" ? type.id : type;
                         const typeLabel = typeof type === "object" ? type.label : type;
                         const isDefault = typeof type === "object" ? type.default : true;
                         
                         return `
-                            <label class="tui-checkbox-label" style="display: flex; align-items: center; gap: 8px; cursor: pointer; background: rgba(255,255,255,0.03); padding: 8px; border-radius: 4px; border: 1px solid rgba(255,255,255,0.05);">
+                            <label class="tui-checkbox-label" style="display: flex; align-items: flex-start; gap: 10px; cursor: pointer; background: rgba(255,255,255,0.03); padding: 10px; border-radius: 4px; border: 1px solid rgba(255,255,255,0.05); min-height: 48px;">
                                 <input type="checkbox" class="js-agg-check" 
+                                       style="margin-top: 2px;"
                                        data-temporal="${agg.temporal}" 
                                        data-type="${typeId}" 
                                        ${isDefault ? "checked" : ""}>
-                                <span style="font-size: 0.65rem; color: var(--fg); white-space: nowrap;">
-                                    ${agg.temporal === "none" || !agg.temporal ? "" : agg.temporal.toUpperCase() + " "}${typeLabel.toUpperCase()}
+                                <span style="font-size: 0.65rem; color: var(--fg); line-height: 1.4;">
+                                    <span style="color: var(--cyan); font-weight: 800; font-size: 0.55rem; display: block; margin-bottom: 2px;">${(agg.label || agg.temporal || "").toUpperCase()}</span>
+                                    ${typeLabel.toUpperCase()}
                                 </span>
                             </label>
                         `;
