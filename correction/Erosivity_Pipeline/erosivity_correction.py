@@ -156,7 +156,7 @@ def apply_correction(
 
     # ── Prepare time series ────────────────────────────────────────────────
     df = df.copy()
-    df["time"]   = pd.to_datetime(df["time"])
+    df["time"]   = pd.to_datetime(df["time"], errors="coerce", format="mixed")
     df["loc_id"] = (
         df["lat"].round(4).astype(str) + "_" + df["lon"].round(4).astype(str)
     )

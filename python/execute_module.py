@@ -50,7 +50,7 @@ def format_baseline_output(df, target_var, transpose):
     lon_col = col_map.get("lon")
 
     if time_col:
-        formatted[time_col] = pd.to_datetime(formatted[time_col], errors="coerce")
+        formatted[time_col] = pd.to_datetime(formatted[time_col], errors="coerce", format="mixed")
 
     if not transpose:
         return formatted
@@ -69,7 +69,7 @@ def format_baseline_output(df, target_var, transpose):
     pivot = formatted.pivot_table(index=time_col, columns="loc_id", values=target_var)
     
     # Ensure index is datetime for consistent sorting/formatting if needed
-    pivot.index = pd.to_datetime(pivot.index, errors="coerce")
+    pivot.index = pd.to_datetime(pivot.index, errors="coerce", format="mixed")
     
     return pivot
 
