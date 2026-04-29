@@ -437,12 +437,10 @@
                 const file = files[btn.dataset.fileIndex];
                 if (!file.previewUrl) return;
                 try {
-                    const res = await window.apiFetch(file.previewUrl);
-                    if (!res.ok) throw new Error("Failed to load preview");
-                    const data = await res.json();
-                    if (window.showCsvPreview) {
-                        window.showCsvPreview(file.name, data.headers, data.rows);
+                    if (typeof window.previewCsvFromApi !== "function") {
+                        throw new Error("Preview is unavailable right now.");
                     }
+                    await window.previewCsvFromApi(file.previewUrl, file.name, "DATA_PREVIEW");
                 } catch (e) {
                     window.toast?.("Preview failed: " + e.message, "error");
                 }
@@ -450,9 +448,20 @@
         });
 
         resultsGrid.querySelectorAll(".js-remote-download").forEach(btn => {
-            btn.onclick = () => {
+            btn.onclick = async () => {
                 const file = files[btn.dataset.fileIndex];
-                if (file.downloadUrl) window.open(file.downloadUrl, "_blank");
+                if (!file.downloadUrl) return;
+                try {
+                    if (typeof window.fetchAndSaveFile !== "function") {
+                        throw new Error("Download is unavailable right now.");
+                    }
+                    const savedName = await window.fetchAndSaveFile(file.downloadUrl, file.name || "download.csv");
+                    window.toast?.(`Download started: ${savedName}`, "success");
+                } catch (e) {
+                    if (e?.name !== "AbortError") {
+                        window.toast?.("Download failed: " + e.message, "error");
+                    }
+                }
             };
         });
     }
