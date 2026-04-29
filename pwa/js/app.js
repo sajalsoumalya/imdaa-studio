@@ -871,6 +871,12 @@ function setThemeMetaColor(theme = currentTheme) {
 function renderThemeState() {
   if (themeLight) themeLight.classList.toggle("active", currentTheme === "light");
   if (themeDark) themeDark.classList.toggle("active", currentTheme === "dark");
+  
+  const headerThemeIcon = $("headerThemeIcon");
+  if (headerThemeIcon) {
+    headerThemeIcon.textContent = currentTheme === "light" ? "☀️" : "🌙";
+  }
+
   if (workspaceThemeDetail) {
     workspaceThemeDetail.textContent = currentTheme === "dark"
       ? "Dark mode restores the higher-contrast IMDAA Studio console view for late-night review or console-heavy sessions."
@@ -1506,6 +1512,40 @@ modeOnline.addEventListener("click", () => setMode("online"));
 modeOffline.addEventListener("click", () => setMode("offline"));
 if (themeLight) themeLight.addEventListener("click", () => applyTheme("light"));
 if (themeDark) themeDark.addEventListener("click", () => applyTheme("dark"));
+
+const btnHeaderTheme = $("btnHeaderTheme");
+if (btnHeaderTheme) {
+    btnHeaderTheme.onclick = () => {
+        applyTheme(currentTheme === "light" ? "dark" : "light");
+    };
+}
+
+const btnHeaderLogout = $("btnHeaderLogout");
+if (btnHeaderLogout) {
+    btnHeaderLogout.onclick = () => {
+        if (window.confirm("Are you sure you want to sign out of IMDAA Studio?")) {
+            const btnLogout = $("btnAccLogout");
+            if (btnLogout) btnLogout.click();
+            else {
+                // Fallback direct logout
+                firebase?.auth?.().signOut().then(() => {
+                    window.dispatchEvent(new CustomEvent("user-logout"));
+                    navigateTo("login");
+                });
+            }
+        }
+    };
+}
+
+const btnCopyCitation = $("btnCopyCitation");
+if (btnCopyCitation) {
+    btnCopyCitation.onclick = () => {
+        const text = "Chowdhury, S. (2026). IMDAA Studio: A scientific correction and conversion pipeline for NCMRWF archives. https://doi.org/10.5281/imdaa-studio.v2.0";
+        navigator.clipboard.writeText(text).then(() => {
+            window.toast?.("Citation copied to clipboard", "success");
+        });
+    };
+}
 
 if (accProfileForm) {
   accProfileForm.addEventListener("submit", async (event) => {

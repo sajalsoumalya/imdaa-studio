@@ -341,12 +341,13 @@
         try {
             const res = await window.apiFetch(`/api/corrections/theory/${moduleId}`);
             if (!res.ok) throw new Error("Theory not found.");
-            const text = await res.text();
+            const data = await res.json();
+            const content = data.theory || "No theory documentation available.";
             
             if (window.marked && typeof window.marked.parse === "function") {
-                moduleTheoryContent.innerHTML = window.marked.parse(text);
+                moduleTheoryContent.innerHTML = window.marked.parse(content);
             } else {
-                moduleTheoryContent.textContent = text;
+                moduleTheoryContent.textContent = content;
             }
         } catch (err) {
             moduleTheoryContent.innerHTML = `<div style="color:var(--magenta); font-size:0.6rem;">FAILED_TO_LOAD_THEORY: ${err.message}</div>`;

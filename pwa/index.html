@@ -857,7 +857,17 @@
 
     <!-- ── Page: Account ────────────────────────────────────────────────── -->
     <div id="pageAccount" class="page-content">
-      <div class="card workspace-hero-card">
+      <div class="card workspace-hero-card" style="position: relative;">
+        <!-- Header Actions -->
+        <div style="position: absolute; top: 16px; right: 16px; display: flex; gap: 10px;">
+          <button id="btnHeaderTheme" class="btn-icon-circle" title="Toggle Appearance">
+            <span id="headerThemeIcon">☀️</span>
+          </button>
+          <button id="btnHeaderLogout" class="btn-icon-circle" title="Sign Out" style="color: var(--red);">
+            <span>🚪</span>
+          </button>
+        </div>
+
         <div class="workspace-hero-main">
           <div class="brand-emblem brand-emblem-workspace" aria-hidden="true">
             <span></span><span></span><span></span>
@@ -865,7 +875,7 @@
           <div>
             <div class="hero-kicker">Profile & Workspace</div>
             <h2 id="accName">Research Profile</h2>
-            <p id="accSummary" class="workspace-summary">Set up your researcher identity, manage studio mode, and keep your IMDAA archive-processing context in one place.</p>
+            <p id="accSummary" class="workspace-summary">Scientific data-processing identity and studio configuration.</p>
           </div>
         </div>
         <div class="workspace-hero-stats">
@@ -878,104 +888,149 @@
             <span class="workspace-stat-value" id="accBackgroundBadge">Pending</span>
           </div>
           <div class="workspace-stat">
-            <span class="workspace-stat-label">CURRENT MODE</span>
-            <span class="workspace-stat-value" id="accModeBadge">ONLINE</span>
+            <span class="workspace-stat-label">STATUS</span>
+            <span class="workspace-stat-value" id="accModeBadge" style="color: var(--cyan);">[ ONLINE ]</span>
           </div>
         </div>
       </div>
 
       <div class="workspace-grid">
-        <div class="card workspace-profile-card">
-          <div class="step-label">
-            <div class="step-num">👤</div>
-            <div>
-              <div class="step-title">Research Profile Setup</div>
-              <div class="step-sub">Keep your name, contact, and IMDAA data-processing context attached to this studio.</div>
+        <div class="workspace-col-left">
+          <!-- Research Profile Panel (Default Expanded) -->
+          <details class="workspace-panel" open>
+            <summary class="panel-header">
+              <span class="panel-icon">👤</span>
+              <div class="panel-title-group">
+                <div class="panel-title">Research Profile Setup</div>
+                <div class="panel-sub">Manage your scientific identity and research context.</div>
+              </div>
+              <span class="panel-arrow">▼</span>
+            </summary>
+            <div class="panel-body">
+              <form id="accProfileForm" class="profile-form">
+                <div class="profile-form-grid">
+                  <div>
+                    <label class="input-label" for="accFirstName">FIRST NAME</label>
+                    <input type="text" id="accFirstName" class="tui-input" autocomplete="given-name">
+                  </div>
+                  <div>
+                    <label class="input-label" for="accLastName">LAST NAME</label>
+                    <input type="text" id="accLastName" class="tui-input" autocomplete="family-name">
+                  </div>
+                  <div>
+                    <label class="input-label" for="accProfileEmail">EMAIL ID</label>
+                    <input type="email" id="accProfileEmail" class="tui-input" autocomplete="email" disabled>
+                  </div>
+                  <div>
+                    <label class="input-label" for="accPhone">PHONE NUMBER</label>
+                    <input type="tel" id="accPhone" class="tui-input" autocomplete="tel">
+                  </div>
+                  <div>
+                    <label class="input-label" for="accBackground">USER BACKGROUND</label>
+                    <select id="accBackground" class="tui-input">
+                      <option value="">Select your background</option>
+                      <option value="Meteorology">Meteorology</option>
+                      <option value="Climate Research">Climate Research</option>
+                      <option value="Hydrology">Hydrology</option>
+                      <option value="Agriculture">Agriculture</option>
+                      <option value="Energy Analytics">Energy Analytics</option>
+                      <option value="Disaster Risk Planning">Disaster Risk Planning</option>
+                      <option value="Student or Academic">Student or Academic</option>
+                      <option value="Policy or Government">Policy or Government</option>
+                      <option value="Independent Research">Independent Research</option>
+                      <option value="Other">Other</option>
+                    </select>
+                  </div>
+                  <div class="profile-wide">
+                    <label class="input-label" for="accPurpose">PURPOSE OF DATA PROCESSING</label>
+                    <textarea id="accPurpose" class="tui-input" rows="4"
+                      placeholder="Describe the research, forecasting, or reporting goal..."></textarea>
+                  </div>
+                </div>
+                <div id="accSaveStatus" class="profile-save-note">Profile updates are synced to your cloud workspace.</div>
+                <div class="profile-actions" style="margin-top: 15px;">
+                  <button class="btn btn-primary" id="btnSaveProfile" type="submit">SAVE_CHANGES</button>
+                  <button class="btn btn-ghost" id="btnResetPassAlt" type="button" style="font-size: 0.65rem;">RESET_PASSWORD</button>
+                </div>
+              </form>
             </div>
-          </div>
+          </details>
 
-          <form id="accProfileForm" class="profile-form">
-            <div class="profile-form-grid">
-              <div>
-                <label class="input-label" for="accFirstName">FIRST NAME</label>
-                <input type="text" id="accFirstName" class="tui-input" autocomplete="given-name">
+          <!-- Documentation Panel -->
+          <details class="workspace-panel" style="margin-top: 12px;">
+            <summary class="panel-header">
+              <span class="panel-icon">📚</span>
+              <div class="panel-title-group">
+                <div class="panel-title">Technical Documentation</div>
+                <div class="panel-sub">Guides, user manuals, and API specifications.</div>
               </div>
-              <div>
-                <label class="input-label" for="accLastName">LAST NAME</label>
-                <input type="text" id="accLastName" class="tui-input" autocomplete="family-name">
-              </div>
-              <div>
-                <label class="input-label" for="accProfileEmail">EMAIL ID</label>
-                <input type="email" id="accProfileEmail" class="tui-input" autocomplete="email" disabled>
-              </div>
-              <div>
-                <label class="input-label" for="accPhone">PHONE NUMBER</label>
-                <input type="tel" id="accPhone" class="tui-input" autocomplete="tel">
-              </div>
-              <div>
-                <label class="input-label" for="accBackground">USER BACKGROUND</label>
-                <select id="accBackground" class="tui-input">
-                  <option value="">Select your background</option>
-                  <option value="Meteorology">Meteorology</option>
-                  <option value="Climate Research">Climate Research</option>
-                  <option value="Hydrology">Hydrology</option>
-                  <option value="Agriculture">Agriculture</option>
-                  <option value="Energy Analytics">Energy Analytics</option>
-                  <option value="Disaster Risk Planning">Disaster Risk Planning</option>
-                  <option value="Student or Academic">Student or Academic</option>
-                  <option value="Policy or Government">Policy or Government</option>
-                  <option value="Independent Research">Independent Research</option>
-                  <option value="Other">Other</option>
-                </select>
-              </div>
-              <div class="profile-wide">
-                <label class="input-label" for="accPurpose">PURPOSE OF DATA PROCESSING</label>
-                <textarea id="accPurpose" class="tui-input" rows="5"
-                  placeholder="Describe the research, forecasting, validation, planning, or reporting goal you are working on."></textarea>
+              <span class="panel-arrow">▼</span>
+            </summary>
+            <div class="panel-body">
+              <div style="display: flex; flex-direction: column; gap: 8px;">
+                <a href="/correction_engine_docs.md" target="_blank" class="tui-link" style="display: flex; align-items: center; gap: 10px; padding: 10px; background: rgba(255,255,255,0.03); border-radius: 4px; text-decoration: none;">
+                  <span style="font-size: 1.2rem;">📖</span>
+                  <div>
+                    <div style="font-size: 0.75rem; font-weight: 700; color: var(--fg);">Scientific Module Guide</div>
+                    <div style="font-size: 0.6rem; color: var(--fg-dark);">Learn how to build and map correction pipelines</div>
+                  </div>
+                </a>
               </div>
             </div>
-
-            <div id="accSaveStatus" class="profile-save-note">Complete this profile so IMDAA Studio keeps the right research context for your archive-processing work.</div>
-
-            <div class="profile-actions">
-              <button class="btn btn-primary" id="btnSaveProfile" type="submit">SAVE_PROFILE</button>
-              <button class="btn btn-ghost" id="btnResetPassAlt" type="button">RESET_PASSWORD</button>
-            </div>
-          </form>
+          </details>
         </div>
 
-        <div class="card workspace-controls-card">
-          <div class="step-label">
-            <div class="step-num">⚙️</div>
-            <div>
-              <div class="step-title">Studio Controls</div>
-              <div class="step-sub">Choose where processing should run and clear files created from this IMDAA Studio account.</div>
+        <div class="workspace-col-right">
+          <!-- Citation Panel (Default Expanded) -->
+          <details class="workspace-panel" open>
+            <summary class="panel-header">
+              <span class="panel-icon">🎓</span>
+              <div class="panel-title-group">
+                <div class="panel-title">Tool Citation</div>
+                <div class="panel-sub">Reference this studio in your publications.</div>
+              </div>
+              <span class="panel-arrow">▼</span>
+            </summary>
+            <div class="panel-body">
+              <div class="citation-card" id="btnCopyCitation" style="cursor: pointer; background: var(--surface); border: 1px solid var(--border); padding: 16px; border-radius: 6px; position: relative; transition: var(--t);">
+                <div style="font-size: 0.7rem; color: var(--text-2); line-height: 1.5; font-family: var(--font-mono);">
+                  Chowdhury, S. (2026). IMDAA Studio: A scientific correction and conversion pipeline for NCMRWF archives. https://doi.org/10.5281/imdaa-studio.v2.0
+                </div>
+                <div style="margin-top: 12px; font-size: 0.55rem; font-weight: 900; letter-spacing: 1px; color: var(--cyan); display: flex; align-items: center; gap: 6px;">
+                   <span>📋 CLICK_TO_COPY_DOI</span>
+                </div>
+              </div>
             </div>
-          </div>
+          </details>
 
-          <p id="workspaceModeSummary" class="workspace-control-copy">Online mode keeps request tracking and files synced in your cloud studio.</p>
+          <!-- Studio Maintenance Panel -->
+          <details class="workspace-panel" style="margin-top: 12px;">
+            <summary class="panel-header">
+              <span class="panel-icon">🛠️</span>
+              <div class="panel-title-group">
+                <div class="panel-title">Studio Maintenance</div>
+                <div class="panel-sub">Clear cache and local engine artifacts.</div>
+              </div>
+              <span class="panel-arrow">▼</span>
+            </summary>
+            <div class="panel-body">
+              <div style="display: flex; flex-direction: column; gap: 12px;">
+                <div>
+                    <div style="font-size: 0.65rem; font-weight: 800; color: var(--fg); margin-bottom: 4px;">STUDIO_CONNECTIVITY</div>
+                    <div class="mode-toggle account-mode-toggle" style="margin: 0;">
+                        <button class="mode-btn active" id="modeOnline" style="flex: 1;">[ ONLINE ]</button>
+                        <button class="mode-btn" id="modeOffline" style="flex: 1;">[ OFFLINE ]</button>
+                    </div>
+                </div>
 
-          <div class="workspace-theme-block">
-            <div class="workspace-theme-label">STUDIO APPEARANCE</div>
-            <div class="mode-toggle account-mode-toggle">
-              <button class="mode-btn active" id="themeLight">[ LIGHT ]</button>
-              <button class="mode-btn" id="themeDark">[ DARK ]</button>
+                <div style="padding-top: 10px; border-top: 1px solid rgba(255,255,255,0.03);">
+                    <button class="btn btn-ghost" id="btnCleanup" style="width: 100%; color: var(--magenta); border-color: rgba(255,0,255,0.1); font-size: 0.7rem; font-weight: 900; letter-spacing: 1px;">
+                        ⚠️ PURGE_STUDIO_FILES
+                    </button>
+                </div>
+              </div>
             </div>
-            <div id="workspaceThemeDetail" class="workspace-control-note">Light mode uses the off-white IMDAA Studio canvas by default. Switch to dark mode for the higher-contrast terminal view.</div>
-          </div>
-
-          <div class="mode-toggle account-mode-toggle">
-            <button class="mode-btn active" id="modeOnline">[ ONLINE ]</button>
-            <button class="mode-btn" id="modeOffline">[ OFFLINE ]</button>
-          </div>
-
-          <div id="workspaceModeDetail" class="workspace-control-note">Switch to offline mode when you want the local engine to handle very large IMDAA archives on this device.</div>
-
-          <button class="btn btn-ghost workspace-purge-btn" id="btnCleanup" title="Clear IMDAA Studio files">PURGE_STUDIO_FILES</button>
-          <div class="workspace-control-note">This clears uploaded IMDAA archives, processed CSV files, and server-side studio artifacts tied to your signed-in account.</div>
-
-          <button class="btn btn-primary" id="btnAccLogout"
-            style="background:var(--error); border-color:var(--error); justify-content:center; width:100%;">SIGN_OUT</button>
+          </details>
         </div>
       </div>
 
