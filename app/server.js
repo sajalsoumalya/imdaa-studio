@@ -370,6 +370,7 @@ function bootstrapScientificModules(creatorUid = "system-admin") {
       try { return fs.statSync(path.join(correctionRoot, f)).isDirectory(); } catch { return false; }
     });
 
+    const activeIds = new Set();
     let addedCount = 0;
     for (const pipeline of pipelines) {
       const pPath = path.join(correctionRoot, pipeline);
@@ -379,8 +380,11 @@ function bootstrapScientificModules(creatorUid = "system-admin") {
 
       if (pyFile) {
         const pyPath = path.join(pPath, pyFile);
+        // moduleId is the folder name, lowercase, with optional _pipeline suffix removed
         const moduleId = pipeline.toLowerCase().replace(/_pipeline$/, "");
-        const moduleLabel = pipeline.replace(/_/g, " ");
+        activeIds.add(moduleId);
+
+        const moduleLabel = pipeline.replace(/_/g, " ").replace(/\sPipeline$/i, "");
 
         // Inspect module for schema and required variables
         let schema = null;
@@ -413,13 +417,22 @@ function bootstrapScientificModules(creatorUid = "system-admin") {
           sysSettings.corrections.push(moduleData);
           addedCount++;
         } else {
-          // Update metadata if missing or changed
           sysSettings.corrections[existingIdx] = { ...sysSettings.corrections[existingIdx], ...moduleData };
         }
       }
     }
-    if (addedCount > 0) {
-      console.log(`✅ Bootstrapped ${addedCount} new scientific modules.`);
+
+    // 🚨 PRUNE STALE MODULES: Remove modules from settings if they no longer exist on disk
+    const originalCount = sysSettings.corrections.length;
+    sysSettings.corrections = sysSettings.corrections.filter(c => activeIds.has(c.id));
+    
+    if (sysSettings.corrections.length < originalCount || addedCount > 0) {
+      if (sysSettings.corrections.length < originalCount) {
+        console.log(`🧹  Pruned ${originalCount - sysSettings.corrections.length} stale scientific modules.`);
+      }
+      if (addedCount > 0) {
+        console.log(`✅ Bootstrapped ${addedCount} new scientific modules.`);
+      }
       saveSettings();
     }
   } catch (err) {
