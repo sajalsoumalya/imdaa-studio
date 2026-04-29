@@ -742,12 +742,17 @@
                         <span style="font-size:1rem;">📊</span>
                         <b style="color:var(--yellow); font-size:0.85rem; letter-spacing:0.5px;">${h}</b>
                     </div>
-                    <div style="display:flex; align-items:center; gap:8px;">
-                        <span style="font-size:0.55rem; color:var(--text-3); font-weight:800;">SOURCE_UNIT:</span>
-                        <select class="tui-input source-unit-select" data-col="${idx}" style="padding:2px 8px; font-size:0.6rem; border-radius:4px; background:hsla(0,0%,100%,0.03);">
-                            <option value="">${currentUnit || "Unknown (N/A)"}</option>
-                            ${allSources.filter(s => s !== currentUnit).map(s => `<option value="${s}">${s}</option>`).join("")}
-                        </select>
+                    <div style="display:flex; align-items:center; gap:14px;">
+                        <div style="display:flex; align-items:center; gap:8px;">
+                            <span style="font-size:0.55rem; color:var(--text-3); font-weight:800;">SOURCE_UNIT:</span>
+                            <select class="tui-input source-unit-select" data-col="${idx}" style="padding:2px 8px; font-size:0.6rem; border-radius:4px; background:hsla(0,0%,100%,0.03);">
+                                <option value="">${currentUnit || "Unknown (N/A)"}</option>
+                                ${allSources.filter(s => s !== currentUnit).map(s => `<option value="${s}">${s}</option>`).join("")}
+                            </select>
+                        </div>
+                        <button class="btn btn-primary btn-sm btn-apply-single" data-col="${idx}" style="padding: 6px 16px; font-size:0.65rem; border-radius:0;">
+                            <span>🚀 RUN_PIPELINE</span>
+                        </button>
                     </div>
                 </div>
                 
@@ -818,17 +823,8 @@
                         </div>
                     </div>
 
-                    <!-- Footer Action -->
-                    <div style="display:flex; justify-content:space-between; align-items:center; border-top:1px solid var(--border); padding-top:16px;">
-                        <div style="display:flex; flex-direction:column; gap:4px;">
-                            <span class="processing-status" data-col="${idx}" style="font-size:0.55rem; font-weight:800; color:var(--text-3); letter-spacing:1px;">READY_FOR_PIPELINE</span>
-                            <div class="result-links hidden" data-col="${idx}" style="display:flex; flex-direction:column; gap:6px; margin-top:8px;">
-                                <!-- Links populated here -->
-                            </div>
-                        </div>
-                        <button class="btn btn-primary btn-sm btn-apply-single" data-col="${idx}" style="padding: 6px 16px; font-size:0.65rem; border-radius:4px;">
-                            <span>🚀 RUN_PIPELINE</span>
-                        </button>
+                    <!-- Results area (if any) -->
+                    <div class="result-links hidden" data-col="${idx}" style="padding:16px; border-top:1px solid var(--border); display:flex; flex-direction:column; gap:8px;">
                     </div>
                 </div>
             `;
