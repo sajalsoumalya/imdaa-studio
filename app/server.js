@@ -2380,8 +2380,11 @@ app.post("/api/jobs/restart/:jobId", requireAuth, async (req, res) => {
 
   // Handle conversion jobs
   if (!isCorrectionJob(job)) {
-    if (!job.variants || !job.outputPath) {
-      res.status(400).json({ error: "Missing conversion metadata for restart." });
+    const variants = job.variants || [];
+    const outputPath = getOutputPath(jobId, job);
+
+    if (!variants.length || !outputPath) {
+      res.status(400).json({ error: "Missing conversion metadata (variants or output path) for restart." });
       return;
     }
 
@@ -2395,14 +2398,25 @@ app.post("/api/jobs/restart/:jobId", requireAuth, async (req, res) => {
     emitJobUpdate(jobId);
 
     res.json({ ok: true });
-    void runConvert(
+    
+    // Background execution with safety wrapper
+    runConvert(
       jobId, 
-      job.variants, 
-      job.outputPath, 
+      variants, 
+      outputPath, 
       4, 
       job.spatialFilters, 
       job.distanceThreshold
-    );
+    ).catch(err => {
+      console.error(`[RESTART_FAILED] ${jobId}:`, err);
+      const j = jobs[jobId];
+      if (j) {
+          j.status = "error";
+          j.errors.push(`Background restart failed: ${err.message}`);
+          void persistJobSnapshot(jobId);
+          emitJobUpdate(jobId);
+      }
+    });
   } else {
     // Handle correction jobs (Limited support if input data is still on disk)
     res.status(501).json({ error: "Correction restart not yet implemented. Please re-apply from the original file." });
