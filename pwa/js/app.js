@@ -2564,6 +2564,67 @@ function buildFileManagerHierarchy() {
     group.updatedAt = Math.max(group.updatedAt || 0, file.updatedAt || file.timestamp || 0);
   };
 
+  const registerProcessedAliases = (node, fileLike = {}) => {
+    const aliases = [
+      node?.key,
+      fileLike?.storageName,
+      fileLike?.outputFilename,
+      fileLike?.sourceFilename,
+      fileLike?.correctionMeta?.sourceDisplayName,
+      fileLike?.correctionMeta?.sourceStorageName,
+      fileLike?.correctionMeta?.parentProcessedStorageName,
+    ].map((value) => String(value || "").trim()).filter(Boolean);
+
+    aliases.forEach((alias) => processedNodesByName.set(alias, node));
+  };
+
+  const ensureSyntheticProcessedNode = (group, file) => {
+    if (!group || !file) return null;
+
+    const meta = file.correctionMeta || {};
+    const syntheticName = meta.sourceDisplayName || meta.sourceStorageName || file.sourceFilename || null;
+    if (!syntheticName) return null;
+
+    if (group.processedMap.has(syntheticName)) {
+      return group.processedMap.get(syntheticName);
+    }
+
+    const syntheticFile = {
+      ...file,
+      id: `synthetic-processed:${group.key}:${syntheticName}`,
+      bucket: "processed",
+      storageName: meta.sourceStorageName || syntheticName,
+      outputFilename: syntheticName,
+      sourceFilename: meta.sourceArchiveName || group.archiveFilename || syntheticName,
+      archiveStorageName: meta.sourceArchiveStorageName || group.archiveStorageName || file.archiveStorageName || null,
+      archiveFilename: meta.sourceArchiveName || group.archiveFilename || file.archiveFilename || syntheticName,
+      previewUrl: null,
+      downloadUrl: null,
+      deleteUrl: null,
+      size: 0,
+      csvSize: 0,
+      status: "derived",
+      timestamp: file.timestamp || 0,
+      updatedAt: file.updatedAt || file.timestamp || 0,
+    };
+
+    const node = {
+      key: syntheticName,
+      file: syntheticFile,
+      corrections: [],
+      correctionMap: new Map(),
+      updatedAt: syntheticFile.updatedAt || 0,
+      synthetic: true,
+    };
+
+    group.processed.push(node);
+    group.processedMap.set(syntheticName, node);
+    processedNodes.set(syntheticFile.storageName, node);
+    registerProcessedAliases(node, syntheticFile);
+    group.updatedAt = Math.max(group.updatedAt || 0, node.updatedAt || 0);
+    return node;
+  };
+
   files.filter((file) => file.bucket === "uploads").forEach((upload) => {
     const group = ensureArchiveGroup(`archive:${upload.storageName}`, {
       title: upload.filename || upload.storageName || "Uploaded Archive.zip",
@@ -2609,15 +2670,14 @@ function buildFileManagerHierarchy() {
     group.processed.push(node);
     group.processedMap.set(file.storageName, node);
     processedNodes.set(file.storageName, node);
-    if (file.outputFilename) processedNodesByName.set(file.outputFilename, node);
-    if (file.sourceFilename) processedNodesByName.set(file.sourceFilename, node);
+    registerProcessedAliases(node, file);
     group.updatedAt = Math.max(group.updatedAt || 0, node.updatedAt || 0);
   });
 
   files.filter((file) => file.bucket === "corrected").forEach((file) => {
     const meta = file.correctionMeta || {};
     const processedKey = meta.parentProcessedStorageName || (meta.sourceBucket === "processed" ? meta.sourceStorageName : "");
-    const processedNode = (processedKey ? processedNodes.get(processedKey) : null)
+    let processedNode = (processedKey ? processedNodes.get(processedKey) : null)
       || (meta.sourceDisplayName ? processedNodesByName.get(meta.sourceDisplayName) : null)
       || (meta.sourceStorageName ? processedNodesByName.get(meta.sourceStorageName) : null);
 
@@ -2639,6 +2699,13 @@ function buildFileManagerHierarchy() {
       standaloneType: archiveStorageName ? null : "corrected",
       updatedAt: file.updatedAt || file.timestamp || 0,
     });
+
+    processedNode = ensureSyntheticProcessedNode(group, file);
+    if (processedNode) {
+      ensureCorrectionGroup(processedNode.corrections, processedNode.correctionMap, file);
+      processedNode.updatedAt = Math.max(processedNode.updatedAt || 0, file.updatedAt || file.timestamp || 0);
+      return;
+    }
 
     ensureCorrectionGroup(group.orphanCorrections, group.orphanMap, file);
     group.updatedAt = Math.max(group.updatedAt || 0, file.updatedAt || file.timestamp || 0);
@@ -2718,6 +2785,7 @@ function renderFileManager() {
   const renderProcessedNode = (node) => {
     const file = node.file;
     const correctedCount = node.corrections.reduce((total, correction) => total + correction.files.length, 0);
+    const processedMetaBadge = node.synthetic ? "EXTRACTED" : "PROCESSED";
     return `
       <div class="fm-branch-block">
         <div class="fm-branch-label">Processed CSV</div>
@@ -2728,13 +2796,13 @@ function renderFileManager() {
               <div class="fm-row-title">${escapeHtml(file.outputFilename || file.storageName || "Processed.csv")}</div>
               <div class="fm-row-meta">
                 ${fmtSize(file.size || file.csvSize || 0)} · ${new Date(file.updatedAt || file.timestamp).toLocaleDateString()} ·
-                ${renderBadge("PROCESSED")}
-                ${renderStatusBadge(file)}
+                ${renderBadge(processedMetaBadge)}
+                ${node.synthetic ? "" : renderStatusBadge(file)}
                 ${correctedCount ? renderBadge(`${correctedCount} corrected`) : ""}
               </div>
             </div>
           </div>
-          ${renderCsvActions(file)}
+          ${node.synthetic ? "" : renderCsvActions(file)}
         </div>
         ${node.corrections.length ? `
           <div class="fm-correction-stack">
