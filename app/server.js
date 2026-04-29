@@ -491,6 +491,59 @@ function cleanupStuckJobs() {
 
 bootstrapScientificModules();
 cleanupStuckJobs();
+
+// ── Data Retention Policy (30 Days) ───────────────────────────────────────
+async function autoCleanupOldJobs() {
+  const RETENTION_MS = 30 * 24 * 60 * 60 * 1000;
+  const now = Date.now();
+  console.log("🧹 [SYSTEM] Running automated data retention cleanup...");
+
+  let purgedCount = 0;
+  for (const uid in localJobStore) {
+    for (const jobId in localJobStore[uid]) {
+      const job = localJobStore[uid][jobId];
+      const jobTime = job.updatedAt || job.timestamp || 0;
+      
+      if (now - jobTime > RETENTION_MS) {
+        console.log(`🗑️ [PURGE] Job ${jobId} expired (Age: ${Math.round((now - jobTime) / (24 * 3600 * 1000))} days)`);
+        
+        // Use a hydrated job for delete logic compatibility
+        const hydratedJob = { ...job, id: jobId, uid };
+        
+        try {
+          // Delete physical files
+          if (hydratedJob.runId && Array.isArray(hydratedJob.files)) {
+            const userPaths = getStoragePaths(uid);
+            for (const fileName of hydratedJob.files) {
+              deleteIfExists(path.join(userPaths.corrected, fileName));
+            }
+          }
+          getZipPaths(jobId, hydratedJob).forEach(p => deleteIfExists(p));
+          deleteIfExists(getOutputPath(jobId, hydratedJob));
+          
+          // Remove from store
+          delete localJobStore[uid][jobId];
+          if (Object.keys(localJobStore[uid]).length === 0) {
+            delete localJobStore[uid];
+          }
+          purgedCount++;
+        } catch (e) {
+          console.error(`[PURGE_ERROR] Failed to fully purge ${jobId}:`, e.message);
+        }
+      }
+    }
+  }
+
+  if (purgedCount > 0) {
+    console.log(`✅ [SYSTEM] Successfully purged ${purgedCount} expired job records.`);
+    saveLocalJobStore();
+  }
+}
+
+// Run cleanup at startup and then every 24 hours
+autoCleanupOldJobs();
+setInterval(autoCleanupOldJobs, 24 * 60 * 60 * 1000);
+
 bootstrapUnits();
 
 function saveSettings() {
