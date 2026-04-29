@@ -2429,6 +2429,17 @@ app.get("/api/storage/download/:bucket/:filename", requireAuth, async (req, res)
   }
 });
 
+app.get("/api/storage/inventory", identifyUser, async (req, res) => {
+  try {
+    const user = req.user;
+    const hydratedJobs = await loadHydratedUserJobsMap(user);
+    const files = buildUserFileInventory(user, hydratedJobs);
+    res.json(files);
+  } catch (err) {
+    res.status(500).json({ error: "Failed to load inventory." });
+  }
+});
+
 app.get("/api/storage/preview/:bucket/:filename", requireAuth, async (req, res) => {
   const resolved = resolveOwnedStorageFile(req.user, req.params.bucket, req.params.filename);
   if (!resolved) {
