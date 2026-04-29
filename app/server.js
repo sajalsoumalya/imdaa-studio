@@ -2361,6 +2361,10 @@ app.get("/api/status/:jobId", requireAuth, async (req, res) => {
   });
 });
 
+function isCorrectionJob(job) {
+  return !!(job.correctionMeta || job.runId);
+}
+
 // ── Cancel active job ─────────────────────────────────────────────────────
 app.post("/api/jobs/restart/:jobId", requireAuth, async (req, res) => {
   const { jobId } = req.params;
