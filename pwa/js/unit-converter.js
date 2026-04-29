@@ -186,22 +186,59 @@
 
     function renderAggregations(schema) {
         if (!aggregationContainer) return;
-        const list = schema || DEFAULT_AGGREGATIONS;
+        
+        let baselineOptions = [];
+        let correctionAggs = [];
+        let note = "";
+
+        if (Array.isArray(schema)) {
+            correctionAggs = schema;
+        } else if (schema && typeof schema === "object") {
+            baselineOptions = schema.baseline?.options || [];
+            correctionAggs = schema.correctionOutputs?.aggregations || [];
+            note = schema.correctionOutputs?.note || "Select your scientific output plan.";
+        } else {
+            correctionAggs = DEFAULT_AGGREGATIONS;
+        }
         
         aggregationContainer.innerHTML = `
             <div style="font-weight: 800; font-size: 0.5rem; color: var(--fg-dark); letter-spacing: 1px; margin-bottom: 12px; text-transform: uppercase;">Output Selection Plan</div>
-            <div style="display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 10px;">
-                ${list.map(agg => agg.types.map(type => `
-                    <label class="tui-checkbox-label" style="display: flex; align-items: center; gap: 8px; cursor: pointer; background: rgba(255,255,255,0.03); padding: 8px; border-radius: 4px; border: 1px solid rgba(255,255,255,0.05);">
-                        <input type="checkbox" class="js-agg-check" 
-                               data-temporal="${agg.temporal}" 
-                               data-type="${type}" 
-                               ${agg.temporal === "none" ? "checked" : ""}>
-                        <span style="font-size: 0.65rem; color: var(--fg); white-space: nowrap;">
-                            ${agg.temporal === "none" ? "" : agg.temporal.toUpperCase() + " "}${type.toUpperCase()}
-                        </span>
-                    </label>
-                `).join("")).join("")}
+            ${note ? `<div style="font-size: 0.55rem; color: var(--text-2); margin-bottom: 12px; font-style: italic;">${note}</div>` : ""}
+            
+            <div style="display: flex; flex-direction: column; gap: 16px;">
+                ${baselineOptions.length > 0 ? `
+                    <div style="display: flex; gap: 10px; flex-wrap: wrap; border-bottom: 1px solid rgba(255,255,255,0.05); padding-bottom: 10px;">
+                        ${baselineOptions.map(opt => `
+                            <label class="tui-checkbox-label" style="display: flex; align-items: center; gap: 8px; cursor: pointer;">
+                                <input type="checkbox" class="js-agg-check" 
+                                       data-temporal="none" 
+                                       data-type="${opt.id}" 
+                                       ${opt.default ? "checked" : ""}>
+                                <span style="font-size: 0.65rem; color: var(--yellow);">${opt.label}</span>
+                            </label>
+                        `).join("")}
+                    </div>
+                ` : ""}
+
+                <div style="display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 10px;">
+                    ${correctionAggs.map(agg => (agg.types || []).map(type => {
+                        const typeId = typeof type === "object" ? type.id : type;
+                        const typeLabel = typeof type === "object" ? type.label : type;
+                        const isDefault = typeof type === "object" ? type.default : true;
+                        
+                        return `
+                            <label class="tui-checkbox-label" style="display: flex; align-items: center; gap: 8px; cursor: pointer; background: rgba(255,255,255,0.03); padding: 8px; border-radius: 4px; border: 1px solid rgba(255,255,255,0.05);">
+                                <input type="checkbox" class="js-agg-check" 
+                                       data-temporal="${agg.temporal}" 
+                                       data-type="${typeId}" 
+                                       ${isDefault ? "checked" : ""}>
+                                <span style="font-size: 0.65rem; color: var(--fg); white-space: nowrap;">
+                                    ${agg.temporal === "none" || !agg.temporal ? "" : agg.temporal.toUpperCase() + " "}${typeLabel.toUpperCase()}
+                                </span>
+                            </label>
+                        `;
+                    }).join("")).join("")}
+                </div>
             </div>
         `;
     }
