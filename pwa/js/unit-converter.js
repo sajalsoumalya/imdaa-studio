@@ -567,17 +567,79 @@
         }
     }
 
+    function bindLocalResultPreviewButtons(container, files) {
+        container.querySelectorAll(".js-local-preview").forEach(button => {
+            button.addEventListener("click", event => {
+                event.preventDefault();
+                event.stopPropagation();
+                const file = files[Number(button.dataset.fileIndex)];
+                if (!file) return;
+                window.showCsvPreviewFromText?.(file.content || "", file.name, "CORRECTION_PREVIEW");
+            });
+        });
+    }
+
+    function bindRemoteResultActions(container, files) {
+        container.querySelectorAll(".js-remote-preview").forEach(button => {
+            button.addEventListener("click", async event => {
+                event.preventDefault();
+                event.stopPropagation();
+                const file = files[Number(button.dataset.fileIndex)];
+                if (!file?.previewUrl) return;
+                try {
+                    await window.previewCsvFromApi?.(file.previewUrl, file.name, "CORRECTION_PREVIEW");
+                } catch (err) {
+                    window.toast?.(err.message || "Preview failed.", "error");
+                }
+            });
+        });
+
+        container.querySelectorAll(".js-remote-download").forEach(button => {
+            button.addEventListener("click", async event => {
+                event.preventDefault();
+                event.stopPropagation();
+                const file = files[Number(button.dataset.fileIndex)];
+                if (!file?.downloadUrl) return;
+                await window.atmoDownload(file.downloadUrl, file.name);
+            });
+        });
+    }
+
     function renderLocalResultLinks(resultLinks, files) {
         if (!resultLinks) return;
-        resultLinks.innerHTML = files.map(file => `
-            <a href="${file.url}" download="${file.name}" class="download-link" style="color:var(--green); text-decoration:none; display:flex; align-items:center; gap:8px; font-size:0.65rem; background:hsla(145,100%,50%,0.08); padding:8px 12px; border-radius:6px; border:1px solid hsla(145,100%,50%,0.15); transition:all 0.2s ease;">
+        resultLinks.innerHTML = files.map((file, index) => `
+            <div class="download-link" style="color:var(--green); text-decoration:none; display:flex; align-items:center; gap:12px; font-size:0.65rem; background:hsla(145,100%,50%,0.08); padding:8px 12px; border-radius:6px; border:1px solid hsla(145,100%,50%,0.15); transition:all 0.2s ease;">
                 <span style="font-size:1.1rem;">📄</span>
-                <div style="display:flex; flex-direction:column; gap:2px;">
+                <div style="display:flex; flex-direction:column; gap:2px; flex:1;">
                     <span style="font-weight:700; letter-spacing:0.3px;">${file.name}</span>
-                    <span style="font-size:0.55rem; opacity:0.6; font-weight:600;">Ready for download</span>
+                    <span style="font-size:0.55rem; opacity:0.6; font-weight:600;">Ready for preview and download</span>
                 </div>
-            </a>
+                <div style="display:flex; align-items:center; gap:8px;">
+                    <button type="button" class="btn-icon js-local-preview" data-file-index="${index}" title="Preview CSV" style="color: var(--cyan);">👁️</button>
+                    <a href="${file.url}" download="${file.name}" class="btn-icon" title="Download CSV" style="color: var(--green); text-decoration:none;">💾</a>
+                </div>
+            </div>
         `).join("");
+        bindLocalResultPreviewButtons(resultLinks, files);
+        resultLinks.classList.remove("hidden");
+    }
+
+    function renderRemoteResultLinks(resultLinks, files) {
+        if (!resultLinks) return;
+        resultLinks.innerHTML = files.map((file, index) => `
+            <div class="download-link" style="width:100%; color:var(--green); text-decoration:none; display:flex; align-items:center; gap:12px; font-size:0.65rem; background:hsla(145,100%,50%,0.08); padding:8px 12px; border-radius:6px; border:1px solid hsla(145,100%,50%,0.15); transition:all 0.2s ease;">
+                <span style="font-size:1.1rem;">📄</span>
+                <div style="display:flex; flex-direction:column; gap:2px; flex:1;">
+                    <span style="font-weight:700; letter-spacing:0.3px;">${file.name}</span>
+                    <span style="font-size:0.55rem; opacity:0.6; font-weight:600;">${file.rows} rows · ${file.columns} cols</span>
+                </div>
+                <div style="display:flex; align-items:center; gap:8px;">
+                    <button type="button" class="btn-icon js-remote-preview" data-file-index="${index}" title="Preview CSV" style="color: var(--cyan);">👁️</button>
+                    <button type="button" class="btn-icon js-remote-download" data-file-index="${index}" title="Download CSV" style="color: var(--green);">💾</button>
+                </div>
+            </div>
+        `).join("");
+        bindRemoteResultActions(resultLinks, files);
         resultLinks.classList.remove("hidden");
     }
 
@@ -800,17 +862,7 @@
                 // Show in local Card Footer
                 const resultLinks = correctionGrid.querySelector(`.result-links[data-col="${colIdx}"]`);
                 if (resultLinks) {
-                    resultLinks.innerHTML = (result.files || []).map(f => `
-                        <button type="button" onclick="return window.atmoDownloadFallback(event, '${f.downloadUrl}', '${f.name}')" 
-                           class="download-link" style="width:100%; color:var(--green); text-decoration:none; display:flex; align-items:center; gap:8px; font-size:0.65rem; background:hsla(145,100%,50%,0.08); padding:8px 12px; border-radius:6px; border:1px solid hsla(145,100%,50%,0.15); transition:all 0.2s ease; cursor:pointer; font:inherit; text-align:left;">
-                            <span style="font-size:1.1rem;">📄</span>
-                            <div style="display:flex; flex-direction:column; gap:2px;">
-                                <span style="font-weight:700; letter-spacing:0.3px;">${f.name}</span>
-                                <span style="font-size:0.55rem; opacity:0.6; font-weight:600;">${f.rows} rows · ${f.columns} cols</span>
-                            </div>
-                        </button>
-                    `).join("");
-                    resultLinks.classList.remove("hidden");
+                    renderRemoteResultLinks(resultLinks, result.files || []);
                 }
 
                 statusEl.innerHTML = `✅ <span style="letter-spacing:1px;">PIPELINE_SUCCESS</span>`;
@@ -822,10 +874,12 @@
                 const localFiles = [];
 
                 if (baselineTypes.includes("original")) {
+                    const originalContent = originalCSVData.join("\n");
                     const originalBlob = new Blob([originalCSVData.join("\n")], { type: "text/csv" });
                     localFiles.push({
                         name: `${prefix}_Original.csv`,
-                        url: URL.createObjectURL(originalBlob)
+                        url: URL.createObjectURL(originalBlob),
+                        content: originalContent
                     });
                 }
 
@@ -834,7 +888,8 @@
                     const convertedBlob = new Blob([resultText], { type: "text/csv" });
                     localFiles.push({
                         name: `${prefix}_UnitConverted.csv`,
-                        url: URL.createObjectURL(convertedBlob)
+                        url: URL.createObjectURL(convertedBlob),
+                        content: resultText
                     });
                 }
 
@@ -902,12 +957,15 @@ function showResultsDashboard(result) {
                             ${f.rows} rows · ${f.columns} columns
                         </div>
                     </div>
-                    <button type="button" onclick="return window.atmoDownloadFallback(event, '${f.downloadUrl}', '${f.name}')" 
-                       class="btn btn-primary btn-sm" style="padding:6px 14px; font-size:0.65rem; text-decoration:none; display:flex; align-items:center; gap:4px;">
-                        💾 Download
-                    </button>
+                    <div style="display:flex; align-items:center; gap:8px;">
+                        <button type="button" class="btn-icon js-remote-preview" data-file-index="${i}" title="Preview CSV" style="color: var(--cyan);">👁️</button>
+                        <button type="button" class="btn btn-primary btn-sm js-remote-download" data-file-index="${i}" style="padding:6px 14px; font-size:0.65rem; text-decoration:none; display:flex; align-items:center; gap:4px;">
+                            💾 Download
+                        </button>
+                    </div>
                 </div>`;
             }).join("");
+            bindRemoteResultActions(resultsGrid, result.files || []);
         }
         
         window.toast?.(`AtmoStream Synthesis complete: ${result.files.length} file(s) ready`, "success");

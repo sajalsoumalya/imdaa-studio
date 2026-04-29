@@ -1298,6 +1298,89 @@ tr:hover td { background: var(--surface); }
   gap: 12px;
 }
 
+.csv-preview-modal {
+  width: min(96vw, 1120px);
+  max-width: 1120px;
+}
+
+.csv-preview-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+
+.csv-preview-chip {
+  display: inline-flex;
+  align-items: center;
+  padding: 5px 9px;
+  border-radius: 999px;
+  border: 1px solid rgba(80, 200, 200, 0.2);
+  background: rgba(80, 200, 200, 0.08);
+  color: var(--cyan);
+  font-size: 0.62rem;
+  font-weight: 700;
+  letter-spacing: 0.5px;
+}
+
+.csv-preview-note {
+  margin-bottom: 14px;
+  color: var(--text-3);
+  font-size: 0.72rem;
+  line-height: 1.5;
+}
+
+.csv-preview-wrap {
+  max-height: 62vh;
+  overflow: auto;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: rgba(0, 0, 0, 0.28);
+}
+
+.csv-preview-table {
+  width: max-content;
+  min-width: 100%;
+  border-collapse: collapse;
+  font-size: 0.68rem;
+}
+
+.csv-preview-table th,
+.csv-preview-table td {
+  padding: 9px 12px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.07);
+  border-right: 1px solid rgba(255, 255, 255, 0.05);
+  text-align: left;
+  vertical-align: top;
+  white-space: nowrap;
+}
+
+.csv-preview-table th {
+  position: sticky;
+  top: 0;
+  background: rgba(15, 23, 42, 0.97);
+  color: var(--yellow);
+  font-size: 0.64rem;
+  font-weight: 800;
+  letter-spacing: 0.6px;
+  z-index: 1;
+}
+
+.csv-preview-rownum {
+  width: 56px;
+  min-width: 56px;
+  color: var(--fg-dark);
+  font-weight: 700;
+  background: rgba(255, 255, 255, 0.03);
+}
+
+.csv-preview-empty {
+  padding: 30px 20px;
+  text-align: center;
+  color: var(--text-3);
+  font-size: 0.82rem;
+}
+
 @keyframes modalFadeIn {
   from { opacity: 0; }
   to   { opacity: 1; }

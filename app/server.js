@@ -19,6 +19,7 @@ import { v4 as uuidv4 } from "uuid";
 import path from "path";
 import fs from "fs";
 import os from "os";
+import readline from "readline";
 import { fileURLToPath } from "url";
 import AdmZip from "adm-zip";
 import admin from "firebase-admin";
@@ -555,6 +556,79 @@ function sendCsvDownload(res, filePath, filename) {
   return true;
 }
 
+function getPreviewRowLimit(rawValue) {
+  const parsed = Number.parseInt(rawValue, 10);
+  if (!Number.isFinite(parsed)) return 12;
+  return Math.max(3, Math.min(parsed, 50));
+}
+
+async function readCsvPreview(filePath, maxRows = 12) {
+  const maxLines = maxRows + 1;
+  const stream = fs.createReadStream(filePath, { encoding: "utf8" });
+  const rl = readline.createInterface({
+    input: stream,
+    crlfDelay: Infinity,
+  });
+
+  const lines = [];
+  let truncated = false;
+
+  try {
+    for await (const line of rl) {
+      lines.push(line);
+      if (lines.length > maxLines) {
+        truncated = true;
+        break;
+      }
+    }
+  } finally {
+    rl.close();
+    stream.destroy();
+  }
+
+  if (lines.length > maxLines) {
+    lines.length = maxLines;
+  }
+
+  return {
+    previewText: lines.join("\n"),
+    truncated,
+    displayedRows: Math.max(0, lines.length - 1),
+  };
+}
+
+async function sendCsvPreview(res, filePath, filename, maxRows = 12) {
+  const stat = statIfExists(filePath);
+  if (!stat) return false;
+
+  const { safeName } = buildDownloadDisposition(filename);
+  const preview = await readCsvPreview(filePath, maxRows);
+  res.setHeader("Cache-Control", "no-store, no-cache, must-revalidate, max-age=0");
+  res.setHeader("Pragma", "no-cache");
+  res.setHeader("Expires", "0");
+  res.json({
+    filename: safeName,
+    size: stat.size,
+    maxRows,
+    ...preview,
+  });
+  return true;
+}
+
+function resolveCorrectionResultPath(userPaths, runId, decodedName) {
+  const tempPath = path.join(userPaths.root, `run_${runId}`, "output", decodedName);
+  if (fs.existsSync(tempPath)) {
+    return { filePath: tempPath, storageLabel: "temp" };
+  }
+
+  const permPath = path.join(userPaths.corrected, decodedName);
+  if (fs.existsSync(permPath)) {
+    return { filePath: permPath, storageLabel: "perm" };
+  }
+
+  return null;
+}
+
 function userRoom(uid) {
   return `user:${uid}`;
 }
@@ -774,6 +848,13 @@ function getOutputPath(jobId, jobLike = {}) {
   const paths = getStoragePaths(jobLike.uid);
   if (!paths) return null;
 
+  if (jobLike.runId && jobLike.outputFilename) {
+    const correctionResult = resolveCorrectionResultPath(paths, jobLike.runId, jobLike.outputFilename);
+    if (correctionResult?.filePath) {
+      return correctionResult.filePath;
+    }
+  }
+
   // Try multiple naming fallbacks for backward compatibility
   const suffixes = [
     jobLike.outputFilename,
@@ -842,6 +923,8 @@ function hydratePersistedJob(jobId, persisted, user) {
     peekRows: Array.isArray(persisted.peekRows) ? persisted.peekRows : null,
     diagnosticCols: cloneArray(persisted.diagnosticCols),
     sourceJobId: persisted.sourceJobId || null,
+    runId: persisted.runId || null,
+    files: cloneArray(persisted.files),
     spatialFilters: Array.isArray(persisted.spatialFilters) ? persisted.spatialFilters : [],
     distanceThreshold: persisted.distanceThreshold || 50,
   };
@@ -930,6 +1013,8 @@ function serializeJob(jobId, jobLike) {
     deviceId: jobLike.deviceId || null,
     uploadName: jobLike.uploadName || null,
     sourceJobId: jobLike.sourceJobId || null,
+    runId: jobLike.runId || null,
+    files: cloneArray(jobLike.files),
     errors: cloneArray(jobLike.errors),
     columns: cloneArray(jobLike.columns),
     variants: cloneArray(jobLike.variants),
@@ -967,6 +1052,8 @@ async function persistJobSnapshot(jobId) {
     peekRows: Array.isArray(job.peekRows) ? job.peekRows : null,
     diagnosticCols: cloneArray(job.diagnosticCols),
     sourceJobId: job.sourceJobId || null,
+    runId: job.runId || null,
+    files: cloneArray(job.files),
   };
 
   localJobStore[job.uid] = localJobStore[job.uid] || {};
@@ -1641,6 +1728,46 @@ app.get(["/api/download/:jobId", "/api/download/:jobId/:filename"], requireAuth,
   }
 });
 
+// ── Preview CSV result ─────────────────────────────────────────────────────
+app.get(["/api/preview/:jobId", "/api/preview/:jobId/:filename"], requireAuth, async (req, res) => {
+  const { jobId } = req.params;
+  const job = await loadOwnedJob(req.user, jobId);
+
+  if (!job) {
+    res.status(404).json({ error: "Job not found." });
+    return;
+  }
+
+  const targetPath = getOutputPath(jobId, job);
+  if (!statIfExists(targetPath)) {
+    res.status(404).json({ error: "Output not found." });
+    return;
+  }
+
+  let previewName = req.params.filename;
+  if (!previewName && job.outputFilename) {
+    previewName = sanitizeOutputFilename(job.outputFilename, job.filename);
+  }
+  if (!previewName && job.filename) {
+    previewName = sanitizeOutputFilename(null, job.filename);
+  }
+  if (!previewName) {
+    previewName = `${jobId}.csv`;
+  }
+
+  try {
+    const sent = await sendCsvPreview(res, targetPath, previewName, getPreviewRowLimit(req.query.rows));
+    if (!sent) {
+      res.status(404).json({ error: "Output not found." });
+    }
+  } catch (err) {
+    console.error("Preview failed:", err.message);
+    if (!res.headersSent) {
+      res.status(500).json({ error: "Preview failed." });
+    }
+  }
+});
+
 
 // ── List all files/jobs for researcher ───────────────────────────────────
 app.get("/api/files", requireAuth, async (req, res) => {
@@ -2073,7 +2200,8 @@ app.post("/api/corrections/apply", identifyUser, largeJson, async (req, res) => 
             name: f.name,
             rows: f.rows || 0,
             columns: f.columns || 0,
-            downloadUrl: `/api/corrections/result/${runId}/${encodeURIComponent(f.name)}?t=${token}`
+            downloadUrl: `/api/corrections/result/${runId}/${encodeURIComponent(f.name)}?t=${token}`,
+            previewUrl: `/api/corrections/preview/${runId}/${encodeURIComponent(f.name)}?t=${token}`
           };
         });
 
@@ -2139,22 +2267,46 @@ app.get("/api/corrections/result/:runId/:filename", identifyUser, (req, res) => 
   const userPaths = getStoragePaths(targetUid);
   console.log(`[DOWNLOAD_REQUEST] UID: ${targetUid}, RunId: ${runId}, File: ${decodedName}`);
 
-  // Try temp run directory first
-  const tempPath = path.join(userPaths.root, `run_${runId}`, "output", decodedName);
-  if (fs.existsSync(tempPath)) {
-    console.log(`[DOWNLOAD_SUCCESS] Temp Path: ${tempPath}`);
-    return sendCsvDownload(res, tempPath, decodedName);
+  const resolved = resolveCorrectionResultPath(userPaths, runId, decodedName);
+  if (resolved?.filePath) {
+    console.log(`[DOWNLOAD_SUCCESS] ${resolved.storageLabel.toUpperCase()} Path: ${resolved.filePath}`);
+    return sendCsvDownload(res, resolved.filePath, decodedName);
   }
 
-  // Fallback to permanent corrected/ directory
-  const permPath = path.join(userPaths.corrected, decodedName);
-  if (fs.existsSync(permPath)) {
-    console.log(`[DOWNLOAD_SUCCESS] Perm Path: ${permPath}`);
-    return sendCsvDownload(res, permPath, decodedName);
-  }
-
-  console.warn(`[DOWNLOAD_FAILED] File not found at ${tempPath} or ${permPath}`);
+  console.warn(`[DOWNLOAD_FAILED] File not found for RunId ${runId} and file ${decodedName}`);
   res.status(404).json({ error: "Result file not found. It may have expired." });
+});
+
+// ── Preview individual correction result CSV ──────────────────────────────
+app.get("/api/corrections/preview/:runId/:filename", identifyUser, async (req, res) => {
+  const { runId, filename } = req.params;
+  const { t: token } = req.query;
+
+  const decodedName = filename.includes("%") ? decodeURIComponent(filename) : filename;
+  const ottUid = verifyDownloadToken(runId, decodedName, token);
+  const targetUid = ottUid || (req.user && req.user.uid !== "anonymous" ? req.user.uid : null);
+
+  if (!targetUid) {
+    return res.status(403).json({ error: "Access denied. Invalid or expired preview token." });
+  }
+
+  const userPaths = getStoragePaths(targetUid);
+  const resolved = resolveCorrectionResultPath(userPaths, runId, decodedName);
+  if (!resolved?.filePath) {
+    return res.status(404).json({ error: "Result file not found. It may have expired." });
+  }
+
+  try {
+    const sent = await sendCsvPreview(res, resolved.filePath, decodedName, getPreviewRowLimit(req.query.rows));
+    if (!sent) {
+      res.status(404).json({ error: "Result file not found. It may have expired." });
+    }
+  } catch (err) {
+    console.error("Correction preview failed:", err.message);
+    if (!res.headersSent) {
+      res.status(500).json({ error: "Failed to generate preview." });
+    }
+  }
 });
 
 

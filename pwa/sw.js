@@ -9,7 +9,7 @@
 
 const CACHE_NAME   = "imdaa-v2.1";
 const OFFLINE_URL  = "/offline.html";
-const ASSET_VERSION = "20260429-3";
+const ASSET_VERSION = "20260429-4";
 
 const PRECACHE = [
   "/",

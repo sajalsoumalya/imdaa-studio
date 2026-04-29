@@ -10,7 +10,7 @@
   <link
     href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Outfit:wght@400;500;600;700;800&family=JetBrains+Mono&display=swap"
     rel="stylesheet">
-  <link rel="stylesheet" href="css/style.css?v=20260429-3">
+  <link rel="stylesheet" href="css/style.css?v=20260429-4">
   <link rel="manifest" href="manifest.json">
   <meta name="theme-color" content="#0f172a">
 
@@ -828,13 +828,30 @@
     </div>
   </div>
 
+  <div id="csvPreviewOverlay" class="modal-overlay hidden">
+    <div class="modal-card csv-preview-modal">
+      <div class="modal-header">
+        <div class="modal-title">[ CSV_PREVIEW ]</div>
+      </div>
+      <div class="modal-body" style="padding-bottom: 16px;">
+        <div id="csvPreviewFile" style="font-size: 0.9rem; font-weight: 700; color: var(--fg); margin-bottom: 10px;">Preview.csv</div>
+        <div id="csvPreviewMeta" class="csv-preview-meta"></div>
+        <div id="csvPreviewNote" class="csv-preview-note"></div>
+        <div id="csvPreviewTableWrap" class="csv-preview-wrap"></div>
+      </div>
+      <div class="modal-actions">
+        <button class="btn btn-primary" id="csvPreviewClose">CLOSE_PREVIEW</button>
+      </div>
+    </div>
+  </div>
+
   <!-- App Logic -->
-  <script src="js/firebase-config.js?v=20260429-3"></script>
-  <script src="js/auth.js?v=20260429-3"></script>
+  <script src="js/firebase-config.js?v=20260429-4"></script>
+  <script src="js/auth.js?v=20260429-4"></script>
   <script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
-  <script src="js/app.js?v=20260429-3"></script>
-  <script src="js/unit-converter.js?v=20260429-3"></script>
-  <script src="js/settings.js?v=20260429-3"></script>
+  <script src="js/app.js?v=20260429-4"></script>
+  <script src="js/unit-converter.js?v=20260429-4"></script>
+  <script src="js/settings.js?v=20260429-4"></script>
 </body>
 
 </html>

@@ -10,7 +10,7 @@
 // ── API Base URL ─────────────────────────────────────────────────────────
 const CLOUD_API = "";           // empty = same origin
 const LOCAL_API = "http://localhost:3000";
-const APP_VERSION = "2026.04.29.3";
+const APP_VERSION = "2026.04.29.4";
 
 let API_BASE = CLOUD_API;
 let currentMode = "online";
@@ -102,6 +102,12 @@ const fmQuotaText = $("fmQuotaText");
 const fmQuotaBar = $("fmQuotaBar");
 const fmTabProcessed = $("fmTabProcessed");
 const fmTabUploaded = $("fmTabUploaded");
+const csvPreviewOverlay = $("csvPreviewOverlay");
+const csvPreviewFile = $("csvPreviewFile");
+const csvPreviewMeta = $("csvPreviewMeta");
+const csvPreviewNote = $("csvPreviewNote");
+const csvPreviewTableWrap = $("csvPreviewTableWrap");
+const csvPreviewClose = $("csvPreviewClose");
 
 // ── Wizard Logic ─────────────────────────────────────────────────────────
 class Wizard {
@@ -340,8 +346,9 @@ function removeJobFromStore(id) {
 
 function refreshJobViews() {
   // Skip re-render if a confirmation modal is open (prevents dismiss)
-  const modal = document.getElementById("modalOverlay");
-  if (modal && !modal.classList.contains("hidden")) return;
+  const confirmModal = document.getElementById("modalOverlay");
+  const previewModal = document.getElementById("csvPreviewOverlay");
+  if ((confirmModal && !confirmModal.classList.contains("hidden")) || (previewModal && !previewModal.classList.contains("hidden"))) return;
 
   renderDashboard(dashboardJobs);
   updateTrackBanner(dashboardJobs);
@@ -538,6 +545,219 @@ window.resolveDownloadName = resolveDownloadName;
 window.prepareSaveTarget = prepareSaveTarget;
 window.persistBlobWithExactName = persistBlobWithExactName;
 window.fetchAndSaveFile = fetchAndSaveFile;
+
+function escapeHtml(value) {
+  return String(value ?? "")
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#39;");
+}
+
+function parseCsvPreviewText(csvText) {
+  const rows = [];
+  let row = [];
+  let field = "";
+  let inQuotes = false;
+
+  for (let i = 0; i < csvText.length; i += 1) {
+    const char = csvText[i];
+
+    if (char === "\"") {
+      if (inQuotes && csvText[i + 1] === "\"") {
+        field += "\"";
+        i += 1;
+      } else {
+        inQuotes = !inQuotes;
+      }
+      continue;
+    }
+
+    if (char === "," && !inQuotes) {
+      row.push(field);
+      field = "";
+      continue;
+    }
+
+    if (char === "\n" && !inQuotes) {
+      row.push(field);
+      rows.push(row);
+      row = [];
+      field = "";
+      continue;
+    }
+
+    if (char !== "\r") {
+      field += char;
+    }
+  }
+
+  if (field.length || row.length) {
+    row.push(field);
+    rows.push(row);
+  }
+
+  if (rows.length && rows[rows.length - 1].length === 1 && rows[rows.length - 1][0] === "") {
+    rows.pop();
+  }
+
+  return rows;
+}
+
+function clipCsvPreviewText(csvText, maxRows = 12) {
+  const safeText = String(csvText || "");
+  if (!safeText) return "";
+  const lines = safeText.replace(/\r\n/g, "\n").replace(/\r/g, "\n").split("\n");
+  return lines.slice(0, Math.max(1, maxRows + 1)).join("\n");
+}
+
+function renderCsvPreviewTable(previewText) {
+  if (!csvPreviewTableWrap) return;
+
+  const rows = parseCsvPreviewText(previewText || "");
+  if (!rows.length) {
+    csvPreviewTableWrap.innerHTML = `
+      <div class="csv-preview-empty">
+        No preview rows are available for this CSV yet.
+      </div>
+    `;
+    return;
+  }
+
+  const columnCount = Math.max(...rows.map(row => row.length), 0);
+  const headerRow = rows[0] || [];
+  const normalizedHeaders = Array.from({ length: columnCount }, (_, idx) => headerRow[idx] || `Column ${idx + 1}`);
+  const dataRows = rows.slice(1);
+
+  const bodyHtml = dataRows.length
+    ? dataRows.map((dataRow, rowIndex) => `
+        <tr>
+          <td class="csv-preview-rownum">${rowIndex + 1}</td>
+          ${normalizedHeaders.map((_, colIndex) => `<td>${escapeHtml(dataRow[colIndex] ?? "")}</td>`).join("")}
+        </tr>
+      `).join("")
+    : `
+      <tr>
+        <td class="csv-preview-rownum">1</td>
+        ${normalizedHeaders.map((_, colIndex) => `<td>${escapeHtml(headerRow[colIndex] ?? "")}</td>`).join("")}
+      </tr>
+    `;
+
+  csvPreviewTableWrap.innerHTML = `
+    <table class="csv-preview-table">
+      <thead>
+        <tr>
+          <th class="csv-preview-rownum">#</th>
+          ${normalizedHeaders.map(label => `<th>${escapeHtml(label)}</th>`).join("")}
+        </tr>
+      </thead>
+      <tbody>
+        ${bodyHtml}
+      </tbody>
+    </table>
+  `;
+}
+
+function closeCsvPreview() {
+  if (csvPreviewOverlay) csvPreviewOverlay.classList.add("hidden");
+  if (csvPreviewFile) csvPreviewFile.textContent = "Preview.csv";
+  if (csvPreviewMeta) csvPreviewMeta.innerHTML = "";
+  if (csvPreviewNote) csvPreviewNote.textContent = "";
+  if (csvPreviewTableWrap) csvPreviewTableWrap.innerHTML = "";
+  refreshJobViews();
+}
+
+function openCsvPreviewModal(payload, sourceLabel = "CSV_PREVIEW") {
+  if (!csvPreviewOverlay || !csvPreviewFile || !csvPreviewMeta || !csvPreviewNote || !csvPreviewTableWrap) {
+    return;
+  }
+
+  const previewText = String(payload?.previewText || "");
+  const parsedRows = parseCsvPreviewText(previewText);
+  const displayedRows = Number.isFinite(payload?.displayedRows)
+    ? payload.displayedRows
+    : Math.max(0, parsedRows.length - 1);
+  const displayedColumns = parsedRows[0]?.length || 0;
+  const fileSize = Number.isFinite(payload?.size) ? fmtSize(payload.size) : null;
+  const filename = payload?.filename || "Preview.csv";
+
+  csvPreviewFile.textContent = filename;
+  csvPreviewMeta.innerHTML = [
+    sourceLabel,
+    `${displayedRows} row(s)`,
+    `${displayedColumns} column(s)`,
+    fileSize,
+  ].filter(Boolean).map(item => `<span class="csv-preview-chip">${escapeHtml(item)}</span>`).join("");
+
+  csvPreviewNote.textContent = payload?.truncated
+    ? `Showing the first ${displayedRows} data rows from ${filename}.`
+    : `Showing the available preview rows for ${filename}.`;
+
+  renderCsvPreviewTable(previewText);
+  csvPreviewOverlay.classList.remove("hidden");
+}
+
+async function previewCsvFromApi(previewUrl, fallbackName, sourceLabel = "CSV_PREVIEW") {
+  const response = await apiFetch(previewUrl);
+  if (!response.ok) {
+    const payload = await response.json().catch(() => ({}));
+    throw new Error(payload.error || "Preview failed.");
+  }
+
+  const payload = await response.json();
+  openCsvPreviewModal({
+    ...payload,
+    filename: payload.filename || fallbackName || "Preview.csv",
+  }, sourceLabel);
+}
+
+function showCsvPreviewFromText(csvText, fallbackName, sourceLabel = "CSV_PREVIEW") {
+  const previewText = clipCsvPreviewText(csvText, 12);
+  const parsedRows = parseCsvPreviewText(previewText);
+  openCsvPreviewModal({
+    filename: fallbackName || "Preview.csv",
+    previewText,
+    displayedRows: Math.max(0, parsedRows.length - 1),
+    size: new Blob([String(csvText || "")]).size,
+    truncated: String(csvText || "").length > previewText.length,
+  }, sourceLabel);
+}
+
+window.previewCsvFromApi = previewCsvFromApi;
+window.showCsvPreviewFromText = showCsvPreviewFromText;
+window.closeCsvPreview = closeCsvPreview;
+
+window.previewJobCsv = async (id) => {
+  const job = dashboardJobs[id];
+  if (!job) return;
+
+  const cleanName = job.outputFilename || defaultOutputName(job.filename || `Job_${id}.zip`);
+
+  try {
+    await previewCsvFromApi(`/api/preview/${id}/${encodeURIComponent(cleanName)}`, cleanName, "CSV_PREVIEW");
+  } catch (err) {
+    toast(err.message, "error");
+  }
+};
+
+if (csvPreviewClose) {
+  csvPreviewClose.addEventListener("click", closeCsvPreview);
+}
+
+if (csvPreviewOverlay) {
+  csvPreviewOverlay.addEventListener("click", (event) => {
+    if (event.target === csvPreviewOverlay) {
+      closeCsvPreview();
+    }
+  });
+}
+
+document.addEventListener("keydown", (event) => {
+  if (event.key === "Escape" && csvPreviewOverlay && !csvPreviewOverlay.classList.contains("hidden")) {
+    closeCsvPreview();
+  }
+});
 
 async function refreshJobs({ quiet = true } = {}) {
   if (!currentUser) return;
@@ -1297,7 +1517,8 @@ function renderDashboard(jobsData) {
             ` : ''}
             ${isComplete ? `
               ${canDownload ?
-          `<button class="btn btn-primary" style="padding: 6px 14px; font-size: 0.7rem; text-transform: none;" onclick="downloadJob('${id}')">💾 Save CSV</button>` :
+          `<button class="btn-icon" title="Preview CSV" onclick="previewJobCsv('${id}')" style="color: var(--cyan);">👁️</button>
+          <button class="btn btn-primary" style="padding: 6px 14px; font-size: 0.7rem; text-transform: none;" onclick="downloadJob('${id}')">💾 Save CSV</button>` :
           `<span style="font-size:0.65rem; color:var(--text-3);">Remote Device</span>`
         }
             ` : ''}
@@ -1449,6 +1670,7 @@ function renderFileManager() {
             </div>
             <div class="fc-actions">
                 ${f.status === 'done' && f.hasCsv ? `<button class="btn-icon" title="Load in Unit Converter" onclick="loadFileInUnits('${f.id}', '${f.outputFilename || defaultOutputName(f.filename)}')">🌡️</button>` : ''}
+                ${f.status === 'done' && f.hasCsv ? `<button class="btn-icon" title="Preview CSV" onclick="previewJobCsv('${f.id}')" style="color: var(--cyan);">👁️</button>` : ''}
                 ${f.status === 'done' && f.hasCsv ? `<button class="btn-icon" title="Download CSV" onclick="downloadJob('${f.id}')" style="color: var(--success);">💾</button>` : ''}
                 <button class="btn-icon cancel" title="Delete" onclick="deleteFileFromManager('${f.id}')">🗑️</button>
             </div>
