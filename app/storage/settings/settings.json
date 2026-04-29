@@ -150,38 +150,412 @@
   ],
   "corrections": [
     {
-      "id": "rh",
-      "label": "RH Pipeline",
-      "ownerUid": "system-admin",
-      "isShared": true,
-      "script": {
-        "name": "rh_correction.py",
-        "internalName": "RH_Pipeline/rh_correction.py"
-      },
-      "theory": {
-        "name": "rh_theory.md",
-        "internalName": "RH_Pipeline/rh_theory.md"
-      },
-      "hasScript": true,
-      "hasTheory": true,
-      "timestamp": 1777405705829
-    },
-    {
       "id": "temperature",
-      "label": "Temperature Pipeline",
+      "label": "Temperature",
       "ownerUid": "system-admin",
       "isShared": true,
       "script": {
         "name": "temp_correction.py",
-        "internalName": "Temperature_Pipeline/temp_correction.py"
+        "internalName": "Temperature/temp_correction.py"
       },
       "theory": {
         "name": "temp_theory.md",
-        "internalName": "Temperature_Pipeline/temp_theory.md"
+        "internalName": "Temperature/temp_theory.md"
       },
       "hasScript": true,
       "hasTheory": true,
-      "timestamp": 1777405705829
+      "timestamp": 1777487163344,
+      "requiredVariables": [
+        "Target Variable"
+      ],
+      "aggregationSchema": {
+        "baseline": {
+          "options": [
+            {
+              "id": "original",
+              "label": "ORIGINAL",
+              "default": true
+            },
+            {
+              "id": "converted",
+              "label": "UNIT CONVERTED",
+              "default": false
+            }
+          ]
+        },
+        "correctionOutputs": {
+          "note": "Temperature correction outputs can be generated at multiple temporal levels.",
+          "aggregations": [
+            {
+              "temporal": "daily",
+              "label": "DAILY",
+              "defaultEnabled": true,
+              "types": [
+                {
+                  "id": "max",
+                  "label": "Max",
+                  "default": true
+                },
+                {
+                  "id": "min",
+                  "label": "Min",
+                  "default": true
+                },
+                {
+                  "id": "avg",
+                  "label": "Avg",
+                  "default": true
+                }
+              ]
+            },
+            {
+              "temporal": "monthly",
+              "label": "MONTHLY",
+              "defaultEnabled": false,
+              "types": [
+                {
+                  "id": "max",
+                  "label": "Max",
+                  "default": true
+                },
+                {
+                  "id": "min",
+                  "label": "Min",
+                  "default": true
+                },
+                {
+                  "id": "avg",
+                  "label": "Avg",
+                  "default": true
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "rainfallerosivity",
+      "label": "RainfallErosivity",
+      "ownerUid": "system-admin",
+      "isShared": true,
+      "script": {
+        "name": "erosivity_correction.py",
+        "internalName": "RainfallErosivity/erosivity_correction.py"
+      },
+      "theory": {
+        "name": "theory.md",
+        "internalName": "RainfallErosivity/theory.md"
+      },
+      "hasScript": true,
+      "hasTheory": true,
+      "timestamp": 1777487162728,
+      "requiredVariables": [
+        "Precipitation"
+      ],
+      "aggregationSchema": {
+        "baseline": {
+          "options": [
+            {
+              "id": "original",
+              "label": "ORIGINAL",
+              "default": true
+            },
+            {
+              "id": "converted",
+              "label": "UNIT CONVERTED",
+              "default": false
+            },
+            {
+              "id": "hourly_actual",
+              "label": "HOURLY ACTUAL RAIN",
+              "default": true
+            }
+          ]
+        },
+        "correctionOutputs": {
+          "note": "Rainfall Erosivity (EI30) module — Wischmeier & Smith (1978).",
+          "aggregations": [
+            {
+              "temporal": "daily",
+              "label": "DAILY",
+              "defaultEnabled": true,
+              "types": [
+                {
+                  "id": "rain",
+                  "label": "Rainfall",
+                  "default": true
+                },
+                {
+                  "id": "ei30",
+                  "label": "Erosivity (EI30)",
+                  "default": true
+                }
+              ]
+            },
+            {
+              "temporal": "monthly",
+              "label": "MONTHLY",
+              "defaultEnabled": true,
+              "types": [
+                {
+                  "id": "rain",
+                  "label": "Rainfall",
+                  "default": true
+                },
+                {
+                  "id": "ei30",
+                  "label": "Erosivity (EI30)",
+                  "default": true
+                },
+                {
+                  "id": "mean_ei30",
+                  "label": "Mean Monthly EI30",
+                  "default": false
+                }
+              ]
+            },
+            {
+              "temporal": "yearly",
+              "label": "YEARLY",
+              "defaultEnabled": true,
+              "types": [
+                {
+                  "id": "rain",
+                  "label": "Rainfall",
+                  "default": true
+                },
+                {
+                  "id": "ei30",
+                  "label": "Erosivity (EI30)",
+                  "default": true
+                },
+                {
+                  "id": "mean_annual_ei30",
+                  "label": "Mean Annual EI30",
+                  "default": false
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "relativehumidity",
+      "label": "RelativeHumidity",
+      "ownerUid": "system-admin",
+      "isShared": true,
+      "script": {
+        "name": "rh_correction.py",
+        "internalName": "RelativeHumidity/rh_correction.py"
+      },
+      "theory": {
+        "name": "rh_theory.md",
+        "internalName": "RelativeHumidity/rh_theory.md"
+      },
+      "hasScript": true,
+      "hasTheory": true,
+      "timestamp": 1777487163097,
+      "requiredVariables": [
+        "Target Variable"
+      ],
+      "aggregationSchema": {
+        "baseline": {
+          "options": [
+            {
+              "id": "original",
+              "label": "ORIGINAL",
+              "default": true
+            },
+            {
+              "id": "converted",
+              "label": "UNIT CONVERTED",
+              "default": false
+            }
+          ]
+        },
+        "correctionOutputs": {
+          "note": "Relative humidity outputs are module-driven and can be expanded per workflow.",
+          "aggregations": [
+            {
+              "temporal": "daily",
+              "label": "DAILY",
+              "defaultEnabled": true,
+              "types": [
+                {
+                  "id": "max",
+                  "label": "Max",
+                  "default": false
+                },
+                {
+                  "id": "min",
+                  "label": "Min",
+                  "default": false
+                },
+                {
+                  "id": "avg",
+                  "label": "Avg",
+                  "default": true
+                }
+              ]
+            },
+            {
+              "temporal": "monthly",
+              "label": "MONTHLY",
+              "defaultEnabled": false,
+              "types": [
+                {
+                  "id": "max",
+                  "label": "Max",
+                  "default": false
+                },
+                {
+                  "id": "min",
+                  "label": "Min",
+                  "default": false
+                },
+                {
+                  "id": "avg",
+                  "label": "Avg",
+                  "default": true
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "vaporpressure",
+      "label": "VaporPressure",
+      "ownerUid": "system-admin",
+      "isShared": true,
+      "script": {
+        "name": "vapor_pressure_correction.py",
+        "internalName": "VaporPressure/vapor_pressure_correction.py"
+      },
+      "theory": {
+        "name": "theory.md",
+        "internalName": "VaporPressure/theory.md"
+      },
+      "hasScript": true,
+      "hasTheory": true,
+      "timestamp": 1777487163577,
+      "requiredVariables": [
+        "Temperature (Celsius)",
+        "Relative Humidity (%)"
+      ],
+      "aggregationSchema": {
+        "baseline": {
+          "options": [
+            {
+              "id": "original",
+              "label": "ORIGINAL (T/RH)",
+              "default": true
+            },
+            {
+              "id": "converted",
+              "label": "UNIT CONVERTED",
+              "default": false
+            }
+          ]
+        },
+        "correctionOutputs": {
+          "aggregations": [
+            {
+              "temporal": "sub-daily",
+              "label": "Sub-Daily",
+              "types": [
+                {
+                  "id": "vpd",
+                  "label": "Vapor Pressure Deficit (VPD)",
+                  "default": true
+                }
+              ]
+            },
+            {
+              "temporal": "daily",
+              "label": "Daily",
+              "types": [
+                {
+                  "id": "vpd_daily",
+                  "label": "Mean Daily VPD",
+                  "default": true
+                },
+                {
+                  "id": "ea_preferred",
+                  "label": "Actual Vapor Pressure (ea - Preferred)",
+                  "default": false
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "windspeed",
+      "label": "WindSpeed",
+      "ownerUid": "system-admin",
+      "isShared": true,
+      "script": {
+        "name": "wind_speed_correction.py",
+        "internalName": "WindSpeed/wind_speed_correction.py"
+      },
+      "theory": {
+        "name": "theory.md",
+        "internalName": "WindSpeed/theory.md"
+      },
+      "hasScript": true,
+      "hasTheory": true,
+      "timestamp": 1777487163811,
+      "requiredVariables": [
+        "U-component",
+        "V-component"
+      ],
+      "aggregationSchema": {
+        "baseline": {
+          "options": [
+            {
+              "id": "original",
+              "label": "ORIGINAL (U/V)",
+              "default": true
+            }
+          ]
+        },
+        "correctionOutputs": {
+          "aggregations": [
+            {
+              "temporal": "sub-daily",
+              "label": "Sub-Daily",
+              "types": [
+                {
+                  "id": "ws_10m",
+                  "label": "Wind Speed (10m)",
+                  "default": true
+                }
+              ]
+            },
+            {
+              "temporal": "daily",
+              "label": "Daily",
+              "types": [
+                {
+                  "id": "ws_daily",
+                  "label": "Mean Wind Speed (Daily)",
+                  "default": true
+                },
+                {
+                  "id": "u2",
+                  "label": "Wind Speed at 2m (u2)",
+                  "default": false
+                }
+              ]
+            }
+          ]
+        }
+      }
     }
   ]
 }

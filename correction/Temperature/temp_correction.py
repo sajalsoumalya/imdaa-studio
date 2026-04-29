@@ -1,5 +1,5 @@
 """
-IMDAA Temperature Correction Module
+Temperature Correction Module
 ====================================
 Standard IMDAA correction module for temperature variables.
 Supports configurable temporal aggregation (daily/monthly/yearly)
