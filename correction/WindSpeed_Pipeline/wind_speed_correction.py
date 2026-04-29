@@ -37,9 +37,13 @@ def apply_correction(df, frequency="hourly", aggregations=None):
     df = df.copy()
     df["time"] = pd.to_datetime(df["time"], errors="coerce", format="mixed")
     df["date"] = df["time"].dt.date
+
+    # Ensure numeric and handle potential duplicate column names
+    u_vals = pd.to_numeric(df[u_col].iloc[:, 0] if isinstance(df[u_col], pd.DataFrame) else df[u_col], errors="coerce").fillna(0)
+    v_vals = pd.to_numeric(df[v_col].iloc[:, 0] if isinstance(df[v_col], pd.DataFrame) else df[v_col], errors="coerce").fillna(0)
     
     # 1. Compute Instantaneous Wind Speed
-    df["ws_10m"] = np.sqrt(df[u_col]**2 + df[v_col]**2)
+    df["ws_10m"] = np.sqrt(u_vals**2 + v_vals**2)
     
     results = {}
     for agg in (aggregations or []):
