@@ -2523,6 +2523,7 @@ function buildFileManagerHierarchy() {
         archiveFilename: seed.archiveFilename || seed.title || "Standalone CSV Source",
         archiveStorageName: seed.archiveStorageName || null,
         uploadItem: seed.uploadItem || null,
+        allZips: Array.isArray(seed.allZips) ? seed.allZips : [],
         processed: [],
         orphanCorrections: [],
         processedMap: new Map(),
@@ -2569,9 +2570,11 @@ function buildFileManagerHierarchy() {
       archiveFilename: upload.filename || upload.storageName || "Uploaded Archive.zip",
       archiveStorageName: upload.storageName || null,
       uploadItem: upload,
+      allZips: Array.isArray(upload.allZips) ? upload.allZips : [],
       updatedAt: upload.updatedAt || upload.timestamp || 0,
     });
     group.uploadItem = upload;
+    group.allZips = Array.isArray(upload.allZips) ? upload.allZips : group.allZips;
     group.updatedAt = Math.max(group.updatedAt || 0, upload.updatedAt || upload.timestamp || 0);
   });
 
@@ -2773,6 +2776,7 @@ function renderFileManager() {
     const correctedCount = group.processed.reduce((total, node) => total + node.corrections.reduce((sum, correction) => sum + correction.files.length, 0), 0)
       + group.orphanCorrections.reduce((total, correction) => total + correction.files.length, 0);
     const uploadItem = group.uploadItem;
+    const archiveList = Array.isArray(group.allZips) ? group.allZips.map((entry) => entry?.name).filter(Boolean) : [];
     const archiveMeta = [
       uploadItem ? fmtSize(uploadItem.size || uploadItem.zipSize || 0) : "",
       renderBadge(uploadItem ? "ARCHIVE" : group.standaloneType === "processed" ? "STANDALONE CSV" : "STANDALONE CORRECTIONS"),
@@ -2789,6 +2793,11 @@ function renderFileManager() {
             <div class="fm-archive-copy">
               <div class="fm-archive-title">${escapeHtml(group.title)}</div>
               <div class="fm-archive-meta">${archiveMeta}</div>
+              ${archiveList.length > 1 ? `
+                <div class="fm-archive-batch-list">
+                  ${archiveList.map((name) => `<span class="coord-tag">${escapeHtml(name)}</span>`).join("")}
+                </div>
+              ` : ""}
             </div>
           </div>
           ${renderArchiveActions(uploadItem)}

@@ -1260,6 +1260,13 @@ tr:hover td { background: var(--surface); }
   color: var(--fg-dim);
 }
 
+.fm-archive-batch-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 8px;
+}
+
 .fm-archive-body {
   display: flex;
   flex-direction: column;

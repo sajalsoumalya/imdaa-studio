@@ -1154,6 +1154,8 @@ function hydratePersistedJob(jobId, persisted, user) {
     timestamp: persisted.timestamp || now(),
     updatedAt: persisted.updatedAt || persisted.timestamp || now(),
     zipPath: getZipPath(jobId, { ...persisted, uid }),
+    zipFiles: Array.isArray(persisted.zipFiles) ? persisted.zipFiles : [],
+    allZips: Array.isArray(persisted.allZips) ? persisted.allZips : [],
     uploadName: persisted.uploadName || path.basename(getZipPath(jobId, { ...persisted, uid }) || ""),
     uploadExt: persisted.uploadExt || path.extname(persisted.uploadName || persisted.filename || "") || ".zip",
     uploadSize: persisted.uploadSize || 0,
@@ -1259,6 +1261,7 @@ function serializeJob(jobId, jobLike) {
     hasZip: zipSize > 0,
     deviceId: jobLike.deviceId || null,
     uploadName: jobLike.uploadName || null,
+    allZips: Array.isArray(jobLike.allZips) ? jobLike.allZips : [],
     sourceJobId: jobLike.sourceJobId || null,
     runId: jobLike.runId || null,
     files: cloneArray(jobLike.files),
@@ -1289,6 +1292,8 @@ async function persistJobSnapshot(jobId) {
     total: job.total || 0,
     size: job.size || 0,
     uploadName: job.uploadName,
+    zipFiles: Array.isArray(job.zipFiles) ? job.zipFiles : [],
+    allZips: Array.isArray(job.allZips) ? job.allZips : [],
     uploadExt: job.uploadExt,
     uploadSize: job.uploadSize || 0,
     deviceId: job.deviceId || null,
@@ -1494,12 +1499,7 @@ function matchesCorrectedFile(jobId, job, storageName) {
   const listedFiles = Array.isArray(job.files) ? job.files : [];
   if (listedFiles.includes(storageName)) return true;
   if (job.outputFilename === storageName && job.runId) return true;
-
-  const resolved = job.runId
-    ? resolveCorrectionResultPath(getStoragePaths(job.uid), job.runId, storageName)
-    : null;
-
-  return Boolean(resolved?.filePath && resolved.storageLabel === "perm");
+  return false;
 }
 
 function getRelatedStorageJobs(bucket, storageName, hydratedJobs) {
@@ -1628,6 +1628,7 @@ function buildUserFileInventory(user, hydratedJobs = {}) {
         hasZip: bucket === "uploads",
         hasCsv: bucket !== "uploads",
         runId: primaryJob?.runId || null,
+        allZips: Array.isArray(primaryJob?.allZips) ? primaryJob.allZips : [],
         relatedJobId: statusSummary.relatedJobId,
         files: Array.isArray(primaryJob?.files) ? [...primaryJob.files] : [],
         correctionMeta,
