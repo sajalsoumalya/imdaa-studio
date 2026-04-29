@@ -955,6 +955,19 @@ tr:hover td { background: var(--surface); }
   gap: 12px;
 }
 
+.job-type-chip {
+  position: absolute;
+  top: 12px;
+  right: 16px;
+  font-size: 0.5rem;
+  font-weight: 900;
+  letter-spacing: 1px;
+  opacity: 0.9;
+  border: 1px solid currentColor;
+  padding: 2px 6px;
+  background: rgba(255, 255, 255, 0.02);
+}
+
 .job-icon {
   width: 40px; height: 40px;
   background: var(--surface);
@@ -971,6 +984,41 @@ tr:hover td { background: var(--surface); }
   font-weight: 700;
   color: var(--fg);
   font-size: 0.85rem;
+}
+
+.request-title {
+  padding-right: 120px;
+  line-height: 1.4;
+}
+
+.request-output-strip {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  border: 1px solid var(--border);
+  background: rgba(255, 255, 255, 0.02);
+  padding: 10px 12px;
+  margin-top: 4px;
+}
+
+.request-output-copy {
+  min-width: 0;
+}
+
+.request-output-label {
+  color: var(--fg-dark);
+  font-weight: 800;
+  font-size: 0.58rem;
+  letter-spacing: 1px;
+  text-transform: uppercase;
+}
+
+.request-output-name {
+  color: var(--fg);
+  font-size: 0.72rem;
+  margin-top: 4px;
+  word-break: break-word;
 }
 
 .job-controls {
@@ -1916,6 +1964,10 @@ html[data-theme="dark"] .fm-correction-stack {
   gap: 16px;
 }
 
+.request-detail-wide {
+  grid-column: 1 / -1;
+}
+
 .job-details-item {
   display: flex;
   flex-direction: column;
@@ -1971,6 +2023,75 @@ html[data-theme="dark"] .fm-correction-stack {
 .btn-detail-toggle:hover {
   border-color: var(--cyan);
   color: var(--cyan);
+}
+
+.request-expanded-outputs {
+  margin-top: 14px;
+  border-top: 1px solid rgba(255,255,255,0.05);
+  padding-top: 10px;
+}
+
+.request-output-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.request-output-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+  background: rgba(0,0,0,0.3);
+  padding: 8px 10px;
+  border-radius: 4px;
+  border: 1px solid rgba(255,255,255,0.04);
+}
+
+.request-output-filecopy {
+  min-width: 0;
+  flex: 1;
+}
+
+.request-output-filetitle {
+  font-size: 0.68rem;
+  color: var(--fg);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.request-output-actions {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+
+@media (max-width: 700px) {
+  .request-title {
+    padding-right: 0;
+  }
+
+  .job-type-chip {
+    position: static;
+    align-self: flex-start;
+    margin-bottom: 4px;
+  }
+
+  .job-meta-row {
+    align-items: flex-start;
+  }
+
+  .request-output-strip,
+  .request-output-row,
+  .job-controls {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+
+  .request-output-actions {
+    align-self: flex-end;
+  }
 }
 
 @keyframes slideDown {

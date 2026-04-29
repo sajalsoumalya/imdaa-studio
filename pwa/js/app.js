@@ -2135,140 +2135,97 @@ function getEffectiveQuotaBytes() {
 
 // ── Dashboard (Requests Page) ─────────────────────────────────────────────
 function renderDashboard(jobsData) {
-  if (!jobsData || Object.keys(jobsData).length === 0) {
+  updateQuotaBar(getEffectiveQuotaBytes());
+  if (!globalJobFeed) return;
+  const jobs = Object.entries(jobsData || {})
+    .filter(([, job]) => !isCorrectionJob(job))
+    .sort((a, b) => (b[1].updatedAt || b[1].timestamp || 0) - (a[1].updatedAt || a[1].timestamp || 0));
+
+  if (!jobs.length) {
     if (reqEmpty) reqEmpty.style.display = "block";
-    if (globalJobFeed) globalJobFeed.innerHTML = "";
-    updateQuotaBar(getEffectiveQuotaBytes());
+    globalJobFeed.innerHTML = "";
     return;
   }
   if (reqEmpty) reqEmpty.style.display = "none";
 
-  const jobs = Object.entries(jobsData).sort((a, b) => (b[1].updatedAt || b[1].timestamp || 0) - (a[1].updatedAt || a[1].timestamp || 0));
-
-  updateQuotaBar(getEffectiveQuotaBytes());
-
-  if (!globalJobFeed) return;
-
   globalJobFeed.innerHTML = jobs.map(([id, job]) => {
-    const isComplete = job.status === 'done';
-    const isCancelled = job.status === 'cancelled';
-    const isError = job.status === 'error';
-    const isConverting = job.status === 'converting';
-    const isPeeking = job.status === 'peeking';
-    const isPeeked = job.status === 'peeked';
+    const isComplete = job.status === "done";
+    const isCancelled = job.status === "cancelled";
+    const isError = job.status === "error";
+    const isConverting = job.status === "converting";
+    const isPeeking = job.status === "peeking";
+    const isPeeked = job.status === "peeked";
     const isActive = isConverting || isPeeking;
-    const isUploaded = job.status === 'uploaded';
-    const isOffline = job.mode === 'offline';
+    const isUploaded = job.status === "uploaded";
+    const isOffline = job.mode === "offline";
     const canDownload = !isOffline || job.deviceId === deviceId;
 
-    const statusIcon = isComplete ? '✅' : isConverting ? '⚙️' : isPeeking ? '🔍' : isPeeked ? '🧪' : isCancelled ? '❌' : isError ? '⚠️' : isUploaded ? '📦' : '⏳';
-    const statusBadge = isComplete ? 'badge-green' : isActive ? 'badge-blue' : isCancelled ? 'badge-red' : isError ? 'badge-red' : 'badge-orange';
-    const progressLabel = isPeeking ? 'ANALYZING' : isConverting ? 'CONVERTING' : 'UPLOADED';
-
-    const isCorrection = job.jobType === 'correction';
-    const typeLabel = isCorrection ? 'SCIENTIFIC_CORRECTION' : 'DATA_CONVERSION';
-    const typeColor = isCorrection ? 'var(--yellow)' : 'var(--cyan)';
+    const statusIcon = isComplete ? "✅" : isConverting ? "⚙️" : isPeeking ? "🔍" : isPeeked ? "🧪" : isCancelled ? "❌" : isError ? "⚠️" : isUploaded ? "📦" : "⏳";
+    const statusBadge = isComplete ? "badge-green" : isActive ? "badge-blue" : isCancelled ? "badge-red" : isError ? "badge-red" : "badge-orange";
+    const progressLabel = isPeeking ? "ANALYZING" : isConverting ? "CONVERTING" : "UPLOADED";
+    const detailItems = formatRequestDetails(job);
+    const outputName = job.outputFilename || defaultOutputName(job.filename || `Job_${id}.zip`);
 
     return `
       <div class="job-item" style="position: relative;">
-        <div style="position:absolute; top:12px; right:16px; font-size:0.5rem; font-weight:900; letter-spacing:1px; color:${typeColor}; opacity:0.8;">
-            [ ${typeLabel} ]
+        <div class="job-type-chip" style="color:var(--cyan); border-color:var(--cyan);">[ CONVERSION ]</div>
+        <div class="job-meta-row">
+          <div class="job-icon">${statusIcon}</div>
+          <div class="job-meta" style="flex: 1;">
+            <div class="job-title request-title" style="font-size: 0.85rem;">${escapeHtml(job.filename || "Uploaded Archive.zip")}</div>
+            <div style="font-size:0.68rem; color:var(--fg-dim); margin-top: 4px;">
+              Processed CSV: ${escapeHtml(outputName)}
+            </div>
+            <div style="font-size:0.7rem; color:var(--text-3); font-weight: 500; margin-top: 6px;">
+              <span class="badge ${statusBadge}">${escapeHtml((job.status || "unknown").toUpperCase())}</span>
+              ${new Date(job.timestamp || 0).toLocaleString([], { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" })}
+            </div>
+          </div>
         </div>
 
-        <div class="job-meta-row">
-            <div class="job-icon">${statusIcon}</div>
-            <div class="job-meta" style="flex: 1;">
-              <div class="job-title" style="font-size: 0.85rem;">${getJobDisplayName(job, "requests")}</div>
-              
-              <div style="font-size:0.68rem; color:var(--fg-dim); margin-top: 4px;">
-                Reference: ${isCorrection ? (job.correctionMeta?.sourceDisplayName || job.filename) : (job.filename || 'Source Archive')}
-              </div>
-              
-              <div style="font-size:0.7rem; color:var(--text-3); font-weight: 500; margin-top: 6px;">
-                <span class="badge ${statusBadge}">${(job.status || 'unknown').toUpperCase()}</span>
-                ${new Date(job.timestamp || 0).toLocaleString([], { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })}
-              </div>
-            </div>
-        </div>
-        
         ${isActive ? `
           <div class="prog-bar-bg" style="margin: 16px 0 8px 0;">
             <div class="prog-bar-fill active" style="width: ${job.percent || 0}%;"></div>
           </div>
           <div style="display: flex; justify-content: space-between; font-size: 0.65rem; font-weight: 600; color: var(--text-3); margin-bottom: 4px;">
             <span style="letter-spacing: 0.5px;">${progressLabel}</span>
-            <span style="color: var(--fg);">${job.total ? `${job.percent || 0}%` : 'INITIALIZING'}</span>
+            <span style="color: var(--fg);">${job.total ? `${job.percent || 0}%` : "INITIALIZING"}</span>
           </div>
-        ` : ''}
+        ` : ""}
+
+        ${isComplete ? `
+          <div class="request-output-strip">
+            <div class="request-output-copy">
+              <div class="request-output-label">Output File</div>
+              <div class="request-output-name">${escapeHtml(outputName)}</div>
+            </div>
+            ${canDownload
+              ? `<button class="btn btn-primary" style="padding: 6px 14px; font-size: 0.7rem; text-transform: none;" onclick="downloadJob('${id}')">💾 Save CSV</button>`
+              : `<span style="font-size:0.65rem; color:var(--text-3);">Remote Device</span>`
+            }
+          </div>
+        ` : ""}
 
         <div class="job-controls" style="margin-top: 14px; border-top: 1px solid rgba(255,255,255,0.03); padding-top: 12px;">
-          <button class="btn-detail-toggle" onclick="toggleJobDetails('${id}')" style="font-size: 0.6rem; letter-spacing: 1px;">📋 SHOW_DETAILS</button>
-          
+          <button class="btn-detail-toggle" onclick="toggleJobDetails('${id}')" style="font-size: 0.6rem; letter-spacing: 1px;">📋 SHOW REQUEST DETAILS</button>
           <div style="margin-left: auto; display: flex; gap: 8px;">
-            ${isActive ? `
-              <button class="btn-icon cancel" title="Cancel Job" onclick="controlJob('${id}', 'cancel')">✕ CANCEL</button>
-            ` : ''}
-            ${isComplete ? `
-              ${canDownload ?
-          `<button class="btn btn-primary" style="padding: 6px 14px; font-size: 0.7rem; text-transform: none;" onclick="downloadJob('${id}')">💾 Save ${isCorrection ? 'All Files' : 'CSV'}</button>` :
-          `<span style="font-size:0.65rem; color:var(--text-3);">Remote Device</span>`
-        }
-            ` : ''}
-            ${(isComplete || isCancelled || isError || isUploaded) ? `
-              <button class="btn-icon cancel" title="Delete" onclick="deleteJob('${id}')">🗑️</button>
-            ` : ''}
+            ${isActive ? `<button class="btn-icon cancel" title="Cancel Job" onclick="controlJob('${id}', 'cancel')">✕ CANCEL</button>` : ""}
+            ${(isComplete || isCancelled || isError || isUploaded) ? `<button class="btn-icon cancel" title="Delete" onclick="deleteJob('${id}')">🗑️</button>` : ""}
           </div>
         </div>
 
-        <div id="details-${id}" class="job-details hidden" style="margin-top: 12px; background: rgba(0,0,0,0.2); border-radius: 6px; padding: 12px; border: 1px solid rgba(255,255,255,0.03);">
+        <div id="details-${id}" class="job-details hidden request-details-panel" style="margin-top: 12px; background: rgba(0,0,0,0.2); border-radius: 6px; padding: 12px; border: 1px solid rgba(255,255,255,0.03);">
           <div class="job-details-grid">
-            ${isCorrection ? `
-              <div class="job-details-item">
-                <div class="job-details-label">MODULE_ID</div>
-                <div class="job-details-val">${job.correctionMeta?.moduleId || '—'}</div>
+            ${detailItems.map((item) => `
+              <div class="job-details-item${item.wide ? ' request-detail-wide' : ''}">
+                <div class="job-details-label">${escapeHtml(item.label)}</div>
+                <div class="job-details-val" style="word-break: break-word;">${escapeHtml(item.value)}</div>
               </div>
-              <div class="job-details-item">
-                <div class="job-details-label">SOURCE_FREQ</div>
-                <div class="job-details-val">${job.correctionMeta?.frequency || '—'}</div>
-              </div>
-            ` : `
-              <div class="job-details-item">
-                <div class="job-details-label">SOURCE_ARCHIVE</div>
-                <div class="job-details-val" style="word-break: break-all;">${job.filename || '—'}</div>
-              </div>
-            `}
-            
-            <div class="job-details-item">
-                <div class="job-details-label">OUTPUT_FOLDER</div>
-                <div class="job-details-val">${isCorrection ? 'corrected/' : 'outputs/'}</div>
-            </div>
-
-            <div class="job-details-item" style="grid-column: 1 / -1;">
-              <div class="job-details-label">${isCorrection ? 'MAPPED_VARIABLES' : 'EXTRACTED_VARIABLES'}</div>
-              <div class="job-details-val" style="display: flex; flex-wrap: wrap; gap: 4px; margin-top: 4px;">
-                ${(job.variants || []).map(v => `<span class="variant-tag" style="background:rgba(255,255,255,0.05); border: 1px solid rgba(255,255,255,0.1); padding: 2px 6px; border-radius: 4px; font-size:0.6rem;">${v}</span>`).join('') || '<span style="color:var(--fg-dark)">Default</span>'}
-              </div>
-            </div>
+            `).join("")}
           </div>
-
-          ${isComplete && isCorrection && job.files?.length > 0 ? `
-            <div style="margin-top: 12px; border-top: 1px solid rgba(255,255,255,0.05); padding-top: 10px;">
-                <div class="job-details-label" style="margin-bottom: 8px;">GENERATED_OUTPUTS</div>
-                <div style="display: flex; flex-direction: column; gap: 6px;">
-                    ${job.files.map(f => `
-                        <div style="display:flex; justify-content:space-between; align-items:center; background: rgba(0,0,0,0.3); padding: 6px 10px; border-radius: 4px;">
-                            <span style="font-size:0.65rem; color:var(--fg); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 200px;">${f}</span>
-                            <div style="display: flex; gap: 8px;">
-                                <button class="btn-icon" style="color: var(--cyan); font-size: 0.7rem;" onclick="previewFileFromJob('${id}', '${f}')">👁️</button>
-                                <button class="btn-icon" style="color: var(--yellow); font-size: 0.7rem;" onclick="downloadFileFromJob('${id}', '${f}')">💾</button>
-                            </div>
-                        </div>
-                    `).join('')}
-                </div>
-            </div>
-          ` : ''}
         </div>
-      </div>`;
+      </div>
+    `;
   }).join("");
 }
 
@@ -2307,6 +2264,27 @@ window.deleteJob = async (id) => {
 window.downloadJob = async (id) => {
   const job = dashboardJobs[id];
   if (!job) return;
+
+  if (isCorrectionJob(job)) {
+    const files = getRequestOutputFiles(job);
+    if (!files.length) {
+      toast("No corrected output files are available yet.", "warn");
+      return;
+    }
+
+    try {
+      for (const file of files) {
+        await downloadFileFromJob(id, file.name, { silent: true });
+      }
+      toast(`Download started for ${files.length} corrected file(s).`, "success");
+    } catch (err) {
+      if (err?.name !== "AbortError") {
+        toast(err.message, "error");
+      }
+    }
+    return;
+  }
+
   const cleanName = job.outputFilename || defaultOutputName(job.filename || `Job_${id}.zip`);
 
   try {
@@ -2316,6 +2294,53 @@ window.downloadJob = async (id) => {
     if (err?.name !== "AbortError") {
       toast(err.message, "error");
     }
+  }
+};
+
+window.previewFileFromJob = async (id, filename) => {
+  const job = dashboardJobs[id];
+  if (!job || !filename) return;
+
+  const rawName = String(filename).trim();
+  const cleanName = rawName.includes("%") ? decodeURIComponent(rawName) : rawName;
+  if (!cleanName) return;
+
+  try {
+    if (isCorrectionJob(job)) {
+      if (!job.runId) throw new Error("Correction run information is missing.");
+      await previewCsvFromApi(`/api/corrections/preview/${job.runId}/${encodeURIComponent(cleanName)}`, cleanName, "DATA_PREVIEW");
+      return;
+    }
+
+    await previewCsvFromApi(`/api/preview/${id}/${encodeURIComponent(cleanName)}`, cleanName, "DATA_PREVIEW");
+  } catch (err) {
+    toast(err.message, "error");
+  }
+};
+
+window.downloadFileFromJob = async (id, filename, { silent = false } = {}) => {
+  const job = dashboardJobs[id];
+  if (!job || !filename) return null;
+
+  const rawName = String(filename).trim();
+  const cleanName = rawName.includes("%") ? decodeURIComponent(rawName) : rawName;
+  if (!cleanName) return null;
+
+  const url = isCorrectionJob(job)
+    ? `/api/corrections/result/${job.runId}/${encodeURIComponent(cleanName)}`
+    : `/api/download/${id}/${encodeURIComponent(cleanName)}`;
+
+  try {
+    const savedName = await fetchAndSaveFile(url, cleanName);
+    if (!silent) {
+      toast(`Download started: ${savedName}`, "success");
+    }
+    return savedName;
+  } catch (err) {
+    if (err?.name !== "AbortError" && !silent) {
+      toast(err.message, "error");
+    }
+    throw err;
   }
 };
 
@@ -2330,6 +2355,131 @@ function getRootDashboardJob(job) {
   }
 
   return currentJob || job || null;
+}
+
+function isCorrectionJob(job) {
+  return Boolean(job?.jobType === "correction" || job?.runId || job?.correctionMeta || (Array.isArray(job?.files) && job.files.length));
+}
+
+function getJobTypeLabel(job) {
+  return isCorrectionJob(job) ? "CORRECTION" : "CONVERSION";
+}
+
+function getRequestCardTitle(job) {
+  if (!job) return "Untitled Request";
+  if (isCorrectionJob(job)) {
+    return job.correctionMeta?.moduleLabel || job.outputFilename || "Correction Request";
+  }
+  return job.filename || "Untitled.zip";
+}
+
+function getRequestCardReference(job) {
+  if (!job) return "—";
+  if (isCorrectionJob(job)) {
+    return job.correctionMeta?.sourceDisplayName || job.filename || "Source CSV";
+  }
+  return job.outputFilename || defaultOutputName(job.filename || "output.zip");
+}
+
+function getRequestOutputFiles(job) {
+  if (!job) return [];
+
+  if (isCorrectionJob(job)) {
+    return Array.isArray(job.files)
+      ? job.files.map((name) => String(name || "").trim()).filter(Boolean).map((name) => ({ name }))
+      : [];
+  }
+
+  const outputName = job.outputFilename || defaultOutputName(job.filename || `Job_${job.id || "request"}.zip`);
+  return [{ name: outputName }];
+}
+
+function formatRequestDetails(job) {
+  const isCorrection = isCorrectionJob(job);
+  const correctionMeta = job?.correctionMeta || {};
+  const details = [
+    {
+      label: isCorrection ? "Source File" : "Source ZIP",
+      value: isCorrection
+        ? (correctionMeta.sourceDisplayName || job?.filename || "—")
+        : (job?.filename || "—"),
+    },
+    {
+      label: "Output Folder",
+      value: isCorrection ? "corrected/" : "outputs/",
+    },
+  ];
+
+  if (isCorrection) {
+    details.push(
+      {
+        label: "Correction Module",
+        value: correctionMeta.moduleLabel || correctionMeta.moduleId || "—",
+      },
+      {
+        label: "Frequency",
+        value: correctionMeta.frequency || "—",
+      },
+      {
+        label: "Output Prefix",
+        value: correctionMeta.outputPrefix || "—",
+      }
+    );
+
+    if (correctionMeta.sourceArchiveName) {
+      details.push({
+        label: "Source Archive",
+        value: correctionMeta.sourceArchiveName,
+      });
+    }
+
+    if (Array.isArray(correctionMeta.aggregations) && correctionMeta.aggregations.length) {
+      details.push({
+        label: "Aggregation Plan",
+        value: correctionMeta.aggregations.map((agg) => {
+          const temporal = agg?.temporal ? String(agg.temporal).toUpperCase() : "NONE";
+          const types = Array.isArray(agg?.types) && agg.types.length ? agg.types.join(", ") : "default";
+          return `${temporal}: ${types}`;
+        }).join(" | "),
+        wide: true,
+      });
+    }
+  } else {
+    details.push(
+      {
+        label: "Output File",
+        value: job?.outputFilename || defaultOutputName(job?.filename || "output.zip"),
+      },
+      {
+        label: "Selected Variables",
+        value: Array.isArray(job?.variants) && job.variants.length ? job.variants.join(", ") : "Default",
+        wide: true,
+      }
+    );
+
+    if (Array.isArray(job?.spatialFilters) && job.spatialFilters.length) {
+      details.push(
+        {
+          label: "Spatial Filters",
+          value: `${job.spatialFilters.length} applied`,
+        },
+        {
+          label: "Distance Threshold",
+          value: `${job.distanceThreshold || 50} km`,
+        }
+      );
+    }
+  }
+
+  if (Array.isArray(job?.errors) && job.errors.length) {
+    details.push({
+      label: "Errors",
+      value: job.errors.join(" | "),
+      wide: true,
+    });
+  }
+
+  return details;
 }
 
 function buildUnitSourceContextFromInventory(file) {
@@ -2363,6 +2513,7 @@ function buildFileManagerHierarchy() {
   const files = getFileInventoryList();
   const groups = new Map();
   const processedNodes = new Map();
+  const processedNodesByName = new Map();
 
   const ensureArchiveGroup = (key, seed = {}) => {
     if (!groups.has(key)) {
@@ -2431,7 +2582,7 @@ function buildFileManagerHierarchy() {
     const archiveTitle = file.archiveFilename || rootJob?.filename || file.sourceFilename || file.outputFilename || "Standalone CSV Source";
     const isBatch = Array.isArray(rootJob?.allZips) && rootJob.allZips.length > 1;
     const groupKey = archiveStorageName 
-      ? `archive:${archiveStorageName}:${file.relatedJobId || "global"}` 
+      ? `archive:${archiveStorageName}` 
       : `standalone:${file.storageName}`;
 
     const group = ensureArchiveGroup(groupKey, {
@@ -2455,13 +2606,17 @@ function buildFileManagerHierarchy() {
     group.processed.push(node);
     group.processedMap.set(file.storageName, node);
     processedNodes.set(file.storageName, node);
+    if (file.outputFilename) processedNodesByName.set(file.outputFilename, node);
+    if (file.sourceFilename) processedNodesByName.set(file.sourceFilename, node);
     group.updatedAt = Math.max(group.updatedAt || 0, node.updatedAt || 0);
   });
 
   files.filter((file) => file.bucket === "corrected").forEach((file) => {
     const meta = file.correctionMeta || {};
     const processedKey = meta.parentProcessedStorageName || (meta.sourceBucket === "processed" ? meta.sourceStorageName : "");
-    const processedNode = processedKey ? processedNodes.get(processedKey) : null;
+    const processedNode = (processedKey ? processedNodes.get(processedKey) : null)
+      || (meta.sourceDisplayName ? processedNodesByName.get(meta.sourceDisplayName) : null)
+      || (meta.sourceStorageName ? processedNodesByName.get(meta.sourceStorageName) : null);
 
     if (processedNode) {
       ensureCorrectionGroup(processedNode.corrections, processedNode.correctionMap, file);
@@ -2472,7 +2627,7 @@ function buildFileManagerHierarchy() {
     const archiveStorageName = meta.sourceArchiveStorageName || file.archiveStorageName || null;
     const fallbackTitle = meta.sourceArchiveName || meta.sourceDisplayName || file.archiveFilename || file.outputFilename || "Standalone Corrections";
     const groupKey = archiveStorageName 
-      ? `archive:${archiveStorageName}:${file.relatedJobId || "global"}` 
+      ? `archive:${archiveStorageName}` 
       : `orphan:${file.relatedJobId || file.id}`;
     const group = ensureArchiveGroup(groupKey, {
       title: fallbackTitle,
