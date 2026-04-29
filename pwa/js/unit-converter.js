@@ -348,6 +348,18 @@
             
             if (window.marked && typeof window.marked.parse === "function") {
                 moduleTheoryContent.innerHTML = window.marked.parse(content);
+                // Render KaTeX Formulas
+                if (window.renderMathInElement) {
+                    window.renderMathInElement(moduleTheoryContent, {
+                        delimiters: [
+                            {left: '$$', right: '$$', display: true},
+                            {left: '$', right: '$', display: false},
+                            {left: '\\(', right: '\\)', display: false},
+                            {left: '\\[', right: '\\]', display: true}
+                        ],
+                        throwOnError: false
+                    });
+                }
             } else {
                 moduleTheoryContent.textContent = content;
             }

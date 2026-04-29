@@ -277,6 +277,116 @@ function handleRouting(path) {
   window.scrollTo({ top: 0, behavior: "smooth" });
 }
 
+// ── AI Engine Designer Logic ──────────────────────────────────────────────
+let designerGeneratedCode = "";
+let designerGeneratedTheory = "";
+
+function initDesigner() {
+    const btnGenerate = $("btnGenerateModule");
+    const btnRunSandbox = $("btnRunSandbox");
+    const tabs = document.querySelectorAll("[data-designer-tab]");
+    
+    // Tab switching
+    tabs.forEach(tab => {
+        tab.onclick = () => {
+            tabs.forEach(t => t.classList.remove("active"));
+            tab.classList.add("active");
+            
+            document.querySelectorAll(".designer-tab-content").forEach(c => c.classList.add("hidden"));
+            const targetId = `designer${tab.dataset.designerTab.charAt(0).toUpperCase() + tab.dataset.designerTab.slice(1)}Area`;
+            if ($(targetId)) $(targetId).classList.remove("hidden");
+        };
+    });
+
+    if (btnGenerate && !btnGenerate.dataset.init) {
+        btnGenerate.dataset.init = "true";
+        btnGenerate.onclick = async () => {
+            const provider = $("designerAiProvider").value;
+            const apiKey = $("designerApiKey").value;
+            const prompt = $("designerPrompt").value;
+            
+            if (!apiKey) return toast("API_KEY_REQUIRED", "error");
+            if (!prompt) return toast("INSTRUCTIONS_REQUIRED", "warn");
+
+            $("designerStatus").innerText = "[ GENERATING... ]";
+            $("designerStatus").style.color = "var(--magenta)";
+            btnGenerate.disabled = true;
+
+            try {
+                const resp = await apiFetch("/api/designer/generate", {
+                    method: "POST",
+                    body: JSON.stringify({ provider, apiKey, prompt })
+                });
+
+                if (resp.error) throw new Error(resp.error);
+
+                designerGeneratedCode = resp.code;
+                designerGeneratedTheory = resp.theory;
+
+                $("designerCode").innerText = designerGeneratedCode;
+                
+                const theoryContainer = $("designerTheory");
+                if (window.marked && typeof window.marked.parse === "function") {
+                    theoryContainer.innerHTML = window.marked.parse(designerGeneratedTheory);
+                    if (window.renderMathInElement) {
+                        window.renderMathInElement(theoryContainer, {
+                            delimiters: [
+                                {left: '$$', right: '$$', display: true},
+                                {left: '$', right: '$', display: false},
+                                {left: '\\(', right: '\\)', display: false},
+                                {left: '\\[', right: '\\]', display: true}
+                            ],
+                            throwOnError: false
+                        });
+                    }
+                }
+                
+                $("designerStatus").innerText = "[ READY_FOR_TEST ]";
+                $("designerStatus").style.color = "var(--green)";
+                toast("MODULE_GENERATED_SUCCESSFULLY", "success");
+            } catch (e) {
+                $("designerStatus").innerText = "[ ERROR_OCCURRED ]";
+                $("designerStatus").style.color = "var(--error)";
+                toast(e.message, "error");
+            } finally {
+                btnGenerate.disabled = false;
+            }
+        };
+    }
+
+    if (btnRunSandbox && !btnRunSandbox.dataset.init) {
+        btnRunSandbox.dataset.init = "true";
+        btnRunSandbox.onclick = async () => {
+            if (!designerGeneratedCode) return toast("NO_CODE_TO_TEST", "warn");
+            
+            const terminal = $("sandboxTerminal");
+            terminal.innerHTML = '<div style="color:var(--cyan)">[SYSTEM] Initializing Sandbox Environment...</div>';
+            
+            try {
+                const resp = await apiFetch("/api/designer/test", {
+                    method: "POST",
+                    body: JSON.stringify({ code: designerGeneratedCode })
+                });
+
+                terminal.innerHTML += `<div>[RUN] Executing apply_correction()...</div>`;
+                if (resp.logs) {
+                    resp.logs.forEach(log => {
+                        terminal.innerHTML += `<div style="color:#aaa">> ${log}</div>`;
+                    });
+                }
+                
+                if (resp.success) {
+                    terminal.innerHTML += `<div style="color:var(--green)">[SUCCESS] Logic verified against IMDAA dummy data.</div>`;
+                } else {
+                    terminal.innerHTML += `<div style="color:var(--error)">[FAILED] ${resp.error}</div>`;
+                }
+            } catch (e) {
+                terminal.innerHTML += `<div style="color:var(--error)">[FATAL] ${e.message}</div>`;
+            }
+        };
+    }
+}
+
 function navigateTo(pageId, path) {
   if (window.location.pathname === path) return;
   window.history.pushState({ pageId }, "", path);
