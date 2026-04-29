@@ -108,8 +108,6 @@ const fmFileGrid = $("fmFileGrid");
 const fmEmpty = $("fmEmpty");
 const fmQuotaText = $("fmQuotaText");
 const fmQuotaBar = $("fmQuotaBar");
-const fmTabProcessed = $("fmTabProcessed");
-const fmTabUploaded = $("fmTabUploaded");
 const csvPreviewOverlay = $("csvPreviewOverlay");
 const csvPreviewFile = $("csvPreviewFile");
 const csvPreviewMeta = $("csvPreviewMeta");
@@ -2768,7 +2766,6 @@ if ("serviceWorker" in navigator) {
 
 // ── Init ──────────────────────────────────────────────────────────────────
 async function init() {
-  setFmTab(fmCurrentTab);
   const isStandalone = window.matchMedia("(display-mode: standalone)").matches;
   if (isStandalone) {
     const alive = await probeLocalServer();
