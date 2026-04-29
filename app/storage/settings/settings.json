@@ -182,57 +182,6 @@
       "hasScript": true,
       "hasTheory": true,
       "timestamp": 1777405705829
-    },
-    {
-      "id": "uwind",
-      "label": "UWind Pipeline",
-      "ownerUid": "system-admin",
-      "isShared": true,
-      "script": {
-        "name": "uwind_correction.py",
-        "internalName": "UWind_Pipeline/uwind_correction.py"
-      },
-      "theory": {
-        "name": "uwind_theory.md",
-        "internalName": "UWind_Pipeline/uwind_theory.md"
-      },
-      "hasScript": true,
-      "hasTheory": true,
-      "timestamp": 1777405705829
-    },
-    {
-      "id": "utility",
-      "label": "Utility Pipeline",
-      "ownerUid": "system-admin",
-      "isShared": true,
-      "script": {
-        "name": "rounding_correction.py",
-        "internalName": "Utility_Pipeline/rounding_correction.py"
-      },
-      "theory": {
-        "name": "rounding_theory.md",
-        "internalName": "Utility_Pipeline/rounding_theory.md"
-      },
-      "hasScript": true,
-      "hasTheory": true,
-      "timestamp": 1777405705829
-    },
-    {
-      "id": "vwind",
-      "label": "VWind Pipeline",
-      "ownerUid": "system-admin",
-      "isShared": true,
-      "script": {
-        "name": "vwind_correction.py",
-        "internalName": "VWind_Pipeline/vwind_correction.py"
-      },
-      "theory": {
-        "name": "vwind_theory.md",
-        "internalName": "VWind_Pipeline/vwind_theory.md"
-      },
-      "hasScript": true,
-      "hasTheory": true,
-      "timestamp": 1777405705829
     }
   ]
 }
