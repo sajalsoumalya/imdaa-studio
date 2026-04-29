@@ -2077,7 +2077,7 @@ app.post("/api/upload", requireAuth, async (req, res) => {
         uid: user.uid,
         authType: user.authType,
         deviceId: user.deviceId || null,
-        filename: files.length > 1 ? `${files.length} archives selected` : originalName,
+        filename: files.length > 1 ? `Batch: ${originalName} (+${files.length - 1} more)` : originalName,
         outputFilename: sanitizeOutputFilename(null, originalName),
         status: "uploaded",
         mode: MODE,
@@ -2089,6 +2089,7 @@ app.post("/api/upload", requireAuth, async (req, res) => {
           size: f.size
         })),
         uploadName: path.basename(firstFile.path),
+        allZips: files.map(f => ({ name: f.originalname, storage: path.basename(f.path) })),
         uploadExt: path.extname(firstFile.originalname) || ".zip",
         uploadSize: totalSize,
         outputPath: getOutputPath(jobId),

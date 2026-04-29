@@ -2401,11 +2401,17 @@ function buildFileManagerHierarchy() {
     const rootJob = getRootDashboardJob(relatedJob);
     const archiveStorageName = file.archiveStorageName || rootJob?.uploadName || null;
     const archiveTitle = file.archiveFilename || rootJob?.filename || file.sourceFilename || file.outputFilename || "Standalone CSV Source";
-    const groupKey = archiveStorageName ? `archive:${archiveStorageName}` : `standalone:${file.storageName}`;
+    const isBatch = Array.isArray(rootJob?.allZips) && rootJob.allZips.length > 1;
+    const groupKey = archiveStorageName 
+      ? `archive:${archiveStorageName}:${file.relatedJobId || "global"}` 
+      : `standalone:${file.storageName}`;
+
     const group = ensureArchiveGroup(groupKey, {
       title: archiveTitle,
       archiveFilename: archiveTitle,
       archiveStorageName,
+      isBatch,
+      allZips: rootJob?.allZips || [],
       standaloneType: archiveStorageName ? null : "processed",
       updatedAt: file.updatedAt || file.timestamp || 0,
     });
@@ -2437,7 +2443,9 @@ function buildFileManagerHierarchy() {
 
     const archiveStorageName = meta.sourceArchiveStorageName || file.archiveStorageName || null;
     const fallbackTitle = meta.sourceArchiveName || meta.sourceDisplayName || file.archiveFilename || file.outputFilename || "Standalone Corrections";
-    const groupKey = archiveStorageName ? `archive:${archiveStorageName}` : `orphan:${file.relatedJobId || file.id}`;
+    const groupKey = archiveStorageName 
+      ? `archive:${archiveStorageName}:${file.relatedJobId || "global"}` 
+      : `orphan:${file.relatedJobId || file.id}`;
     const group = ensureArchiveGroup(groupKey, {
       title: fallbackTitle,
       archiveFilename: fallbackTitle,
