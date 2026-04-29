@@ -32,7 +32,12 @@
     const resultsActions = $("resultsActions");
     const btnNewPipeline = $("btnNewPipeline");
     const selectFrequency = $("selectFrequency");
+    const aggregationContainer = $("aggregationContainer");
+
     const DEFAULT_SOURCE_FREQUENCY = "hourly";
+    const DEFAULT_AGGREGATIONS = [
+        { temporal: "none", types: ["original", "converted"] }
+    ];
 
     let originalCSVData = [];
     let headers = [];
@@ -179,6 +184,28 @@
         `).join("");
     }
 
+    function renderAggregations(schema) {
+        if (!aggregationContainer) return;
+        const list = schema || DEFAULT_AGGREGATIONS;
+        
+        aggregationContainer.innerHTML = `
+            <div style="font-weight: 800; font-size: 0.5rem; color: var(--fg-dark); letter-spacing: 1px; margin-bottom: 12px; text-transform: uppercase;">Output Selection Plan</div>
+            <div style="display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 10px;">
+                ${list.map(agg => agg.types.map(type => `
+                    <label class="tui-checkbox-label" style="display: flex; align-items: center; gap: 8px; cursor: pointer; background: rgba(255,255,255,0.03); padding: 8px; border-radius: 4px; border: 1px solid rgba(255,255,255,0.05);">
+                        <input type="checkbox" class="js-agg-check" 
+                               data-temporal="${agg.temporal}" 
+                               data-type="${type}" 
+                               ${agg.temporal === "none" ? "checked" : ""}>
+                        <span style="font-size: 0.65rem; color: var(--fg); white-space: nowrap;">
+                            ${agg.temporal === "none" ? "" : agg.temporal.toUpperCase() + " "}${type.toUpperCase()}
+                        </span>
+                    </label>
+                `).join("")).join("")}
+            </div>
+        `;
+    }
+
     function updateModuleInputs() {
         const moduleId = selectCorrectionModule.value;
         const module = CORRECTION_METHODS[moduleId];
@@ -199,7 +226,8 @@
             }
         }
 
-        reqVars.forEach((_, idx) => updateSlotUnits(idx));
+        renderAggregations(module.aggregationSchema);
+        reqVars.forEach((_, idx) => updateSlotUnits(idx, true));
         bindMappingEvents();
     }
 
@@ -243,14 +271,14 @@
         `;
     }
 
-    function updateSlotUnits(slotIdx) {
-        const colSelect = $(`colSelect_${slotIdx}`);
+    function updateSlotUnits(slotIdx, autoDetect = false) {
         const srcSelect = $(`srcUnit_${slotIdx}`);
         const tgtSelect = $(`tgtUnit_${slotIdx}`);
-        if (!colSelect || !srcSelect || !tgtSelect) return;
+        const colSelect = $(`colSelect_${slotIdx}`);
+        if (!srcSelect || !tgtSelect || !colSelect) return;
 
         const colIdx = parseInt(colSelect.value);
-        if (!isNaN(colIdx)) {
+        if (autoDetect && !isNaN(colIdx)) {
             const detected = detectUnitFromHeader(headers[colIdx]);
             if (detected) srcSelect.value = detected;
         }
@@ -263,24 +291,29 @@
     }
 
     function bindMappingEvents() {
-        document.querySelectorAll(".js-col-select").forEach(el => el.onchange = () => updateSlotUnits(el.dataset.slot));
-        document.querySelectorAll(".js-src-unit").forEach(el => el.onchange = () => updateSlotUnits(el.dataset.slot));
+        document.querySelectorAll(".js-col-select").forEach(el => el.onchange = () => updateSlotUnits(el.dataset.slot, true));
+        document.querySelectorAll(".js-src-unit").forEach(el => el.onchange = () => updateSlotUnits(el.dataset.slot, false));
         document.querySelectorAll(".js-tgt-unit").forEach(el => {
             el.onchange = (e) => { if (moduleMapping[el.dataset.slot]) moduleMapping[el.dataset.slot].targetUnit = e.target.value; };
         });
     }
 
     async function loadModuleTheory(moduleId) {
-        const module = CORRECTION_METHODS[moduleId];
-        if (!module || !module.hasTheory) {
-            if (moduleTheoryContent) moduleTheoryContent.innerHTML = `<p>${module?.theory || "No theory available."}</p>`;
-            return;
-        }
+        if (!moduleTheoryContent) return;
+        moduleTheoryContent.innerHTML = `<div style="text-align:center; padding:20px; color:var(--cyan); font-size:0.6rem;">⌛ SYNCING_THEORY...</div>`;
         try {
-            const resp = await fetch(`/api/corrections/theory/${moduleId}`);
-            const data = await resp.json();
-            if (data.theory && moduleTheoryContent) moduleTheoryContent.innerHTML = data.theory;
-        } catch (e) { console.warn("Failed to load theory:", e); }
+            const res = await window.apiFetch(`/api/corrections/theory/${moduleId}`);
+            if (!res.ok) throw new Error("Theory not found.");
+            const text = await res.text();
+            
+            if (window.marked && typeof window.marked.parse === "function") {
+                moduleTheoryContent.innerHTML = window.marked.parse(text);
+            } else {
+                moduleTheoryContent.textContent = text;
+            }
+        } catch (err) {
+            moduleTheoryContent.innerHTML = `<div style="color:var(--magenta); font-size:0.6rem;">FAILED_TO_LOAD_THEORY: ${err.message}</div>`;
+        }
     }
 
     if (btnModuleTheory) {
@@ -308,6 +341,14 @@
         if (resultsActions) resultsActions.classList.add("hidden");
         if (unitWizard) unitWizard.next();
 
+        const aggs = {};
+        document.querySelectorAll(".js-agg-check:checked").forEach(el => {
+            const { temporal, type } = el.dataset;
+            if (!aggs[temporal]) aggs[temporal] = [];
+            aggs[temporal].push(type);
+        });
+        const aggregationPayload = Object.entries(aggs).map(([temporal, types]) => ({ temporal, types }));
+
         try {
             const res = await window.apiFetch("/api/corrections/apply", {
                 method: "POST",
@@ -317,7 +358,8 @@
                     csvData: originalCSVData.join("\n"),
                     outputPrefix: prefix,
                     transpose: globalTranspose.checked,
-                    sourceContext: currentSourceContext
+                    sourceContext: currentSourceContext,
+                    aggregations: aggregationPayload
                 })
             });
 

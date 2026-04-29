@@ -2984,11 +2984,15 @@ app.post("/api/corrections/apply", identifyUser, largeJson, async (req, res) => 
 
     if (transpose) args.push("--transpose");
 
-    // Standard aggregations (Baseline + Default for module)
-    const aggregations = metadata.aggregationSchema ? [] : null; // Logic for default aggregations if not provided
-    if (aggregations) {
+    const aggregations = req.body.aggregations || metadata.aggregationSchema || [
+      { temporal: "none", types: ["original", "converted"] }
+    ];
+    
+    if (aggregations && aggregations.length > 0) {
       args.push("--aggregations", JSON.stringify(aggregations));
     }
+
+    console.log(`[PIPELINE_START] Module: ${moduleId}, Args: ${args.join(" ")}`);
 
     const proc = spawn(PYTHON_BIN, args);
     let stdout = "";

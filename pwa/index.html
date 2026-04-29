@@ -683,9 +683,14 @@
                 </button>
 
                 <!-- Transpose Option -->
-                <div style="display:flex; align-items:center; gap:12px;">
+                <div style="display:flex; align-items:center; gap:12px; margin-bottom: 20px;">
                     <input type="checkbox" id="globalTranspose" checked style="width:16px; height:16px; accent-color:var(--yellow);">
                     <label for="globalTranspose" style="font-size:0.75rem; font-weight:800; color:var(--yellow); cursor:pointer; letter-spacing: 0.5px;">🔄 TRANSPOSE_FORMAT (Wide-Matrix Export)</label>
+                </div>
+
+                <!-- Aggregation Options -->
+                <div id="aggregationContainer" style="border-top: 1px solid rgba(0,255,255,0.1); padding-top: 16px;">
+                    <!-- Populated by JS based on module schema -->
                 </div>
               </div>
 
