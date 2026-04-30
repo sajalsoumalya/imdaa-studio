@@ -220,6 +220,8 @@ def apply_correction(
             continue
 
         resample_rule = _resample_map.get(temporal, "D")
+        # Ensure a consistent index for all outputs at this temporal scale
+        full_index = ts_actual.resample(resample_rule).sum().index
 
         # ── 1. Rainfall ────────────────────────────────────────────────────
         if "rain" in types:
@@ -227,6 +229,10 @@ def apply_correction(
                 resampled_rain = ts_actual.copy()   # already daily
             else:
                 resampled_rain = ts_actual.resample(resample_rule).sum()
+            
+            # Ensure it matches the full range
+            resampled_rain = resampled_rain.reindex(full_index).fillna(0)
+
             results[f"{output_prefix}_Rainfall_{temporal.capitalize()}.csv"] = (
                 _format_output(resampled_rain, "rainfall_mm", transpose)
             )
@@ -251,6 +257,8 @@ def apply_correction(
                     .resample(resample_rule)["EI30"]
                     .sum()
                     .unstack(0)
+                    .reindex(full_index) # Force consistent row count
+                    .fillna(0)
                 )
                 results[f"{output_prefix}_Erosivity_EI30_{temporal.capitalize()}.csv"] = (
                     _format_output(resampled_ei30, "EI30", transpose)
