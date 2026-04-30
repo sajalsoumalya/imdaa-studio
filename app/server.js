@@ -2639,8 +2639,10 @@ app.get("/api/admin/stats", requireAdmin, async (req, res) => {
     queuedJobs: liveJobs.filter(j => j.status === "queued").length,
     processingJobs: liveJobs.filter(j => j.status === "converting" || j.status === "peeking").length,
     totalRequests: totalPersistedCount,
-    serverLoad: `${(os.loadavg()[0] * 10).toFixed(1)}%`,
+    serverLoad: `${(os.loadavg()[0] * 100 / os.cpus().length).toFixed(1)}%`,
     ramUsage: `${((os.totalmem() - os.freemem()) / (1024 ** 3)).toFixed(1)}GB`,
+    ramTotal: `${(os.totalmem() / (1024 ** 3)).toFixed(1)}GB`,
+    cpuCount: os.cpus().length,
     storagePct: 15, 
     storageUsed: "124GB"
   });

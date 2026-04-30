@@ -1,0 +1,22 @@
+{
+  "name": "Imdaa Studio Admin",
+  "short_name": "Imdaa Admin",
+  "description": "Administrative Console for IMDAA Converter & Correction Engine.",
+  "start_url": ".",
+  "display": "standalone",
+  "background_color": "#000000",
+  "theme_color": "#ff00ff",
+  "icons": [
+    {
+      "src": "icons/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "icons/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png"
+    }
+  ]
+}

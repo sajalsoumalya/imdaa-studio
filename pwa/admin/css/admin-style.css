@@ -3,7 +3,27 @@
     --admin-sidebar-w: 240px;
     --admin-magenta: #ff00ff;
     --admin-magenta-dim: rgba(255, 0, 255, 0.1);
+    
+    /* Theme Defaults (Dark) */
+    --admin-bg: #0a0a0c;
+    --surface: #141417;
+    --border: #242428;
+    --fg: #ffffff;
+    --fg-dim: #a0a0a5;
+    --fg-dark: #606065;
 }
+
+[data-theme="light"] {
+    --admin-bg: #f5f5f7;
+    --surface: #ffffff;
+    --border: #e0e0e4;
+    --fg: #1d1d1f;
+    --fg-dim: #424245;
+    --fg-dark: #86868b;
+}
+
+.badge-magenta { background: var(--admin-magenta-dim); color: var(--admin-magenta); border: 1px solid var(--admin-magenta); }
+.admin-prog { background: var(--admin-magenta) !important; box-shadow: 0 0 8px var(--admin-magenta); }
 
 body.tui-body {
     display: flex;
@@ -257,3 +277,88 @@ body.tui-body {
 
 /* Hidden elements */
 .hidden { display: none !important; }
+
+/* ── Mobile & Responsive ───────────────────────────────────────────────────── */
+
+@media (max-width: 900px) {
+    body.tui-body {
+        flex-direction: column;
+        height: auto;
+        overflow: visible;
+    }
+
+    #adminApp {
+        flex-direction: column;
+    }
+
+    .admin-sidebar {
+        width: 100%;
+        height: auto;
+        border-right: none;
+        border-bottom: 1px solid var(--border);
+        flex-direction: column;
+    }
+
+    .sidebar-header {
+        padding: 16px;
+    }
+
+    .sidebar-nav {
+        flex-direction: row;
+        overflow-x: auto;
+        padding: 10px;
+        gap: 10px;
+        border-bottom: 1px solid var(--border);
+    }
+
+    .nav-item {
+        padding: 8px 16px;
+        white-space: nowrap;
+        width: auto;
+        font-size: 0.65rem;
+    }
+
+    .nav-item.active {
+        border-right: none;
+        border-bottom: 3px solid var(--admin-magenta);
+    }
+
+    .sidebar-footer {
+        display: none;
+    }
+
+    .admin-header {
+        padding: 12px 16px;
+    }
+
+    .breadcrumb {
+        font-size: 0.6rem;
+    }
+
+    .admin-content-wrap {
+        padding: 16px;
+    }
+
+    .metrics-grid {
+        grid-template-columns: 1fr 1fr;
+    }
+
+    /* Hide less critical table columns on mobile */
+    .tui-table th:nth-child(3), 
+    .tui-table td:nth-child(3),
+    .tui-table th:nth-child(5), 
+    .tui-table td:nth-child(5) {
+        display: none;
+    }
+}
+
+@media (max-width: 480px) {
+    .metrics-grid {
+        grid-template-columns: 1fr;
+    }
+
+    .auth-card {
+        width: 90%;
+        padding: 20px;
+    }
+}

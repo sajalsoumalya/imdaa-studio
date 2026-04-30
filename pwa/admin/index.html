@@ -2,8 +2,17 @@
 <html lang="en" data-theme="dark">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>IMDAA_CORE // ADMIN_CONSOLE</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Imdaa Studio Admin</title>
+    
+    <!-- PWA Metadata -->
+    <link rel="manifest" href="manifest.json">
+    <meta name="theme-color" content="#ff00ff">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <meta name="apple-mobile-web-app-title" content="Imdaa Admin">
+    <link rel="apple-touch-icon" href="icons/icon-192.png">
+
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
     <link rel="stylesheet" href="../css/style.css">
     <link rel="stylesheet" href="css/admin-style.css">
@@ -45,6 +54,9 @@
                 </button>
             </nav>
             <div class="sidebar-footer">
+                <button id="btnToggleTheme" class="btn btn-ghost" style="width: 100%; margin-bottom: 10px;">
+                    <i class="fa-solid fa-moon"></i> THEME_SWITCH
+                </button>
                 <button id="btnExitAdmin" class="btn btn-ghost" style="width: 100%;">
                     <i class="fa-solid fa-door-open"></i> EXIT_CONSOLE
                 </button>
@@ -81,21 +93,26 @@
                             <div class="metric-footer">Processing: <span id="statProcessingRequests">0</span></div>
                         </div>
                         <div class="metric-card">
-                            <div class="metric-label">SERVER_LOAD</div>
+                            <div class="metric-label">SERVER_LOAD (CPU)</div>
                             <div class="metric-value" id="statServerLoad">0.0%</div>
-                            <div class="metric-footer">RAM Usage: <span id="statRamUsage">0GB</span></div>
+                            <div class="metric-footer">Cores Available: <span id="statCpuCount">0</span></div>
                         </div>
                         <div class="metric-card">
-                            <div class="metric-label">STORAGE_UTILIZATION</div>
-                            <div class="metric-value" id="statStoragePct">0%</div>
-                            <div class="metric-footer">Used: <span id="statStorageUsed">0TB</span></div>
+                            <div class="metric-label">RAM_UTILIZATION</div>
+                            <div class="metric-value" id="statRamUsage">0GB</div>
+                            <div class="metric-footer">Total Available: <span id="statRamTotal">0GB</span></div>
                         </div>
                     </div>
 
                     <div class="dashboard-secondary">
                         <div class="card" style="flex: 2;">
-                            <div class="card-header">
+                            <div class="card-header" style="display: flex; justify-content: space-between; align-items: center;">
                                 <h2>LIVE_QUEUE_MONITOR</h2>
+                                <div class="pagination-controls">
+                                    <button id="btnPrevQueue" class="btn btn-ghost btn-sm" disabled><i class="fa-solid fa-chevron-left"></i></button>
+                                    <span id="queuePageInfo" style="font-size: 0.65rem; margin: 0 10px;">Page 1</span>
+                                    <button id="btnNextQueue" class="btn btn-ghost btn-sm"><i class="fa-solid fa-chevron-right"></i></button>
+                                </div>
                             </div>
                             <div class="table-wrap">
                                 <table id="queueTable">

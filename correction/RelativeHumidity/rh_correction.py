@@ -1,8 +1,8 @@
 """
 🌫️ IMDAA Relative Humidity (RH) Processing Module
 ================================================
-Standard IMDAA correction module for Relative Humidity.
-Handles spatial mapping to target coordinates and temporal aggregation.
+Generates Daily, Monthly, and Annual Mean Humidity from sub-daily data.
+Follows: RH_mean = (1/n) * Σ RH_i
 """
 
 import pandas as pd
@@ -11,31 +11,36 @@ import numpy as np
 AGGREGATION_SCHEMA = {
     "baseline": {
         "options": [
-            {"id": "original", "label": "ORIGINAL", "default": True},
-            {"id": "converted", "label": "UNIT CONVERTED", "default": False},
+            {"id": "original", "label": "ORIGINAL (%)", "default": True},
         ]
     },
     "correctionOutputs": {
-        "note": "Relative humidity outputs are module-driven and can be expanded per workflow.",
+        "note": "Humidity Product Suite: Generates RHmean across multiple temporal scales.",
         "aggregations": [
             {
                 "temporal": "daily",
                 "label": "DAILY",
                 "defaultEnabled": True,
                 "types": [
-                    {"id": "max", "label": "Max", "default": False},
-                    {"id": "min", "label": "Min", "default": False},
-                    {"id": "avg", "label": "Avg", "default": True},
+                    {"id": "avg", "label": "Daily RHmean", "default": True},
+                    {"id": "max", "label": "Daily RHmax", "default": False},
+                    {"id": "min", "label": "Daily RHmin", "default": False},
                 ],
             },
             {
                 "temporal": "monthly",
                 "label": "MONTHLY",
+                "defaultEnabled": True,
+                "types": [
+                    {"id": "avg", "label": "Monthly RHmean", "default": True},
+                ],
+            },
+            {
+                "temporal": "yearly",
+                "label": "ANNUAL",
                 "defaultEnabled": False,
                 "types": [
-                    {"id": "max", "label": "Max", "default": False},
-                    {"id": "min", "label": "Min", "default": False},
-                    {"id": "avg", "label": "Avg", "default": True},
+                    {"id": "avg", "label": "Annual RHmean", "default": True},
                 ],
             },
         ],
@@ -43,20 +48,9 @@ AGGREGATION_SCHEMA = {
 }
 
 
-def haversine(lat1, lon1, lat2, lon2):
-    """Calculate the great circle distance between two points on the earth."""
-    R = 6371  # Earth radius in km
-    lat1, lon1, lat2, lon2 = map(np.radians, [lat1, lon1, lat2, lon2])
-    dlat, dlon = lat2 - lat1, lon2 - lon1
-    a = np.sin(dlat/2)**2 + np.cos(lat1)*np.cos(lat2)*np.sin(dlon/2)**2
-    return 2 * R * np.arcsin(np.sqrt(a))
-
-
 def apply_correction(df, frequency="hourly", aggregations=None, output_prefix="Output", transpose=True):
     """
     REQUIRED ENTRY POINT: Called by the IMDAA Correction Engine.
-    Processes Relative Humidity (RH) data, handles unit normalization,
-    and performs temporal aggregation.
     """
     
     # Default aggregations if none provided
@@ -70,11 +64,11 @@ def apply_correction(df, frequency="hourly", aggregations=None, output_prefix="O
         "yearly": "YE"
     }
     
-    # Aggregation type labels
+    # Aggregation type labels (Scientific Notation)
     LABEL_MAP = {
         "max": "RHmax",
         "min": "RHmin",
-        "avg": "RHavg"
+        "avg": "RHmean"
     }
     
     # Method mapping
@@ -106,7 +100,7 @@ def apply_correction(df, frequency="hourly", aggregations=None, output_prefix="O
     
     # ── Auto-detect Fraction → Percentage ──────────────────────────────────
     # If values are in 0-1 range, convert to 0-100
-    if ts_pivot.max().max() <= 1.0 and ts_pivot.max().max() > 0:
+    if ts_pivot.max().max() <= 1.1 and ts_pivot.max().max() > 0:
         ts_pivot = ts_pivot * 100
     
     # ── Generate outputs ───────────────────────────────────────────────────
@@ -127,7 +121,6 @@ def apply_correction(df, frequency="hourly", aggregations=None, output_prefix="O
             # Apply resampling
             resampled = getattr(ts_pivot.resample(resample_rule), method_name)()
             
-            # If user UNCHECKED transpose, melt it back to long form
             if not transpose:
                 resampled = resampled.reset_index().melt(id_vars="time", var_name="loc_id", value_name=target_var)
                 try:
@@ -135,8 +128,7 @@ def apply_correction(df, frequency="hourly", aggregations=None, output_prefix="O
                     resampled = resampled.drop(columns=['loc_id'])
                 except: pass
 
-            # Build descriptive filename
-            filename = f"{output_prefix}_{label}_{temporal}.csv"
+            filename = f"{output_prefix}_{label}_{temporal.capitalize()}.csv"
             results[filename] = resampled
     
     return results

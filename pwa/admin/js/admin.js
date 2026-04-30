@@ -73,6 +73,24 @@ btnAdminLogin.onclick = async () => {
 
 // State
 let currentAdmin = null;
+let queuePage = 1;
+const QUEUE_PAGE_SIZE = 10;
+let allRequests = [];
+
+// Theme Logic
+const btnToggleTheme = document.getElementById("btnToggleTheme");
+btnToggleTheme.onclick = () => {
+    const currentTheme = document.documentElement.getAttribute("data-theme");
+    const nextTheme = currentTheme === "dark" ? "light" : "dark";
+    document.documentElement.setAttribute("data-theme", nextTheme);
+    localStorage.setItem("admin-theme", nextTheme);
+    btnToggleTheme.innerHTML = nextTheme === "dark" ? '<i class="fa-solid fa-moon"></i> THEME_SWITCH' : '<i class="fa-solid fa-sun"></i> THEME_SWITCH';
+};
+
+// Apply saved theme
+const savedTheme = localStorage.getItem("admin-theme") || "dark";
+document.documentElement.setAttribute("data-theme", savedTheme);
+btnToggleTheme.innerHTML = savedTheme === "dark" ? '<i class="fa-solid fa-moon"></i> THEME_SWITCH' : '<i class="fa-solid fa-sun"></i> THEME_SWITCH';
 
 // Initialize
 onAuthStateChanged(auth, async (user) => {
@@ -86,6 +104,7 @@ onAuthStateChanged(auth, async (user) => {
                 currentAdmin = user;
                 showAdminPanel();
                 loadOverviewData();
+                setInterval(loadOverviewData, 5000); // Auto refresh
             } else {
                 handleAuthError("Access Denied: You are not an authorized Super Admin.");
             }
@@ -127,12 +146,28 @@ function switchPage(pageId, title) {
     navItems.forEach(i => i.classList.remove("active"));
     
     document.getElementById(pageId).classList.remove("hidden");
-    document.querySelector(`[data-page="${pageId}"]`).classList.add("active");
+    const navBtn = document.querySelector(`[data-page="${pageId}"]`);
+    if (navBtn) navBtn.classList.add("active");
     currentPageTitle.textContent = title;
     
     if (pageId === "pageUsers") loadUsers();
     if (pageId === "pageSystem") loadSystemHealth();
 }
+
+// Pagination Controls
+document.getElementById("btnPrevQueue").onclick = () => {
+    if (queuePage > 1) {
+        queuePage--;
+        renderQueue();
+    }
+};
+
+document.getElementById("btnNextQueue").onclick = () => {
+    if (queuePage * QUEUE_PAGE_SIZE < allRequests.length) {
+        queuePage++;
+        renderQueue();
+    }
+};
 
 // Data Fetching
 async function loadOverviewData() {
@@ -150,37 +185,49 @@ async function loadOverviewData() {
         document.getElementById("statQueuedRequests").textContent = stats.queuedJobs;
         document.getElementById("statProcessingRequests").textContent = stats.processingJobs;
         document.getElementById("statServerLoad").textContent = stats.serverLoad;
+        document.getElementById("statCpuCount").textContent = stats.cpuCount;
         document.getElementById("statRamUsage").textContent = stats.ramUsage;
-        document.getElementById("statStoragePct").textContent = stats.storagePct + "%";
-        document.getElementById("statStorageUsed").textContent = stats.storageUsed;
+        document.getElementById("statRamTotal").textContent = stats.ramTotal;
 
         // Load Queue
         const reqsRes = await fetch(`${CONFIG.API_BASE}/api/admin/requests`, {
             headers: { "Authorization": `Bearer ${token}` }
         });
         if (reqsRes.ok) {
-            const reqs = await reqsRes.json();
-            const queueBody = document.getElementById("queueBody");
-            if (reqs.length === 0) {
-                queueBody.innerHTML = "<tr><td colspan='5' style='text-align:center;'>No recent requests.</td></tr>";
-            } else {
-                queueBody.innerHTML = reqs.map(r => `
-                    <tr>
-                        <td><code>${r.id.slice(0, 8)}</code></td>
-                        <td><span style="font-size:0.7rem;">${r.uid?.slice(0, 8) || '—'}</span></td>
-                        <td><span class="badge ${r.jobType === 'correction' ? 'badge-blue' : 'badge-green'}">${(r.jobType || 'conv').toUpperCase()}</span></td>
-                        <td><span class="badge ${getStatusBadgeClass(r.status)}">${r.status.toUpperCase()}</span></td>
-                        <td>
-                            <div class="prog-bar-bg" style="height:4px; width:60px;">
-                                <div class="prog-bar-fill ${r._isLive ? 'active' : ''}" style="width: ${r.percent || 0}%"></div>
-                            </div>
-                        </td>
-                    </tr>
-                `).join("");
-            }
+            allRequests = await reqsRes.json();
+            renderQueue();
         }
     } catch (err) {
-        window.toast?.(err.message, "error");
+        console.error(err);
+    }
+}
+
+function renderQueue() {
+    const queueBody = document.getElementById("queueBody");
+    const start = (queuePage - 1) * QUEUE_PAGE_SIZE;
+    const end = start + QUEUE_PAGE_SIZE;
+    const pageItems = allRequests.slice(start, end);
+
+    document.getElementById("queuePageInfo").textContent = `Page ${queuePage} of ${Math.ceil(allRequests.length / QUEUE_PAGE_SIZE) || 1}`;
+    document.getElementById("btnPrevQueue").disabled = queuePage <= 1;
+    document.getElementById("btnNextQueue").disabled = end >= allRequests.length;
+
+    if (pageItems.length === 0) {
+        queueBody.innerHTML = "<tr><td colspan='5' style='text-align:center;'>No recent requests.</td></tr>";
+    } else {
+        queueBody.innerHTML = pageItems.map(r => `
+            <tr>
+                <td><code>${r.id.slice(0, 8)}</code></td>
+                <td><span style="font-size:0.7rem;">${r.uid?.slice(0, 8) || '—'}</span></td>
+                <td><span class="badge ${r.jobType === 'correction' ? 'badge-magenta' : 'badge-blue'}">${(r.jobType || 'conv').toUpperCase()}</span></td>
+                <td><span class="badge ${getStatusBadgeClass(r.status)}">${r.status.toUpperCase()}</span></td>
+                <td>
+                    <div class="prog-bar-bg" style="height:4px; width:60px;">
+                        <div class="prog-bar-fill admin-prog ${r._isLive ? 'active' : ''}" style="width: ${r.percent || 0}%"></div>
+                    </div>
+                </td>
+            </tr>
+        `).join("");
     }
 }
 
@@ -243,3 +290,14 @@ window.toast = (msg, type = "info") => {
     wrap.appendChild(el);
     setTimeout(() => { el.style.opacity = "0"; setTimeout(() => el.remove(), 400); }, 4000);
 };
+// ── PWA Service Worker Registration ────────────────────────────────────────
+if ("serviceWorker" in navigator) {
+    window.addEventListener("load", () => {
+        // Using the same service worker as main app but relative to admin root
+        navigator.serviceWorker.register("../sw.js").then(reg => {
+            console.log("Admin Service Worker registered", reg);
+        }).catch(err => {
+            console.error("Admin Service Worker failed", err);
+        });
+    });
+}

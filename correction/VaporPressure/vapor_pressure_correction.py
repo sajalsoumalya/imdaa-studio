@@ -2,30 +2,25 @@ import pandas as pd
 import numpy as np
 
 # ── Module Metadata ───────────────────────────────────────────────────────────
-REQUIRED_VARIABLES = ["Temperature (Celsius)", "Relative Humidity (%)"]
+REQUIRED_VARIABLES = ["Temperature (K)", "Relative Humidity (%)"]
 
 AGGREGATION_SCHEMA = {
     "baseline": {
         "options": [
             {"id": "original", "label": "ORIGINAL (T/RH)", "default": True},
-            {"id": "converted", "label": "UNIT CONVERTED", "default": False},
         ]
     },
     "correctionOutputs": {
+        "note": "Atmospheric Moisture Products: Generates ES (Saturation) and EA (Actual) Vapor Pressure.",
         "aggregations": [
             {
-                "temporal": "sub-daily",
-                "label": "Sub-Daily",
-                "types": [
-                    {"id": "vpd", "label": "Vapor Pressure Deficit (VPD)", "default": True},
-                ]
-            },
-            {
                 "temporal": "daily",
-                "label": "Daily",
+                "label": "DAILY PRODUCTS",
+                "defaultEnabled": True,
                 "types": [
-                    {"id": "vpd_daily", "label": "Mean Daily VPD", "default": True},
-                    {"id": "ea_preferred", "label": "Actual Vapor Pressure (ea - Preferred)", "default": False},
+                    {"id": "es_daily", "label": "Daily ES (Saturation)", "default": True},
+                    {"id": "ea_daily", "label": "Daily EA (Actual)", "default": True},
+                    {"id": "vpd_daily", "label": "Daily Mean VPD", "default": False},
                 ]
             }
         ]
@@ -34,8 +29,8 @@ AGGREGATION_SCHEMA = {
 
 def apply_correction(df, frequency="hourly", aggregations=None, transpose=True):
     """
-    Scientific Module for Vapor Pressure Deficit (VPD) Calibration.
-    Required for Potential Evapotranspiration (PET) models.
+    Scientific Module for Vapor Pressure Products.
+    Implements FAO-56 recommended methodology.
     """
     _META = {"lat", "lon", "time", "station", "height", "grid", "loc_id", "date"}
     var_cols = [c for c in df.columns if c.lower() not in _META]
@@ -50,12 +45,19 @@ def apply_correction(df, frequency="hourly", aggregations=None, transpose=True):
     df["time"] = pd.to_datetime(df["time"], errors="coerce", format="mixed")
     df["date"] = df["time"].dt.date
     
-    # ── 1. Saturation Vapor Pressure es(T) ──────────────────────────────────
-    df["es"] = 0.6108 * np.exp((17.27 * df[t_col]) / (df[t_col] + 237.3))
+    # ── MANDATORY STEP: Kelvin → Celsius ──────────────────────────────────
+    # If values > 100, assume Kelvin and convert
+    if df[t_col].max() > 100:
+        df[t_col] = df[t_col] - 273.15
+        
+    # Helper for e0(T)
+    def e0(t):
+        return 0.6108 * np.exp((17.27 * t) / (t + 237.3))
     
-    # ── 2. Actual Vapor Pressure ea ─────────────────────────────────────────
-    df["ea_simple"] = df["es"] * (df[rh_col] / 100.0)
-    df["vpd"] = df["es"] - df["ea_simple"]
+    # Instantaneous ES and EA for sub-daily analysis
+    df["es_inst"] = e0(df[t_col])
+    df["ea_inst"] = df["es_inst"] * (df[rh_col] / 100.0)
+    df["vpd_inst"] = df["es_inst"] - df["ea_inst"]
     
     def finalize(out_df, val_col):
         if not transpose or "loc_id" not in out_df.columns:
@@ -67,12 +69,6 @@ def apply_correction(df, frequency="hourly", aggregations=None, transpose=True):
         temp = agg.get("temporal")
         types = agg.get("types", [])
         
-        if temp == "sub-daily":
-            if "vpd" in types:
-                cols = [c for c in df.columns if c.lower() in _META] + ["vpd"]
-                out = df[cols].rename(columns={"vpd": "VPD"})
-                results["SubDaily_VPD"] = finalize(out, "VPD")
-        
         if temp == "daily":
             # Grouping columns
             group_cols = ["date"]
@@ -81,24 +77,34 @@ def apply_correction(df, frequency="hourly", aggregations=None, transpose=True):
                 
             grouped = df.groupby(group_cols)
             
-            if "vpd_daily" in types:
-                daily_vpd = grouped["vpd"].mean().reset_index()
-                out = daily_vpd.rename(columns={"vpd": "VPD", "date": "time"})
-                results["Daily_Mean_VPD"] = finalize(out, "VPD")
+            # Extract Extremes for FAO-56 formulas
+            daily_stats = grouped.agg({
+                t_col: ["min", "max"],
+                rh_col: ["min", "max"],
+                "vpd_inst": "mean"
+            }).reset_index()
             
-            if "ea_preferred" in types:
-                daily_stats = grouped.agg({
-                    t_col: ["min", "max"],
-                    rh_col: ["min", "max"]
-                }).reset_index()
-                
-                daily_stats.columns = group_cols + ["t_min", "t_max", "rh_min", "rh_max"]
-                
-                es_tmin = 0.6108 * np.exp((17.27 * daily_stats["t_min"]) / (daily_stats["t_min"] + 237.3))
-                es_tmax = 0.6108 * np.exp((17.27 * daily_stats["t_max"]) / (daily_stats["t_max"] + 237.3))
-                
-                daily_stats["ea"] = (es_tmin * daily_stats["rh_max"] + es_tmax * daily_stats["rh_min"]) / 200.0
-                out = daily_stats[group_cols + ["ea"]].rename(columns={"ea": "ea_preferred", "date": "time"})
-                results["Daily_Actual_Vapor_Pressure_Pref"] = finalize(out, "ea_preferred")
+            daily_stats.columns = group_cols + ["t_min", "t_max", "rh_min", "rh_max", "vpd_mean"]
+            
+            # e0(Tmax) and e0(Tmin)
+            e0_tmin = e0(daily_stats["t_min"])
+            e0_tmax = e0(daily_stats["t_max"])
+            
+            # ── 1. Daily Saturation Vapor Pressure (ES) ───────────────────────
+            if "es_daily" in types:
+                daily_stats["es"] = (e0_tmax + e0_tmin) / 2.0
+                out = daily_stats[group_cols + ["es"]].rename(columns={"es": "ES", "date": "time"})
+                results["Daily_Saturation_Vapor_Pressure_ES"] = finalize(out, "ES")
+            
+            # ── 2. Daily Actual Vapor Pressure (EA) - Preferred ───────────────
+            if "ea_daily" in types:
+                # ea = [e0(Tmin) * (RHmax/100) + e0(Tmax) * (RHmin/100)] / 2
+                daily_stats["ea"] = (e0_tmin * daily_stats["rh_max"] + e0_tmax * daily_stats["rh_min"]) / 200.0
+                out = daily_stats[group_cols + ["ea"]].rename(columns={"ea": "EA", "date": "time"})
+                results["Daily_Actual_Vapor_Pressure_EA"] = finalize(out, "EA")
+            
+            if "vpd_daily" in types:
+                out = daily_stats[group_cols + ["vpd_mean"]].rename(columns={"vpd_mean": "VPD", "date": "time"})
+                results["Daily_Mean_Vapor_Pressure_Deficit"] = finalize(out, "VPD")
 
     return results

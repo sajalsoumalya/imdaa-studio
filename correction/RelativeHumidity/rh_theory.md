@@ -1,45 +1,27 @@
-# 🌫️ Relative Humidity (RH) Processing Pipeline
+# 🌫️ Relative Humidity Product Suite (IMDAA Engine)
 
-## Overview
-This module processes Relative Humidity data from IMDAA regional reanalysis. It performs three critical operations:
-1. **Spatial Mapping**: Re-grids data from the IMDAA grid to specific research target coordinates.
-2. **Unit Normalization**: Automatically detects if data is in fraction (0-1) and scales it to percentage (0-100%).
-3. **Temporal Aggregation**: Generates multi-scale summaries (Hourly, Daily, Monthly, Yearly).
+## 📌 Overview
 
----
+This module generates standardized Relative Humidity ($RH$) products from sub-daily IMDAA data following standard arithmetic aggregation:
 
-## Scientific Methodology
+1.  **Step 1: Unit Normalization**  
+    The module automatically detects if input values are fractions (0 to 1) and converts them to percentages (0 to 100%) before processing.
 
-### 1. Spatial Nearest-Neighbor Mapping
-The module uses the **Haversine Formula** to calculate the great-circle distance between IMDAA grid points and your specific research locations.
+2.  **Step 2: Product Generation**  
+    The daily mean humidity is calculated as the arithmetic average of all available timesteps (e.g., 8 steps for 3-hourly data):
+    $$RH_{mean} = \frac{1}{n} \sum_{i=1}^{n} RH_i$$
 
-**Formula:**
-$$d = 2R \arcsin\left(\sqrt{\sin^2\left(\frac{\Delta\phi}{2}\right) + \cos\phi_1\cos\phi_2\sin^2\left(\frac{\Delta\lambda}{2}\right)}\right)$$
+## 📋 Available Products
 
-Where:
-- $\phi$ = Latitude, $\lambda$ = Longitude
-- $R$ = Earth Radius (6371 km)
-
-**Constraint:** A distance threshold of **8.0 km** is enforced. If no IMDAA grid point is found within this radius, the target location is excluded to ensure data representativeness.
-
-### 2. Unit Conversion
-IMDAA data often fluctuates between fractional representation and percentage. The engine checks the maximum value in the dataset:
-- If $Max \le 1.0$: Data is treated as fraction and multiplied by 100.
-- If $Max > 1.0$: Data is treated as percentage and left unchanged.
-
-### 3. Temporal Aggregation
-Aggregation is performed using a time-series resampling approach:
-- **Daily Mean**: Captures day-to-day humidity fluctuations.
-- **Monthly Mean**: Useful for seasonal climatology.
-- **Yearly Mean**: Identifies long-term trends in moisture content.
+-   **Daily RHmean**: The average humidity over a 24-hour period.
+-   **Monthly RHmean**: The average humidity across all days in a month.
+-   **Annual RHmean**: The average humidity across all months in a year.
+-   **Daily RHmax/RHmin**: Optional extremes for diurnal cycle analysis.
 
 ---
 
-## Module Parameters
-- **Target Coordinates**: 22 stations (Kangsabati region defaults).
-- **Grid Rounding**: 2 decimal places.
-- **Threshold**: 8.0 km.
+## ⚙️ Function Signature
 
----
-**Reference:**
-*National Centre for Medium Range Weather Forecasting (NCMRWF), India.*
+```python
+apply_correction(df: pd.DataFrame, frequency="hourly", aggregations=None, **kwargs) -> dict
+```

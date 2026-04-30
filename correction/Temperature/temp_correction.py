@@ -2,10 +2,11 @@
 Temperature Correction Module
 ====================================
 Standard IMDAA correction module for temperature variables.
-Supports configurable temporal aggregation (daily/monthly/yearly)
-and aggregation types (max/min/avg).
+Generates Daily Tmax, Tmin, and Tmean from 3-hourly data.
 
-Upload this via Settings → Correction Engine → UPLOAD_SCIENTIFIC_MODULE
+As per Scientific Specification:
+1. Apply K -> C conversion (T - 273.15) to every 3-hour timestep first.
+2. Compute Daily Mean (Tmean), Max (Tmax), and Min (Tmin).
 """
 
 import pandas as pd
@@ -14,31 +15,30 @@ import numpy as np
 AGGREGATION_SCHEMA = {
     "baseline": {
         "options": [
-            {"id": "original", "label": "ORIGINAL", "default": True},
-            {"id": "converted", "label": "UNIT CONVERTED", "default": False},
+            {"id": "original", "label": "ORIGINAL (Kelvin)", "default": True},
         ]
     },
     "correctionOutputs": {
-        "note": "Temperature correction outputs can be generated at multiple temporal levels.",
+        "note": "Temperature Product Suite: Generates Tmax, Tmin, and Tmean in Celsius.",
         "aggregations": [
             {
                 "temporal": "daily",
-                "label": "DAILY",
+                "label": "DAILY PRODUCTS",
                 "defaultEnabled": True,
                 "types": [
-                    {"id": "max", "label": "Max", "default": True},
-                    {"id": "min", "label": "Min", "default": True},
-                    {"id": "avg", "label": "Avg", "default": True},
+                    {"id": "max", "label": "Tmax (Max)", "default": True},
+                    {"id": "min", "label": "Tmin (Min)", "default": True},
+                    {"id": "avg", "label": "Tmean (Mean)", "default": True},
                 ],
             },
             {
                 "temporal": "monthly",
-                "label": "MONTHLY",
+                "label": "MONTHLY SUMMARY",
                 "defaultEnabled": False,
                 "types": [
-                    {"id": "max", "label": "Max", "default": True},
-                    {"id": "min", "label": "Min", "default": True},
-                    {"id": "avg", "label": "Avg", "default": True},
+                    {"id": "max", "label": "Mean Tmax", "default": True},
+                    {"id": "min", "label": "Mean Tmin", "default": True},
+                    {"id": "avg", "label": "Mean Tmean", "default": True},
                 ],
             },
         ],
@@ -49,26 +49,6 @@ AGGREGATION_SCHEMA = {
 def apply_correction(df, frequency="hourly", aggregations=None, output_prefix="Output", transpose=True):
     """
     REQUIRED ENTRY POINT: Called by the IMDAA Correction Engine.
-    
-    Parameters:
-    -----------
-    df : pd.DataFrame
-        Input DataFrame with columns: time, lat, lon, and data column(s)
-    frequency : str
-        Source data frequency: "hourly", "6hourly", "daily"
-    aggregations : list of dict, optional
-        Each dict has {"temporal": "daily"|"monthly"|"yearly", "types": ["max","min","avg"]}
-        If None, defaults to daily max/min/avg.
-    output_prefix : str
-        Base name for output files (e.g., "Archive")
-    transpose : bool, optional (default: True)
-        If True, returns data in station-per-column format (Time-Series Matrix).
-        If False, returns data in long-form (standard CSV rows).
-    
-    Returns:
-    --------
-    dict : { "filename.csv": pd.DataFrame }
-        Keys are descriptive filenames, values are result DataFrames
     """
     
     # Default aggregations if none provided
@@ -82,11 +62,11 @@ def apply_correction(df, frequency="hourly", aggregations=None, output_prefix="O
         "yearly": "YE"
     }
     
-    # Aggregation type labels
+    # Aggregation type labels (Scientific Notation)
     LABEL_MAP = {
         "max": "Tmax",
         "min": "Tmin",
-        "avg": "Tavg"
+        "avg": "Tmean"
     }
     
     # Method mapping
@@ -116,8 +96,10 @@ def apply_correction(df, frequency="hourly", aggregations=None, output_prefix="O
     ts_pivot = df.pivot_table(index="time", columns="loc_id", values=target_var)
     ts_pivot.index = pd.to_datetime(ts_pivot.index)
     
-    # ── Auto-detect Kelvin → Celsius ───────────────────────────────────────
-    if ts_pivot.max().max() > 200:
+    # ── MANDATORY STEP 1: Kelvin → Celsius (Applied to every timestep) ──────
+    # Logic: If values look like Kelvin (>100), perform the mandatory conversion.
+    # This happens BEFORE any averaging as per the spec.
+    if ts_pivot.max().max() > 100:
         ts_pivot = ts_pivot - 273.15
     
     # ── Generate outputs ───────────────────────────────────────────────────
@@ -128,8 +110,7 @@ def apply_correction(df, frequency="hourly", aggregations=None, output_prefix="O
         types = agg_config.get("types", ["max", "min", "avg"])
         
         if temporal == "none":
-            # Just return the pivoted data as-is (Original resolution)
-            filename = f"{output_prefix}_Original.csv"
+            filename = f"{output_prefix}_Original_Resolution_Celsius.csv"
             resampled = ts_pivot.copy()
             
             if not transpose:
@@ -148,20 +129,17 @@ def apply_correction(df, frequency="hourly", aggregations=None, output_prefix="O
             method_name = METHOD_MAP.get(agg_type, "mean")
             label = LABEL_MAP.get(agg_type, agg_type.capitalize())
             
-            # Apply resampling
+            # ── MANDATORY STEP 2 & 3: Compute Mean and Extract Extremes ─────────
             resampled = getattr(ts_pivot.resample(resample_rule), method_name)()
             
-            # If user UNCHECKED transpose, melt it back to long form
             if not transpose:
                 resampled = resampled.reset_index().melt(id_vars="time", var_name="loc_id", value_name=target_var)
-                # Split loc_id back to lat/lon if possible
                 try:
                     resampled[['lat', 'lon']] = resampled['loc_id'].str.split('_', expand=True).astype(float)
                     resampled = resampled.drop(columns=['loc_id'])
                 except: pass
 
-            # Build descriptive filename
-            filename = f"{output_prefix}_{label}_{temporal}.csv"
+            filename = f"{output_prefix}_{label}_{temporal.capitalize()}.csv"
             results[filename] = resampled
     
     return results

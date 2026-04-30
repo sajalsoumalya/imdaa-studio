@@ -1,34 +1,32 @@
-# Vapor Pressure Deficit (VPD) & Actual Vapor Pressure
+# ☁️ Vapor Pressure Product Suite (IMDAA Engine)
 
-## Overview
-This module calculates atmospheric moisture parameters derived from temperature and relative humidity. These values are critical for determining the drying power of the air in meteorological and agricultural studies.
+## 📌 Overview
+This module calculates critical atmospheric moisture parameters (ES and EA) derived from Temperature ($T$) and Relative Humidity ($RH$) using the FAO-56 (Food and Agriculture Organization) standard methodology. These values are essential for agricultural modeling and Evapotranspiration (PET) studies.
 
-## Required Inputs
-- **Temperature ($T$)**: Air temperature in **Celsius** (°C).
-- **Relative Humidity ($RH$)**: Relative humidity in **Percentage** (%).
+## ⚙️ Scientific Methodology
 
-## Calculation Logic
+### 1. Timestep Pre-Processing
+Before any daily aggregation, every sub-daily (e.g., 3-hourly) temperature value is converted to Celsius if it is detected as Kelvin:
+$$T(°C) = T(K) - 273.15$$
 
-### 1. Saturation Vapor Pressure ($e_s$)
-Saturation vapor pressure is the pressure exerted by water vapor when the air is saturated. It is calculated using the Tetens formula:
-$$e_s(T) = 0.6108 \times \exp\left(\frac{17.27 \times T}{T + 237.3}\right)$$
-*Result is in kiloPascals ($kPa$).*
+### 2. Daily Saturation Vapor Pressure ($e_s$)
+Derived from daily extremes extracted from the 3-hour data:
+$$e^0(T) = 0.6108 \exp\left(\frac{17.27T}{T + 237.3}\right)$$
+Then:
+$$e_s = \frac{e^0(T_{max}) + e^0(T_{min})}{2}$$
 
-### 2. Vapor Pressure Deficit ($VPD$)
-VPD represents the difference between how much moisture the air *can* hold and how much it *actually* holds:
-$$VPD = e_s(T) - e_a$$
-Where $e_a$ is the actual vapor pressure, derived sub-daily as:
-$$e_a = e_s(T) \times \frac{RH}{100}$$
-
-### 3. Preferred Daily Actual Vapor Pressure ($e_{a, pref}$)
-For daily datasets, the FAO recommends calculating mean actual vapor pressure using the maximum and minimum temperature/humidity values to account for non-linearities:
-$$e_a = \frac{e_s(T_{min}) \times \frac{RH_{max}}{100} + e_s(T_{max}) \times \frac{RH_{min}}{100}}{200}$$
-This method is more robust than using daily mean values, especially in arid climates.
-
-## Expected Outputs
-- **SubDaily_VPD**: Instantaneous VPD values for each time step.
-- **Daily_Mean_VPD**: The arithmetic mean of VPD over a 24-hour period.
-- **Daily_Actual_Vapor_Pressure_Pref**: High-fidelity daily $e_a$ calculated using the $T_{max}/T_{min}$ and $RH_{max}/RH_{min}$ method.
+### 3. Daily Actual Vapor Pressure ($e_a$)
+Using the **Preferred (FAO-56 recommended)** method, which accounts for the diurnal humidity cycle using both $RH_{max}$ and $RH_{min}$:
+$$e_a = \frac{e^0(T_{min}) \cdot \frac{RH_{max}}{100} + e^0(T_{max}) \cdot \frac{RH_{min}}{100}}{2}$$
 
 ---
-**Reference**: ASCE Standardized Reference Evapotranspiration Equation.
+
+## ⚙️ Function Signature
+```python
+apply_correction(df: pd.DataFrame, frequency="hourly", aggregations=None, **kwargs) -> dict
+```
+
+## 📋 Outputs
+- **Daily_Saturation_Vapor_Pressure_ES**: $e_s$ calculated from daily $T$ extremes.
+- **Daily_Actual_Vapor_Pressure_EA**: $e_a$ calculated from daily $T$ and $RH$ extremes.
+- **Daily_Mean_Vapor_Pressure_Deficit**: Mean daily VPD ($e_s - e_a$).
