@@ -7,7 +7,7 @@
     
     <!-- PWA Metadata -->
     <link rel="manifest" href="manifest.json">
-    <meta name="theme-color" content="#ff00ff">
+    <meta id="themeColorMeta" name="theme-color" content="#09090b">
     <meta name="apple-mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
     <meta name="apple-mobile-web-app-title" content="Imdaa Admin">
@@ -16,12 +16,6 @@
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
     <link rel="stylesheet" href="../css/style.css">
     <link rel="stylesheet" href="css/admin-style.css">
-    <style>
-        :root {
-            --admin-accent: #ff00ff; /* Magenta for Admin */
-            --admin-bg: #0a0a0c;
-        }
-    </style>
 </head>
 <body class="tui-body">
     <div id="adminApp" class="hidden">
@@ -38,27 +32,27 @@
                 </div>
             </div>
             <nav class="sidebar-nav">
-                <button class="nav-item active" data-page="pageOverview">
+                <button class="nav-item active" data-page="pageOverview" data-title="OVERVIEW">
                     <i class="fa-solid fa-chart-line"></i> OVERVIEW
                 </button>
-                <button class="nav-item" data-page="pageUsers">
+                <button class="nav-item" data-page="pageUsers" data-title="USER_MGMT">
                     <i class="fa-solid fa-users"></i> USER_MGMT
                 </button>
-                <button class="nav-item" data-page="pageRequests">
+                <button class="nav-item" data-page="pageRequests" data-title="ALL_REQUESTS">
                     <i class="fa-solid fa-list-check"></i> ALL_REQUESTS
                 </button>
-                <button class="nav-item" data-page="pageSystem">
+                <button class="nav-item" data-page="pageSystem" data-title="SYSTEM_HEALTH">
                     <i class="fa-solid fa-server"></i> SYSTEM_HEALTH
                 </button>
-                <button class="nav-item" data-page="pageSettings">
+                <button class="nav-item" data-page="pageSettings" data-title="GLOBAL_POLICIES">
                     <i class="fa-solid fa-gears"></i> GLOBAL_POLICIES
                 </button>
             </nav>
             <div class="sidebar-footer">
-                <button id="btnToggleTheme" class="btn btn-ghost" style="width: 100%; margin-bottom: 10px;">
+                <button id="btnToggleTheme" class="btn btn-ghost footer-action">
                     <i class="fa-solid fa-moon"></i> THEME_SWITCH
                 </button>
-                <button id="btnExitAdmin" class="btn btn-ghost" style="width: 100%;">
+                <button id="btnExitAdmin" class="btn btn-ghost footer-action">
                     <i class="fa-solid fa-door-open"></i> EXIT_CONSOLE
                 </button>
             </div>
@@ -69,7 +63,7 @@
             <!-- Header / Top Bar -->
             <header class="admin-header">
                 <div class="header-left">
-                    <button id="btnMobileNav" class="btn-icon mobile-only" style="margin-right: 15px;">
+                    <button id="btnMobileNav" class="btn-icon mobile-only mobile-nav-btn">
                         <i class="fa-solid fa-bars"></i>
                     </button>
                     <div class="breadcrumb">
@@ -111,12 +105,12 @@
                     </div>
 
                     <div class="dashboard-secondary">
-                        <div class="card" style="flex: 2;">
-                            <div class="card-header" style="display: flex; justify-content: space-between; align-items: center;">
+                        <div class="card section-card section-card-wide">
+                            <div class="card-header card-header-split">
                                 <h2>LIVE_QUEUE_MONITOR</h2>
                                 <div class="pagination-controls">
                                     <button id="btnPrevQueue" class="btn btn-ghost btn-sm" disabled><i class="fa-solid fa-chevron-left"></i></button>
-                                    <span id="queuePageInfo" style="font-size: 0.65rem; margin: 0 10px;">Page 1</span>
+                                    <span id="queuePageInfo" class="page-note">Page 1</span>
                                     <button id="btnNextQueue" class="btn btn-ghost btn-sm"><i class="fa-solid fa-chevron-right"></i></button>
                                 </div>
                             </div>
@@ -135,7 +129,7 @@
                                 </table>
                             </div>
                         </div>
-                        <div class="card" style="flex: 1;">
+                        <div class="card section-card">
                             <div class="card-header">
                                 <h2>PENDING_APPROVALS</h2>
                             </div>
@@ -149,10 +143,10 @@
                 <!-- User Management Page -->
                 <section id="pageUsers" class="admin-page hidden">
                     <div class="card">
-                        <div class="card-header" style="display: flex; justify-content: space-between;">
+                        <div class="card-header card-header-split">
                             <h2>USER_DATABASE</h2>
                             <div class="header-actions">
-                                <input type="text" id="userSearch" class="tui-input" placeholder="Search user..." style="padding: 4px 8px;">
+                                <input type="text" id="userSearch" class="tui-input input-compact" placeholder="Search user...">
                             </div>
                         </div>
                         <div class="table-wrap">
@@ -173,24 +167,168 @@
                     </div>
                 </section>
 
+                <!-- Requests Page -->
+                <section id="pageRequests" class="admin-page hidden">
+                    <div class="metrics-grid requests-summary-grid">
+                        <div class="metric-card summary-card">
+                            <div class="metric-label">TOTAL_REQUESTS</div>
+                            <div class="summary-value" id="statRequestTotal">0</div>
+                            <div class="metric-footer">Latest 100 records retained in this view</div>
+                        </div>
+                        <div class="metric-card summary-card">
+                            <div class="metric-label">LIVE_STREAM</div>
+                            <div class="summary-value" id="statRequestLive">0</div>
+                            <div class="metric-footer">Requests still attached to live memory</div>
+                        </div>
+                        <div class="metric-card summary-card">
+                            <div class="metric-label">ACTIVE_PIPELINE</div>
+                            <div class="summary-value" id="statRequestActive">0</div>
+                            <div class="metric-footer">Queued or processing workloads</div>
+                        </div>
+                        <div class="metric-card summary-card">
+                            <div class="metric-label">FAILED_OR_STOPPED</div>
+                            <div class="summary-value" id="statRequestFailed">0</div>
+                            <div class="metric-footer">Interrupted, failed, or cancelled jobs</div>
+                        </div>
+                    </div>
+
+                    <div class="card">
+                        <div class="card-header card-header-split">
+                            <div>
+                                <h2>REQUEST_AUDIT_STREAM</h2>
+                                <p class="section-copy">Every sidebar view now resolves to a real panel, including the full request stream.</p>
+                            </div>
+                            <div class="inline-note">Sorted by latest update</div>
+                        </div>
+                        <div class="table-wrap">
+                            <table id="requestTable">
+                                <thead>
+                                    <tr>
+                                        <th>JOB_ID</th>
+                                        <th>USER</th>
+                                        <th>TYPE</th>
+                                        <th>STATUS</th>
+                                        <th>PROGRESS</th>
+                                        <th>UPDATED_AT</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="requestBody"></tbody>
+                            </table>
+                        </div>
+                    </div>
+                </section>
+
                 <!-- System Health Page -->
                 <section id="pageSystem" class="admin-page hidden">
+                    <div class="health-strip">
+                        <div class="health-pill">
+                            <span>CPU_LOAD</span>
+                            <strong id="systemCpuValue">0%</strong>
+                        </div>
+                        <div class="health-pill">
+                            <span>RAM_WINDOW</span>
+                            <strong id="systemRamValue">0GB / 0GB</strong>
+                        </div>
+                        <div class="health-pill">
+                            <span>LIVE_WORKERS</span>
+                            <strong id="systemWorkerValue">0</strong>
+                        </div>
+                        <div class="health-pill">
+                            <span>STORAGE_USED</span>
+                            <strong id="systemStorageValue">0GB</strong>
+                        </div>
+                    </div>
+
                     <div class="system-grid">
                         <div class="card">
-                            <div class="card-header"><h2>CPU_UTILIZATION</h2></div>
+                            <div class="card-header">
+                                <h2>CPU_UTILIZATION</h2>
+                                <p class="section-copy">Live operating load mapped into a compact admin telemetry card.</p>
+                            </div>
                             <div class="chart-container" id="cpuChart">
-                                <!-- Mock canvas or TUI visualization -->
-                                [ [][][][][][][][][][] 8% ]
+                                CPU_LOAD: 0% / 0 CORES
                             </div>
                         </div>
                         <div class="card">
-                            <div class="card-header"><h2>STORAGE_CLEANUP_JOB</h2></div>
+                            <div class="card-header">
+                                <h2>STORAGE_CLEANUP_JOB</h2>
+                                <p class="section-copy">Manual purge keeps retained job history under the configured storage window.</p>
+                            </div>
                             <div class="cleanup-card">
                                 <p>Retention Policy: 30 Days (Default)</p>
-                                <div class="prog-bar-bg" style="margin-bottom: 10px;">
+                                <div class="prog-bar-bg cleanup-progress-wrap">
                                     <div class="prog-bar-fill" id="cleanupProgress" style="width: 0%;"></div>
                                 </div>
+                                <div id="cleanupStatusText" class="cleanup-status">0% of current allowance used</div>
                                 <button id="btnRunCleanup" class="btn btn-primary">TRIGGER_MANUAL_PURGE</button>
+                            </div>
+                        </div>
+                    </div>
+                </section>
+
+                <!-- Settings Page -->
+                <section id="pageSettings" class="admin-page hidden">
+                    <div class="settings-grid">
+                        <div class="card policy-card">
+                            <div class="card-header">
+                                <h2>ACCESS_POLICY</h2>
+                                <p class="section-copy">Read-only guardrails for the current admin build.</p>
+                            </div>
+                            <div class="policy-list">
+                                <div class="policy-row">
+                                    <span>ROLE_GATE</span>
+                                    <strong>SUPER_ADMIN_ONLY</strong>
+                                </div>
+                                <div class="policy-row">
+                                    <span>AUTH_PROVIDER</span>
+                                    <strong>FIREBASE_SESSION</strong>
+                                </div>
+                                <div class="policy-row">
+                                    <span>VERIFY_ENDPOINT</span>
+                                    <strong>/api/admin/verify</strong>
+                                </div>
+                            </div>
+                        </div>
+
+                        <div class="card policy-card">
+                            <div class="card-header">
+                                <h2>THEME_PROFILE</h2>
+                                <p class="section-copy">Admin theme now uses dedicated light and dark tokens instead of inheriting conflicting app colors.</p>
+                            </div>
+                            <div class="policy-list">
+                                <div class="policy-row">
+                                    <span>ACTIVE_THEME</span>
+                                    <strong id="themeProfileValue">DARK_MODE</strong>
+                                </div>
+                                <div class="policy-row">
+                                    <span>LIGHT_MODE</span>
+                                    <strong>WHITE / OFF_WHITE / YELLOW / GRAY</strong>
+                                </div>
+                                <div class="policy-row">
+                                    <span>DARK_MODE</span>
+                                    <strong>BLACK / DEEP_GRAY / OFF_WHITE / LIGHT_GRAY</strong>
+                                </div>
+                            </div>
+                        </div>
+
+                        <div class="card policy-card">
+                            <div class="card-header">
+                                <h2>RETENTION_AND_REFRESH</h2>
+                                <p class="section-copy">Quick visibility into the refresh loop and cleanup behavior used by the admin console.</p>
+                            </div>
+                            <div class="policy-list">
+                                <div class="policy-row">
+                                    <span>AUTO_REFRESH</span>
+                                    <strong>EVERY_5_SECONDS</strong>
+                                </div>
+                                <div class="policy-row">
+                                    <span>REQUEST_CACHE</span>
+                                    <strong>LATEST_100_RECORDS</strong>
+                                </div>
+                                <div class="policy-row">
+                                    <span>CLEANUP_ACTION</span>
+                                    <strong>MANUAL_PURGE_AVAILABLE</strong>
+                                </div>
                             </div>
                         </div>
                     </div>
@@ -209,7 +347,7 @@
             <div id="adminAuthUI">
                 <!-- Firebase UI or custom auth will be injected here -->
             </div>
-            <button id="btnAdminBack" class="btn btn-ghost" style="margin-top: 20px;">BACK_TO_APP</button>
+            <button id="btnAdminBack" class="btn btn-ghost auth-back-btn">BACK_TO_APP</button>
         </div>
     </div>
 
