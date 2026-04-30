@@ -25,6 +25,7 @@
 </head>
 <body class="tui-body">
     <div id="adminApp" class="hidden">
+        <div class="sidebar-overlay"></div>
         <!-- Sidebar -->
         <aside class="admin-sidebar">
             <div class="sidebar-header">
@@ -67,10 +68,15 @@
         <main class="admin-main">
             <!-- Header / Top Bar -->
             <header class="admin-header">
-                <div class="breadcrumb">
-                    <span class="root">ADMIN_ROOT</span>
-                    <span class="sep">/</span>
-                    <span id="currentPageTitle">OVERVIEW</span>
+                <div class="header-left">
+                    <button id="btnMobileNav" class="btn-icon mobile-only" style="margin-right: 15px;">
+                        <i class="fa-solid fa-bars"></i>
+                    </button>
+                    <div class="breadcrumb">
+                        <span class="root">ADMIN_ROOT</span>
+                        <span class="sep">/</span>
+                        <span id="currentPageTitle">OVERVIEW</span>
+                    </div>
                 </div>
                 <div class="admin-user-profile">
                     <span id="adminName">SUPER_ADMIN</span>

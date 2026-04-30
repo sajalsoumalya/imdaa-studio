@@ -281,6 +281,24 @@ async function loadUsers() {
 btnExitAdmin.onclick = () => window.location.href = "../";
 btnAdminBack.onclick = () => window.location.href = "../";
 
+// ── Mobile Navigation Logic ────────────────────────────────────────────────
+const btnMobileNav = document.getElementById("btnMobileNav");
+const sidebarOverlay = document.querySelector(".sidebar-overlay");
+
+function toggleMobileSidebar(show) {
+    document.body.classList.toggle("sidebar-active", show);
+}
+
+btnMobileNav.onclick = () => toggleMobileSidebar(true);
+sidebarOverlay.onclick = () => toggleMobileSidebar(false);
+
+// Auto-close sidebar on nav click (mobile)
+navItems.forEach(item => {
+    item.addEventListener("click", () => {
+        if (window.innerWidth <= 900) toggleMobileSidebar(false);
+    });
+});
+
 // Toast helper
 window.toast = (msg, type = "info") => {
     const wrap = document.getElementById("toastWrap");
