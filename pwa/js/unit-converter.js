@@ -457,7 +457,10 @@
                     }
                     await window.previewCsvFromApi(file.previewUrl, file.name, "DATA_PREVIEW");
                 } catch (e) {
-                    window.toast?.("Preview failed: " + e.message, "error");
+                    const msg = (e.message === "Output not found." || e.message === "Job not found.")
+                        ? "This file is no longer available on the server. It may have been deleted from the Files tab or automatically purged due to the 30-day data retention policy."
+                        : e.message;
+                    window.toast?.("Preview failed: " + msg, "error");
                 }
             };
         });
@@ -474,7 +477,10 @@
                     window.toast?.(`Download started: ${savedName}`, "success");
                 } catch (e) {
                     if (e?.name !== "AbortError") {
-                        window.toast?.("Download failed: " + e.message, "error");
+                        const msg = (e.message === "Output not found." || e.message === "Job not found.")
+                            ? "This file is no longer available on the server. It may have been deleted from the Files tab or automatically purged due to the 30-day data retention policy."
+                            : e.message;
+                        window.toast?.("Download failed: " + msg, "error");
                     }
                 }
             };

@@ -570,7 +570,12 @@ server.requestTimeout = UPLOAD_TIMEOUT_MS; // Explicitly set for newer Node vers
 server.keepAliveTimeout = UPLOAD_TIMEOUT_MS;
 server.headersTimeout = UPLOAD_TIMEOUT_MS + 5000; // must be > keepAliveTimeout
 
-app.use(cors());
+app.use(cors({
+    origin: ["https://admin.mynetcdf.soumalya.in", "https://mynetcdf.soumalya.in", "http://localhost:3000"],
+    methods: ["GET", "POST", "PUT", "DELETE", "OPTIONS"],
+    allowedHeaders: ["Content-Type", "Authorization", "X-Device", "X-Uid"],
+    credentials: true
+}));
 app.use(express.json({ limit: "1024mb" }));
 app.use(express.urlencoded({ limit: "1024mb", extended: true }));
 
@@ -2577,6 +2582,126 @@ app.get(["/api/preview/:jobId", "/api/preview/:jobId/:filename"], requireAuth, a
   }
 });
 
+// ── Admin Authorization Middleware ──────────────────────────────────────────
+async function requireAdmin(req, res, next) {
+  try {
+    const user = await resolveRequestUser(req);
+    if (!user || !user.uid) return res.status(401).json({ error: "Unauthorized." });
+
+    const profile = localProfileStore[user.uid] || {};
+    const adminEmail = "soumalya9862@gmail.com".toLowerCase();
+    const userEmail = String(user.email || "").toLowerCase().trim();
+
+    console.log(`[ADMIN_AUTH] Attempt by: ${userEmail} (UID: ${user.uid})`);
+
+    // Grant admin if email matches OR if role is already admin
+    if (userEmail === adminEmail || profile.role === "admin") {
+      req.user = user;
+      req.profile = profile;
+      
+      if (profile.role !== "admin") {
+          console.log(`[ADMIN_AUTH] Promoting user ${userEmail} to Super Admin.`);
+          profile.role = "admin";
+          // Ensure email is stored in profile for future reference
+          profile.email = userEmail;
+          saveLocalProfileStore();
+      }
+      return next();
+    }
+    
+    console.warn(`[ADMIN_AUTH] Access Denied for: ${userEmail}`);
+    res.status(403).json({ error: "Forbidden: Admin access required." });
+  } catch (err) {
+    console.error(`[ADMIN_AUTH] Error:`, err.message);
+    res.status(500).json({ error: "Auth verification failed." });
+  }
+}
+
+// ── Admin APIs ────────────────────────────────────────────────────────────
+
+app.get("/api/admin/verify", requireAdmin, (req, res) => {
+  res.json({ ok: true, role: "admin", user: req.user });
+});
+
+app.get("/api/admin/stats", requireAdmin, async (req, res) => {
+  const liveJobs = Object.values(jobs);
+  const userCount = Object.keys(localProfileStore).length;
+  
+  // Flatten localJobStore for counting
+  let totalPersistedCount = 0;
+  for (const uid in localJobStore) {
+      totalPersistedCount += Object.keys(localJobStore[uid]).length;
+  }
+
+  res.json({
+    activeUsers: new Set(liveJobs.map(j => j.uid)).size,
+    totalUsers: userCount,
+    queuedJobs: liveJobs.filter(j => j.status === "queued").length,
+    processingJobs: liveJobs.filter(j => j.status === "converting" || j.status === "peeking").length,
+    totalRequests: totalPersistedCount,
+    serverLoad: `${(os.loadavg()[0] * 10).toFixed(1)}%`,
+    ramUsage: `${((os.totalmem() - os.freemem()) / (1024 ** 3)).toFixed(1)}GB`,
+    storagePct: 15, 
+    storageUsed: "124GB"
+  });
+});
+
+app.get("/api/admin/users", requireAdmin, (req, res) => {
+  const users = Object.entries(localProfileStore).map(([uid, p]) => ({
+    uid,
+    displayName: p.displayName || p.fullName || "User",
+    email: p.email || "—",
+    status: p.status || "ACTIVE",
+    role: p.role || "USER",
+    storageLimit: p.storageLimit || USER_STORAGE_LIMIT,
+    threadLimit: p.threadLimit || 4,
+    subscription: p.subscription || "FREE"
+  }));
+  res.json(users);
+});
+
+app.post("/api/admin/users/:uid/update", requireAdmin, (req, res) => {
+  const { uid } = req.params;
+  const updates = req.body;
+  if (!localProfileStore[uid]) return res.status(404).json({ error: "User not found." });
+
+  localProfileStore[uid] = { ...localProfileStore[uid], ...updates };
+  saveLocalProfileStore();
+  res.json({ ok: true, profile: localProfileStore[uid] });
+});
+
+app.get("/api/admin/requests", requireAdmin, (req, res) => {
+  const records = [];
+  
+  // Get live jobs first
+  for (const [id, j] of Object.entries(jobs)) {
+      const serialized = serializeJob(id, j);
+      serialized._isLive = true;
+      records.push(serialized);
+  }
+
+  // Add persisted ones (if not already in records)
+  for (const uid in localJobStore) {
+      for (const id in localJobStore[uid]) {
+          if (!jobs[id]) {
+              const j = localJobStore[uid][id];
+              const serialized = serializeJob(id, { ...j, uid });
+              serialized._isLive = false;
+              records.push(serialized);
+          }
+      }
+  }
+
+  // Sort by recent
+  records.sort((a, b) => (b.updatedAt || b.timestamp || 0) - (a.updatedAt || a.timestamp || 0));
+  res.json(records.slice(0, 100)); // Limit to 100 for perf
+});
+
+app.post("/api/admin/cleanup", requireAdmin, async (req, res) => {
+  const count = await autoCleanupOldJobs({ force: true });
+  res.json({ ok: true, message: `Cleanup finished. Removed ${count} expired jobs.` });
+});
+
 // ── Storage inventory actions (used by Files tab) ────────────────────────
 app.get("/api/storage/download/:bucket/:filename", requireAuth, async (req, res) => {
   const resolved = resolveOwnedStorageFile(req.user, req.params.bucket, req.params.filename);
@@ -3540,6 +3665,24 @@ app.get("/api/corrections/preview/:runId/:filename", identifyUser, async (req, r
 
 
 // ── Static & SPA Support ──────────────────────────────────────────────────
+// ── Host-based Routing for Admin Subdomain ────────────────────────────────
+app.use((req, res, next) => {
+  const host = req.headers.host || "";
+  // Check if accessing via the admin subdomain
+  if (host.includes("admin.mynetcdf.soumalya.in")) {
+    // If it's the root path, serve the admin entry point
+    if (req.path === "/" || req.path === "/index.html") {
+      return res.sendFile(path.join(PWA_DIR, "admin", "index.html"));
+    }
+    // For other assets, try serving from pwa/admin first
+    const adminAssetPath = path.join(PWA_DIR, "admin", req.path);
+    if (fs.existsSync(adminAssetPath) && fs.statSync(adminAssetPath).isFile()) {
+      return res.sendFile(adminAssetPath);
+    }
+  }
+  next();
+});
+
 app.use(express.static(PWA_DIR));
 
 app.get("*", (req, res, next) => {

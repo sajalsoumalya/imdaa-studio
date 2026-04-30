@@ -2492,10 +2492,16 @@ function renderDashboard(jobsData) {
               <div class="request-output-label">Output File</div>
               <div class="request-output-name">${escapeHtml(outputName)}</div>
             </div>
-            ${canDownload
-              ? `<button class="btn btn-primary" style="padding: 6px 14px; font-size: 0.7rem; text-transform: none;" onclick="downloadJob('${id}')">💾 Save CSV</button>`
-              : `<span style="font-size:0.65rem; color:var(--text-3);">Remote Device</span>`
-            }
+            <div class="request-output-action">
+              ${job.hasCsv 
+                ? (canDownload
+                  ? `<button class="btn btn-primary" style="padding: 6px 14px; font-size: 0.7rem; text-transform: none;" onclick="downloadJob('${id}')">💾 Save CSV</button>`
+                  : `<span style="font-size:0.65rem; color:var(--text-3);">Remote Device</span>`)
+                : `<div style="font-size:0.62rem; color:var(--red); font-weight:700; letter-spacing:0.3px; text-transform:uppercase; background:rgba(224,85,85,0.08); padding:6px 10px; border:1px solid rgba(224,85,85,0.15); border-radius:4px; display:flex; align-items:center; gap:6px;">
+                     <i class="fa-solid fa-circle-exclamation"></i> File Purged/Deleted
+                   </div>`
+              }
+            </div>
           </div>
         ` : ""}
 
@@ -2586,7 +2592,10 @@ window.downloadJob = async (id) => {
     toast(`Download started: ${savedName}`, "success");
   } catch (err) {
     if (err?.name !== "AbortError") {
-      toast(err.message, "error");
+      const msg = (err.message === "Output not found." || err.message === "Job not found.")
+        ? "This file is no longer available on the server. It may have been deleted from the Files tab or automatically purged due to the 30-day data retention policy."
+        : err.message;
+      toast(msg, "error");
     }
   }
 };
@@ -2608,7 +2617,10 @@ window.previewFileFromJob = async (id, filename) => {
 
     await previewCsvFromApi(`/api/preview/${id}/${encodeURIComponent(cleanName)}`, cleanName, "DATA_PREVIEW");
   } catch (err) {
-    toast(err.message, "error");
+    const msg = (err.message === "Output not found." || err.message === "Job not found.")
+      ? "This file is no longer available on the server. It may have been deleted from the Files tab or automatically purged due to the 30-day data retention policy."
+      : err.message;
+    toast(msg, "error");
   }
 };
 
@@ -2632,7 +2644,10 @@ window.downloadFileFromJob = async (id, filename, { silent = false } = {}) => {
     return savedName;
   } catch (err) {
     if (err?.name !== "AbortError" && !silent) {
-      toast(err.message, "error");
+      const msg = (err.message === "Output not found." || err.message === "Job not found.")
+        ? "This file is no longer available on the server. It may have been deleted from the Files tab or automatically purged due to the 30-day data retention policy."
+        : err.message;
+      toast(msg, "error");
     }
     throw err;
   }

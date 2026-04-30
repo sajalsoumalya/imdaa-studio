@@ -1,0 +1,259 @@
+/* Admin Specific Styles */
+:root {
+    --admin-sidebar-w: 240px;
+    --admin-magenta: #ff00ff;
+    --admin-magenta-dim: rgba(255, 0, 255, 0.1);
+}
+
+body.tui-body {
+    display: flex;
+    height: 100vh;
+    overflow: hidden;
+    background: var(--admin-bg);
+}
+
+#adminApp {
+    display: flex;
+    width: 100%;
+    height: 100%;
+}
+
+/* Sidebar */
+.admin-sidebar {
+    width: var(--admin-sidebar-w);
+    background: #0d0d0f;
+    border-right: 1px solid var(--border);
+    display: flex;
+    flex-direction: column;
+    flex-shrink: 0;
+}
+
+.sidebar-header {
+    padding: 24px;
+    border-bottom: 1px solid var(--border);
+}
+
+.brand {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    margin-bottom: 8px;
+}
+
+.brand-icon {
+    font-size: 1.2rem;
+    color: var(--admin-magenta);
+}
+
+.brand-text {
+    font-weight: 800;
+    letter-spacing: 2px;
+    font-size: 0.9rem;
+    color: var(--fg);
+}
+
+.status-dot {
+    display: inline-block;
+    width: 8px; height: 8px;
+    border-radius: 50%;
+    margin-right: 4px;
+}
+.status-dot.online { background: var(--green); box-shadow: 0 0 6px var(--green); }
+
+.system-status {
+    font-size: 0.6rem;
+    color: var(--fg-dim);
+    font-weight: 700;
+}
+
+.sidebar-nav {
+    flex: 1;
+    padding: 20px 0;
+    display: flex;
+    flex-direction: column;
+}
+
+.nav-item {
+    padding: 12px 24px;
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    background: none;
+    border: none;
+    color: var(--fg-dim);
+    font-family: inherit;
+    font-weight: 600;
+    font-size: 0.75rem;
+    cursor: pointer;
+    transition: var(--t);
+    text-align: left;
+    width: 100%;
+}
+
+.nav-item:hover {
+    color: var(--fg);
+    background: rgba(255,255,255,0.02);
+}
+
+.nav-item.active {
+    color: var(--admin-magenta);
+    background: var(--admin-magenta-dim);
+    border-right: 3px solid var(--admin-magenta);
+}
+
+.sidebar-footer {
+    padding: 20px;
+    border-top: 1px solid var(--border);
+}
+
+/* Main Content Area */
+.admin-main {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+}
+
+.admin-header {
+    height: 64px;
+    border-bottom: 1px solid var(--border);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 0 24px;
+    background: rgba(255,255,255,0.01);
+}
+
+.breadcrumb {
+    font-size: 0.7rem;
+    font-weight: 800;
+    letter-spacing: 1px;
+}
+
+.breadcrumb .root { color: var(--admin-magenta); }
+.breadcrumb .sep { color: var(--fg-dark); margin: 0 8px; }
+.breadcrumb #currentPageTitle { color: var(--fg); }
+
+.admin-user-profile {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+}
+
+.admin-user-profile span {
+    font-size: 0.75rem;
+    font-weight: 700;
+    color: var(--fg-dim);
+}
+
+.admin-user-profile img {
+    width: 32px; height: 32px;
+    border-radius: 4px;
+    border: 1px solid var(--border);
+}
+
+.admin-content-wrap {
+    flex: 1;
+    overflow-y: auto;
+    padding: 24px;
+}
+
+.admin-page {
+    animation: fadeIn 0.3s ease;
+}
+
+@keyframes fadeIn {
+    from { opacity: 0; transform: translateY(10px); }
+    to { opacity: 1; transform: translateY(0); }
+}
+
+/* Metrics Cards */
+.metrics-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+    gap: 16px;
+    margin-bottom: 24px;
+}
+
+.metric-card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    padding: 20px;
+}
+
+.metric-label {
+    font-size: 0.6rem;
+    font-weight: 900;
+    letter-spacing: 1px;
+    color: var(--fg-dim);
+    margin-bottom: 8px;
+}
+
+.metric-value {
+    font-size: 1.8rem;
+    font-weight: 800;
+    color: var(--fg);
+    margin-bottom: 8px;
+}
+
+.metric-footer {
+    font-size: 0.65rem;
+    color: var(--fg-dark);
+}
+
+.dashboard-secondary {
+    display: flex;
+    gap: 20px;
+}
+
+.compact-list {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+}
+
+/* Auth Overlay */
+.admin-overlay {
+    position: fixed;
+    top: 0; left: 0; right: 0; bottom: 0;
+    background: #000;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    z-index: 9999;
+}
+
+.auth-card {
+    width: 400px;
+    padding: 40px;
+    text-align: center;
+}
+
+.auth-card h1 {
+    font-size: 1.2rem;
+    color: var(--admin-magenta);
+}
+
+.auth-card p {
+    font-size: 0.8rem;
+    color: var(--fg-dim);
+    margin: 20px 0;
+}
+
+/* Specific TUI style table adjustments */
+#adminApp table th {
+    background: rgba(255, 0, 255, 0.05);
+    color: var(--admin-magenta);
+}
+
+#adminApp .btn-primary {
+    background: var(--admin-magenta);
+    border-color: var(--admin-magenta);
+}
+
+#adminApp .btn-primary:hover {
+    background: #e000e0;
+}
+
+/* Hidden elements */
+.hidden { display: none !important; }

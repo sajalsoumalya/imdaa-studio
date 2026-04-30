@@ -36,22 +36,30 @@ services:
       - "traefik.docker.network=coolify"
 
       # ── HTTP router (ACME challenge + redirect to HTTPS) ──
-      - "traefik.http.routers.imdaa-api-http.rule=Host(`mynetcdf.soumalya.in`)"
+      - "traefik.http.routers.imdaa-api-http.rule=Host(`mynetcdf.soumalya.in`) || Host(`admin.mynetcdf.soumalya.in`)"
       - "traefik.http.routers.imdaa-api-http.entrypoints=http"
       - "traefik.http.routers.imdaa-api-http.middlewares=redirect-to-https"
       - "traefik.http.middlewares.redirect-to-https.redirectscheme.scheme=https"
       - "traefik.http.middlewares.redirect-to-https.redirectscheme.permanent=true"
 
-      # ── HTTPS router (no buffering middleware — stream directly to app) ──
+      # ── HTTPS router (Main App) ──
       - "traefik.http.routers.imdaa-api.rule=Host(`mynetcdf.soumalya.in`)"
       - "traefik.http.routers.imdaa-api.entrypoints=https"
       - "traefik.http.routers.imdaa-api.tls=true"
       - "traefik.http.routers.imdaa-api.tls.certresolver=letsencrypt"
       - "traefik.http.routers.imdaa-api.service=imdaa-api"
       - "traefik.http.routers.imdaa-api.priority=100"
-      - "traefik.http.services.imdaa-api.loadbalancer.server.port=3000"
 
-      # ── Real-time telemetry optimization ──
+      # ── HTTPS router (Admin App) ──
+      - "traefik.http.routers.imdaa-admin.rule=Host(`admin.mynetcdf.soumalya.in`)"
+      - "traefik.http.routers.imdaa-admin.entrypoints=https"
+      - "traefik.http.routers.imdaa-admin.tls=true"
+      - "traefik.http.routers.imdaa-admin.tls.certresolver=letsencrypt"
+      - "traefik.http.routers.imdaa-admin.service=imdaa-api"
+      - "traefik.http.routers.imdaa-admin.priority=110"
+
+      # ── Load Balancer Settings ──
+      - "traefik.http.services.imdaa-api.loadbalancer.server.port=3000"
       - "traefik.http.services.imdaa-api.loadbalancer.responseForwarding.flushInterval=100ms"
       - "traefik.http.services.imdaa-api.loadbalancer.sticky.cookie=true"
       - "traefik.http.services.imdaa-api.loadbalancer.sticky.cookie.name=imdaa_session"

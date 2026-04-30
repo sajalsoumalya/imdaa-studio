@@ -284,8 +284,15 @@ def apply_correction(
                     .unstack(0)
                 )
                 mean_monthly = monthly_total.groupby(monthly_total.index.month).mean()
-                mean_monthly.index.name = "month"
-                results[f"{output_prefix}_Mean_Monthly_Erosivity.csv"] = mean_monthly
+                
+                # Convert month numbers (1-12) to last-day-of-month dates using the last year in dataset
+                last_year = monthly_total.index.year.max()
+                mean_monthly.index = [pd.Timestamp(year=last_year, month=m, day=1) + pd.offsets.MonthEnd(0) for m in mean_monthly.index]
+                mean_monthly.index.name = "time"
+
+                results[f"{output_prefix}_Mean_Monthly_Erosivity.csv"] = (
+                    _format_output(mean_monthly, "Mean_EI30", transpose)
+                )
 
         # ── 4. Mean Annual EI30 ────────────────────────────────────────────
         #    FIX: now always reached because we no longer `continue` above.
@@ -306,7 +313,10 @@ def apply_correction(
                     .sum()
                     .unstack(0)
                 )
+                last_date = yearly_total.index.max()
                 mean_annual = yearly_total.mean().to_frame("Mean_Annual_EI30").T
+                mean_annual.index = [last_date]
+                mean_annual.index.name = "time"
                 results[f"{output_prefix}_Mean_Annual_Erosivity.csv"] = mean_annual
 
     return results
