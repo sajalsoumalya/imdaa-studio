@@ -700,11 +700,24 @@
                   </div>
                 </div>
 
-                <div style="margin-top: 10px;">
-                  <label class="input-label"
-                    style="font-size: 0.55rem; color: var(--fg-dark);">OUTPUT_FILENAME_PREFIX</label>
-                  <input type="text" id="outputPrefix" class="tui-input" placeholder="e.g. IMDAA_Correction"
-                    style="width: 100%; font-size: 0.75rem; padding: 10px; margin-top: 8px;">
+                <div
+                  style="margin-top: 10px; display: grid; grid-template-columns: 1fr auto; gap: 16px; align-items: flex-end;">
+                  <div>
+                    <label class="input-label"
+                      style="font-size: 0.55rem; color: var(--fg-dark);">OUTPUT_FILENAME_PREFIX</label>
+                    <input type="text" id="outputPrefix" class="tui-input" placeholder="e.g. IMDAA_Correction"
+                      style="width: 100%; font-size: 0.75rem; padding: 10px; margin-top: 8px;">
+                  </div>
+                  <div id="pipelineControl" class="hidden" style="margin-bottom: 4px;">
+                    <label class="tui-checkbox-label"
+                      style="display: flex; align-items: center; gap: 8px; cursor: pointer; padding: 8px 12px; background: rgba(0,255,255,0.05); border: 1px solid rgba(0,255,255,0.1); border-radius: 4px;">
+                      <input type="checkbox" id="globalTranspose"
+                        style="width:16px; height:16px; accent-color: var(--cyan);">
+                      <span
+                        style="font-size: 0.6rem; color: var(--cyan); font-weight: 800; letter-spacing: 0.5px;">Format
+                        Transposed</span>
+                    </label>
+                  </div>
                 </div>
 
                 <div style="font-size: 0.6rem; color: var(--fg-dark); margin-top: 12px; line-height: 1.4;">

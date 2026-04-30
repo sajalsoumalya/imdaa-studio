@@ -409,7 +409,7 @@
                     moduleId, frequency: freq, mappings,
                     csvData: originalCSVData.join("\n"),
                     outputPrefix: prefix,
-                    transpose: globalTranspose.checked,
+                    transpose: globalTranspose?.checked || false,
                     sourceContext: currentSourceContext,
                     aggregations: aggregationPayload
                 })
