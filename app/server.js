@@ -5245,6 +5245,12 @@ app.get("*", (req, res, next) => {
     ? req.path.slice(0, -1)
     : req.path;
 
+  // ── Subdomain Routing: Admin Portal ──
+  const host = req.headers.host || "";
+  if (host.startsWith("admin.")) {
+    return res.sendFile(path.join(PWA_DIR, "admin", "index.html"));
+  }
+
   const publicRoutes = new Set(["/", "/login", "/signup", "/membership"]);
   const dashboardRoutes = new Set([
     "/dashboard",

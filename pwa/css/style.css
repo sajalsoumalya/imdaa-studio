@@ -1379,6 +1379,73 @@ html[data-theme="dark"] .public-membership-panel {
   margin-bottom: 12px;
 }
 
+/* Compact Plan Cards (TUI) */
+.mw-plan-card-tui {
+  border: 1px solid var(--border);
+  background: var(--surface);
+  padding: 16px;
+  margin-bottom: 12px;
+  cursor: pointer;
+  transition: var(--t);
+  position: relative;
+}
+
+.mw-plan-card-tui:hover {
+  border-color: var(--cyan-dim);
+  background: var(--surface-alt);
+}
+
+.mw-plan-card-tui.selected {
+  border-color: var(--cyan);
+  background: rgba(80, 200, 200, 0.05);
+  box-shadow: 0 0 15px var(--cyan-dim);
+}
+
+.mw-plan-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 8px;
+}
+
+.mw-plan-name-tui {
+  font-size: 1.2rem;
+  font-weight: 900;
+  color: var(--fg);
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+}
+
+.mw-plan-price-tui {
+  font-size: 1rem;
+  font-weight: 700;
+  color: var(--cyan);
+}
+
+.mw-plan-specs-tui {
+  font-size: 0.85rem;
+  color: var(--fg-dim);
+  margin-bottom: 12px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.mw-sep {
+  color: var(--border-hi);
+  opacity: 0.5;
+}
+
+.mw-plan-status-tui {
+  font-size: 0.75rem;
+  font-weight: 800;
+  color: var(--green);
+}
+
+.mw-plan-status-tui.discuss {
+  color: var(--orange);
+}
+
 .hero-kicker#mwKicker {
   background: var(--magenta);
   color: #fff;

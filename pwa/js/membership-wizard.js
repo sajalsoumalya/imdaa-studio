@@ -238,34 +238,26 @@
 
     const plans = wizardData.plans || [];
     grid.innerHTML = plans.map(plan => `
-      <div class="mw-plan-card ${wizardData.selectedPlanId === plan.id ? 'selected' : ''}" data-plan-id="${plan.id}">
-        <div class="mw-plan-header">
-          <div class="mw-plan-name">${escHtml(plan.label || plan.id)}</div>
-          <div class="mw-plan-price">${escHtml(plan.priceLabel || "")}</div>
+      <div class="mw-plan-card-tui ${wizardData.selectedPlanId === plan.id ? 'selected' : ''}" data-plan-id="${plan.id}">
+        <div class="mw-plan-row">
+          <div class="mw-plan-name-tui">${escHtml(plan.label || plan.id)}</div>
+          <div class="mw-plan-price-tui">${escHtml(plan.priceLabel || "")}</div>
         </div>
-        <div class="mw-plan-headline">${escHtml(plan.headline || "")}</div>
-        <div class="mw-plan-specs">
-          <div class="mw-plan-spec">
-            <span class="mw-spec-label">Storage</span>
-            <span class="mw-spec-value">${plan.storageLimitGb ? plan.storageLimitGb + " GB" : "Custom"}</span>
-          </div>
-          <div class="mw-plan-spec">
-            <span class="mw-spec-label">Threads</span>
-            <span class="mw-spec-value">${plan.threadLimit ?? "Custom"}</span>
-          </div>
+        <div class="mw-plan-specs-tui">
+          <span>${plan.storageLimitGb ? plan.storageLimitGb + "GB_STORAGE" : "CUSTOM_STORAGE"}</span>
+          <span class="mw-sep">•</span>
+          <span>${plan.threadLimit ?? "CUSTOM"}_THREADS</span>
         </div>
-        <div class="mw-plan-desc">${escHtml(plan.description || "")}</div>
-        ${plan.discussionRequired
-          ? '<div class="mw-plan-badge">Discussion Required</div>'
-          : '<div class="mw-plan-badge mw-plan-badge-ready">Available</div>'
-        }
+        <div class="mw-plan-status-tui ${plan.discussionRequired ? 'discuss' : ''}">
+          ${plan.discussionRequired ? '[ DISCUSSION_REQUIRED ]' : '[ AVAILABLE_NOW ]'}
+        </div>
       </div>
     `).join("");
 
     // Bind click
-    grid.querySelectorAll(".mw-plan-card").forEach(card => {
+    grid.querySelectorAll(".mw-plan-card-tui").forEach(card => {
       card.addEventListener("click", () => {
-        grid.querySelectorAll(".mw-plan-card").forEach(c => c.classList.remove("selected"));
+        grid.querySelectorAll(".mw-plan-card-tui").forEach(c => c.classList.remove("selected"));
         card.classList.add("selected");
         wizardData.selectedPlanId = card.dataset.planId;
         const btnConfirm = document.getElementById("mwBtnConfirmPlan");
