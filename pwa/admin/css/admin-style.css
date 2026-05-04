@@ -427,7 +427,8 @@ body.tui-body::before {
 
 #adminApp .card,
 .metric-card,
-.auth-card {
+.auth-card,
+.admin-dialog {
     background:
         linear-gradient(180deg, rgba(255, 255, 255, 0.035), transparent),
         linear-gradient(180deg, var(--admin-surface), var(--admin-surface-alt));
@@ -489,6 +490,33 @@ body.tui-body::before {
     display: flex;
     align-items: center;
     gap: 10px;
+}
+
+.header-actions-wrap {
+    flex-wrap: wrap;
+    justify-content: flex-end;
+}
+
+.request-filter-row {
+    align-items: center;
+}
+
+.filter-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    padding: 10px 12px;
+    border-radius: 12px;
+    border: 1px solid var(--border);
+    background: var(--admin-panel-soft);
+    color: var(--fg-dim);
+    font-size: 0.68rem;
+    font-weight: 700;
+    letter-spacing: 0.8px;
+}
+
+.filter-chip input {
+    accent-color: var(--admin-pink);
 }
 
 .metrics-grid {
@@ -590,11 +618,143 @@ body.tui-body::before {
     font-size: 0.75rem;
 }
 
+.membership-plan-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+    gap: 16px;
+}
+
+.membership-plan-card {
+    padding: 18px;
+    border-radius: 18px;
+    border: 1px solid var(--border);
+    background:
+        linear-gradient(180deg, rgba(255, 255, 255, 0.03), transparent),
+        var(--admin-surface-strong);
+    box-shadow: var(--admin-shadow-soft);
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+}
+
+.membership-plan-head {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 14px;
+}
+
+.membership-plan-head strong {
+    display: block;
+    color: var(--fg);
+    font-size: 0.94rem;
+}
+
+.membership-plan-head span {
+    display: block;
+    margin-top: 6px;
+    color: var(--fg-dim);
+    font-size: 0.72rem;
+    line-height: 1.55;
+}
+
+.membership-price {
+    color: var(--admin-pink);
+    font-size: 0.92rem;
+    font-weight: 800;
+    font-family: "JetBrains Mono", monospace;
+    text-align: right;
+}
+
+.membership-meta-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+}
+
+.membership-meta-card {
+    padding: 12px 13px;
+    border-radius: 14px;
+    border: 1px solid var(--admin-panel-edge);
+    background: var(--admin-panel-soft);
+}
+
+.membership-meta-card span {
+    display: block;
+    font-size: 0.62rem;
+    color: var(--fg-dim);
+    letter-spacing: 1.1px;
+    margin-bottom: 6px;
+}
+
+.membership-meta-card strong {
+    display: block;
+    color: var(--fg);
+    font-size: 0.78rem;
+}
+
+.membership-plan-actions,
+.membership-inline-actions {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    flex-wrap: wrap;
+}
+
+.membership-inline-actions .btn,
+.membership-plan-actions .btn {
+    justify-content: center;
+}
+
+.membership-request-card,
+.membership-user-card {
+    padding: 16px;
+    border-radius: 16px;
+    border: 1px solid var(--admin-panel-edge);
+    background: var(--admin-panel-soft);
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+}
+
+.membership-request-head,
+.membership-user-head {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 14px;
+}
+
+.membership-request-head strong,
+.membership-user-head strong {
+    display: block;
+    color: var(--fg);
+    font-size: 0.82rem;
+}
+
+.membership-request-head span,
+.membership-user-head span {
+    display: block;
+    margin-top: 4px;
+    color: var(--fg-dim);
+    font-size: 0.68rem;
+}
+
+.membership-request-copy {
+    font-size: 0.74rem;
+    color: var(--fg-dim);
+    line-height: 1.65;
+}
+
 .table-wrap {
     border: 1px solid var(--border);
     border-radius: 16px;
     overflow: auto;
     background: var(--admin-surface-strong);
+}
+
+.admin-mobile-card-list {
+    display: none;
 }
 
 #adminApp table {
@@ -616,6 +776,54 @@ body.tui-body::before {
     border-top: 1px solid var(--admin-panel-edge);
     color: var(--fg);
     vertical-align: middle;
+}
+
+#adminApp th,
+#adminApp td {
+    padding: 16px 18px;
+}
+
+#userTable {
+    table-layout: fixed;
+}
+
+#userTable th:nth-child(1),
+#userTable td:nth-child(1) {
+    width: 11%;
+}
+
+#userTable th:nth-child(2),
+#userTable td:nth-child(2) {
+    width: 18%;
+}
+
+#userTable th:nth-child(3),
+#userTable td:nth-child(3) {
+    width: 13%;
+}
+
+#userTable th:nth-child(4),
+#userTable td:nth-child(4) {
+    width: 13%;
+}
+
+#userTable th:nth-child(5),
+#userTable td:nth-child(5) {
+    width: 16%;
+}
+
+#userTable th:nth-child(6),
+#userTable td:nth-child(6) {
+    width: 17%;
+}
+
+#userTable th:nth-child(7),
+#userTable td:nth-child(7) {
+    width: 12%;
+}
+
+#userTable td {
+    vertical-align: top;
 }
 
 #adminApp tr:hover td {
@@ -655,6 +863,151 @@ body.tui-body::before {
 
 .user-email {
     margin-top: 4px;
+}
+
+.cell-stack {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+}
+
+.stack-inline {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    flex-wrap: wrap;
+}
+
+.table-actions {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+}
+
+.table-actions .btn-icon {
+    min-width: 38px;
+}
+
+.quota-meta,
+.activity-meta,
+.request-file-cell {
+    font-size: 0.7rem;
+    color: var(--fg-dim);
+    line-height: 1.55;
+}
+
+.request-file-cell strong,
+.activity-meta strong {
+    color: var(--fg);
+    font-size: 0.72rem;
+}
+
+.admin-mobile-card {
+    border: 1px solid var(--border);
+    border-radius: 18px;
+    background:
+        linear-gradient(180deg, rgba(255, 255, 255, 0.03), transparent),
+        linear-gradient(180deg, var(--admin-surface), var(--admin-surface-alt));
+    box-shadow: var(--admin-shadow-soft);
+    overflow: hidden;
+}
+
+.admin-mobile-card summary {
+    list-style: none;
+    cursor: pointer;
+    padding: 16px 18px;
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 14px;
+}
+
+.admin-mobile-card summary::-webkit-details-marker {
+    display: none;
+}
+
+.admin-mobile-card-title {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    min-width: 0;
+}
+
+.admin-mobile-card-title strong {
+    color: var(--fg);
+    font-size: 0.9rem;
+    word-break: break-word;
+}
+
+.admin-mobile-card-title span {
+    color: var(--fg-dim);
+    font-size: 0.72rem;
+    word-break: break-word;
+}
+
+.admin-mobile-card-body {
+    border-top: 1px solid var(--admin-panel-edge);
+    padding: 0 18px 18px;
+}
+
+.admin-mobile-card-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 12px;
+    margin-top: 16px;
+}
+
+.admin-mobile-card-stat {
+    padding: 12px 14px;
+    border-radius: 14px;
+    border: 1px solid var(--admin-panel-edge);
+    background: var(--admin-panel-soft);
+}
+
+.admin-mobile-card-stat span {
+    display: block;
+    font-size: 0.62rem;
+    color: var(--fg-dim);
+    letter-spacing: 1.1px;
+    margin-bottom: 6px;
+}
+
+.admin-mobile-card-stat strong {
+    display: block;
+    color: var(--fg);
+    font-size: 0.78rem;
+    line-height: 1.5;
+    word-break: break-word;
+}
+
+.admin-mobile-card-footer {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    flex-wrap: wrap;
+    margin-top: 16px;
+}
+
+.admin-mobile-card-footer .btn {
+    flex: 1 1 120px;
+    justify-content: center;
+}
+
+#adminApp .btn-danger-soft,
+.admin-dialog .btn-danger-soft {
+    background: var(--admin-red-soft);
+    border: 1px solid rgba(255, 123, 123, 0.24);
+    color: var(--red);
+    box-shadow: none;
+}
+
+#adminApp .btn-danger-soft:hover,
+.admin-dialog .btn-danger-soft:hover {
+    background: rgba(255, 123, 123, 0.18);
+    border-color: rgba(255, 123, 123, 0.34);
+    color: var(--red);
 }
 
 .progress-cell {
@@ -733,19 +1086,22 @@ body.tui-body::before {
 }
 
 #adminApp .btn,
-.auth-card .btn {
+.auth-card .btn,
+.admin-dialog .btn {
     border-radius: 12px;
 }
 
 #adminApp .btn-ghost,
-.auth-card .btn-ghost {
+.auth-card .btn-ghost,
+.admin-dialog .btn-ghost {
     background: transparent;
     border: 1px solid var(--border);
     color: var(--fg-dim);
 }
 
 #adminApp .btn-ghost:hover,
-.auth-card .btn-ghost:hover {
+.auth-card .btn-ghost:hover,
+.admin-dialog .btn-ghost:hover {
     color: var(--fg);
     border-color: var(--admin-border-strong);
     background: var(--admin-panel-soft);
@@ -756,7 +1112,8 @@ body.tui-body::before {
 }
 
 #adminApp .btn-primary,
-.auth-card .btn-primary {
+.auth-card .btn-primary,
+.admin-dialog .btn-primary {
     background: linear-gradient(90deg, var(--admin-pink), var(--admin-pink-strong));
     border-color: transparent;
     color: var(--admin-on-accent);
@@ -764,17 +1121,26 @@ body.tui-body::before {
 }
 
 #adminApp .btn-primary:hover,
-.auth-card .btn-primary:hover {
+.auth-card .btn-primary:hover,
+.admin-dialog .btn-primary:hover {
     background: linear-gradient(90deg, var(--admin-pink-strong), var(--admin-pink));
 }
 
 #adminApp .btn-primary:disabled,
-.auth-card .btn-primary:disabled {
+.auth-card .btn-primary:disabled,
+.admin-dialog .btn-primary:disabled {
     opacity: 0.55;
     box-shadow: none;
 }
 
 #adminApp .btn-icon {
+    border-radius: 12px;
+    background: var(--admin-panel-soft);
+    border-color: var(--admin-panel-edge);
+    color: var(--fg-dim);
+}
+
+.admin-dialog .btn-icon {
     border-radius: 12px;
     background: var(--admin-panel-soft);
     border-color: var(--admin-panel-edge);
@@ -787,7 +1153,19 @@ body.tui-body::before {
     color: var(--fg);
 }
 
+.admin-dialog .btn-icon:hover {
+    background: var(--admin-nav-hover);
+    border-color: var(--admin-border-strong);
+    color: var(--fg);
+}
+
 #adminApp .btn-icon.cancel {
+    color: var(--red);
+    border-color: rgba(255, 123, 123, 0.24);
+    background: var(--admin-red-soft);
+}
+
+.admin-dialog .btn-icon.cancel {
     color: var(--red);
     border-color: rgba(255, 123, 123, 0.24);
     background: var(--admin-red-soft);
@@ -857,12 +1235,12 @@ body.tui-body::before {
     gap: 20px;
 }
 
+.system-grid-secondary {
+    margin-top: 20px;
+}
+
 .chart-container {
     min-height: 96px;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    text-align: center;
     padding: 18px;
     border-radius: 14px;
     border: 1px solid var(--admin-panel-edge);
@@ -871,6 +1249,51 @@ body.tui-body::before {
         linear-gradient(180deg, var(--admin-panel-soft), transparent);
     color: var(--fg);
     font-size: 0.82rem;
+}
+
+.telemetry-stack {
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+    width: 100%;
+}
+
+.telemetry-row {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+}
+
+.telemetry-label {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    font-size: 0.7rem;
+    color: var(--fg-dim);
+    letter-spacing: 0.8px;
+}
+
+.telemetry-meter {
+    height: 10px;
+    border-radius: 999px;
+    overflow: hidden;
+    border: 1px solid var(--admin-track-border);
+    background: var(--admin-track);
+}
+
+.telemetry-fill {
+    height: 100%;
+    border-radius: inherit;
+    background: linear-gradient(90deg, var(--admin-blue), var(--admin-pink));
+}
+
+.telemetry-fill.warn {
+    background: linear-gradient(90deg, var(--admin-yellow), var(--admin-pink));
+}
+
+.telemetry-fill.ok {
+    background: linear-gradient(90deg, var(--admin-green), var(--admin-cyan));
 }
 
 .cleanup-card {
@@ -927,6 +1350,184 @@ body.tui-body::before {
     text-align: right;
     font-size: 0.72rem;
     color: var(--fg);
+}
+
+.admin-dialog-layer {
+    position: fixed;
+    inset: 0;
+    z-index: 9998;
+    padding: 28px;
+    background: rgba(0, 0, 0, 0.5);
+    backdrop-filter: blur(10px);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+}
+
+.admin-dialog {
+    width: min(100%, 980px);
+    max-height: calc(100vh - 56px);
+    display: flex;
+    flex-direction: column;
+    padding: 24px;
+    overflow: hidden;
+}
+
+.admin-dialog-header {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 16px;
+    padding-bottom: 16px;
+    border-bottom: 1px solid var(--admin-panel-edge);
+}
+
+.dialog-eyebrow {
+    font-size: 0.62rem;
+    font-weight: 800;
+    letter-spacing: 1.6px;
+    color: var(--yellow);
+    margin-bottom: 8px;
+}
+
+.admin-dialog-header h2 {
+    color: var(--fg);
+    font-size: 1rem;
+    letter-spacing: 0.8px;
+}
+
+.admin-dialog-body {
+    overflow: auto;
+    padding-top: 18px;
+}
+
+.dialog-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 16px;
+}
+
+.dialog-form,
+.dialog-stack {
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+}
+
+.dialog-field {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+}
+
+.dialog-form label,
+.dialog-section-title {
+    font-size: 0.64rem;
+    font-weight: 800;
+    color: var(--yellow);
+    letter-spacing: 1.3px;
+}
+
+.dialog-wide {
+    grid-column: 1 / -1;
+}
+
+.dialog-actions {
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 10px;
+    flex-wrap: wrap;
+    margin-top: 6px;
+}
+
+.dialog-note {
+    padding: 12px 14px;
+    border-radius: 14px;
+    border: 1px solid var(--admin-panel-edge);
+    background: var(--admin-panel-soft);
+    color: var(--fg-dim);
+    font-size: 0.72rem;
+    line-height: 1.6;
+}
+
+.dialog-stat-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+    gap: 12px;
+}
+
+.dialog-stat {
+    padding: 14px;
+    border-radius: 14px;
+    border: 1px solid var(--admin-panel-edge);
+    background: var(--admin-panel-soft);
+}
+
+.dialog-stat span {
+    display: block;
+    font-size: 0.64rem;
+    color: var(--fg-dim);
+    letter-spacing: 1.1px;
+    margin-bottom: 8px;
+}
+
+.dialog-stat strong {
+    font-size: 0.95rem;
+    color: var(--fg);
+}
+
+.detail-list {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+}
+
+.detail-row {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 14px;
+    padding: 12px 14px;
+    border-radius: 14px;
+    border: 1px solid var(--admin-panel-edge);
+    background: var(--admin-panel-soft);
+}
+
+.detail-row span {
+    font-size: 0.68rem;
+    color: var(--fg-dim);
+    letter-spacing: 0.9px;
+}
+
+.detail-row strong {
+    max-width: 36ch;
+    text-align: right;
+    font-size: 0.75rem;
+    color: var(--fg);
+    word-break: break-word;
+}
+
+.detail-code {
+    display: block;
+    padding: 14px;
+    border-radius: 14px;
+    border: 1px solid var(--admin-panel-edge);
+    background: var(--admin-code-bg);
+    color: var(--fg);
+    font-size: 0.72rem;
+    line-height: 1.65;
+    white-space: pre-wrap;
+    word-break: break-word;
+}
+
+.dialog-empty {
+    padding: 16px;
+    border-radius: 14px;
+    border: 1px dashed var(--border);
+    color: var(--fg-dim);
+    text-align: center;
+    font-size: 0.74rem;
 }
 
 .admin-overlay {
@@ -1067,6 +1668,49 @@ body.tui-body::before {
         min-width: 0;
     }
 
+    .user-table-wrap {
+        display: none;
+    }
+
+    .admin-mobile-card-list {
+        display: flex;
+        flex-direction: column;
+        gap: 14px;
+    }
+
+    .filter-chip {
+        width: 100%;
+        justify-content: center;
+    }
+
+    .membership-request-head,
+    .membership-user-head,
+    .membership-plan-head {
+        flex-direction: column;
+    }
+
+    .admin-mobile-card summary {
+        flex-direction: column;
+    }
+
+    .admin-mobile-card summary .stack-inline {
+        width: 100%;
+    }
+
+    .admin-dialog-layer {
+        padding: 14px;
+    }
+
+    .admin-dialog {
+        width: 100%;
+        max-height: calc(100vh - 28px);
+        padding: 18px;
+    }
+
+    .dialog-grid {
+        grid-template-columns: 1fr;
+    }
+
     #adminApp table {
         min-width: 680px;
     }
@@ -1096,13 +1740,22 @@ body.tui-body::before {
 
     .metric-card,
     #adminApp .card,
-    .auth-card {
+    .auth-card,
+    .admin-dialog {
         padding: 20px;
     }
 
     .metric-value,
     .summary-value {
         font-size: 1.6rem;
+    }
+
+    .membership-meta-grid {
+        grid-template-columns: 1fr;
+    }
+
+    .admin-mobile-card-grid {
+        grid-template-columns: 1fr;
     }
 
     .page-note {

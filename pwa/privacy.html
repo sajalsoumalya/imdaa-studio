@@ -1,0 +1,241 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Privacy Policy | IMDAA Studio</title>
+  <meta name="description"
+    content="Privacy Policy for IMDAA Studio. Learn how we handle your data, research files, and account information.">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link
+    href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Outfit:wght@400;500;600;700;800&family=JetBrains+Mono&display=swap"
+    rel="stylesheet">
+  <script>
+    (() => {
+      try {
+        const savedTheme = localStorage.getItem("atmonexus_theme");
+        document.documentElement.dataset.theme = savedTheme === "dark" ? "dark" : "light";
+      } catch (_err) {
+        document.documentElement.dataset.theme = "light";
+      }
+    })();
+  </script>
+  <link rel="icon" type="image/svg+xml" href="icons/imdaa-studio-mark.svg">
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+  <link rel="stylesheet" href="css/style.css?v=20260505-01">
+  <meta name="theme-color" content="#f6f3ec">
+</head>
+
+<body data-app-page="public" class="public-body">
+
+  <!-- ─── Navigation ──────────────────────────────────────────────────── -->
+  <header class="public-nav">
+    <div class="public-nav-bar">
+      <div class="nav-brand">
+        <div class="brand-emblem brand-emblem-nav" aria-hidden="true">
+          <span></span><span></span><span></span>
+        </div>
+        <div class="nav-brand-copy">
+          <span class="nav-brand-title">IMDAA Studio</span>
+          <span class="nav-brand-sub">Privacy Policy</span>
+        </div>
+      </div>
+      <div class="public-nav-actions">
+        <button class="btn-theme-toggle" id="btnThemeToggle" aria-label="Toggle theme">
+          <i class="fa-solid fa-moon"></i>
+        </button>
+        <a href="/" class="btn btn-ghost">← Back to Home</a>
+      </div>
+    </div>
+  </header>
+
+  <!-- ─── Main Content ────────────────────────────────────────────────── -->
+  <main class="public-shell">
+
+    <section class="card policy-page">
+      <div class="hero-kicker">Legal</div>
+      <h1 class="policy-title">Privacy Policy</h1>
+      <p class="policy-effective">Effective Date: May 1, 2025 · Last Updated: May 5, 2026</p>
+
+      <div class="policy-body">
+
+        <h2>1. Introduction</h2>
+        <p>
+          IMDAA Studio ("the Platform", "we", "us") is a scientific data processing application
+          that converts IMDAA (Indian Monsoon Data Assimilation and Analysis) reanalysis archives
+          into structured, research-ready CSV datasets. This Privacy Policy explains how we collect,
+          use, store, and protect your information when you use the Platform.
+        </p>
+
+        <h2>2. Information We Collect</h2>
+
+        <h3>2.1 Account Information</h3>
+        <p>When you create an account, we collect:</p>
+        <ul>
+          <li><strong>Email address</strong> — used for authentication and account recovery</li>
+          <li><strong>Full name</strong> — used for personalization and membership records</li>
+          <li><strong>Phone number</strong> — required for membership verification via WhatsApp</li>
+          <li><strong>Research background</strong> — optional, used for membership review</li>
+          <li><strong>Research purpose</strong> — optional, used for membership review</li>
+        </ul>
+
+        <h3>2.2 Research Data</h3>
+        <p>When you use the Platform to process data, we temporarily store:</p>
+        <ul>
+          <li><strong>Uploaded ZIP archives</strong> — IMDAA reanalysis files you submit for processing</li>
+          <li><strong>Generated CSV outputs</strong> — processed and corrected datasets</li>
+          <li><strong>Processing metadata</strong> — job IDs, timestamps, file sizes, and processing status</li>
+        </ul>
+
+        <h3>2.3 Usage Data</h3>
+        <p>We automatically collect minimal operational data:</p>
+        <ul>
+          <li>Job processing requests and their status (queued, processing, completed, failed)</li>
+          <li>Storage quota usage per account</li>
+          <li>Authentication timestamps (login/logout events)</li>
+        </ul>
+
+        <h2>3. How We Use Your Information</h2>
+        <p>We use the information we collect to:</p>
+        <ul>
+          <li>Authenticate your identity and manage your account</li>
+          <li>Process your IMDAA archive-to-CSV conversion requests</li>
+          <li>Apply scientific correction modules (Temperature, Radiation, Vapor Pressure, etc.)</li>
+          <li>Manage storage quotas and processing thread allocations</li>
+          <li>Review and process membership applications</li>
+          <li>Maintain system health, prevent abuse, and troubleshoot issues</li>
+        </ul>
+
+        <h2>4. Data Storage and Security</h2>
+
+        <h3>4.1 Storage Infrastructure</h3>
+        <ul>
+          <li>Account data is stored in Firebase Realtime Database with encrypted connections</li>
+          <li>Authentication is managed by Firebase Authentication with industry-standard protocols</li>
+          <li>Research files are stored on the server filesystem within your account's isolated directory</li>
+          <li>Job metadata is persisted locally on the server with per-user isolation</li>
+        </ul>
+
+        <h3>4.2 Security Measures</h3>
+        <ul>
+          <li>All API routes are protected by Firebase token verification</li>
+          <li>Dashboard routes require active authentication sessions</li>
+          <li>File access is scoped to authenticated account ownership</li>
+          <li>Admin operations require separate elevated authentication</li>
+          <li>Membership verification uses HMAC-signed authorization codes</li>
+        </ul>
+
+        <h2>5. Data Retention</h2>
+        <ul>
+          <li><strong>Uploaded archives</strong> — retained until manually deleted by you or via workspace cleanup</li>
+          <li><strong>Processed CSV files</strong> — retained until manually deleted or account storage is purged</li>
+          <li><strong>Account profiles</strong> — retained for the lifetime of your account</li>
+          <li><strong>Job logs</strong> — retained as long as the associated files exist</li>
+          <li><strong>Membership records</strong> — retained for audit and renewal purposes</li>
+        </ul>
+        <p>
+          You can delete your processed files at any time from the Dashboard. Use the
+          "Purge Studio Files" option in Settings to perform a full workspace cleanup.
+        </p>
+
+        <h2>6. Data Sharing</h2>
+        <p>
+          We <strong>do not sell, rent, or share</strong> your personal information or research data
+          with any third parties. Your uploaded archives and generated outputs are never accessed by
+          other users.
+        </p>
+        <p>Exceptions:</p>
+        <ul>
+          <li><strong>Firebase (Google)</strong> — authentication tokens and account metadata are
+            processed by Firebase services under Google's privacy policies</li>
+          <li><strong>System administrators</strong> — admin users can view account metadata (name,
+            email, membership status) for platform management purposes, but cannot access your
+            research files</li>
+        </ul>
+
+        <h2>7. Your Rights</h2>
+        <p>You have the right to:</p>
+        <ul>
+          <li><strong>Access</strong> — view your profile, stored files, and processing history via the Dashboard</li>
+          <li><strong>Correct</strong> — update your profile information at any time from Settings</li>
+          <li><strong>Delete</strong> — remove your files and request account deletion</li>
+          <li><strong>Export</strong> — download all your processed CSV files at any time</li>
+          <li><strong>Withdraw consent</strong> — stop using the service and request data removal</li>
+        </ul>
+
+        <h2>8. Cookies and Local Storage</h2>
+        <p>The Platform uses:</p>
+        <ul>
+          <li><strong>localStorage</strong> — to persist your theme preference (light/dark mode)
+            and Firebase authentication session</li>
+          <li><strong>Service Worker cache</strong> — for PWA offline shell functionality</li>
+        </ul>
+        <p>We do not use third-party tracking cookies or analytics scripts.</p>
+
+        <h2>9. Children's Privacy</h2>
+        <p>
+          IMDAA Studio is a scientific research tool intended for use by researchers, students,
+          and professionals. We do not knowingly collect information from children under 13 years
+          of age.
+        </p>
+
+        <h2>10. Changes to This Policy</h2>
+        <p>
+          We may update this Privacy Policy from time to time to reflect changes in our practices
+          or applicable regulations. The "Last Updated" date at the top of this page indicates when
+          the policy was most recently revised. Continued use of the Platform after changes
+          constitutes acceptance of the revised policy.
+        </p>
+
+        <h2>11. Contact</h2>
+        <p>
+          If you have questions about this Privacy Policy or wish to exercise your data rights,
+          please contact us at:
+        </p>
+        <div class="policy-contact">
+          <p><strong>IMDAA Studio</strong></p>
+          <p>Email: <a href="mailto:soumalya9862@gmail.com">soumalya9862@gmail.com</a></p>
+          <p>Website: <a href="https://mynetcdf.soumalya.in">mynetcdf.soumalya.in</a></p>
+        </div>
+
+      </div>
+    </section>
+
+  </main>
+
+  <!-- ─── Footer ──────────────────────────────────────────────────────── -->
+  <footer class="public-footer">
+    <div>IMDAA Studio · Archive → CSV Engine</div>
+    <div class="public-footer-links">
+      <a href="/">Home</a>
+      <a href="/dashboard" data-dashboard-link>Dashboard</a>
+      <a href="/privacy">Privacy Policy</a>
+    </div>
+  </footer>
+
+  <div id="toastWrap" class="toast-wrap"></div>
+
+  <script>
+    // Theme toggle for standalone pages
+    const themeBtn = document.getElementById("btnThemeToggle");
+    if (themeBtn) {
+      function syncIcon() {
+        const isDark = document.documentElement.dataset.theme === "dark";
+        themeBtn.innerHTML = isDark
+          ? '<i class="fa-solid fa-sun"></i>'
+          : '<i class="fa-solid fa-moon"></i>';
+      }
+      syncIcon();
+      themeBtn.addEventListener("click", () => {
+        const next = document.documentElement.dataset.theme === "dark" ? "light" : "dark";
+        document.documentElement.dataset.theme = next;
+        localStorage.setItem("atmonexus_theme", next);
+        syncIcon();
+      });
+    }
+  </script>
+</body>
+
+</html>

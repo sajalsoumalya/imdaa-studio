@@ -14,8 +14,8 @@
     <link rel="apple-touch-icon" href="icons/icon-192.png">
 
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
-    <link rel="stylesheet" href="../css/style.css">
-    <link rel="stylesheet" href="css/admin-style.css">
+    <link rel="stylesheet" href="../css/style.css?v=20260504-03">
+    <link rel="stylesheet" href="css/admin-style.css?v=20260504-03">
 </head>
 <body class="tui-body">
     <div id="adminApp" class="hidden">
@@ -37,6 +37,9 @@
                 </button>
                 <button class="nav-item" data-page="pageUsers" data-title="USER_MGMT">
                     <i class="fa-solid fa-users"></i> USER_MGMT
+                </button>
+                <button class="nav-item" data-page="pageMemberships" data-title="MEMBERSHIPS">
+                    <i class="fa-solid fa-id-card"></i> MEMBERSHIPS
                 </button>
                 <button class="nav-item" data-page="pageRequests" data-title="ALL_REQUESTS">
                     <i class="fa-solid fa-list-check"></i> ALL_REQUESTS
@@ -131,10 +134,10 @@
                         </div>
                         <div class="card section-card">
                             <div class="card-header">
-                                <h2>PENDING_APPROVALS</h2>
+                                <h2>ATTENTION_QUEUE</h2>
                             </div>
                             <div id="pendingApprovalsList" class="compact-list">
-                                <div class="empty-state">No pending approvals.</div>
+                                <div class="empty-state">No items currently need admin attention.</div>
                             </div>
                         </div>
                     </div>
@@ -145,24 +148,92 @@
                     <div class="card">
                         <div class="card-header card-header-split">
                             <h2>USER_DATABASE</h2>
-                            <div class="header-actions">
+                            <div class="header-actions header-actions-wrap">
                                 <input type="text" id="userSearch" class="tui-input input-compact" placeholder="Search user...">
+                                <select id="userStatusFilter" class="tui-input input-compact">
+                                    <option value="">ALL_STATUS</option>
+                                    <option value="ACTIVE">ACTIVE</option>
+                                    <option value="SUSPENDED">SUSPENDED</option>
+                                    <option value="REVIEW">REVIEW</option>
+                                </select>
+                                <select id="userRoleFilter" class="tui-input input-compact">
+                                    <option value="">ALL_ROLES</option>
+                                    <option value="ADMIN">ADMIN</option>
+                                    <option value="USER">USER</option>
+                                </select>
                             </div>
                         </div>
-                        <div class="table-wrap">
+                        <div class="table-wrap user-table-wrap">
                             <table id="userTable">
                                 <thead>
                                     <tr>
                                         <th>USER_ID</th>
                                         <th>NAME / EMAIL</th>
+                                        <th>ACCESS</th>
                                         <th>STATUS</th>
-                                        <th>STORAGE_LIMIT</th>
-                                        <th>SUBSCRIPTION</th>
+                                        <th>QUOTA</th>
+                                        <th>ACTIVITY</th>
                                         <th>ACTIONS</th>
                                     </tr>
                                 </thead>
                                 <tbody id="userBody"></tbody>
                             </table>
+                        </div>
+                        <div id="userCardsMobile" class="admin-mobile-card-list"></div>
+                    </div>
+                </section>
+
+                <section id="pageMemberships" class="admin-page hidden">
+                    <div class="metrics-grid requests-summary-grid">
+                        <div class="metric-card summary-card">
+                            <div class="metric-label">PENDING_APPROVALS</div>
+                            <div class="summary-value" id="statMembershipPending">0</div>
+                            <div class="metric-footer">Requests waiting for admin action</div>
+                        </div>
+                        <div class="metric-card summary-card">
+                            <div class="metric-label">ACTIVE_MEMBERS</div>
+                            <div class="summary-value" id="statMembershipActive">0</div>
+                            <div class="metric-footer">Users currently allowed into processing</div>
+                        </div>
+                        <div class="metric-card summary-card">
+                            <div class="metric-label">EXPIRED_MEMBERS</div>
+                            <div class="summary-value" id="statMembershipExpired">0</div>
+                            <div class="metric-footer">Users who must renew before more work</div>
+                        </div>
+                        <div class="metric-card summary-card">
+                            <div class="metric-label">WHATSAPP_ROUTE</div>
+                            <div class="summary-value" id="statMembershipWhatsapp">NOT_SET</div>
+                            <div class="metric-footer">Gateway used by public approval requests</div>
+                        </div>
+                    </div>
+
+                    <div class="card">
+                        <div class="card-header card-header-split">
+                            <div>
+                                <h2>MEMBERSHIP_CATALOG</h2>
+                                <p class="section-copy">Manage public plan visibility, storage limits, threads, pricing, and the WhatsApp approval gateway.</p>
+                            </div>
+                            <button id="btnEditMembershipConfig" class="btn btn-ghost btn-sm">EDIT_GATEWAY</button>
+                        </div>
+                        <div id="membershipPlanGrid" class="membership-plan-grid"></div>
+                    </div>
+
+                    <div class="dashboard-secondary" style="margin-top: 20px;">
+                        <div class="card section-card">
+                            <div class="card-header">
+                                <h2>REQUEST_APPROVAL_QUEUE</h2>
+                            </div>
+                            <div id="membershipApprovalList" class="compact-list">
+                                <div class="empty-state">No membership approvals are waiting.</div>
+                            </div>
+                        </div>
+                        <div class="card section-card section-card-wide">
+                            <div class="card-header">
+                                <h2>ACTIVE_AND_EXPIRED_MEMBERS</h2>
+                            </div>
+                            <div id="membershipUserList" class="compact-list">
+                                <div class="empty-state">No approved membership records yet.</div>
+                            </div>
                         </div>
                     </div>
                 </section>
@@ -173,7 +244,7 @@
                         <div class="metric-card summary-card">
                             <div class="metric-label">TOTAL_REQUESTS</div>
                             <div class="summary-value" id="statRequestTotal">0</div>
-                            <div class="metric-footer">Latest 100 records retained in this view</div>
+                            <div class="metric-footer">Latest 200 records retained in this view</div>
                         </div>
                         <div class="metric-card summary-card">
                             <div class="metric-label">LIVE_STREAM</div>
@@ -196,9 +267,33 @@
                         <div class="card-header card-header-split">
                             <div>
                                 <h2>REQUEST_AUDIT_STREAM</h2>
-                                <p class="section-copy">Every sidebar view now resolves to a real panel, including the full request stream.</p>
+                                <p class="section-copy">Search, filter, inspect, and operate on any recent request from one admin control surface.</p>
                             </div>
-                            <div class="inline-note">Sorted by latest update</div>
+                            <div class="header-actions header-actions-wrap request-filter-row">
+                                <input type="text" id="requestSearch" class="tui-input input-compact" placeholder="Search request, file, user...">
+                                <select id="requestStatusFilter" class="tui-input input-compact">
+                                    <option value="">ALL_STATUS</option>
+                                    <option value="queued">QUEUED</option>
+                                    <option value="uploaded">UPLOADED</option>
+                                    <option value="peeked">PEEKED</option>
+                                    <option value="peeking">PEEKING</option>
+                                    <option value="converting">CONVERTING</option>
+                                    <option value="done">DONE</option>
+                                    <option value="failed">FAILED</option>
+                                    <option value="error">ERROR</option>
+                                    <option value="interrupted">INTERRUPTED</option>
+                                    <option value="cancelled">CANCELLED</option>
+                                </select>
+                                <select id="requestTypeFilter" class="tui-input input-compact">
+                                    <option value="">ALL_TYPES</option>
+                                    <option value="conversion">CONVERSION</option>
+                                    <option value="correction">CORRECTION</option>
+                                </select>
+                                <label class="filter-chip">
+                                    <input type="checkbox" id="requestLiveOnly">
+                                    LIVE_ONLY
+                                </label>
+                            </div>
                         </div>
                         <div class="table-wrap">
                             <table id="requestTable">
@@ -206,10 +301,12 @@
                                     <tr>
                                         <th>JOB_ID</th>
                                         <th>USER</th>
+                                        <th>FILE</th>
                                         <th>TYPE</th>
                                         <th>STATUS</th>
                                         <th>PROGRESS</th>
                                         <th>UPDATED_AT</th>
+                                        <th>ACTIONS</th>
                                     </tr>
                                 </thead>
                                 <tbody id="requestBody"></tbody>
@@ -264,6 +361,42 @@
                             </div>
                         </div>
                     </div>
+
+                    <div class="system-grid system-grid-secondary">
+                        <div class="card">
+                            <div class="card-header">
+                                <h2>REQUEST_STATUS_MAP</h2>
+                                <p class="section-copy">Fast breakdown of live, completed, failed, and flagged workload states.</p>
+                            </div>
+                            <div id="systemRequestStatusMap" class="policy-list">
+                                <div class="policy-row"><span>ACTIVE_PIPELINE</span><strong>0</strong></div>
+                            </div>
+                        </div>
+                        <div class="card">
+                            <div class="card-header">
+                                <h2>OPS_SNAPSHOT</h2>
+                                <p class="section-copy">Visibility into admin refresh cadence, account flags, and platform distribution.</p>
+                            </div>
+                            <div class="policy-list">
+                                <div class="policy-row">
+                                    <span>LAST_REFRESH</span>
+                                    <strong id="systemRefreshValue">NEVER</strong>
+                                </div>
+                                <div class="policy-row">
+                                    <span>SUSPENDED_USERS</span>
+                                    <strong id="systemSuspendedValue">0</strong>
+                                </div>
+                                <div class="policy-row">
+                                    <span>ADMIN_ACCOUNTS</span>
+                                    <strong id="systemAdminUsersValue">0</strong>
+                                </div>
+                                <div class="policy-row">
+                                    <span>SUBSCRIPTION_MIX</span>
+                                    <strong id="systemSubscriptionMixValue">FREE:0 / PRO:0 / ENT:0</strong>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
                 </section>
 
                 <!-- Settings Page -->
@@ -272,62 +405,78 @@
                         <div class="card policy-card">
                             <div class="card-header">
                                 <h2>ACCESS_POLICY</h2>
-                                <p class="section-copy">Read-only guardrails for the current admin build.</p>
+                                <p class="section-copy">Current access posture for the admin workspace and the protected user application.</p>
                             </div>
                             <div class="policy-list">
                                 <div class="policy-row">
                                     <span>ROLE_GATE</span>
-                                    <strong>SUPER_ADMIN_ONLY</strong>
+                                    <strong id="policyRoleGateValue">ADMIN_ROLE_OR_PRIMARY_EMAIL</strong>
                                 </div>
                                 <div class="policy-row">
-                                    <span>AUTH_PROVIDER</span>
-                                    <strong>FIREBASE_SESSION</strong>
+                                    <span>SUSPENSION_ENFORCEMENT</span>
+                                    <strong id="policySuspensionValue">ACTIVE_ON_API</strong>
                                 </div>
                                 <div class="policy-row">
                                     <span>VERIFY_ENDPOINT</span>
                                     <strong>/api/admin/verify</strong>
                                 </div>
+                                <div class="policy-row">
+                                    <span>ADMIN_ACCOUNTS</span>
+                                    <strong id="policyAdminUsersValue">0</strong>
+                                </div>
+                                <div class="policy-row">
+                                    <span>SUSPENDED_USERS</span>
+                                    <strong id="policySuspendedUsersValue">0</strong>
+                                </div>
                             </div>
                         </div>
 
                         <div class="card policy-card">
                             <div class="card-header">
-                                <h2>THEME_PROFILE</h2>
-                                <p class="section-copy">Admin theme now uses dedicated light and dark tokens instead of inheriting conflicting app colors.</p>
+                                <h2>QUOTA_PROFILE</h2>
+                                <p class="section-copy">Default limits, active quota overrides, and subscription spread now surface from the real admin data model.</p>
                             </div>
                             <div class="policy-list">
                                 <div class="policy-row">
-                                    <span>ACTIVE_THEME</span>
-                                    <strong id="themeProfileValue">DARK_MODE</strong>
+                                    <span>DEFAULT_STORAGE_LIMIT</span>
+                                    <strong id="policyQuotaDefaultValue">10.0GB</strong>
                                 </div>
                                 <div class="policy-row">
-                                    <span>LIGHT_MODE</span>
-                                    <strong>WHITE / OFF_WHITE / YELLOW / GRAY</strong>
+                                    <span>USERS_WITH_OVERRIDES</span>
+                                    <strong id="policyQuotaOverridesValue">0</strong>
                                 </div>
                                 <div class="policy-row">
-                                    <span>DARK_MODE</span>
-                                    <strong>BLACK / DEEP_GRAY / OFF_WHITE / LIGHT_GRAY</strong>
+                                    <span>THREAD_BASELINE</span>
+                                    <strong id="policyThreadBaselineValue">4</strong>
+                                </div>
+                                <div class="policy-row">
+                                    <span>SUBSCRIPTION_MIX</span>
+                                    <strong id="policySubscriptionMixValue">FREE:0 / PRO:0 / ENT:0</strong>
                                 </div>
                             </div>
                         </div>
 
                         <div class="card policy-card">
                             <div class="card-header">
-                                <h2>RETENTION_AND_REFRESH</h2>
-                                <p class="section-copy">Quick visibility into the refresh loop and cleanup behavior used by the admin console.</p>
+                                <h2>ADMIN_TOOLSET</h2>
+                                <p class="section-copy">What the admin console can do right now across request operations, cleanup, and theming.</p>
                             </div>
                             <div class="policy-list">
                                 <div class="policy-row">
                                     <span>AUTO_REFRESH</span>
-                                    <strong>EVERY_5_SECONDS</strong>
+                                    <strong id="policyRefreshValue">EVERY_5_SECONDS</strong>
                                 </div>
                                 <div class="policy-row">
-                                    <span>REQUEST_CACHE</span>
-                                    <strong>LATEST_100_RECORDS</strong>
+                                    <span>REQUEST_ACTIONS</span>
+                                    <strong id="policyRequestActionsValue">VIEW / CANCEL / RESTART / DELETE</strong>
                                 </div>
                                 <div class="policy-row">
                                     <span>CLEANUP_ACTION</span>
-                                    <strong>MANUAL_PURGE_AVAILABLE</strong>
+                                    <strong id="policyCleanupValue">MANUAL_PURGE_AVAILABLE</strong>
+                                </div>
+                                <div class="policy-row">
+                                    <span>ACTIVE_THEME</span>
+                                    <strong id="themeProfileValue">DARK_MODE</strong>
                                 </div>
                             </div>
                         </div>
@@ -351,9 +500,24 @@
         </div>
     </div>
 
+    <div id="adminDialogLayer" class="admin-dialog-layer hidden">
+        <div class="admin-dialog card" role="dialog" aria-modal="true" aria-labelledby="adminDialogTitle">
+            <div class="admin-dialog-header">
+                <div>
+                    <div id="adminDialogEyebrow" class="dialog-eyebrow">ADMIN_PANEL</div>
+                    <h2 id="adminDialogTitle">DETAILS</h2>
+                </div>
+                <button id="btnCloseAdminDialog" class="btn-icon" type="button" aria-label="Close dialog">
+                    <i class="fa-solid fa-xmark"></i>
+                </button>
+            </div>
+            <div id="adminDialogBody" class="admin-dialog-body"></div>
+        </div>
+    </div>
+
     <div id="toastWrap" class="toast-wrap"></div>
 
-    <script src="../js/firebase-config.js"></script>
-    <script type="module" src="js/admin.js"></script>
+    <script src="../js/firebase-config.js?v=20260504-03"></script>
+    <script type="module" src="js/admin.js?v=20260504-03"></script>
 </body>
 </html>

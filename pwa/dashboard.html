@@ -30,8 +30,8 @@
   <link rel="shortcut icon" type="image/svg+xml" href="icons/imdaa-studio-mark.svg">
   <link rel="apple-touch-icon" href="icons/imdaa-studio-mark.svg">
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
-  <link rel="stylesheet" href="css/style.css?v=20260504-01">
-  <link rel="manifest" href="manifest.json?v=20260504-01">
+  <link rel="stylesheet" href="css/style.css?v=20260504-03">
+  <link rel="manifest" href="manifest.json?v=20260504-03">
   <meta name="theme-color" content="#f6f3ec">
 
   <!-- Social Media Meta Tags -->
@@ -107,6 +107,137 @@
 
       <div style="margin-top: 10px; font-size: 0.75rem;">
         <a href="#" id="btnResetPass" style="color: var(--text-3); text-decoration: none;">Forgot password?</a>
+      </div>
+    </div>
+  </div>
+
+  <!-- ── Membership Wizard Overlay ─────────────────────────────────── -->
+  <div id="membershipWizardOverlay" class="mw-overlay hidden">
+    <div class="mw-modal">
+      <div class="mw-header">
+        <div class="mw-header-left">
+          <div class="hero-kicker" id="mwKicker">Action Required</div>
+          <h2 class="mw-title" id="mwTitle">Complete your workspace setup</h2>
+        </div>
+        <button class="mw-close hidden" id="mwBtnClose" aria-label="Close wizard">
+          <i class="fa-solid fa-xmark"></i>
+        </button>
+      </div>
+
+      <div class="mw-steps-bar" id="mwStepsBar">
+        <div class="mw-step-indicator" data-mw-step="1">
+          <div class="mw-step-dot" id="mwDot1"><span>1</span></div>
+          <div class="mw-step-label">Profile</div>
+        </div>
+        <div class="mw-step-connector"></div>
+        <div class="mw-step-indicator" data-mw-step="2">
+          <div class="mw-step-dot" id="mwDot2"><span>2</span></div>
+          <div class="mw-step-label">Plan</div>
+        </div>
+        <div class="mw-step-connector"></div>
+        <div class="mw-step-indicator" data-mw-step="3">
+          <div class="mw-step-dot" id="mwDot3"><span>3</span></div>
+          <div class="mw-step-label">Approval</div>
+        </div>
+        <div class="mw-step-connector"></div>
+        <div class="mw-step-indicator" data-mw-step="4">
+          <div class="mw-step-dot" id="mwDot4"><span>4</span></div>
+          <div class="mw-step-label">Status</div>
+        </div>
+      </div>
+
+      <!-- Step 1: Profile -->
+      <div class="mw-step-panel" id="mwPanel1">
+        <div class="mw-panel-title"><i class="fa-solid fa-user"></i> Complete Your Research Profile</div>
+        <p class="mw-panel-sub">We need a few details to verify your membership and send approval notifications.</p>
+        <div class="mw-form-grid">
+          <div class="mw-field">
+            <label class="input-label" for="mwFullName">Full Name *</label>
+            <input type="text" id="mwFullName" class="tui-input" placeholder="Enter your full name" required>
+          </div>
+          <div class="mw-field">
+            <label class="input-label" for="mwPhone">Phone Number *</label>
+            <input type="tel" id="mwPhone" class="tui-input" placeholder="+91 9876543210" required>
+          </div>
+          <div class="mw-field">
+            <label class="input-label" for="mwBackground">Background</label>
+            <select id="mwBackground" class="tui-input">
+              <option value="">Select your background</option>
+              <option value="Student or Academic">Student or Academic</option>
+              <option value="Government Researcher">Government Researcher</option>
+              <option value="Industry Professional">Industry Professional</option>
+              <option value="Independent Researcher">Independent Researcher</option>
+              <option value="NGO or Non-Profit">NGO or Non-Profit</option>
+              <option value="Other">Other</option>
+            </select>
+          </div>
+          <div class="mw-field mw-field-full">
+            <label class="input-label" for="mwPurpose">Research Purpose</label>
+            <textarea id="mwPurpose" class="tui-input" rows="3"
+              placeholder="Describe your research, forecasting, or mapping goals..."></textarea>
+          </div>
+        </div>
+        <div class="mw-actions">
+          <button class="btn btn-primary" id="mwBtnSaveProfile">Save Profile & Continue →</button>
+        </div>
+      </div>
+
+      <!-- Step 2: Choose Plan -->
+      <div class="mw-step-panel hidden" id="mwPanel2">
+        <div class="mw-panel-title"><i class="fa-solid fa-layer-group"></i> Choose Your Membership</div>
+        <p class="mw-panel-sub">Select a plan that fits your processing needs. All plans require admin approval.</p>
+        <div class="mw-plans-grid" id="mwPlansGrid"></div>
+        <div class="mw-actions">
+          <button class="btn btn-ghost" id="mwBtnBackToProfile">← Back</button>
+          <button class="btn btn-primary" id="mwBtnConfirmPlan" disabled>Continue with selected plan →</button>
+        </div>
+      </div>
+
+      <!-- Step 3: Submit Approval Request -->
+      <div class="mw-step-panel hidden" id="mwPanel3">
+        <div class="mw-panel-title"><i class="fa-solid fa-paper-plane"></i> Submit for Approval</div>
+        <p class="mw-panel-sub">Review your details and send the approval request.</p>
+        <div class="mw-review-card" id="mwReviewCard"></div>
+        <div class="mw-actions">
+          <button class="btn btn-ghost" id="mwBtnBackToPlan">← Back</button>
+          <button class="btn btn-primary" id="mwBtnSubmitRequest">
+            <i class="fa-solid fa-paper-plane"></i> Send for Approval
+          </button>
+        </div>
+      </div>
+
+      <!-- Step 4: Pending Status -->
+      <div class="mw-step-panel hidden" id="mwPanel4">
+        <div class="mw-panel-title" id="mwStatusTitle"><i class="fa-solid fa-hourglass-half"></i> Awaiting Approval</div>
+        <div class="mw-status-card" id="mwStatusCard">
+          <div class="mw-auth-code-wrap">
+            <div class="mw-auth-code-label">Your Authorization Code</div>
+            <div class="mw-auth-code" id="mwAuthCode">IMD-XXXX-XXXX-XXXX</div>
+          </div>
+          <p class="mw-status-text" id="mwStatusText">
+            Your membership request has been submitted. The administrator will review and approve your request.
+          </p>
+          <div class="mw-whatsapp-section" id="mwWhatsappSection">
+            <a href="#" class="btn btn-primary mw-wa-btn" id="mwWhatsappLink" target="_blank" rel="noopener">
+              <i class="fa-brands fa-whatsapp"></i> Send Approval Request via WhatsApp
+            </a>
+            <div class="mw-wa-note">Tap above to send the pre-filled request to the admin.</div>
+          </div>
+        </div>
+        <div class="mw-actions">
+          <button class="btn btn-ghost" id="mwBtnDismiss">Continue to Dashboard →</button>
+        </div>
+      </div>
+
+      <!-- Expired Panel -->
+      <div class="mw-step-panel hidden" id="mwPanelExpired">
+        <div class="mw-panel-title"><i class="fa-solid fa-clock-rotate-left" style="color:var(--orange);"></i> Membership Expired</div>
+        <p class="mw-panel-sub">Your membership has expired. Renew to continue using the processing workspace.</p>
+        <div class="mw-expired-info" id="mwExpiredInfo"></div>
+        <div class="mw-actions">
+          <button class="btn btn-primary" id="mwBtnRenew"><i class="fa-solid fa-rotate-right"></i> Renew Membership</button>
+          <button class="btn btn-ghost" id="mwBtnDismissExpired">Continue to Dashboard →</button>
+        </div>
       </div>
     </div>
   </div>
@@ -233,6 +364,9 @@
         <div style="display:flex; align-items:center; gap:20px; margin-top:10px;">
           <input type="range" id="threadRange" min="1" max="16" value="4" style="flex:1; cursor:pointer;">
           <div id="threadVal" style="font-size:1.5rem; font-weight:800; color:var(--success); min-width:30px;">4</div>
+        </div>
+        <div id="threadPolicyMeta" style="margin-top: 12px; font-size: 0.72rem; color: var(--text-3); line-height: 1.5;">
+          Server policy allows up to 4 processing threads for this account.
         </div>
       </div>
 
@@ -967,6 +1101,18 @@
             <span class="workspace-stat-label">STATUS</span>
             <span class="workspace-stat-value" id="accModeBadge" style="color: var(--cyan);">[ ONLINE ]</span>
           </div>
+          <div class="workspace-stat">
+            <span class="workspace-stat-label">SERVER_PLAN</span>
+            <span class="workspace-stat-value" id="accSubscriptionBadge">FREE</span>
+          </div>
+          <div class="workspace-stat">
+            <span class="workspace-stat-label">SERVER_SPACE</span>
+            <span class="workspace-stat-value" id="accStorageBadge">0B / 10GB</span>
+          </div>
+          <div class="workspace-stat">
+            <span class="workspace-stat-label">THREAD_CAP</span>
+            <span class="workspace-stat-value" id="accThreadLimitBadge">[ 4 ]</span>
+          </div>
         </div>
       </div>
 
@@ -1119,6 +1265,36 @@
         </div>
 
         <div class="workspace-col-right workspace-side-stack">
+          <section class="workspace-panel-no-collapse workspace-side-card workspace-membership-card">
+            <div class="panel-header">
+              <span class="panel-icon"><i class="fa-solid fa-id-card"></i></span>
+              <div class="panel-title-group">
+                <div class="panel-title">Membership Access</div>
+                <div class="panel-sub">Approval, expiry, and server allowance for this workspace.</div>
+              </div>
+            </div>
+            <div class="panel-body">
+              <div class="workspace-membership-top">
+                <span class="badge badge-ghost" id="accMembershipStateBadge">NO_MEMBERSHIP</span>
+                <div class="workspace-membership-plan" id="accMembershipPlanCopy">Choose a membership to unlock processing.</div>
+              </div>
+              <div class="workspace-membership-grid">
+                <div class="workspace-mini-stat">
+                  <span>EXPIRY</span>
+                  <strong id="accMembershipExpiryValue">—</strong>
+                </div>
+                <div class="workspace-mini-stat">
+                  <span>AUTH_CODE</span>
+                  <strong id="accMembershipCodeValue">—</strong>
+                </div>
+              </div>
+              <div id="accMembershipNote" class="profile-save-note" style="margin-top: 14px;">Membership approval details will appear here.</div>
+              <div class="profile-actions" style="margin-top: 14px;">
+                <a href="/membership?next=%2Fdashboard" class="btn btn-primary" id="btnOpenMembershipGateway">OPEN_MEMBERSHIP_GATEWAY</a>
+              </div>
+            </div>
+          </section>
+
           <section class="workspace-panel-no-collapse workspace-side-card">
             <div class="panel-header">
               <span class="panel-icon"><i class="fa-solid fa-graduation-cap"></i></span>
@@ -1464,13 +1640,14 @@
   </div>
 
   <!-- App Logic -->
-  <script src="js/firebase-config.js?v=20260504-01"></script>
-  <script src="js/auth.js?v=20260504-01"></script>
+  <script src="js/firebase-config.js?v=20260505-01"></script>
+  <script src="js/auth.js?v=20260505-01"></script>
+  <script src="js/membership-wizard.js?v=20260505-01"></script>
   <script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
-  <script src="js/app.js?v=20260504-01"></script>
-  <script src="js/unit-converter.js?v=20260504-01"></script>
-  <script src="js/settings.js?v=20260504-01"></script>
+  <script src="js/app.js?v=20260505-01"></script>
+  <script src="js/unit-converter.js?v=20260504-03"></script>
+  <script src="js/settings.js?v=20260504-03"></script>
 </body>
 
 </html>

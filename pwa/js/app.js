@@ -10,7 +10,7 @@
 // ── API Base URL ─────────────────────────────────────────────────────────
 const CLOUD_API = "";           // empty = same origin
 const LOCAL_API = "http://localhost:3000";
-const APP_VERSION = "20260429-15";
+const APP_VERSION = "20260504-03";
 const APP_PROFILE_STORAGE_KEY = "atmonexus_pending_profile";
 const THEME_STORAGE_KEY = "atmonexus_theme";
 
@@ -31,6 +31,31 @@ let profileApiAvailable = null;
 let setupWizardIndex = 0;
 let currentTheme = document.documentElement.dataset.theme === "dark" ? "dark" : "light";
 let storageQuotaUsed = 0;
+let userPolicy = {
+  status: "ACTIVE",
+  role: "user",
+  subscription: "NONE",
+  storageLimit: 0,
+  threadLimit: 0,
+  membership: {
+    state: "NONE",
+    isActive: false,
+    canProcess: false,
+    needsSelection: true,
+    isPending: false,
+    planId: "",
+    label: "No active membership",
+    requestId: "",
+    authCode: "",
+    requestedAt: 0,
+    approvedAt: 0,
+    expiresAt: 0,
+    priceLabel: "",
+    requestedPlanId: "",
+    requestedPlanLabel: "",
+    discussionRequired: false,
+  },
+};
 
 // Unique Device ID for Offline Mode Download Guard
 let deviceId = localStorage.getItem("imdaa_device_id");
@@ -119,6 +144,15 @@ const accEmail = $("accEmail");
 const accSummary = $("accSummary");
 const accBackgroundBadge = $("accBackgroundBadge");
 const accModeBadge = $("accModeBadge");
+const accSubscriptionBadge = $("accSubscriptionBadge");
+const accStorageBadge = $("accStorageBadge");
+const accThreadLimitBadge = $("accThreadLimitBadge");
+const accMembershipStateBadge = $("accMembershipStateBadge");
+const accMembershipPlanCopy = $("accMembershipPlanCopy");
+const accMembershipExpiryValue = $("accMembershipExpiryValue");
+const accMembershipCodeValue = $("accMembershipCodeValue");
+const accMembershipNote = $("accMembershipNote");
+const btnOpenMembershipGateway = $("btnOpenMembershipGateway");
 const accProfileForm = $("accProfileForm");
 const accFirstName = $("accFirstName");
 const accLastName = $("accLastName");
@@ -128,6 +162,7 @@ const accBackground = $("accBackground");
 const accPurpose = $("accPurpose");
 const accSaveStatus = $("accSaveStatus");
 const btnSaveProfile = $("btnSaveProfile");
+const threadPolicyMeta = $("threadPolicyMeta");
 const workspaceModeSummary = $("workspaceModeSummary");
 const workspaceModeDetail = $("workspaceModeDetail");
 const themeLight = $("themeLight");
@@ -558,7 +593,183 @@ function setFileInventory(files, { refresh = true } = {}) {
 
 function setStorageQuota(quota = {}) {
   storageQuotaUsed = Number.isFinite(quota.used) ? quota.used : calculateQuotaBytesFromInventory(fileInventory);
-  storageQuotaLimit = Number.isFinite(quota.limit) && quota.limit > 0 ? quota.limit : QUOTA_LIMIT;
+  storageQuotaLimit = Number.isFinite(quota.limit) && quota.limit >= 0 ? quota.limit : QUOTA_LIMIT;
+}
+
+function buildMembershipGatewayUrl() {
+  const nextPath = encodeURIComponent("/dashboard");
+  return `/membership?next=${nextPath}`;
+}
+
+function normalizeMembershipPolicy(membership = {}) {
+  return {
+    state: String(membership.state || userPolicy.membership?.state || "NONE").toUpperCase(),
+    isActive: Boolean(membership.isActive),
+    canProcess: Boolean(membership.canProcess),
+    needsSelection: Boolean(membership.needsSelection),
+    isPending: Boolean(membership.isPending),
+    planId: String(membership.planId || userPolicy.membership?.planId || "").toUpperCase(),
+    label: String(membership.label || userPolicy.membership?.label || "No active membership").trim() || "No active membership",
+    requestId: String(membership.requestId || userPolicy.membership?.requestId || "").trim(),
+    authCode: String(membership.authCode || userPolicy.membership?.authCode || "").trim(),
+    requestedAt: Number(membership.requestedAt || userPolicy.membership?.requestedAt || 0),
+    approvedAt: Number(membership.approvedAt || userPolicy.membership?.approvedAt || 0),
+    expiresAt: Number(membership.expiresAt || userPolicy.membership?.expiresAt || 0),
+    priceLabel: String(membership.priceLabel || userPolicy.membership?.priceLabel || "").trim(),
+    requestedPlanId: String(membership.requestedPlanId || userPolicy.membership?.requestedPlanId || "").toUpperCase(),
+    requestedPlanLabel: String(membership.requestedPlanLabel || userPolicy.membership?.requestedPlanLabel || "").trim(),
+    discussionRequired: Boolean(membership.discussionRequired),
+    plan: membership.plan || userPolicy.membership?.plan || null,
+  };
+}
+
+function normalizeUserPolicy(policy = {}) {
+  const parsedStorageLimit = Number(policy.storageLimit);
+  const parsedThreadLimit = Number(policy.threadLimit);
+  const normalizedMembership = normalizeMembershipPolicy(policy.membership || {});
+
+  return {
+    status: String(policy.status || userPolicy.status || "ACTIVE").toUpperCase(),
+    role: String(policy.role || userPolicy.role || "user").toLowerCase(),
+    subscription: String(policy.subscription || normalizedMembership.planId || userPolicy.subscription || "NONE").toUpperCase(),
+    storageLimit: Number.isFinite(parsedStorageLimit) && parsedStorageLimit >= 0
+      ? Math.round(parsedStorageLimit)
+      : userPolicy.storageLimit || QUOTA_LIMIT,
+    threadLimit: Number.isFinite(parsedThreadLimit) && parsedThreadLimit >= 0
+      ? Math.max(0, Math.min(32, Math.round(parsedThreadLimit)))
+      : userPolicy.threadLimit || 0,
+    membership: normalizedMembership,
+  };
+}
+
+function updateMembershipAccessUi() {
+  const canProcess = Boolean(userPolicy.membership?.canProcess);
+  const hasSelection = !userPolicy.membership?.needsSelection;
+
+  if (threadRange) threadRange.disabled = !canProcess;
+  if (btnLoadArchives) btnLoadArchives.disabled = !canProcess;
+  if (btnCleanup) btnCleanup.disabled = !canProcess;
+
+  if (!canProcess) {
+    if (btnPeek) btnPeek.disabled = true;
+    if (btnConvert) btnConvert.disabled = true;
+  }
+
+  if (btnOpenMembershipGateway) {
+    btnOpenMembershipGateway.setAttribute("href", buildMembershipGatewayUrl());
+    btnOpenMembershipGateway.textContent = canProcess
+      ? "VIEW_PUBLIC_MEMBERSHIPS"
+      : hasSelection
+        ? "OPEN_APPROVAL_GATEWAY"
+        : "CHOOSE_MEMBERSHIP";
+  }
+
+  if (localStatus && !canProcess) {
+    if (userPolicy.membership?.isPending) {
+      localStatus.textContent = "Your membership request is pending admin approval. Processing stays locked until activation.";
+    } else if (String(userPolicy.membership?.state || "").toUpperCase() === "EXPIRED") {
+      localStatus.textContent = "Your membership expired. Renew from the membership gateway to unlock processing again.";
+    } else {
+      localStatus.textContent = "Choose a membership from the public gateway to unlock secure archive processing.";
+    }
+  }
+}
+
+function hasWorkspaceMembershipAccess() {
+  return Boolean(userPolicy.membership?.canProcess);
+}
+
+function renderThreadPolicyState() {
+  if (!threadRange || !threadVal) return;
+
+  if (!userPolicy.membership?.canProcess) {
+    threadRange.max = "1";
+    threadRange.value = "1";
+    threadVal.textContent = "[ LOCKED ]";
+    threadVal.style.color = "var(--warn)";
+    if (threadPolicyMeta) {
+      const membershipState = String(userPolicy.membership?.state || "NONE").toUpperCase();
+      threadPolicyMeta.textContent = membershipState === "PENDING"
+        ? "Processing threads will unlock after admin approves your membership request."
+        : membershipState === "EXPIRED"
+          ? "Your last membership expired. Renew access to unlock processing threads again."
+          : "Choose an active membership to unlock server processing threads.";
+    }
+    return;
+  }
+
+  const maxThreads = Math.max(1, Number(userPolicy.threadLimit) || 1);
+  threadRange.max = String(maxThreads);
+
+  const nextValue = Math.min(maxThreads, Math.max(1, parseInt(threadRange.value, 10) || maxThreads));
+  threadRange.value = String(nextValue);
+  threadVal.textContent = `[ ${nextValue} ]`;
+  threadVal.style.color = nextValue > Math.max(8, Math.ceil(maxThreads * 0.75)) ? "var(--warn)" : "var(--success)";
+
+  if (threadPolicyMeta) {
+    threadPolicyMeta.textContent = `Server policy allows up to ${maxThreads} processing thread${maxThreads === 1 ? "" : "s"} for this account.`;
+  }
+}
+
+function renderUserPolicy() {
+  const membership = userPolicy.membership || {};
+  if (accSubscriptionBadge) {
+    accSubscriptionBadge.textContent = membership.label || userPolicy.subscription || "NONE";
+  }
+  if (accStorageBadge) {
+    accStorageBadge.textContent = userPolicy.storageLimit > 0
+      ? `${fmtSize(getEffectiveQuotaBytes())} / ${fmtSize(userPolicy.storageLimit)}`
+      : "LOCKED";
+  }
+  if (accThreadLimitBadge) {
+    accThreadLimitBadge.textContent = userPolicy.threadLimit > 0
+      ? `[ ${userPolicy.threadLimit} ]`
+      : "[ LOCKED ]";
+  }
+  if (accMembershipStateBadge) {
+    const membershipState = String(membership.state || "NONE").toUpperCase();
+    accMembershipStateBadge.className = `badge ${membership.isActive ? "badge-green" : membership.isPending ? "badge-orange" : membershipState === "EXPIRED" ? "badge-red" : "badge-ghost"}`;
+    accMembershipStateBadge.textContent = membershipState || "NONE";
+  }
+  if (accMembershipPlanCopy) {
+    const allowanceCopy = userPolicy.storageLimit > 0 && userPolicy.threadLimit > 0
+      ? `${fmtSize(userPolicy.storageLimit)} storage with ${userPolicy.threadLimit} processing thread${userPolicy.threadLimit === 1 ? "" : "s"}.`
+      : "No server allowance is active on this account yet.";
+    accMembershipPlanCopy.textContent = membership.label
+      ? `${membership.label}. ${allowanceCopy}`
+      : allowanceCopy;
+  }
+  if (accMembershipExpiryValue) {
+    accMembershipExpiryValue.textContent = membership.expiresAt
+      ? formatProfileDate(membership.expiresAt)
+      : "Pending";
+  }
+  if (accMembershipCodeValue) {
+    accMembershipCodeValue.textContent = membership.authCode || "—";
+  }
+  if (accMembershipNote) {
+    if (membership.isActive) {
+      accMembershipNote.textContent = membership.priceLabel
+        ? `Membership active. Billing profile: ${membership.priceLabel}. Renew before expiry to avoid a processing lock.`
+        : "Membership active. Renew before expiry to avoid a processing lock.";
+    } else if (membership.isPending) {
+      accMembershipNote.textContent = membership.authCode
+        ? `Approval pending. Share auth code ${membership.authCode} through the membership gateway WhatsApp request so the admin can activate this account.`
+        : "Approval pending. Finish the membership gateway flow so the admin can activate this account.";
+    } else if (String(membership.state || "").toUpperCase() === "EXPIRED") {
+      accMembershipNote.textContent = "This membership expired. Open the membership gateway to renew access and restore server processing.";
+    } else {
+      accMembershipNote.textContent = "No active membership is attached to this user. Choose a plan from the public membership gateway to unlock storage and processing threads.";
+    }
+  }
+  updateMembershipAccessUi();
+  renderThreadPolicyState();
+}
+
+function applyUserPolicy(policy = {}) {
+  userPolicy = normalizeUserPolicy(policy);
+  storageQuotaLimit = Number.isFinite(userPolicy.storageLimit) ? userPolicy.storageLimit : QUOTA_LIMIT;
+  renderUserPolicy();
 }
 
 function upsertJob(job) {
@@ -599,6 +810,10 @@ function getReusableArchives() {
 
 function selectRemoteArchive(archive) {
   if (!archive) return;
+  if (!hasWorkspaceMembershipAccess()) {
+    toast("Activate a membership before reusing server archives.", "warn");
+    return;
+  }
   selectedRemoteArchive = archive;
   selectedFiles = [];
   jobId = archive.id;
@@ -1083,6 +1298,7 @@ function renderWorkspaceState() {
   if (workspaceModeDetail) workspaceModeDetail.textContent = modeCopy.workspaceDetail;
   if (localStatus) localStatus.textContent = modeCopy.heroStatus;
   renderThemeState();
+  updateMembershipAccessUi();
 }
 
 function applyLoadedUserProfile(profile = null) {
@@ -1091,6 +1307,10 @@ function applyLoadedUserProfile(profile = null) {
   const backgroundLabel = profile?.background || "Needs setup";
   const purposePreview = truncateCopy(profile?.purpose, 150);
   const joinedLabel = formatProfileDate(currentUser?.creationTime || profile?.createdAt);
+  const membershipLabel = userPolicy.membership?.label || "No active membership";
+  const policySummary = userPolicy.membership?.canProcess
+    ? `${membershipLabel} · ${fmtSize(userPolicy.storageLimit || 0)} storage · ${userPolicy.threadLimit || 0} thread${(userPolicy.threadLimit || 0) === 1 ? "" : "s"}`
+    : `${membershipLabel} · processing locked until membership approval`;
 
   if (currentUser) {
     currentUser.displayName = profile?.fullName || currentUser.displayName || displayName;
@@ -1110,15 +1330,16 @@ function applyLoadedUserProfile(profile = null) {
 
   if (accSummary) {
     if (purposePreview) {
-      accSummary.textContent = `${backgroundLabel} · ${purposePreview}`;
+      accSummary.textContent = `${backgroundLabel} · ${purposePreview} · ${policySummary}`;
     } else if (joinedLabel) {
-      accSummary.textContent = `Studio profile ready. Joined ${joinedLabel}. Add your processing purpose so future IMDAA archive runs retain clear research context.`;
+      accSummary.textContent = `Studio profile ready. Joined ${joinedLabel}. Server allowance: ${policySummary}. Add your processing purpose so future IMDAA archive runs retain clear research context.`;
     } else {
-      accSummary.textContent = "Set up your researcher identity, manage studio mode, and keep your IMDAA archive-processing context in one place.";
+      accSummary.textContent = `Set up your researcher identity, manage studio mode, and keep your IMDAA archive-processing context in one place. Current allowance: ${policySummary}.`;
     }
   }
 
   renderWorkspaceState();
+  renderUserPolicy();
 
   if (currentUser && isProfileComplete(profile)) {
     closeSetupWizard();
@@ -1160,6 +1381,9 @@ async function loadUserProfile({ quiet = true } = {}) {
     }
     const data = await res.json();
     profileApiAvailable = true;
+    if (data.policy) {
+      applyUserPolicy(data.policy);
+    }
     if (data.profile) {
       writeLocalProfileFallback(data.profile);
     }
@@ -1243,6 +1467,9 @@ async function saveUserProfileToServer(payload, { quiet = false, showToast = tru
     const data = await res.json();
     profileApiAvailable = true;
     localStorage.removeItem(APP_PROFILE_STORAGE_KEY);
+    if (data.policy) {
+      applyUserPolicy(data.policy);
+    }
     if (data.profile) {
       writeLocalProfileFallback(data.profile);
     }
@@ -1501,12 +1728,36 @@ async function refreshJobs({ quiet = true } = {}) {
     const res = await apiFetch("/api/files");
     if (!res.ok) {
       const payload = await res.json().catch(() => ({}));
+      if (String(payload.code || "").startsWith("membership_")) {
+        setJobStore([], { refresh: false });
+        setFileInventory([], { refresh: false });
+        setStorageQuota({ used: 0, limit: 0 });
+        applyUserPolicy({
+          status: userPolicy.status,
+          role: userPolicy.role,
+          subscription: payload.membership?.planId || "NONE",
+          storageLimit: 0,
+          threadLimit: 0,
+          membership: payload.membership || {},
+        });
+        if (localSocket) {
+          localSocket.disconnect();
+          localSocket = null;
+          joinedJobRooms = new Set();
+        }
+        refreshJobViews();
+        const activePageId = document.querySelector(".page-content.active")?.id;
+        if (activePageId && activePageId !== "pageAccount") {
+          navigateTo("pageAccount", "/profile");
+        }
+      }
       throw new Error(payload.error || "Failed to load jobs.");
     }
     const data = await res.json();
     setJobStore(data.jobs || data.files || [], { refresh: false });
     setFileInventory(data.files || [], { refresh: false });
     setStorageQuota(data.quota || {});
+    applyUserPolicy(data.policy || {});
     refreshJobViews();
   } catch (err) {
     console.error("Job refresh failed:", err);
@@ -1533,9 +1784,11 @@ async function activateUserSession(user) {
   window.currentUser = currentUser;
   applyLoadedUserProfile(userProfile);
 
-  await connectSocket();
-  await refreshJobs({ quiet: false });
   await loadUserProfile({ quiet: true });
+  if (hasWorkspaceMembershipAccess()) {
+    await connectSocket();
+  }
+  await refreshJobs({ quiet: false });
   await flushPendingProfile();
   ensureResearchProfileSetup();
   startJobsPolling();
@@ -1550,11 +1803,36 @@ window.addEventListener("user-logout", () => {
   window.currentUser = null;
   userProfile = null;
   profileApiAvailable = null;
+  userPolicy = normalizeUserPolicy({
+    status: "ACTIVE",
+    role: "user",
+    subscription: "NONE",
+    storageLimit: 0,
+    threadLimit: 0,
+    membership: {
+      state: "NONE",
+      isActive: false,
+      canProcess: false,
+      needsSelection: true,
+      isPending: false,
+      planId: "",
+      label: "No active membership",
+      requestId: "",
+      authCode: "",
+      requestedAt: 0,
+      approvedAt: 0,
+      expiresAt: 0,
+      priceLabel: "",
+      requestedPlanId: "",
+      requestedPlanLabel: "",
+      discussionRequired: false,
+    },
+  });
   setupWizardIndex = 0;
   dashboardJobs = {};
   fileInventory = [];
   storageQuotaUsed = 0;
-  storageQuotaLimit = QUOTA_LIMIT;
+  storageQuotaLimit = 0;
   if (jobsPollTimer) {
     clearInterval(jobsPollTimer);
     jobsPollTimer = null;
@@ -1613,9 +1891,7 @@ function clearLog() {
 
 // ── Thread Range ──────────────────────────────────────────────────────────
 threadRange.addEventListener("input", () => {
-  const val = parseInt(threadRange.value);
-  threadVal.textContent = `[ ${val} ]`;
-  threadVal.style.color = val > 8 ? "var(--warn)" : "var(--success)";
+  renderThreadPolicyState();
 });
 
 // ── Mode Toggle ──────────────────────────────────────────────────────────
@@ -1898,16 +2174,42 @@ async function connectSocket(id) {
 }
 
 // ── File Upload (XHR with progress) ───────────────────────────────────────
-dropZone.addEventListener("click", () => fileInput.click());
-dropZone.addEventListener("keydown", e => e.key === "Enter" && fileInput.click());
+dropZone.addEventListener("click", () => {
+  if (!hasWorkspaceMembershipAccess()) {
+    toast("Activate a membership before uploading archives.", "warn");
+    navigateTo("pageAccount", "/profile");
+    return;
+  }
+  fileInput.click();
+});
+dropZone.addEventListener("keydown", e => {
+  if (e.key !== "Enter") return;
+  if (!hasWorkspaceMembershipAccess()) {
+    toast("Activate a membership before uploading archives.", "warn");
+    navigateTo("pageAccount", "/profile");
+    return;
+  }
+  fileInput.click();
+});
 dropZone.addEventListener("dragover", e => { e.preventDefault(); dropZone.classList.add("drag-over"); });
 dropZone.addEventListener("dragleave", () => dropZone.classList.remove("drag-over"));
 dropZone.addEventListener("drop", e => {
   e.preventDefault();
   dropZone.classList.remove("drag-over");
+  if (!hasWorkspaceMembershipAccess()) {
+    toast("Activate a membership before uploading archives.", "warn");
+    navigateTo("pageAccount", "/profile");
+    return;
+  }
   if (e.dataTransfer.files.length) handleFiles(e.dataTransfer.files);
 });
 fileInput.addEventListener("change", () => {
+  if (!hasWorkspaceMembershipAccess()) {
+    fileInput.value = "";
+    toast("Activate a membership before uploading archives.", "warn");
+    navigateTo("pageAccount", "/profile");
+    return;
+  }
   if (fileInput.files.length) handleFiles(fileInput.files);
 });
 fcClear.addEventListener("click", () => {
@@ -1926,12 +2228,22 @@ if (btnLoadArchives) {
       toast("Sign in to access your uploaded ZIP files.", "warn");
       return;
     }
+    if (!hasWorkspaceMembershipAccess()) {
+      toast("Activate a membership before loading saved archives.", "warn");
+      navigateTo("pageAccount", "/profile");
+      return;
+    }
     await refreshJobs({ quiet: false });
     renderHomeArchiveList();
   });
 }
 
 function handleFiles(files) {
+  if (!hasWorkspaceMembershipAccess()) {
+    toast("Activate a membership before uploading archives.", "warn");
+    navigateTo("pageAccount", "/profile");
+    return;
+  }
   const fileArray = Array.from(files);
   const invalid = fileArray.filter(f => !f.name.toLowerCase().endsWith(".zip"));
   if (invalid.length) {
@@ -2023,6 +2335,11 @@ async function uploadFiles(files) {
 btnPeek.addEventListener("click", async () => {
   if (!selectedFiles.length && !selectedRemoteArchive) return;
   if (!currentUser) return toast("Sign in to continue", "warn");
+  if (!hasWorkspaceMembershipAccess()) {
+    toast("Activate a membership before starting archive analysis.", "warn");
+    navigateTo("pageAccount", "/profile");
+    return;
+  }
 
   btnPeek.disabled = true;
 
@@ -2075,7 +2392,7 @@ btnPeek.addEventListener("click", async () => {
     if (uploadProgress) uploadProgress.classList.add("hidden");
     if (uploadBar) uploadBar.style.width = "0%";
     if (uploadPctText) uploadPctText.textContent = "0%";
-    btnPeek.disabled = false;
+    btnPeek.disabled = !hasWorkspaceMembershipAccess();
   }
 });
 
@@ -2217,7 +2534,7 @@ function generateJobSummary() {
 function updateSelCount() {
   const n = [...variantGrid.querySelectorAll(".variant-chip.selected")].length;
   selCount.textContent = `${n} selected`;
-  btnConvert.disabled = n === 0;
+  btnConvert.disabled = n === 0 || !hasWorkspaceMembershipAccess();
   if (homeWizard) homeWizard.updateUI();
 }
 
@@ -2232,6 +2549,11 @@ btnSelNone.addEventListener("click", () => {
 
 // ── Convert (Auto-Background) ─────────────────────────────────────────────
 btnConvert.addEventListener("click", async () => {
+  if (!hasWorkspaceMembershipAccess()) {
+    toast("Activate a membership before starting conversion.", "warn");
+    navigateTo("pageAccount", "/profile");
+    return;
+  }
   const selectedVariants = [...variantGrid.querySelectorAll(".variant-chip.selected")]
     .map(c => c.dataset.fv);
   if (!selectedVariants.length) { toast("Select at least one variant.", "warn"); return; }
@@ -2304,7 +2626,7 @@ function resetHomeForNewJob() {
   if (homeArchiveList) homeArchiveList.classList.add("hidden");
   if (outputNameInput) outputNameInput.value = "";
   if (btnPeek) btnPeek.disabled = true;
-  if (btnConvert) { btnConvert.disabled = false; }
+  if (btnConvert) { btnConvert.disabled = !hasWorkspaceMembershipAccess(); }
   if (convertSpinner) convertSpinner.style.display = "none";
   spatialFilters = [];
   renderFilterTable();
@@ -2413,12 +2735,15 @@ window.showConfirm = function(optionsOrMsg = {}, legacyOnYes) {
 
 // ── Quota Bar ─────────────────────────────────────────────────────────────
 const QUOTA_LIMIT = 10 * 1024 * 1024 * 1024; // 10 GB
-let storageQuotaLimit = QUOTA_LIMIT;
+let storageQuotaLimit = 0;
+renderUserPolicy();
 
 function updateQuotaBar(totalBytes) {
-  const limit = storageQuotaLimit > 0 ? storageQuotaLimit : QUOTA_LIMIT;
+  const limit = Number.isFinite(storageQuotaLimit) ? storageQuotaLimit : QUOTA_LIMIT;
   const pct = limit > 0 ? Math.min(100, (totalBytes / limit) * 100) : 0;
-  const label = `${fmtSize(totalBytes)} / ${fmtSize(limit)}`;
+  const label = limit > 0
+    ? `${fmtSize(totalBytes)} / ${fmtSize(limit)}`
+    : `${fmtSize(totalBytes)} / Membership required`;
 
   if (quotaBar) { quotaBar.style.width = `${pct}%`; }
   if (quotaText) { quotaText.textContent = label; }

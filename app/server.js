@@ -74,6 +74,7 @@ const PWA_DIR = path.join(ROOT, "pwa");
 const JOB_STORE_PATH = path.join(SETTINGS_DIR, "job-store.json");
 const PROFILE_STORE_PATH = path.join(SETTINGS_DIR, "profile-store.json");
 const SETTINGS_PATH = path.join(SETTINGS_DIR, "settings.json");
+const MEMBERSHIP_REQUESTS_PATH = path.join(SETTINGS_DIR, "membership-requests.json");
 
 const PYTHON_BIN = process.env.PYTHON_BIN || "python3";
 const WORKER_PY = path.join(ROOT, "python", "worker_entry.py");
@@ -82,6 +83,10 @@ const INSPECT_MODULE_PY = path.join(ROOT, "python", "inspect_module.py");
 const MODE = process.env.MODE || "online";
 const MAX_FILE_SIZE = null; // No software limit
 const USER_STORAGE_LIMIT = 10 * 1024 * 1024 * 1024; // 10 GB
+const DEFAULT_THREAD_LIMIT = 4;
+const DEFAULT_MEMBERSHIP_TERM_DAYS = 30;
+const WHATSAPP_PHONE_NUMBER_ID = process.env.WHATSAPP_PHONE_NUMBER_ID || "";
+const WHATSAPP_ACCESS_TOKEN = process.env.WHATSAPP_ACCESS_TOKEN || "";
 const ALLOW_INSECURE_LOCAL_AUTH = process.env.ALLOW_INSECURE_LOCAL_AUTH === "true";
 const ALLOW_CUSTOM_MODULE_UPLOADS = process.env.ALLOW_CUSTOM_MODULE_UPLOADS === "true";
 const FIREBASE_CERTS_URL =
@@ -137,7 +142,205 @@ function loadLocalJobStore() {
   }
 }
 
-const localJobStore = loadLocalJobStore();
+function bytesFromGigabytes(gigabytes) {
+  const numeric = Number(gigabytes);
+  if (!Number.isFinite(numeric) || numeric <= 0) {
+    return 0;
+  }
+  return Math.round(numeric * (1024 ** 3));
+}
+
+function gigabytesFromBytes(bytes) {
+  const numeric = Number(bytes);
+  if (!Number.isFinite(numeric) || numeric <= 0) {
+    return null;
+  }
+  return Number((numeric / (1024 ** 3)).toFixed(1));
+}
+
+const DEFAULT_MEMBERSHIP_CATALOG = {
+  PRO: {
+    id: "PRO",
+    label: "Pro Membership",
+    headline: "Single-researcher monthly access",
+    description: "10GB server storage with 1 processing thread for focused monthly archive work.",
+    storageLimit: bytesFromGigabytes(10),
+    threadLimit: 1,
+    monthlyPriceInr: 1000,
+    priceLabel: "Rs. 1000 / month",
+    active: true,
+    discussionRequired: false,
+  },
+  MAX: {
+    id: "MAX",
+    label: "Max Membership",
+    headline: "Higher-capacity monthly research access",
+    description: "55GB server storage with 2 processing threads for heavier recurring processing runs.",
+    storageLimit: bytesFromGigabytes(55),
+    threadLimit: 2,
+    monthlyPriceInr: 2500,
+    priceLabel: "Rs. 2500 / month",
+    active: true,
+    discussionRequired: false,
+  },
+  ENTERPRISE: {
+    id: "ENTERPRISE",
+    label: "Enterprise Membership",
+    headline: "Institutional or team onboarding",
+    description: "Requires admin discussion for custom storage, thread allocation, billing, and operational support.",
+    storageLimit: null,
+    threadLimit: null,
+    monthlyPriceInr: null,
+    priceLabel: "Discussion required",
+    active: true,
+    discussionRequired: true,
+  },
+};
+
+function normalizeMembershipPlanId(raw) {
+  const value = String(raw || "").trim().toUpperCase();
+  return Object.prototype.hasOwnProperty.call(DEFAULT_MEMBERSHIP_CATALOG, value) ? value : null;
+}
+
+function normalizeMembershipPlanRecord(planId, rawPlan = {}) {
+  const normalizedId = normalizeMembershipPlanId(planId) || "PRO";
+  const fallback = DEFAULT_MEMBERSHIP_CATALOG[normalizedId];
+  const parsedStorageLimit = Number(rawPlan.storageLimit);
+  const parsedThreadLimit = Number(rawPlan.threadLimit);
+  const parsedMonthlyPrice = Number(rawPlan.monthlyPriceInr);
+
+  return {
+    id: normalizedId,
+    label: cleanProfileText(rawPlan.label ?? fallback.label, 80) || fallback.label,
+    headline: cleanProfileText(rawPlan.headline ?? fallback.headline, 160) || fallback.headline,
+    description: cleanProfileMultiline(rawPlan.description ?? fallback.description, 400) || fallback.description,
+    storageLimit: Number.isFinite(parsedStorageLimit) && parsedStorageLimit > 0
+      ? Math.round(parsedStorageLimit)
+      : fallback.storageLimit,
+    threadLimit: Number.isFinite(parsedThreadLimit) && parsedThreadLimit > 0
+      ? Math.max(1, Math.min(32, Math.round(parsedThreadLimit)))
+      : fallback.threadLimit,
+    monthlyPriceInr: Number.isFinite(parsedMonthlyPrice) && parsedMonthlyPrice > 0
+      ? Math.round(parsedMonthlyPrice)
+      : fallback.monthlyPriceInr,
+    priceLabel: cleanProfileText(rawPlan.priceLabel ?? fallback.priceLabel, 80) || fallback.priceLabel,
+    active: rawPlan.active === false ? false : true,
+    discussionRequired: rawPlan.discussionRequired === true || fallback.discussionRequired === true,
+  };
+}
+
+function normalizeMembershipSettings(rawSettings = {}) {
+  const next = {
+    units: Array.isArray(rawSettings.units) ? rawSettings.units : [],
+    corrections: Array.isArray(rawSettings.corrections) ? rawSettings.corrections : [],
+    memberships: {
+      plans: {},
+      config: {},
+    },
+  };
+
+  const rawMemberships = rawSettings.memberships && typeof rawSettings.memberships === "object"
+    ? rawSettings.memberships
+    : {};
+  const rawPlans = rawMemberships.plans && typeof rawMemberships.plans === "object"
+    ? rawMemberships.plans
+    : rawSettings.membershipPlans && typeof rawSettings.membershipPlans === "object"
+      ? rawSettings.membershipPlans
+      : {};
+
+  Object.keys(DEFAULT_MEMBERSHIP_CATALOG).forEach(planId => {
+    next.memberships.plans[planId] = normalizeMembershipPlanRecord(planId, rawPlans[planId] || {});
+  });
+
+  const rawConfig = rawMemberships.config && typeof rawMemberships.config === "object"
+    ? rawMemberships.config
+    : {};
+  const parsedTermDays = Number(rawConfig.defaultTermDays);
+  next.memberships.config = {
+    adminWhatsappNumber: String(
+      rawConfig.adminWhatsappNumber ||
+      process.env.ADMIN_WHATSAPP_NUMBER ||
+      ""
+    ).replace(/[^\d]/g, "").slice(0, 16),
+    defaultTermDays: Number.isFinite(parsedTermDays) && parsedTermDays > 0
+      ? Math.min(3650, Math.round(parsedTermDays))
+      : DEFAULT_MEMBERSHIP_TERM_DAYS,
+  };
+
+  return next;
+}
+
+function isPersistedJobRecord(value) {
+  return Boolean(
+    value &&
+    typeof value === "object" &&
+    !Array.isArray(value) &&
+    (
+      typeof value.status === "string" ||
+      typeof value.filename === "string" ||
+      typeof value.outputFilename === "string" ||
+      typeof value.timestamp === "number" ||
+      Array.isArray(value.zipFiles) ||
+      Array.isArray(value.allZips) ||
+      Array.isArray(value.files) ||
+      typeof value.runId === "string"
+    )
+  );
+}
+
+function normalizeLoadedJobStore(rawStore = {}) {
+  const normalized = {};
+  let mutated = false;
+
+  for (const [key, value] of Object.entries(rawStore || {})) {
+    if (isPersistedJobRecord(value)) {
+      const uid = typeof value.uid === "string" && value.uid.trim() ? value.uid.trim() : null;
+      if (!uid) {
+        mutated = true;
+        continue;
+      }
+
+      normalized[uid] = normalized[uid] || {};
+      const payload = { ...value };
+      delete payload.uid;
+      delete payload.id;
+      delete payload.authType;
+      normalized[uid][key] = payload;
+      mutated = true;
+      continue;
+    }
+
+    if (!value || typeof value !== "object" || Array.isArray(value)) {
+      mutated = true;
+      continue;
+    }
+
+    const bucket = {};
+    for (const [jobId, jobLike] of Object.entries(value)) {
+      if (!isPersistedJobRecord(jobLike)) {
+        mutated = true;
+        continue;
+      }
+      const payload = { ...jobLike };
+      delete payload.uid;
+      delete payload.id;
+      delete payload.authType;
+      bucket[jobId] = payload;
+    }
+
+    if (Object.keys(bucket).length > 0) {
+      normalized[key] = bucket;
+    } else {
+      mutated = true;
+    }
+  }
+
+  return { store: normalized, mutated };
+}
+
+const rawLocalJobStore = loadLocalJobStore();
+const normalizedLocalJobStoreResult = normalizeLoadedJobStore(rawLocalJobStore);
+const localJobStore = normalizedLocalJobStoreResult.store;
 
 function loadLocalProfileStore() {
   try {
@@ -154,6 +357,21 @@ function loadLocalProfileStore() {
 
 const localProfileStore = loadLocalProfileStore();
 
+function loadMembershipRequestStore() {
+  try {
+    if (!fs.existsSync(MEMBERSHIP_REQUESTS_PATH)) {
+      return {};
+    }
+    const raw = fs.readFileSync(MEMBERSHIP_REQUESTS_PATH, "utf8");
+    return raw.trim() ? JSON.parse(raw) : {};
+  } catch (err) {
+    console.warn("⚠️  Failed to load membership request store:", err.message);
+    return {};
+  }
+}
+
+const membershipRequestStore = loadMembershipRequestStore();
+
 function saveLocalProfileStore() {
   try {
     fs.writeFileSync(PROFILE_STORE_PATH, JSON.stringify(localProfileStore, null, 2));
@@ -168,6 +386,19 @@ function saveLocalJobStore() {
   } catch (err) {
     console.error("Failed to save local job store:", err.message);
   }
+}
+
+function saveMembershipRequestStore() {
+  try {
+    fs.writeFileSync(MEMBERSHIP_REQUESTS_PATH, JSON.stringify(membershipRequestStore, null, 2));
+  } catch (err) {
+    console.error("Failed to save membership request store:", err.message);
+  }
+}
+
+if (normalizedLocalJobStoreResult.mutated) {
+  console.log("🛠️  Normalized persisted job store structure.");
+  saveLocalJobStore();
 }
 
 function resolveFirebaseProjectId() {
@@ -340,21 +571,21 @@ const upload = multer({
 function loadSettings() {
   try {
     if (!fs.existsSync(SETTINGS_PATH)) {
-      const initial = {
+      const initial = normalizeMembershipSettings({
         units: [
           { id: uuidv4(), label: "Kelvin to Celsius", source: "K", target: "C", formula: "x - 273.15" },
           { id: uuidv4(), label: "Fraction to %", source: "fraction", target: "%", formula: "x * 100" },
           { id: uuidv4(), label: "m to mm", source: "m", target: "mm", formula: "x * 1000" }
         ],
         corrections: []
-      };
+      });
       fs.writeFileSync(SETTINGS_PATH, JSON.stringify(initial, null, 2));
       return initial;
     }
-    return JSON.parse(fs.readFileSync(SETTINGS_PATH, "utf8"));
+    return normalizeMembershipSettings(JSON.parse(fs.readFileSync(SETTINGS_PATH, "utf8")));
   } catch (err) {
     console.error("Failed to load settings:", err.message);
-    return { units: [], corrections: [] };
+    return normalizeMembershipSettings({ units: [], corrections: [] });
   }
 }
 
@@ -583,27 +814,45 @@ app.use(express.urlencoded({ limit: "1024mb", extended: true }));
 // but we ensure they are prioritized over static files.
 
 // ── In-memory job store ───────────────────────────────────────────────────
-// ── In-memory job store ───────────────────────────────────────────────────
 const jobs = Object.create(null);
-Object.assign(jobs, localJobStore);
 
 // 🛡️ Self-Healing: Reset stuck jobs from previous session
 function healJobStore() {
   let healed = 0;
-  Object.keys(jobs).forEach(id => {
-    const job = jobs[id];
-    if (job.status === "converting" || job.status === "processing" || job.status === "peeking") {
-      job.status = "interrupted";
-      job.progressNote = "INTERRUPTED_BY_SERVER_RESTART";
-      healed++;
-    }
+  Object.values(localJobStore).forEach(userJobs => {
+    Object.values(userJobs || {}).forEach(job => {
+      if (job?.status === "converting" || job?.status === "processing" || job?.status === "peeking") {
+        job.status = "interrupted";
+        job.updatedAt = Date.now();
+        job.errors = Array.isArray(job.errors) ? job.errors : [];
+        job.errors.push("Process interrupted by server redeploy/restart. You can safely restart or delete this request.");
+        healed += 1;
+      }
+    });
   });
+
   if (healed > 0) {
     console.log(`🛡️  Server Boot: Healed ${healed} stale jobs.`);
-    fs.writeFileSync(JOB_STORE_PATH, JSON.stringify(jobs, null, 2));
+    saveLocalJobStore();
   }
 }
 healJobStore();
+
+Object.entries(localJobStore).forEach(([uid, userJobs]) => {
+  Object.entries(userJobs || {}).forEach(([jobId, persisted]) => {
+    if (!isPersistedJobRecord(persisted)) {
+      return;
+    }
+    if (persisted.status === "converting" || persisted.status === "processing" || persisted.status === "peeking") {
+      return;
+    }
+    jobs[jobId] = hydratePersistedJob(jobId, persisted, {
+      uid,
+      authType: persisted.authType || null,
+      deviceId: persisted.deviceId || null,
+    });
+  });
+});
 
 function now() {
   return Date.now();
@@ -703,8 +952,13 @@ async function loadUserProfileRecord(user) {
 }
 
 async function persistUserProfileRecord(user, incomingProfile = {}) {
+  const existingRaw = localProfileStore[user.uid] ? { ...localProfileStore[user.uid] } : {};
   const existing = await loadUserProfileRecord(user);
-  const profile = normalizeProfilePayload(incomingProfile, user, existing);
+  const normalizedProfile = normalizeProfilePayload(incomingProfile, user, existing);
+  const profile = {
+    ...existingRaw,
+    ...normalizedProfile,
+  };
 
   localProfileStore[user.uid] = profile;
   saveLocalProfileStore();
@@ -718,6 +972,361 @@ async function persistUserProfileRecord(user, incomingProfile = {}) {
   }
 
   return profile;
+}
+
+function normalizeAdminStatusValue(raw) {
+  const value = String(raw || "ACTIVE").trim().toUpperCase();
+  if (["SUSPENDED", "REVIEW", "PENDING"].includes(value)) {
+    return value;
+  }
+  return "ACTIVE";
+}
+
+function normalizeAdminRoleValue(raw) {
+  const value = String(raw || "user").trim().toLowerCase();
+  return value === "admin" ? "admin" : "user";
+}
+
+function normalizeAdminSubscriptionValue(raw) {
+  const value = String(raw || "NONE").trim().toUpperCase();
+  if (value === "FREE") {
+    return "NONE";
+  }
+  if (["NONE", "PRO", "MAX", "ENTERPRISE"].includes(value)) {
+    return value;
+  }
+  return "NONE";
+}
+
+function normalizeMembershipStatusValue(raw) {
+  const value = String(raw || "NONE").trim().toUpperCase();
+  if (["PENDING", "ACTIVE", "EXPIRED", "DECLINED", "DISCUSSION", "CANCELLED"].includes(value)) {
+    return value;
+  }
+  return "NONE";
+}
+
+function getMembershipPlans() {
+  return sysSettings?.memberships?.plans || {};
+}
+
+function getMembershipConfig() {
+  return sysSettings?.memberships?.config || {
+    adminWhatsappNumber: String(process.env.ADMIN_WHATSAPP_NUMBER || "").replace(/[^\d]/g, "").slice(0, 16),
+    defaultTermDays: DEFAULT_MEMBERSHIP_TERM_DAYS,
+  };
+}
+
+function getMembershipPlan(planId) {
+  const normalizedId = normalizeMembershipPlanId(planId);
+  if (!normalizedId) return null;
+  return getMembershipPlans()[normalizedId] || null;
+}
+
+function serializeMembershipPlan(plan) {
+  if (!plan) return null;
+  return {
+    ...plan,
+    storageLimitGb: gigabytesFromBytes(plan.storageLimit),
+  };
+}
+
+function formatMembershipPriceLabel(plan) {
+  if (!plan) return "Discussion required";
+  if (plan.priceLabel) return plan.priceLabel;
+  if (Number.isFinite(Number(plan.monthlyPriceInr)) && Number(plan.monthlyPriceInr) > 0) {
+    return `Rs. ${Math.round(Number(plan.monthlyPriceInr))} / month`;
+  }
+  return plan.discussionRequired ? "Discussion required" : "Custom";
+}
+
+function generateMembershipAuthCode(uid, planId, timestamp = Date.now()) {
+  const digest = createHmac("sha256", SERVER_SECRET)
+    .update(`${uid}:${planId}:${timestamp}:${randomBytes(8).toString("hex")}`)
+    .digest("hex")
+    .toUpperCase()
+    .slice(0, 12);
+  return `IMD-${digest.slice(0, 4)}-${digest.slice(4, 8)}-${digest.slice(8, 12)}`;
+}
+
+function normalizeMembershipRequestStatus(raw) {
+  const value = String(raw || "PENDING").trim().toUpperCase();
+  if (["PENDING", "APPROVED", "DECLINED", "EXPIRED", "CANCELLED"].includes(value)) {
+    return value;
+  }
+  return "PENDING";
+}
+
+function getMembershipRequestRecord(requestId) {
+  if (!requestId || !membershipRequestStore[requestId]) {
+    return null;
+  }
+  const raw = membershipRequestStore[requestId] || {};
+  const plan = getMembershipPlan(raw.requestedPlanId || raw.membershipPlan || raw.planId);
+  const planId = plan?.id || normalizeMembershipPlanId(raw.requestedPlanId || raw.membershipPlan || raw.planId);
+  const requestedStorage = Number(raw.requestedStorageLimit);
+  const requestedThreads = Number(raw.requestedThreadLimit);
+  const finalStorage = Number(raw.finalStorageLimit);
+  const finalThreads = Number(raw.finalThreadLimit);
+
+  return {
+    id: raw.id || requestId,
+    uid: String(raw.uid || "").trim(),
+    fullName: cleanProfileText(raw.fullName, 160),
+    email: cleanProfileText(raw.email, 160).toLowerCase(),
+    phone: cleanProfileText(raw.phone, 40),
+    background: cleanProfileText(raw.background, 120),
+    purpose: cleanProfileMultiline(raw.purpose, 600),
+    requestedPlanId: planId || null,
+    requestedPlanLabel: cleanProfileText(raw.requestedPlanLabel, 80) || plan?.label || planId || "Membership",
+    requestedStorageLimit: Number.isFinite(requestedStorage) && requestedStorage > 0
+      ? Math.round(requestedStorage)
+      : plan?.storageLimit || null,
+    requestedThreadLimit: Number.isFinite(requestedThreads) && requestedThreads >= 0
+      ? Math.round(requestedThreads)
+      : plan?.threadLimit ?? null,
+    discussionRequired: raw.discussionRequired === true || plan?.discussionRequired === true,
+    monthlyPriceInr: Number.isFinite(Number(raw.monthlyPriceInr))
+      ? Math.round(Number(raw.monthlyPriceInr))
+      : plan?.monthlyPriceInr ?? null,
+    priceLabel: cleanProfileText(raw.priceLabel, 80) || formatMembershipPriceLabel(plan),
+    status: normalizeMembershipRequestStatus(raw.status),
+    authCode: cleanProfileText(raw.authCode, 32),
+    whatsappText: typeof raw.whatsappText === "string" ? raw.whatsappText : "",
+    whatsappUrl: typeof raw.whatsappUrl === "string" ? raw.whatsappUrl : "",
+    adminNote: cleanProfileMultiline(raw.adminNote, 500),
+    createdAt: Number(raw.createdAt) || 0,
+    updatedAt: Number(raw.updatedAt) || 0,
+    approvedAt: Number(raw.approvedAt) || 0,
+    expiresAt: Number(raw.expiresAt) || 0,
+    approvedByUid: cleanProfileText(raw.approvedByUid, 160),
+    finalStorageLimit: Number.isFinite(finalStorage) && finalStorage > 0 ? Math.round(finalStorage) : null,
+    finalThreadLimit: Number.isFinite(finalThreads) && finalThreads >= 0 ? Math.round(finalThreads) : null,
+  };
+}
+
+function listMembershipRequests(filterFn = null) {
+  const requests = Object.keys(membershipRequestStore)
+    .map(requestId => getMembershipRequestRecord(requestId))
+    .filter(Boolean);
+  const filtered = typeof filterFn === "function" ? requests.filter(filterFn) : requests;
+  return filtered.sort((a, b) => (b.updatedAt || b.createdAt || 0) - (a.updatedAt || a.createdAt || 0));
+}
+
+function listMembershipRequestsForUser(uid) {
+  return listMembershipRequests(request => request.uid === uid);
+}
+
+function buildMembershipWhatsappText(request, plan) {
+  const lines = [
+    "*IMDAA Studio Membership Approval Request*",
+    "",
+    `Auth Code: ${request.authCode}`,
+    `Request ID: ${request.id}`,
+    `Requested Plan: ${request.requestedPlanLabel}`,
+    `Price: ${request.priceLabel}`,
+    `Storage: ${request.requestedStorageLimit ? `${gigabytesFromBytes(request.requestedStorageLimit)} GB` : "Custom discussion"}`,
+    `Threads: ${request.requestedThreadLimit ?? "Custom discussion"}`,
+    "",
+    `Name: ${request.fullName || "Not provided"}`,
+    `Email: ${request.email || "Not provided"}`,
+    `Phone: ${request.phone || "Not provided"}`,
+    `Background: ${request.background || "Not provided"}`,
+    "",
+    "*Research Purpose*",
+    request.purpose || "Not provided",
+    "",
+    `Submitted: ${new Date(request.createdAt || Date.now()).toLocaleString("en-IN")}`,
+    `UID: ${request.uid}`,
+    "",
+    "Please verify this code and update the membership from the IMDAA admin panel.",
+  ];
+
+  if (plan?.discussionRequired) {
+    lines.splice(7, 0, "Enterprise note: custom pricing, storage, and thread allocation require admin discussion.");
+  }
+
+  return lines.join("\n");
+}
+
+function buildMembershipWhatsappUrl(phoneNumber, text) {
+  const normalizedPhone = String(phoneNumber || "").replace(/[^\d]/g, "").slice(0, 16);
+  if (!normalizedPhone) {
+    return "";
+  }
+  return `https://wa.me/${normalizedPhone}?text=${encodeURIComponent(text)}`;
+}
+
+function getUserMembershipSnapshot(userOrUid) {
+  const uid = typeof userOrUid === "string" ? userOrUid : userOrUid?.uid;
+  const profile = uid ? (localProfileStore[uid] || {}) : {};
+  const planFromProfile = normalizeMembershipPlanId(profile.membershipPlan || profile.subscription);
+  const latestRequest = uid ? listMembershipRequestsForUser(uid)[0] || null : null;
+  const requestFromProfile = profile.membershipRequestId ? getMembershipRequestRecord(profile.membershipRequestId) : null;
+  const effectiveRequest = requestFromProfile || latestRequest;
+
+  let state = normalizeMembershipStatusValue(profile.membershipStatus);
+  let planId = planFromProfile;
+  let approvalCode = cleanProfileText(profile.membershipApprovalCode, 32) || effectiveRequest?.authCode || "";
+  const expiresAt = Number(profile.membershipExpiresAt) || 0;
+  const approvedAt = Number(profile.membershipApprovedAt) || 0;
+  const requestedAt = Number(profile.membershipRequestedAt) || effectiveRequest?.createdAt || 0;
+
+  if (state === "NONE" && effectiveRequest?.status === "PENDING") {
+    state = "PENDING";
+  }
+
+  if (!planId && effectiveRequest?.requestedPlanId) {
+    planId = effectiveRequest.requestedPlanId;
+  }
+
+  if (state === "ACTIVE" && expiresAt > 0 && expiresAt <= Date.now()) {
+    state = "EXPIRED";
+  }
+
+  if (state === "PENDING" && effectiveRequest?.status && effectiveRequest.status !== "PENDING") {
+    state = effectiveRequest.status === "APPROVED" ? "ACTIVE" : effectiveRequest.status;
+  }
+
+  const plan = planId ? getMembershipPlan(planId) : null;
+  const canProcess = state === "ACTIVE";
+  const label = plan?.label || (planId ? `${planId} Membership` : "No active membership");
+
+  return {
+    state,
+    isActive: canProcess,
+    canProcess,
+    needsSelection: state === "NONE" || state === "EXPIRED" || state === "DECLINED" || state === "CANCELLED",
+    isPending: state === "PENDING" || state === "DISCUSSION",
+    planId: planId || null,
+    label,
+    plan: serializeMembershipPlan(plan),
+    requestId: effectiveRequest?.id || cleanProfileText(profile.membershipRequestId, 160) || null,
+    authCode: approvalCode || null,
+    requestedAt,
+    approvedAt,
+    expiresAt,
+    priceLabel: cleanProfileText(profile.membershipPriceLabel, 80) || formatMembershipPriceLabel(plan),
+    monthlyPriceInr: Number.isFinite(Number(profile.membershipPriceInr))
+      ? Math.round(Number(profile.membershipPriceInr))
+      : plan?.monthlyPriceInr ?? null,
+    requestedPlanId: effectiveRequest?.requestedPlanId || null,
+    requestedPlanLabel: effectiveRequest?.requestedPlanLabel || "",
+    discussionRequired: plan?.discussionRequired === true || effectiveRequest?.discussionRequired === true,
+    activeRequest: effectiveRequest,
+  };
+}
+
+function getUserPolicySnapshot(userOrUid) {
+  const uid = typeof userOrUid === "string" ? userOrUid : userOrUid?.uid;
+  const profile = uid ? (localProfileStore[uid] || {}) : {};
+  const membership = getUserMembershipSnapshot(uid);
+  const parsedStorageLimit = Number(profile.storageLimit);
+  const parsedThreadLimit = Number(profile.threadLimit);
+  const planStorageLimit = Number(membership.plan?.storageLimit);
+  const planThreadLimit = Number(membership.plan?.threadLimit);
+  const canProcess = membership.canProcess === true;
+
+  const effectiveStorageLimit = canProcess
+    ? Number.isFinite(parsedStorageLimit) && parsedStorageLimit > 0
+      ? Math.round(parsedStorageLimit)
+      : Number.isFinite(planStorageLimit) && planStorageLimit > 0
+        ? Math.round(planStorageLimit)
+        : USER_STORAGE_LIMIT
+    : 0;
+  const effectiveThreadLimit = canProcess
+    ? Number.isFinite(parsedThreadLimit) && parsedThreadLimit > 0
+      ? Math.max(1, Math.min(32, Math.round(parsedThreadLimit)))
+      : Number.isFinite(planThreadLimit) && planThreadLimit > 0
+        ? Math.max(1, Math.min(32, Math.round(planThreadLimit)))
+        : DEFAULT_THREAD_LIMIT
+    : 0;
+
+  return {
+    status: normalizeAdminStatusValue(profile.status),
+    role: normalizeAdminRoleValue(profile.role),
+    subscription: membership.planId || normalizeAdminSubscriptionValue(profile.subscription),
+    storageLimit: effectiveStorageLimit,
+    threadLimit: effectiveThreadLimit,
+    membership,
+  };
+}
+
+function isUserSuspended(userOrUid) {
+  const policy = getUserPolicySnapshot(userOrUid);
+  return policy.role !== "admin" && policy.status === "SUSPENDED";
+}
+
+function sanitizeAdminProfileUpdates(existing = {}, updates = {}) {
+  const next = { ...existing };
+
+  const shouldNormalizeProfile = [
+    "displayName",
+    "fullName",
+    "firstName",
+    "lastName",
+    "email",
+    "phone",
+    "background",
+    "purpose",
+  ].some(key => Object.prototype.hasOwnProperty.call(updates, key));
+
+  if (shouldNormalizeProfile) {
+    const normalized = normalizeProfilePayload(
+      { ...existing, ...updates },
+      {
+        email: updates.email || existing.email || "",
+        displayName:
+          updates.displayName ||
+          updates.fullName ||
+          existing.displayName ||
+          existing.fullName ||
+          "",
+      },
+      existing
+    );
+
+    next.firstName = normalized.firstName;
+    next.lastName = normalized.lastName;
+    next.fullName = normalized.fullName;
+    next.displayName = normalized.fullName;
+    next.email = normalized.email;
+    next.phone = normalized.phone;
+    next.background = normalized.background;
+    next.purpose = normalized.purpose;
+    next.createdAt = existing.createdAt || normalized.createdAt || now();
+    next.updatedAt = now();
+  }
+
+  if (Object.prototype.hasOwnProperty.call(updates, "status")) {
+    next.status = normalizeAdminStatusValue(updates.status);
+  }
+
+  if (Object.prototype.hasOwnProperty.call(updates, "role")) {
+    next.role = normalizeAdminRoleValue(updates.role);
+  }
+
+  if (Object.prototype.hasOwnProperty.call(updates, "subscription")) {
+    next.subscription = normalizeAdminSubscriptionValue(updates.subscription);
+  }
+
+  if (Object.prototype.hasOwnProperty.call(updates, "storageLimit")) {
+    const parsed = Number(updates.storageLimit);
+    if (Number.isFinite(parsed) && parsed > 0) {
+      next.storageLimit = Math.round(parsed);
+    }
+  }
+
+  if (Object.prototype.hasOwnProperty.call(updates, "threadLimit")) {
+    const parsed = Number(updates.threadLimit);
+    if (Number.isFinite(parsed) && parsed > 0) {
+      next.threadLimit = Math.max(1, Math.min(32, Math.round(parsed)));
+    }
+  }
+
+  next.updatedAt = now();
+  next.createdAt = existing.createdAt || next.createdAt || now();
+  return next;
 }
 
 function defaultOutputFilename(sourceName = "output.zip") {
@@ -960,9 +1569,10 @@ function getBearerToken(source) {
   return value;
 }
 
-function makeAuthError(status, message) {
+function makeAuthError(status, message, code = "") {
   const err = new Error(message);
   err.status = status;
+  err.code = code;
   return err;
 }
 
@@ -1078,9 +1688,39 @@ async function requireAuth(req, res, next) {
     }
 
     req.user = user;
+    const policy = getUserPolicySnapshot(user);
+
+    if (policy.role !== "admin" && policy.status === "SUSPENDED") {
+      throw makeAuthError(403, "Your account is suspended. Please contact the administrator.");
+    }
+
+    const membershipBypassPaths = new Set([
+      "/api/profile",
+      "/api/membership/status",
+      "/api/membership/request",
+      "/api/membership/catalog",
+    ]);
+
+    if (policy.role !== "admin" && !policy.membership.canProcess && !membershipBypassPaths.has(req.path)) {
+      const membershipState = policy.membership.state;
+      const errorCode = membershipState === "PENDING"
+        ? "membership_pending"
+        : membershipState === "EXPIRED"
+          ? "membership_expired"
+          : "membership_required";
+      const message = membershipState === "PENDING"
+        ? "Your membership request is pending admin approval. Complete the approval flow to unlock processing."
+        : membershipState === "EXPIRED"
+          ? "Your membership has expired. Renew or choose a new membership plan to continue."
+          : "Choose an active membership plan to continue using the protected workspace.";
+      throw makeAuthError(403, message, errorCode);
+    }
+
+    req.policy = policy;
     next();
   } catch (err) {
-    res.status(err.status || 500).json({ error: err.message });
+    const membership = req?.user?.uid ? getUserPolicySnapshot(req.user).membership : null;
+    res.status(err.status || 500).json({ error: err.message, code: err.code || "", membership });
   }
 }
 
@@ -1262,6 +1902,7 @@ function hydratePersistedJob(jobId, persisted, user) {
     done: persisted.done || 0,
     total: persisted.total || 0,
     size: persisted.size || 0,
+    threads: Math.max(1, Math.round(Number(persisted.threads) || DEFAULT_THREAD_LIMIT)),
     errors: cloneArray(persisted.errors),
     columns: cloneArray(persisted.columns),
     variants: cloneArray(persisted.variants),
@@ -1339,11 +1980,14 @@ function serializeJob(jobId, jobLike) {
 
   return {
     id: jobId,
+    uid: jobLike.uid || null,
+    authType: jobLike.authType || null,
     filename: jobLike.filename || "Untitled.zip",
     outputFilename: sanitizeOutputFilename(
       jobLike.outputFilename,
       jobLike.filename || "Untitled.zip"
     ),
+    jobType: jobLike.jobType || (isCorrectionJob(jobLike) ? "correction" : "conversion"),
     status: jobLike.status || "unknown",
     mode: jobLike.mode || MODE,
     timestamp: jobLike.timestamp || 0,
@@ -1354,6 +1998,7 @@ function serializeJob(jobId, jobLike) {
     csvSize,
     zipSize,
     totalSize: csvSize + zipSize,
+    threads: Math.max(1, Math.round(Number(jobLike.threads) || DEFAULT_THREAD_LIMIT)),
     hasCsv: csvSize > 0,
     hasZip: zipSize > 0,
     deviceId: jobLike.deviceId || null,
@@ -1387,12 +2032,15 @@ async function persistJobSnapshot(jobId) {
     percent: job.percent || 0,
     done: job.done || 0,
     total: job.total || 0,
+    threads: Math.max(1, Math.round(Number(job.threads) || DEFAULT_THREAD_LIMIT)),
     size: job.size || 0,
     uploadName: job.uploadName,
     zipFiles: Array.isArray(job.zipFiles) ? job.zipFiles : [],
     allZips: Array.isArray(job.allZips) ? job.allZips : [],
     uploadExt: job.uploadExt,
     uploadSize: job.uploadSize || 0,
+    authType: job.authType || null,
+    jobType: job.jobType || (isCorrectionJob(job) ? "correction" : "conversion"),
     deviceId: job.deviceId || null,
     errors: cloneArray(job.errors),
     columns: cloneArray(job.columns),
@@ -1749,13 +2397,15 @@ async function buildUserDashboardPayload(user) {
     .sort(sortByRecent);
   const files = buildUserFileInventory(user, hydratedJobs);
   const used = files.reduce((total, file) => total + (file.size || 0), 0);
+  const policy = getUserPolicySnapshot(user);
 
   return {
     jobs: jobsList,
     files,
+    policy,
     quota: {
       used,
-      limit: USER_STORAGE_LIMIT,
+      limit: policy.storageLimit,
     },
   };
 }
@@ -2167,8 +2817,9 @@ app.get("/api/health", async (_req, res) => {
 app.post("/api/upload", requireAuth, async (req, res) => {
   const user = req.user;
   const storageUsed = await getUserStorageUsage(user);
+  const policy = getUserPolicySnapshot(user);
 
-  if (storageUsed >= USER_STORAGE_LIMIT) {
+  if (storageUsed >= policy.storageLimit) {
     return res.status(403).json({
       error: `Storage quota exceeded.`,
     });
@@ -2240,7 +2891,7 @@ app.post("/api/upload", requireAuth, async (req, res) => {
         job: serializeJob(jobId, jobs[jobId]),
         quota: {
           used: storageUsed + totalSize,
-          limit: USER_STORAGE_LIMIT,
+          limit: policy.storageLimit,
         },
       });
     } catch (uploadErr) {
@@ -2342,6 +2993,7 @@ app.post("/api/peek/:jobId", requireAuth, async (req, res) => {
 app.post("/api/convert/:jobId", requireAuth, async (req, res) => {
   const { jobId } = req.params;
   const job = await loadOwnedJob(req.user, jobId);
+  const policy = getUserPolicySnapshot(req.user);
 
   if (!job) {
     res.status(404).json({ error: "Job not found." });
@@ -2377,10 +3029,14 @@ app.post("/api/convert/:jobId", requireAuth, async (req, res) => {
     });
   }
 
+  const requestedThreads = Math.max(1, Math.round(Number(req.body.threads) || policy.threadLimit));
+  const allocatedThreads = Math.min(requestedThreads, policy.threadLimit);
+
   markJob(jobId, {
     status: "converting",
     outputPath: finalOutputPath,
     outputFilename,
+    threads: allocatedThreads,
     variants,
     spatialFilters: req.body.spatialFilters,
     distanceThreshold: req.body.distanceThreshold,
@@ -2391,12 +3047,12 @@ app.post("/api/convert/:jobId", requireAuth, async (req, res) => {
   await persistJobSnapshot(jobId);
   emitJobUpdate(jobId);
 
-  res.json({ ok: true, jobId, job: serializeJob(jobId, jobs[jobId]) });
+  res.json({ ok: true, jobId, job: serializeJob(jobId, jobs[jobId]), policy });
   void runConvert(
     jobId,
     variants,
     finalOutputPath,
-    req.body.threads,
+    allocatedThreads,
     req.body.spatialFilters,
     req.body.distanceThreshold
   );
@@ -2427,6 +3083,7 @@ function isCorrectionJob(job) {
 app.post("/api/jobs/restart/:jobId", requireAuth, async (req, res) => {
   const { jobId } = req.params;
   const job = await loadOwnedJob(req.user, jobId);
+  const policy = getUserPolicySnapshot(req.user);
 
   if (!job) {
     res.status(404).json({ error: "Job not found." });
@@ -2450,11 +3107,17 @@ app.post("/api/jobs/restart/:jobId", requireAuth, async (req, res) => {
       return;
     }
 
+    const allocatedThreads = Math.max(
+      1,
+      Math.min(policy.threadLimit, Math.round(Number(job.threads) || policy.threadLimit))
+    );
+
     markJob(jobId, {
       status: "converting",
       done: 0,
       percent: 0,
-      error: null
+      error: null,
+      threads: allocatedThreads,
     });
     await persistJobSnapshot(jobId);
     emitJobUpdate(jobId);
@@ -2466,7 +3129,7 @@ app.post("/api/jobs/restart/:jobId", requireAuth, async (req, res) => {
       jobId, 
       variants, 
       outputPath, 
-      4, 
+      allocatedThreads, 
       job.spatialFilters, 
       job.distanceThreshold
     ).catch(err => {
@@ -2591,17 +3254,19 @@ async function requireAdmin(req, res, next) {
     const profile = localProfileStore[user.uid] || {};
     const adminEmail = "soumalya9862@gmail.com".toLowerCase();
     const userEmail = String(user.email || "").toLowerCase().trim();
+    const role = normalizeAdminRoleValue(profile.role);
 
     console.log(`[ADMIN_AUTH] Attempt by: ${userEmail} (UID: ${user.uid})`);
 
     // Grant admin if email matches OR if role is already admin
-    if (userEmail === adminEmail || profile.role === "admin") {
+    if (userEmail === adminEmail || role === "admin") {
       req.user = user;
-      req.profile = profile;
+      req.profile = { ...profile, role };
       
-      if (profile.role !== "admin") {
+      if (role !== "admin") {
           console.log(`[ADMIN_AUTH] Promoting user ${userEmail} to Super Admin.`);
           profile.role = "admin";
+          profile.status = normalizeAdminStatusValue(profile.status);
           // Ensure email is stored in profile for future reference
           profile.email = userEmail;
           saveLocalProfileStore();
@@ -2623,22 +3288,544 @@ app.get("/api/admin/verify", requireAdmin, (req, res) => {
   res.json({ ok: true, role: "admin", user: req.user });
 });
 
+app.get("/api/admin/membership/overview", requireAdmin, (req, res) => {
+  res.json({ ok: true, ...buildMembershipOverview() });
+});
+
+app.put("/api/admin/membership/plans/:planId", requireAdmin, (req, res) => {
+  const planId = normalizeMembershipPlanId(req.params.planId);
+  if (!planId) {
+    return res.status(404).json({ error: "Membership plan not found." });
+  }
+
+  const currentPlan = getMembershipPlan(planId) || DEFAULT_MEMBERSHIP_CATALOG[planId];
+  const nextPlan = normalizeMembershipPlanRecord(planId, {
+    ...currentPlan,
+    ...(req.body || {}),
+  });
+  sysSettings.memberships.plans[planId] = nextPlan;
+  saveSettings();
+  res.json({ ok: true, plan: serializeMembershipPlan(nextPlan) });
+});
+
+app.put("/api/admin/membership/config", requireAdmin, (req, res) => {
+  const parsedTermDays = Number(req.body?.defaultTermDays);
+  sysSettings.memberships.config = {
+    adminWhatsappNumber: String(req.body?.adminWhatsappNumber || getMembershipConfig().adminWhatsappNumber || "")
+      .replace(/[^\d]/g, "")
+      .slice(0, 16),
+    defaultTermDays: Number.isFinite(parsedTermDays) && parsedTermDays > 0
+      ? Math.min(3650, Math.round(parsedTermDays))
+      : getMembershipConfig().defaultTermDays || DEFAULT_MEMBERSHIP_TERM_DAYS,
+  };
+  saveSettings();
+  res.json({ ok: true, config: getMembershipConfig() });
+});
+
+app.post("/api/admin/membership/requests/:requestId/approve", requireAdmin, async (req, res) => {
+  try {
+    const request = await approveMembershipRequest(req.params.requestId, req.body || {}, req.user);
+    const userRequests = listAdminRequestRecords().filter(record => record.uid === request.uid);
+    const user = buildAdminUserView(request.uid, userRequests);
+    res.json({ ok: true, request: serializeMembershipRequestForClient(request), user });
+  } catch (err) {
+    res.status(400).json({ error: err.message || "Failed to approve membership request." });
+  }
+});
+
+app.post("/api/admin/membership/requests/:requestId/decline", requireAdmin, async (req, res) => {
+  try {
+    const request = await declineMembershipRequest(req.params.requestId, req.body?.adminNote || "", req.user);
+    const userRequests = listAdminRequestRecords().filter(record => record.uid === request.uid);
+    const user = buildAdminUserView(request.uid, userRequests);
+    res.json({ ok: true, request: serializeMembershipRequestForClient(request), user });
+  } catch (err) {
+    res.status(400).json({ error: err.message || "Failed to decline membership request." });
+  }
+});
+
+app.post("/api/admin/membership/users/:uid/expire", requireAdmin, async (req, res) => {
+  try {
+    const membership = await expireMembershipForUser(req.params.uid, req.body?.adminNote || "", req.user?.uid || "");
+    const userRequests = listAdminRequestRecords().filter(record => record.uid === req.params.uid);
+    const user = buildAdminUserView(req.params.uid, userRequests);
+    res.json({ ok: true, membership, user });
+  } catch (err) {
+    res.status(400).json({ error: err.message || "Failed to expire membership." });
+  }
+});
+
+function collectAdminUserIds() {
+  const ids = new Set(Object.keys(localProfileStore));
+
+  Object.keys(localJobStore).forEach(uid => ids.add(uid));
+  Object.values(membershipRequestStore).forEach(request => {
+    if (request?.uid) {
+      ids.add(request.uid);
+    }
+  });
+
+  Object.values(jobs).forEach(job => {
+    if (job?.uid) {
+      ids.add(job.uid);
+    }
+  });
+
+  return Array.from(ids);
+}
+
+function listAdminRequestRecords() {
+  const records = [];
+  const seen = new Set();
+
+  for (const [id, job] of Object.entries(jobs)) {
+    const serialized = serializeJob(id, job);
+    serialized._isLive = true;
+    records.push(serialized);
+    seen.add(id);
+  }
+
+  for (const [uid, userJobs] of Object.entries(localJobStore)) {
+    for (const [id, job] of Object.entries(userJobs || {})) {
+      if (seen.has(id)) continue;
+      const serialized = serializeJob(id, { ...job, uid });
+      serialized._isLive = false;
+      records.push(serialized);
+    }
+  }
+
+  records.sort(sortByRecent);
+  return records;
+}
+
+function buildAdminUserView(uid, requests = []) {
+  const profile = localProfileStore[uid] || {};
+  const policy = getUserPolicySnapshot(uid);
+  const membership = policy.membership || {};
+  const activeStatuses = new Set(["queued", "uploaded", "peeked", "peeking", "converting"]);
+  const failedStatuses = new Set(["failed", "error", "interrupted", "cancelled"]);
+  const storageUsed = requests.reduce((sum, request) => sum + (Number(request.totalSize) || 0), 0);
+  const lastActivityAt = requests.reduce((latest, request) => {
+    const candidate = Number(request.updatedAt || request.timestamp || 0);
+    return candidate > latest ? candidate : latest;
+  }, Number(profile.updatedAt || profile.createdAt || 0));
+  const displayName =
+    profile.displayName ||
+    profile.fullName ||
+    [profile.firstName, profile.lastName].filter(Boolean).join(" ") ||
+    "User";
+
+  return {
+    uid,
+    displayName,
+    fullName: profile.fullName || displayName,
+    email: profile.email || "—",
+    phone: profile.phone || "",
+    background: profile.background || "",
+    purpose: profile.purpose || "",
+    createdAt: profile.createdAt || 0,
+    updatedAt: profile.updatedAt || 0,
+    lastActivityAt,
+    status: policy.status,
+    role: policy.role.toUpperCase(),
+    roleKey: policy.role,
+    subscription: policy.subscription,
+    membershipStatus: membership.state || "NONE",
+    membershipLabel: membership.label || "No active membership",
+    membershipPlanId: membership.planId || null,
+    membershipRequestId: membership.requestId || null,
+    membershipApprovalCode: membership.authCode || "",
+    membershipExpiresAt: membership.expiresAt || 0,
+    membershipRequestedAt: membership.requestedAt || 0,
+    membershipApprovedAt: membership.approvedAt || 0,
+    membershipPriceLabel: membership.priceLabel || "",
+    storageLimit: policy.storageLimit,
+    threadLimit: policy.threadLimit,
+    storageUsed,
+    requestCount: requests.length,
+    activeRequests: requests.filter(request => activeStatuses.has(String(request.status || "").toLowerCase())).length,
+    failedRequests: requests.filter(request => failedStatuses.has(String(request.status || "").toLowerCase())).length,
+    completedRequests: requests.filter(request => String(request.status || "").toLowerCase() === "done").length,
+  };
+}
+
+async function persistAdminProfileChanges(uid, updates = {}) {
+  const existing = localProfileStore[uid] || {};
+  const next = sanitizeAdminProfileUpdates(existing, updates);
+  localProfileStore[uid] = next;
+  saveLocalProfileStore();
+
+  if (FIREBASE_ADMIN_READY) {
+    try {
+      await db.ref(`profiles/${uid}`).update(next);
+    } catch (err) {
+      console.warn("Admin profile sync failed, continuing with local store:", err.message);
+    }
+  }
+
+  return next;
+}
+
+async function persistMembershipProfileState(uid, updates = {}) {
+  const existing = localProfileStore[uid] || {};
+  const next = { ...existing };
+
+  Object.entries(updates || {}).forEach(([key, value]) => {
+    if (value === undefined) {
+      return;
+    }
+    if (value === null) {
+      delete next[key];
+      return;
+    }
+    next[key] = value;
+  });
+
+  next.updatedAt = now();
+  next.createdAt = existing.createdAt || next.createdAt || now();
+
+  localProfileStore[uid] = next;
+  saveLocalProfileStore();
+
+  if (FIREBASE_ADMIN_READY) {
+    try {
+      await db.ref(`profiles/${uid}`).set(next);
+    } catch (err) {
+      console.warn("Membership profile sync failed, continuing with local store:", err.message);
+    }
+  }
+
+  return next;
+}
+
+function serializeMembershipRequestForClient(request) {
+  if (!request) return null;
+  return {
+    ...request,
+    requestedStorageLimitGb: gigabytesFromBytes(request.requestedStorageLimit),
+    finalStorageLimitGb: gigabytesFromBytes(request.finalStorageLimit),
+  };
+}
+
+function buildPublicMembershipCatalog() {
+  return Object.values(getMembershipPlans())
+    .filter(plan => plan.active !== false)
+    .map(serializeMembershipPlan)
+    .sort((a, b) => {
+      const aDiscussion = a?.discussionRequired === true ? 1 : 0;
+      const bDiscussion = b?.discussionRequired === true ? 1 : 0;
+      if (aDiscussion !== bDiscussion) return aDiscussion - bDiscussion;
+      return (Number(a?.monthlyPriceInr) || 0) - (Number(b?.monthlyPriceInr) || 0);
+    });
+}
+
+async function createMembershipRequest(user, payload = {}) {
+  const planId = normalizeMembershipPlanId(payload.planId);
+  const plan = getMembershipPlan(planId);
+  if (!plan || plan.active === false) {
+    throw new Error("Selected membership plan is not available.");
+  }
+
+  const currentMembership = getUserMembershipSnapshot(user.uid);
+  if (currentMembership.isActive) {
+    throw new Error("You already have an active membership.");
+  }
+
+  const existingProfile = await loadUserProfileRecord(user);
+  const normalizedProfile = normalizeProfilePayload({
+    firstName: payload.firstName ?? existingProfile.firstName,
+    lastName: payload.lastName ?? existingProfile.lastName,
+    fullName: payload.fullName ?? existingProfile.fullName,
+    phone: payload.phone ?? existingProfile.phone,
+    background: payload.background ?? existingProfile.background,
+    purpose: payload.purpose ?? existingProfile.purpose,
+  }, user, { ...(localProfileStore[user.uid] || {}), ...existingProfile });
+
+  const fullName = cleanProfileText(
+    payload.fullName ||
+    normalizedProfile.fullName ||
+    [normalizedProfile.firstName, normalizedProfile.lastName].filter(Boolean).join(" "),
+    160
+  );
+  const phone = cleanProfileText(payload.phone ?? normalizedProfile.phone, 40);
+  const background = cleanProfileText(payload.background ?? normalizedProfile.background, 120);
+  const purpose = cleanProfileMultiline(payload.purpose ?? normalizedProfile.purpose, 600);
+
+  if (!fullName) {
+    throw new Error("Your name is required for membership approval.");
+  }
+  if (!phone) {
+    throw new Error("Your phone number is required for membership approval.");
+  }
+
+  const existingPending = listMembershipRequestsForUser(user.uid)
+    .find(request => request.status === "PENDING");
+  const requestId = existingPending?.id || uuidv4();
+  const timestamp = now();
+  const authCode = existingPending?.authCode || generateMembershipAuthCode(user.uid, plan.id, timestamp);
+  const requestRecord = {
+    id: requestId,
+    uid: user.uid,
+    fullName,
+    email: cleanProfileText(user.email || normalizedProfile.email || "", 160).toLowerCase(),
+    phone,
+    background,
+    purpose,
+    requestedPlanId: plan.id,
+    requestedPlanLabel: plan.label,
+    requestedStorageLimit: plan.storageLimit,
+    requestedThreadLimit: plan.threadLimit,
+    discussionRequired: plan.discussionRequired === true,
+    monthlyPriceInr: plan.monthlyPriceInr,
+    priceLabel: formatMembershipPriceLabel(plan),
+    status: "PENDING",
+    authCode,
+    createdAt: existingPending?.createdAt || timestamp,
+    updatedAt: timestamp,
+    approvedAt: 0,
+    expiresAt: 0,
+    approvedByUid: "",
+    finalStorageLimit: null,
+    finalThreadLimit: null,
+    adminNote: "",
+  };
+  requestRecord.whatsappText = buildMembershipWhatsappText(requestRecord, plan);
+  requestRecord.whatsappUrl = buildMembershipWhatsappUrl(getMembershipConfig().adminWhatsappNumber, requestRecord.whatsappText);
+
+  membershipRequestStore[requestId] = requestRecord;
+  saveMembershipRequestStore();
+
+  await persistMembershipProfileState(user.uid, {
+    ...normalizedProfile,
+    displayName: normalizedProfile.fullName,
+    email: cleanProfileText(user.email || normalizedProfile.email || "", 160).toLowerCase(),
+    subscription: plan.id,
+    membershipPlan: plan.id,
+    membershipStatus: "PENDING",
+    membershipRequestId: requestId,
+    membershipRequestedAt: requestRecord.createdAt,
+    membershipApprovedAt: null,
+    membershipExpiresAt: null,
+    membershipApprovalCode: authCode,
+    membershipPriceInr: plan.monthlyPriceInr,
+    membershipPriceLabel: formatMembershipPriceLabel(plan),
+  });
+
+  return getMembershipRequestRecord(requestId);
+}
+
+async function approveMembershipRequest(requestId, approval = {}, adminUser = null) {
+  const request = getMembershipRequestRecord(requestId);
+  if (!request) {
+    throw new Error("Membership request not found.");
+  }
+  if (request.status !== "PENDING") {
+    throw new Error("Membership request is no longer pending.");
+  }
+
+  const plan = getMembershipPlan(request.requestedPlanId);
+  if (!plan) {
+    throw new Error("Membership plan configuration is missing.");
+  }
+
+  const parsedStorageLimit = Number(approval.storageLimit);
+  const parsedThreadLimit = Number(approval.threadLimit);
+  const effectiveStorageLimit = Number.isFinite(parsedStorageLimit) && parsedStorageLimit > 0
+    ? Math.round(parsedStorageLimit)
+    : plan.storageLimit;
+  const effectiveThreadLimit = Number.isFinite(parsedThreadLimit) && parsedThreadLimit > 0
+    ? Math.max(1, Math.min(32, Math.round(parsedThreadLimit)))
+    : plan.threadLimit;
+
+  if ((!effectiveStorageLimit || effectiveStorageLimit <= 0 || !effectiveThreadLimit || effectiveThreadLimit <= 0) && plan.discussionRequired) {
+    throw new Error("Enterprise approvals require storage and thread limits.");
+  }
+
+  const termDays = Math.max(1, Math.min(3650, Math.round(Number(approval.termDays) || getMembershipConfig().defaultTermDays || DEFAULT_MEMBERSHIP_TERM_DAYS)));
+  const approvedAt = now();
+  const expiresAt = approvedAt + termDays * 24 * 60 * 60 * 1000;
+  const nextRecord = {
+    ...request,
+    status: "APPROVED",
+    updatedAt: approvedAt,
+    approvedAt,
+    expiresAt,
+    approvedByUid: adminUser?.uid || "",
+    finalStorageLimit: effectiveStorageLimit,
+    finalThreadLimit: effectiveThreadLimit,
+    adminNote: cleanProfileMultiline(approval.adminNote, 500),
+  };
+  membershipRequestStore[requestId] = nextRecord;
+  saveMembershipRequestStore();
+
+  await persistMembershipProfileState(request.uid, {
+    subscription: plan.id,
+    membershipPlan: plan.id,
+    membershipStatus: "ACTIVE",
+    membershipRequestId: request.id,
+    membershipRequestedAt: request.createdAt,
+    membershipApprovedAt: approvedAt,
+    membershipExpiresAt: expiresAt,
+    membershipApprovalCode: request.authCode,
+    membershipPriceInr: request.monthlyPriceInr,
+    membershipPriceLabel: request.priceLabel,
+    storageLimit: effectiveStorageLimit,
+    threadLimit: effectiveThreadLimit,
+  });
+
+  return getMembershipRequestRecord(requestId);
+}
+
+async function declineMembershipRequest(requestId, adminNote = "", adminUser = null) {
+  const request = getMembershipRequestRecord(requestId);
+  if (!request) {
+    throw new Error("Membership request not found.");
+  }
+  if (request.status !== "PENDING") {
+    throw new Error("Membership request is no longer pending.");
+  }
+
+  const timestamp = now();
+  membershipRequestStore[requestId] = {
+    ...request,
+    status: "DECLINED",
+    updatedAt: timestamp,
+    approvedByUid: adminUser?.uid || "",
+    adminNote: cleanProfileMultiline(adminNote, 500),
+  };
+  saveMembershipRequestStore();
+
+  await persistMembershipProfileState(request.uid, {
+    membershipStatus: "DECLINED",
+    membershipRequestId: request.id,
+    membershipRequestedAt: request.createdAt,
+    membershipApprovedAt: null,
+    membershipExpiresAt: null,
+    membershipApprovalCode: request.authCode,
+    membershipPriceInr: request.monthlyPriceInr,
+    membershipPriceLabel: request.priceLabel,
+    subscription: "NONE",
+    membershipPlan: null,
+    storageLimit: null,
+    threadLimit: null,
+  });
+
+  return getMembershipRequestRecord(requestId);
+}
+
+async function expireMembershipForUser(uid, note = "", actorUid = "") {
+  const profile = localProfileStore[uid] || {};
+  const membership = getUserMembershipSnapshot(uid);
+  if (!membership.planId && membership.state !== "ACTIVE") {
+    return getUserMembershipSnapshot(uid);
+  }
+
+  await persistMembershipProfileState(uid, {
+    membershipStatus: "EXPIRED",
+    membershipExpiresAt: now(),
+    membershipPriceLabel: profile.membershipPriceLabel || membership.priceLabel || "",
+    storageLimit: null,
+    threadLimit: null,
+  });
+
+  if (membership.requestId && membershipRequestStore[membership.requestId]) {
+    membershipRequestStore[membership.requestId] = {
+      ...membershipRequestStore[membership.requestId],
+      status: "EXPIRED",
+      updatedAt: now(),
+      approvedByUid: actorUid || membershipRequestStore[membership.requestId].approvedByUid || "",
+      adminNote: cleanProfileMultiline(note, 500),
+    };
+    saveMembershipRequestStore();
+  }
+
+  return getUserMembershipSnapshot(uid);
+}
+
+function buildMembershipOverview() {
+  const requests = listMembershipRequests();
+  const adminRequests = listAdminRequestRecords();
+  const requestsByUser = new Map();
+  adminRequests.forEach(request => {
+    if (!request?.uid) return;
+    const bucket = requestsByUser.get(request.uid) || [];
+    bucket.push(request);
+    requestsByUser.set(request.uid, bucket);
+  });
+  const users = collectAdminUserIds().map(uid => buildAdminUserView(uid, requestsByUser.get(uid) || []));
+  const activeUsers = users.filter(user => user.membershipStatus === "ACTIVE");
+  const expiredUsers = users.filter(user => user.membershipStatus === "EXPIRED");
+
+  return {
+    plans: buildPublicMembershipCatalog(),
+    config: getMembershipConfig(),
+    requests: requests.map(serializeMembershipRequestForClient),
+    activeUsers,
+    expiredUsers,
+    summary: {
+      pending: requests.filter(request => request.status === "PENDING").length,
+      approved: requests.filter(request => request.status === "APPROVED").length,
+      declined: requests.filter(request => request.status === "DECLINED").length,
+      expired: expiredUsers.length,
+      active: activeUsers.length,
+      none: users.filter(user => ["NONE", "DECLINED", "CANCELLED"].includes(user.membershipStatus)).length,
+    },
+  };
+}
+
+async function loadAdminJob(jobId, { hydrate = true } = {}) {
+  const liveJob = jobs[jobId];
+  if (liveJob) {
+    return liveJob;
+  }
+
+  for (const [uid, userJobs] of Object.entries(localJobStore)) {
+    if (!userJobs?.[jobId]) continue;
+    const persisted = userJobs[jobId];
+    if (!hydrate) {
+      return { ...persisted, id: jobId, uid };
+    }
+
+    const hydrated = hydratePersistedJob(jobId, persisted, {
+      uid,
+      authType: persisted.authType || null,
+      deviceId: persisted.deviceId || null,
+    });
+    jobs[jobId] = hydrated;
+    return hydrated;
+  }
+
+  return null;
+}
+
 app.get("/api/admin/stats", requireAdmin, async (req, res) => {
   const liveJobs = Object.values(jobs);
-  const userCount = Object.keys(localProfileStore).length;
-  
-  // Flatten localJobStore for counting
-  let totalPersistedCount = 0;
-  for (const uid in localJobStore) {
-      totalPersistedCount += Object.keys(localJobStore[uid]).length;
-  }
+  const requests = listAdminRequestRecords();
+  const userIds = collectAdminUserIds();
+  const activeStatuses = new Set(["queued", "uploaded", "peeked", "peeking", "converting"]);
+  const failedStatuses = new Set(["failed", "error", "interrupted", "cancelled"]);
+
+  const users = userIds.map(uid => buildAdminUserView(uid, requests.filter(request => request.uid === uid)));
+  const userCount = users.length;
 
   res.json({
     activeUsers: new Set(liveJobs.map(j => j.uid)).size,
     totalUsers: userCount,
     queuedJobs: liveJobs.filter(j => j.status === "queued").length,
     processingJobs: liveJobs.filter(j => j.status === "converting" || j.status === "peeking").length,
-    totalRequests: totalPersistedCount,
+    totalRequests: requests.length,
+    activeRequests: requests.filter(request => activeStatuses.has(String(request.status || "").toLowerCase())).length,
+    failedRequests: requests.filter(request => failedStatuses.has(String(request.status || "").toLowerCase())).length,
+    completedRequests: requests.filter(request => String(request.status || "").toLowerCase() === "done").length,
+    suspendedUsers: users.filter(user => user.status === "SUSPENDED").length,
+    adminUsers: users.filter(user => user.roleKey === "admin").length,
+    noMembershipUsers: users.filter(user => user.subscription === "NONE").length,
+    proUsers: users.filter(user => user.subscription === "PRO").length,
+    maxUsers: users.filter(user => user.subscription === "MAX").length,
+    enterpriseUsers: users.filter(user => user.subscription === "ENTERPRISE").length,
+    pendingMembershipUsers: users.filter(user => user.membershipStatus === "PENDING").length,
+    expiredMembershipUsers: users.filter(user => user.membershipStatus === "EXPIRED").length,
+    quotaDefault: USER_STORAGE_LIMIT,
     serverLoad: `${(os.loadavg()[0] * 100 / os.cpus().length).toFixed(1)}%`,
     ramUsage: `${((os.totalmem() - os.freemem()) / (1024 ** 3)).toFixed(1)}GB`,
     ramTotal: `${(os.totalmem() / (1024 ** 3)).toFixed(1)}GB`,
@@ -2649,54 +3836,226 @@ app.get("/api/admin/stats", requireAdmin, async (req, res) => {
 });
 
 app.get("/api/admin/users", requireAdmin, (req, res) => {
-  const users = Object.entries(localProfileStore).map(([uid, p]) => ({
-    uid,
-    displayName: p.displayName || p.fullName || "User",
-    email: p.email || "—",
-    status: p.status || "ACTIVE",
-    role: p.role || "USER",
-    storageLimit: p.storageLimit || USER_STORAGE_LIMIT,
-    threadLimit: p.threadLimit || 4,
-    subscription: p.subscription || "FREE"
-  }));
+  const requests = listAdminRequestRecords();
+  const requestsByUser = new Map();
+
+  requests.forEach(request => {
+    if (!request.uid) return;
+    const bucket = requestsByUser.get(request.uid) || [];
+    bucket.push(request);
+    requestsByUser.set(request.uid, bucket);
+  });
+
+  const users = collectAdminUserIds()
+    .map(uid => buildAdminUserView(uid, requestsByUser.get(uid) || []))
+    .sort((a, b) => {
+      const activityDelta = (b.lastActivityAt || 0) - (a.lastActivityAt || 0);
+      if (activityDelta !== 0) return activityDelta;
+      return String(a.displayName || a.uid).localeCompare(String(b.displayName || b.uid));
+    });
+
   res.json(users);
 });
 
-app.post("/api/admin/users/:uid/update", requireAdmin, (req, res) => {
+app.get("/api/admin/users/:uid", requireAdmin, (req, res) => {
   const { uid } = req.params;
-  const updates = req.body;
-  if (!localProfileStore[uid]) return res.status(404).json({ error: "User not found." });
+  if (!collectAdminUserIds().includes(uid)) {
+    return res.status(404).json({ error: "User not found." });
+  }
 
-  localProfileStore[uid] = { ...localProfileStore[uid], ...updates };
-  saveLocalProfileStore();
-  res.json({ ok: true, profile: localProfileStore[uid] });
+  const requests = listAdminRequestRecords().filter(request => request.uid === uid);
+  const user = buildAdminUserView(uid, requests);
+
+  res.json({
+    ok: true,
+    user,
+    recentRequests: requests.slice(0, 12),
+  });
 });
 
+async function handleAdminUserUpdate(req, res) {
+  const { uid } = req.params;
+  if (!collectAdminUserIds().includes(uid) && !localProfileStore[uid]) {
+    return res.status(404).json({ error: "User not found." });
+  }
+
+  const profile = await persistAdminProfileChanges(uid, req.body || {});
+  const requests = listAdminRequestRecords().filter(request => request.uid === uid);
+  const user = buildAdminUserView(uid, requests);
+
+  res.json({ ok: true, profile, user });
+}
+
+app.post("/api/admin/users/:uid/update", requireAdmin, handleAdminUserUpdate);
+app.put("/api/admin/users/:uid", requireAdmin, handleAdminUserUpdate);
+
 app.get("/api/admin/requests", requireAdmin, (req, res) => {
-  const records = [];
-  
-  // Get live jobs first
-  for (const [id, j] of Object.entries(jobs)) {
-      const serialized = serializeJob(id, j);
-      serialized._isLive = true;
-      records.push(serialized);
+  const requestedLimit = Math.max(1, Math.min(Number(req.query.limit) || 200, 500));
+  const query = String(req.query.query || "").trim().toLowerCase();
+  const statusFilter = String(req.query.status || "").trim().toLowerCase();
+  const typeFilter = String(req.query.type || "").trim().toLowerCase();
+  const liveOnly = String(req.query.live || "").toLowerCase() === "true";
+
+  let records = listAdminRequestRecords();
+
+  if (statusFilter) {
+    records = records.filter(record => String(record.status || "").toLowerCase() === statusFilter);
   }
 
-  // Add persisted ones (if not already in records)
-  for (const uid in localJobStore) {
-      for (const id in localJobStore[uid]) {
-          if (!jobs[id]) {
-              const j = localJobStore[uid][id];
-              const serialized = serializeJob(id, { ...j, uid });
-              serialized._isLive = false;
-              records.push(serialized);
-          }
+  if (typeFilter) {
+    records = records.filter(record => String(record.jobType || "").toLowerCase() === typeFilter);
+  }
+
+  if (liveOnly) {
+    records = records.filter(record => Boolean(record._isLive));
+  }
+
+  if (query) {
+    records = records.filter(record => {
+      const haystack = [
+        record.id,
+        record.uid,
+        record.filename,
+        record.outputFilename,
+        record.status,
+        record.jobType,
+        record.mode,
+      ].join(" ").toLowerCase();
+      return haystack.includes(query);
+    });
+  }
+
+  res.json(records.slice(0, requestedLimit));
+});
+
+app.post("/api/admin/requests/:jobId/cancel", requireAdmin, async (req, res) => {
+  const { jobId } = req.params;
+  const job = await loadAdminJob(jobId);
+
+  if (!job) {
+    return res.status(404).json({ error: "Job not found." });
+  }
+
+  const status = String(job.status || "").toLowerCase();
+  if (["done", "failed", "error", "cancelled", "interrupted"].includes(status)) {
+    return res.status(400).json({ error: "Job is no longer active." });
+  }
+
+  const listeners = engineBus.listenerCount(`cmd:${jobId}`);
+  if (listeners === 0) {
+    if (["peeking", "converting"].includes(status)) {
+      job.status = "interrupted";
+      job.updatedAt = Date.now();
+      job.errors = Array.isArray(job.errors) ? job.errors : [];
+      job.errors.push("Admin force-cancelled an orphaned job with no active worker.");
+    } else {
+      job.status = "cancelled";
+      job.updatedAt = Date.now();
+    }
+
+    await persistJobSnapshot(jobId);
+    emitJobUpdate(jobId);
+    return res.json({ ok: true, jobId, message: "Job state updated by admin." });
+  }
+
+  engineBus.emit(`cmd:${jobId}`, "cancel");
+  res.json({ ok: true, jobId, message: "Cancellation signal sent." });
+});
+
+app.post("/api/admin/requests/:jobId/restart", requireAdmin, async (req, res) => {
+  const { jobId } = req.params;
+  const job = await loadAdminJob(jobId);
+
+  if (!job) {
+    return res.status(404).json({ error: "Job not found." });
+  }
+
+  const restartable = ["interrupted", "error", "cancelled", "done", "uploaded"].includes(job.status);
+  if (!restartable) {
+    return res.status(400).json({ error: "Job is already running or cannot be restarted." });
+  }
+
+  if (!isCorrectionJob(job)) {
+    const variants = job.variants || [];
+    const outputPath = getOutputPath(jobId, job);
+    const policy = getUserPolicySnapshot(job.uid);
+
+    if (!variants.length || !outputPath) {
+      return res.status(400).json({ error: "Missing conversion metadata (variants or output path) for restart." });
+    }
+
+    const allocatedThreads = Math.max(
+      1,
+      Math.min(policy.threadLimit, Math.round(Number(job.threads) || policy.threadLimit))
+    );
+
+    markJob(jobId, {
+      status: "converting",
+      done: 0,
+      percent: 0,
+      error: null,
+      threads: allocatedThreads,
+    });
+    await persistJobSnapshot(jobId);
+    emitJobUpdate(jobId);
+
+    res.json({ ok: true, jobId, message: "Restart initiated." });
+
+    runConvert(
+      jobId,
+      variants,
+      outputPath,
+      allocatedThreads,
+      job.spatialFilters,
+      job.distanceThreshold
+    ).catch(err => {
+      console.error(`[ADMIN_RESTART_FAILED] ${jobId}:`, err);
+      const activeJob = jobs[jobId];
+      if (activeJob) {
+        activeJob.status = "error";
+        activeJob.errors.push(`Background restart failed: ${err.message}`);
+        void persistJobSnapshot(jobId);
+        emitJobUpdate(jobId);
       }
+    });
+    return;
   }
 
-  // Sort by recent
-  records.sort((a, b) => (b.updatedAt || b.timestamp || 0) - (a.updatedAt || a.timestamp || 0));
-  res.json(records.slice(0, 100)); // Limit to 100 for perf
+  res.status(501).json({ error: "Correction restart is not yet supported from admin tools." });
+});
+
+app.delete("/api/admin/requests/:jobId", requireAdmin, async (req, res) => {
+  const { jobId } = req.params;
+  const job = await loadAdminJob(jobId);
+
+  if (!job) {
+    return res.status(404).json({ error: "Job not found." });
+  }
+
+  if (job.runId && Array.isArray(job.files) && job.files.length > 0) {
+    const userPaths = getStoragePaths(job.uid);
+    for (const fileName of job.files) {
+      deleteIfExists(path.join(userPaths.corrected, fileName));
+      deleteIfExists(path.join(userPaths.root, `run_${job.runId}`, "output", fileName));
+    }
+  }
+
+  const ownerRef = {
+    uid: job.uid,
+    authType: job.authType || null,
+    deviceId: job.deviceId || null,
+  };
+
+  if (await shouldDeleteUpload(ownerRef, job.uploadName, jobId)) {
+    getZipPaths(jobId, job).forEach(filePath => deleteIfExists(filePath));
+  }
+  deleteIfExists(getOutputPath(jobId, job));
+
+  await removePersistedJob(job);
+  delete jobs[jobId];
+  emitJobRemoved(job);
+
+  res.json({ ok: true, message: "Job files cleared by admin." });
 });
 
 app.post("/api/admin/cleanup", requireAdmin, async (req, res) => {
@@ -2899,7 +4258,8 @@ app.post("/api/cleanup", requireAuth, async (req, res) => {
 app.get("/api/profile", requireAuth, async (req, res) => {
   try {
     const profile = await loadUserProfileRecord(req.user);
-    res.json({ ok: true, profile });
+    const policy = getUserPolicySnapshot(req.user);
+    res.json({ ok: true, profile, policy });
   } catch (err) {
     console.error("Failed to load profile:", err.message);
     res.status(500).json({ error: "Failed to load your research profile." });
@@ -2909,10 +4269,53 @@ app.get("/api/profile", requireAuth, async (req, res) => {
 app.put("/api/profile", requireAuth, async (req, res) => {
   try {
     const profile = await persistUserProfileRecord(req.user, req.body || {});
-    res.json({ ok: true, profile });
+    const policy = getUserPolicySnapshot(req.user);
+    res.json({ ok: true, profile, policy });
   } catch (err) {
     console.error("Failed to save profile:", err.message);
     res.status(500).json({ error: "Failed to save your research profile." });
+  }
+});
+
+app.get("/api/membership/catalog", (req, res) => {
+  res.json({
+    ok: true,
+    plans: buildPublicMembershipCatalog(),
+    config: getMembershipConfig(),
+  });
+});
+
+app.get("/api/membership/status", requireAuth, async (req, res) => {
+  try {
+    const profile = await loadUserProfileRecord(req.user);
+    const policy = getUserPolicySnapshot(req.user);
+    const requests = listMembershipRequestsForUser(req.user.uid).map(serializeMembershipRequestForClient);
+    res.json({
+      ok: true,
+      profile,
+      policy,
+      plans: buildPublicMembershipCatalog(),
+      requests,
+      activeRequest: requests.find(request => request.status === "PENDING") || requests[0] || null,
+      config: getMembershipConfig(),
+    });
+  } catch (err) {
+    res.status(500).json({ error: err.message || "Failed to load membership status." });
+  }
+});
+
+app.post("/api/membership/request", requireAuth, async (req, res) => {
+  try {
+    const request = await createMembershipRequest(req.user, req.body || {});
+    const policy = getUserPolicySnapshot(req.user);
+    res.json({
+      ok: true,
+      request: serializeMembershipRequestForClient(request),
+      policy,
+      message: "Membership request submitted. Please send the generated WhatsApp request for admin approval.",
+    });
+  } catch (err) {
+    res.status(400).json({ error: err.message || "Failed to submit membership request." });
   }
 });
 
@@ -3698,7 +5101,7 @@ app.get("*", (req, res, next) => {
     ? req.path.slice(0, -1)
     : req.path;
 
-  const publicRoutes = new Set(["/", "/login", "/signup"]);
+  const publicRoutes = new Set(["/", "/login", "/signup", "/membership"]);
   const dashboardRoutes = new Set([
     "/dashboard",
     "/home",
@@ -3711,6 +5114,10 @@ app.get("*", (req, res, next) => {
     "/about",
     "/designer"
   ]);
+
+  if (normalizedPath === "/privacy") {
+    return res.sendFile(path.join(PWA_DIR, "privacy.html"));
+  }
 
   if (dashboardRoutes.has(normalizedPath)) {
     return res.sendFile(path.join(PWA_DIR, "dashboard.html"));

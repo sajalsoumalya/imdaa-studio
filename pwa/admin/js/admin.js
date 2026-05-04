@@ -1,34 +1,53 @@
 /**
  * IMDAA_CORE // ADMIN_CONSOLE
  * --------------------------
- * Logic for the Admin Dashboard.
+ * Functional admin operations surface for users, requests, health, and policy visibility.
  */
 
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-app.js";
-import { getAuth, onAuthStateChanged, signInWithEmailAndPassword } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-auth.js";
+import {
+  getAuth,
+  onAuthStateChanged,
+  signInWithEmailAndPassword,
+  signOut,
+} from "https://www.gstatic.com/firebasejs/10.7.1/firebase-auth.js";
 
 const firebaseConfig = window.firebaseConfig;
 if (!firebaseConfig) {
-    console.error("Firebase configuration missing!");
+  console.error("Firebase configuration missing.");
 }
 
 const CONFIG = {
-    API_BASE: window.location.hostname.includes("admin")
-        ? "https://mynetcdf.soumalya.in"
-        : window.location.origin
+  API_BASE: window.location.hostname.includes("admin")
+    ? "https://mynetcdf.soumalya.in"
+    : window.location.origin,
 };
 
 const app = initializeApp(firebaseConfig);
 const auth = getAuth(app);
 
 const THEME_META_COLORS = {
-    dark: "#09090b",
-    light: "#fffdfa"
+  dark: "#09090b",
+  light: "#fffdfa",
 };
 
-const ACTIVE_REQUEST_STATUSES = new Set(["queued", "converting", "peeking"]);
+const ACTIVE_REQUEST_STATUSES = new Set(["queued", "uploaded", "peeked", "peeking", "converting"]);
 const FAILED_REQUEST_STATUSES = new Set(["failed", "error", "interrupted", "cancelled"]);
+const RESTARTABLE_REQUEST_STATUSES = new Set(["interrupted", "error", "cancelled", "done", "uploaded"]);
+const CANCELLABLE_REQUEST_STATUSES = new Set(["queued", "uploaded", "peeked", "peeking", "converting"]);
+const ATTENTION_REQUEST_STATUSES = new Set([
+  "queued",
+  "uploaded",
+  "peeked",
+  "peeking",
+  "converting",
+  "failed",
+  "error",
+  "interrupted",
+]);
 const QUEUE_PAGE_SIZE = 10;
+const REFRESH_INTERVAL_MS = 5000;
+const DEFAULT_STORAGE_LIMIT = 10 * 1024 * 1024 * 1024;
 
 const adminApp = document.getElementById("adminApp");
 const adminAuthOverlay = document.getElementById("adminAuthOverlay");
@@ -44,22 +63,41 @@ const btnMobileNav = document.getElementById("btnMobileNav");
 const sidebarOverlay = document.querySelector(".sidebar-overlay");
 const themeColorMeta = document.getElementById("themeColorMeta");
 const userSearch = document.getElementById("userSearch");
+const userStatusFilter = document.getElementById("userStatusFilter");
+const userRoleFilter = document.getElementById("userRoleFilter");
+const requestSearch = document.getElementById("requestSearch");
+const requestStatusFilter = document.getElementById("requestStatusFilter");
+const requestTypeFilter = document.getElementById("requestTypeFilter");
+const requestLiveOnly = document.getElementById("requestLiveOnly");
 const themeProfileValue = document.getElementById("themeProfileValue");
+const adminDialogLayer = document.getElementById("adminDialogLayer");
+const adminDialogEyebrow = document.getElementById("adminDialogEyebrow");
+const adminDialogTitle = document.getElementById("adminDialogTitle");
+const adminDialogBody = document.getElementById("adminDialogBody");
+const btnCloseAdminDialog = document.getElementById("btnCloseAdminDialog");
+const queueBody = document.getElementById("queueBody");
+const requestBody = document.getElementById("requestBody");
+const userBody = document.getElementById("userBody");
+const userCardsMobile = document.getElementById("userCardsMobile");
+const membershipPlanGrid = document.getElementById("membershipPlanGrid");
+const membershipApprovalList = document.getElementById("membershipApprovalList");
+const membershipUserList = document.getElementById("membershipUserList");
+const btnEditMembershipConfig = document.getElementById("btnEditMembershipConfig");
 
 adminAuthUI.innerHTML = `
-    <div style="text-align: left; margin-top: 20px;">
-        <div style="margin-bottom: 12px;">
-            <label style="font-size:0.6rem; font-weight:800; color:var(--fg-dark); letter-spacing:1px; display:block; margin-bottom:4px;">ADMIN_EMAIL</label>
-            <input type="email" id="adminEmailInput" class="tui-input" placeholder="Enter admin email..." style="width:100%; box-sizing:border-box; padding:10px;">
-        </div>
-        <div style="margin-bottom: 20px;">
-            <label style="font-size:0.6rem; font-weight:800; color:var(--fg-dark); letter-spacing:1px; display:block; margin-bottom:4px;">ADMIN_PASSWORD</label>
-            <input type="password" id="adminPassInput" class="tui-input" placeholder="••••••••" style="width:100%; box-sizing:border-box; padding:10px;">
-        </div>
-        <button id="btnAdminLogin" class="btn btn-primary" style="width:100%;">
-            <i class="fa-solid fa-key"></i> AUTHENTICATE_SYSTEM
-        </button>
+  <div style="text-align: left; margin-top: 20px;">
+    <div style="margin-bottom: 12px;">
+      <label style="font-size:0.6rem; font-weight:800; color:var(--fg-dark); letter-spacing:1px; display:block; margin-bottom:4px;">ADMIN_EMAIL</label>
+      <input type="email" id="adminEmailInput" class="tui-input" placeholder="Enter admin email..." style="width:100%; box-sizing:border-box; padding:10px;">
     </div>
+    <div style="margin-bottom: 20px;">
+      <label style="font-size:0.6rem; font-weight:800; color:var(--fg-dark); letter-spacing:1px; display:block; margin-bottom:4px;">ADMIN_PASSWORD</label>
+      <input type="password" id="adminPassInput" class="tui-input" placeholder="••••••••" style="width:100%; box-sizing:border-box; padding:10px;">
+    </div>
+    <button id="btnAdminLogin" class="btn btn-primary" style="width:100%;">
+      <i class="fa-solid fa-key"></i> AUTHENTICATE_SYSTEM
+    </button>
+  </div>
 `;
 
 const btnAdminLogin = document.getElementById("btnAdminLogin");
@@ -68,554 +106,2033 @@ const adminPassInput = document.getElementById("adminPassInput");
 
 let currentAdmin = null;
 let currentStats = null;
+let membershipOverview = null;
 let queuePage = 1;
 let allRequests = [];
 let allUsers = [];
 let refreshHandle = null;
+let lastRefreshAt = 0;
+let dialogResolver = null;
 
 function escapeHtml(value) {
-    return String(value ?? "—").replace(/[&<>"']/g, char => ({
-        "&": "&amp;",
-        "<": "&lt;",
-        ">": "&gt;",
-        "\"": "&quot;",
-        "'": "&#39;"
-    })[char]);
+  return String(value ?? "—").replace(/[&<>"']/g, char => ({
+    "&": "&amp;",
+    "<": "&lt;",
+    ">": "&gt;",
+    "\"": "&quot;",
+    "'": "&#39;",
+  })[char]);
 }
 
-function getThemeToggleMarkup(theme) {
-    return theme === "dark"
-        ? '<i class="fa-solid fa-sun"></i> LIGHT_MODE'
-        : '<i class="fa-solid fa-moon"></i> DARK_MODE';
+function formatNumber(value) {
+  return Number.isFinite(value) ? value.toLocaleString() : "0";
 }
 
-function syncThemeProfile(theme = document.documentElement.getAttribute("data-theme") || "dark") {
-    if (themeProfileValue) {
-        themeProfileValue.textContent = theme === "dark" ? "DARK_MODE" : "LIGHT_MODE";
-    }
-}
+function formatBytes(bytes) {
+  const value = Number(bytes);
+  if (!Number.isFinite(value) || value <= 0) {
+    return "0B";
+  }
 
-function applyTheme(theme) {
-    document.documentElement.setAttribute("data-theme", theme);
-    localStorage.setItem("admin-theme", theme);
-    btnToggleTheme.innerHTML = getThemeToggleMarkup(theme);
-    syncThemeProfile(theme);
+  const units = ["B", "KB", "MB", "GB", "TB"];
+  let size = value;
+  let index = 0;
+  while (size >= 1024 && index < units.length - 1) {
+    size /= 1024;
+    index += 1;
+  }
 
-    if (themeColorMeta) {
-        themeColorMeta.setAttribute("content", THEME_META_COLORS[theme] || THEME_META_COLORS.dark);
-    }
-}
-
-btnToggleTheme.onclick = () => {
-    const currentTheme = document.documentElement.getAttribute("data-theme") || "dark";
-    const nextTheme = currentTheme === "dark" ? "light" : "dark";
-    applyTheme(nextTheme);
-};
-
-applyTheme(localStorage.getItem("admin-theme") || "dark");
-
-btnAdminLogin.onclick = async () => {
-    const email = adminEmailInput.value.trim();
-    const pass = adminPassInput.value;
-    if (!email || !pass) {
-        window.toast?.("Credentials required.", "error");
-        return;
-    }
-
-    try {
-        btnAdminLogin.disabled = true;
-        btnAdminLogin.textContent = "VERIFYING...";
-        await signInWithEmailAndPassword(auth, email, pass);
-    } catch (err) {
-        window.toast?.(`Authentication Failed: ${err.message}`, "error");
-    } finally {
-        btnAdminLogin.disabled = false;
-        btnAdminLogin.innerHTML = '<i class="fa-solid fa-key"></i> AUTHENTICATE_SYSTEM';
-    }
-};
-
-onAuthStateChanged(auth, async user => {
-    if (!user) {
-        currentAdmin = null;
-        if (refreshHandle) {
-            clearInterval(refreshHandle);
-            refreshHandle = null;
-        }
-        showAuthOverlay();
-        return;
-    }
-
-    try {
-        const verify = await fetchAdminJSON("/api/admin/verify");
-        if (!verify?.ok) {
-            throw new Error("Access Denied: You are not an authorized Super Admin.");
-        }
-
-        currentAdmin = user;
-        showAdminPanel();
-        await loadOverviewData();
-
-        if (!refreshHandle) {
-            refreshHandle = setInterval(loadOverviewData, 5000);
-        }
-    } catch (err) {
-        handleAuthError(err.message || "System Error: Failed to verify admin credentials.");
-    }
-});
-
-function showAdminPanel() {
-    adminAuthOverlay.classList.add("hidden");
-    adminApp.classList.remove("hidden");
-    document.getElementById("adminName").textContent = currentAdmin?.displayName || "SUPER_ADMIN";
-    document.getElementById("adminAvatar").src = currentAdmin?.photoURL || `https://api.dicebear.com/7.x/identicon/svg?seed=${currentAdmin?.uid || "admin"}`;
-
-    const activeNav = document.querySelector(".nav-item.active") || navItems[0];
-    if (activeNav) {
-        switchPage(activeNav.dataset.page, activeNav.dataset.title);
-    }
-}
-
-function showAuthOverlay() {
-    adminApp.classList.add("hidden");
-    adminAuthOverlay.classList.remove("hidden");
-}
-
-function handleAuthError(message) {
-    window.toast?.(message, "error");
-    auth.signOut();
-}
-
-navItems.forEach(item => {
-    item.addEventListener("click", () => {
-        switchPage(item.dataset.page, item.dataset.title || item.textContent.trim());
-    });
-});
-
-function switchPage(pageId, title) {
-    const targetPage = document.getElementById(pageId);
-    if (!targetPage) {
-        window.toast?.(`View "${title || pageId}" is not available in this build.`, "error");
-        return;
-    }
-
-    pages.forEach(page => page.classList.add("hidden"));
-    navItems.forEach(item => item.classList.remove("active"));
-
-    targetPage.classList.remove("hidden");
-    const navBtn = document.querySelector(`[data-page="${pageId}"]`);
-    if (navBtn) {
-        navBtn.classList.add("active");
-    }
-
-    currentPageTitle.textContent = title || pageId;
-
-    if (pageId === "pageUsers") {
-        loadUsers();
-    }
-    if (pageId === "pageRequests") {
-        renderRequestSummary();
-        renderRequests();
-    }
-    if (pageId === "pageSystem") {
-        loadSystemHealth();
-    }
-    if (pageId === "pageSettings") {
-        syncThemeProfile();
-    }
-}
-
-document.getElementById("btnPrevQueue").onclick = () => {
-    if (queuePage > 1) {
-        queuePage -= 1;
-        renderQueue();
-    }
-};
-
-document.getElementById("btnNextQueue").onclick = () => {
-    if (queuePage * QUEUE_PAGE_SIZE < allRequests.length) {
-        queuePage += 1;
-        renderQueue();
-    }
-};
-
-async function fetchAdminJSON(path, options = {}) {
-    const user = auth.currentUser;
-    if (!user) {
-        throw new Error("Unauthorized.");
-    }
-
-    const token = await user.getIdToken();
-    const res = await fetch(`${CONFIG.API_BASE}${path}`, {
-        ...options,
-        headers: {
-            ...(options.headers || {}),
-            Authorization: `Bearer ${token}`
-        }
-    });
-
-    if (!res.ok) {
-        let message = `Request failed with status ${res.status}.`;
-        try {
-            const errData = await res.json();
-            if (errData?.error) {
-                message = errData.error;
-            }
-        } catch (_err) {
-            // Ignore parsing errors and fall back to the generic message.
-        }
-        throw new Error(message);
-    }
-
-    return res.json();
-}
-
-async function loadOverviewData() {
-    try {
-        const [stats, requests] = await Promise.all([
-            fetchAdminJSON("/api/admin/stats"),
-            fetchAdminJSON("/api/admin/requests")
-        ]);
-
-        currentStats = stats;
-        allRequests = Array.isArray(requests) ? requests : [];
-        queuePage = Math.min(queuePage, Math.max(Math.ceil(allRequests.length / QUEUE_PAGE_SIZE), 1));
-
-        updateOverviewStats(stats);
-        renderQueue();
-        renderPendingApprovals();
-        renderRequestSummary();
-        renderRequests();
-        renderSystemHealth();
-    } catch (err) {
-        console.error("Failed to refresh admin overview.", err);
-        if (!currentStats) {
-            window.toast?.("Failed to load admin overview.", "error");
-        }
-    }
-}
-
-function updateOverviewStats(stats) {
-    document.getElementById("statActiveUsers").textContent = stats.activeUsers ?? 0;
-    document.getElementById("statTotalUsers").textContent = stats.totalUsers ?? 0;
-    document.getElementById("statQueuedRequests").textContent = stats.queuedJobs ?? 0;
-    document.getElementById("statProcessingRequests").textContent = stats.processingJobs ?? 0;
-    document.getElementById("statServerLoad").textContent = stats.serverLoad ?? "0.0%";
-    document.getElementById("statCpuCount").textContent = stats.cpuCount ?? 0;
-    document.getElementById("statRamUsage").textContent = stats.ramUsage ?? "0GB";
-    document.getElementById("statRamTotal").textContent = stats.ramTotal ?? "0GB";
-}
-
-function normalizeStatus(status) {
-    return String(status || "unknown").toLowerCase();
-}
-
-function getStatusBadgeClass(status) {
-    switch (normalizeStatus(status)) {
-        case "done":
-            return "badge-green";
-        case "converting":
-        case "processing":
-        case "peeking":
-            return "badge-blue";
-        case "queued":
-        case "uploaded":
-        case "peeked":
-            return "badge-orange";
-        case "failed":
-        case "error":
-        case "cancelled":
-        case "interrupted":
-            return "badge-red";
-        default:
-            return "badge-ghost";
-    }
-}
-
-function formatRequestDate(timestamp) {
-    if (!timestamp) {
-        return "—";
-    }
-
-    const date = new Date(timestamp);
-    if (Number.isNaN(date.getTime())) {
-        return "—";
-    }
-
-    return date.toLocaleString([], {
-        year: "numeric",
-        month: "short",
-        day: "2-digit",
-        hour: "2-digit",
-        minute: "2-digit"
-    });
-}
-
-function getRequestJobId(request) {
-    return request?.id ? request.id.slice(0, 8) : "UNKNOWN";
-}
-
-function getRequestUser(request) {
-    return request?.uid ? request.uid.slice(0, 8) : "—";
-}
-
-function getRequestType(request) {
-    return (request?.jobType || "conv").toUpperCase();
-}
-
-function getRequestPercent(request) {
-    return Math.max(0, Math.min(Number(request?.percent) || 0, 100));
-}
-
-function buildProgressMarkup(request) {
-    const percent = getRequestPercent(request);
-    return `
-        <div class="progress-cell">
-            <div class="prog-bar-bg compact-progress">
-                <div class="prog-bar-fill admin-prog ${request?._isLive ? "active" : ""}" style="width: ${percent}%"></div>
-            </div>
-            <span>${percent}%</span>
-        </div>
-    `;
-}
-
-function buildRequestRow(request, includeUpdatedColumn = false) {
-    const updatedColumn = includeUpdatedColumn
-        ? `<td>${escapeHtml(formatRequestDate(request.updatedAt || request.timestamp))}</td>`
-        : "";
-
-    return `
-        <tr>
-            <td><code>${escapeHtml(getRequestJobId(request))}</code></td>
-            <td><span class="mono-soft">${escapeHtml(getRequestUser(request))}</span></td>
-            <td><span class="badge ${request?.jobType === "correction" ? "badge-magenta" : "badge-blue"}">${escapeHtml(getRequestType(request))}</span></td>
-            <td><span class="badge ${getStatusBadgeClass(request?.status)}">${escapeHtml(String(request?.status || "unknown").toUpperCase())}</span></td>
-            <td>${buildProgressMarkup(request)}</td>
-            ${updatedColumn}
-        </tr>
-    `;
-}
-
-function renderQueue() {
-    const queueBody = document.getElementById("queueBody");
-    const pageCount = Math.max(Math.ceil(allRequests.length / QUEUE_PAGE_SIZE), 1);
-    const start = (queuePage - 1) * QUEUE_PAGE_SIZE;
-    const end = start + QUEUE_PAGE_SIZE;
-    const pageItems = allRequests.slice(start, end);
-
-    document.getElementById("queuePageInfo").textContent = `Page ${queuePage} of ${pageCount}`;
-    document.getElementById("btnPrevQueue").disabled = queuePage <= 1;
-    document.getElementById("btnNextQueue").disabled = end >= allRequests.length;
-
-    if (pageItems.length === 0) {
-        queueBody.innerHTML = "<tr><td colspan='5' class='table-empty'>No recent requests.</td></tr>";
-        return;
-    }
-
-    queueBody.innerHTML = pageItems.map(request => buildRequestRow(request)).join("");
-}
-
-function renderPendingApprovals() {
-    const list = document.getElementById("pendingApprovalsList");
-    const pending = allRequests
-        .filter(request => ["queued", "uploaded", "peeked", "peeking"].includes(normalizeStatus(request.status)))
-        .slice(0, 5);
-
-    if (pending.length === 0) {
-        list.innerHTML = '<div class="empty-state">No pending approvals.</div>';
-        return;
-    }
-
-    list.innerHTML = pending.map(request => `
-        <div class="approval-item">
-            <div>
-                <div class="approval-title">${escapeHtml(getRequestJobId(request))} / ${escapeHtml(getRequestType(request))}</div>
-                <div class="approval-meta">${escapeHtml(formatRequestDate(request.updatedAt || request.timestamp))} / USER ${escapeHtml(getRequestUser(request))}</div>
-            </div>
-            <span class="badge ${getStatusBadgeClass(request.status)}">${escapeHtml(String(request.status || "unknown").toUpperCase())}</span>
-        </div>
-    `).join("");
-}
-
-function renderRequestSummary() {
-    document.getElementById("statRequestTotal").textContent = allRequests.length;
-    document.getElementById("statRequestLive").textContent = allRequests.filter(request => Boolean(request._isLive)).length;
-    document.getElementById("statRequestActive").textContent = allRequests.filter(request => ACTIVE_REQUEST_STATUSES.has(normalizeStatus(request.status))).length;
-    document.getElementById("statRequestFailed").textContent = allRequests.filter(request => FAILED_REQUEST_STATUSES.has(normalizeStatus(request.status))).length;
-}
-
-function renderRequests() {
-    const requestBody = document.getElementById("requestBody");
-    if (!requestBody) {
-        return;
-    }
-
-    if (allRequests.length === 0) {
-        requestBody.innerHTML = "<tr><td colspan='6' class='table-empty'>No request history available.</td></tr>";
-        return;
-    }
-
-    requestBody.innerHTML = allRequests.map(request => buildRequestRow(request, true)).join("");
-}
-
-async function loadUsers() {
-    const userBody = document.getElementById("userBody");
-    userBody.innerHTML = "<tr><td colspan='6' class='table-empty'>Loading user database...</td></tr>";
-
-    try {
-        allUsers = await fetchAdminJSON("/api/admin/users");
-        renderUsers();
-    } catch (err) {
-        userBody.innerHTML = `<tr><td colspan='6' class='table-empty table-empty-error'>${escapeHtml(err.message)}</td></tr>`;
-    }
-}
-
-function getFilteredUsers() {
-    const query = userSearch?.value.trim().toLowerCase() || "";
-    if (!query) {
-        return allUsers;
-    }
-
-    return allUsers.filter(user => {
-        const haystack = [
-            user.uid,
-            user.displayName,
-            user.email,
-            user.subscription,
-            user.status
-        ].join(" ").toLowerCase();
-        return haystack.includes(query);
-    });
-}
-
-function renderUsers() {
-    const userBody = document.getElementById("userBody");
-    const filteredUsers = getFilteredUsers();
-
-    if (filteredUsers.length === 0) {
-        userBody.innerHTML = "<tr><td colspan='6' class='table-empty'>No users match the current search.</td></tr>";
-        return;
-    }
-
-    userBody.innerHTML = filteredUsers.map(user => `
-        <tr>
-            <td><code>${escapeHtml(user.uid.slice(0, 8))}...</code></td>
-            <td>
-                <div class="user-name">${escapeHtml(user.displayName || "User")}</div>
-                <div class="mono-soft user-email">${escapeHtml(user.email || "—")}</div>
-            </td>
-            <td><span class="badge ${user.status === "ACTIVE" ? "badge-green" : "badge-orange"}">${escapeHtml(user.status || "UNKNOWN")}</span></td>
-            <td>${escapeHtml(formatStorageLimit(user.storageLimit))}</td>
-            <td><span class="badge badge-blue">${escapeHtml(user.subscription || "FREE")}</span></td>
-            <td>
-                <button class="btn-icon" title="Edit" onclick="editUser('${escapeHtml(user.uid)}')"><i class="fa-solid fa-pen-to-square"></i></button>
-                <button class="btn-icon cancel" title="Suspend"><i class="fa-solid fa-ban"></i></button>
-            </td>
-        </tr>
-    `).join("");
+  const digits = size >= 10 || index === 0 ? 0 : 1;
+  return `${size.toFixed(digits)}${units[index]}`;
 }
 
 function formatStorageLimit(bytes) {
-    if (!Number.isFinite(bytes)) {
-        return "—";
-    }
-    return `${(bytes / (1024 ** 3)).toFixed(1)}GB`;
+  const value = Number(bytes);
+  if (!Number.isFinite(value) || value <= 0) {
+    return "—";
+  }
+  return `${(value / (1024 ** 3)).toFixed(1)}GB`;
 }
 
-if (userSearch) {
-    userSearch.addEventListener("input", () => {
-        if (allUsers.length > 0) {
-            renderUsers();
-        }
+function formatPlanPrice(plan = {}) {
+  if (plan?.priceLabel) return plan.priceLabel;
+  const monthlyPriceInr = Number(plan?.monthlyPriceInr);
+  if (Number.isFinite(monthlyPriceInr) && monthlyPriceInr > 0) {
+    return `Rs. ${Math.round(monthlyPriceInr)} / month`;
+  }
+  return "Discussion required";
+}
+
+function parsePercentValue(raw) {
+  const numeric = Number.parseFloat(String(raw ?? "").replace(/[^\d.]+/g, ""));
+  return Number.isFinite(numeric) ? Math.max(0, Math.min(numeric, 100)) : 0;
+}
+
+function formatRequestDate(timestamp) {
+  if (!timestamp) return "—";
+  const date = new Date(timestamp);
+  if (Number.isNaN(date.getTime())) return "—";
+  return date.toLocaleString([], {
+    year: "numeric",
+    month: "short",
+    day: "2-digit",
+    hour: "2-digit",
+    minute: "2-digit",
+  });
+}
+
+function formatRelativeTime(timestamp) {
+  if (!timestamp) return "Never";
+  const value = Number(timestamp);
+  if (!Number.isFinite(value) || value <= 0) return "Never";
+
+  const diffMs = Date.now() - value;
+  const diffMin = Math.round(diffMs / 60000);
+  if (diffMin <= 1) return "Just now";
+  if (diffMin < 60) return `${diffMin} min ago`;
+  const diffHr = Math.round(diffMin / 60);
+  if (diffHr < 24) return `${diffHr} hr ago`;
+  const diffDay = Math.round(diffHr / 24);
+  return `${diffDay} day${diffDay === 1 ? "" : "s"} ago`;
+}
+
+function normalizeStatus(status) {
+  return String(status || "unknown").toLowerCase();
+}
+
+function getStatusBadgeClass(status) {
+  switch (normalizeStatus(status)) {
+    case "done":
+      return "badge-green";
+    case "converting":
+    case "processing":
+    case "peeking":
+      return "badge-blue";
+    case "queued":
+    case "uploaded":
+    case "peeked":
+    case "review":
+    case "pending":
+      return "badge-orange";
+    case "failed":
+    case "error":
+    case "cancelled":
+    case "interrupted":
+    case "suspended":
+      return "badge-red";
+    case "admin":
+      return "badge-magenta";
+    default:
+      return "badge-ghost";
+  }
+}
+
+function getRoleBadgeClass(role) {
+  return String(role || "").toUpperCase() === "ADMIN" ? "badge-magenta" : "badge-ghost";
+}
+
+function getSubscriptionBadgeClass(subscription) {
+  const normalized = String(subscription || "").toUpperCase();
+  if (normalized === "ENTERPRISE") return "badge-magenta";
+  if (normalized === "MAX") return "badge-green";
+  if (normalized === "PRO") return "badge-blue";
+  return "badge-ghost";
+}
+
+function getMembershipStateBadgeClass(status) {
+  const normalized = String(status || "").toUpperCase();
+  if (normalized === "ACTIVE") return "badge-green";
+  if (normalized === "PENDING" || normalized === "DISCUSSION") return "badge-orange";
+  if (normalized === "EXPIRED" || normalized === "DECLINED" || normalized === "CANCELLED") return "badge-red";
+  return "badge-ghost";
+}
+
+function getRequestPercent(request) {
+  return Math.max(0, Math.min(Number(request?.percent) || 0, 100));
+}
+
+function getRequestType(request) {
+  return String(request?.jobType || "conversion").toUpperCase();
+}
+
+function getRequestJobId(request) {
+  return request?.id ? request.id.slice(0, 8) : "UNKNOWN";
+}
+
+function getRequestUser(request) {
+  return request?.uid ? request.uid.slice(0, 8) : "—";
+}
+
+function normalizeAdminRequestRecord(request = {}) {
+  if (!request || typeof request !== "object") {
+    return null;
+  }
+
+  const id = typeof request.id === "string" ? request.id.trim() : "";
+  if (!id) {
+    return null;
+  }
+
+  const status = typeof request.status === "string" && request.status.trim()
+    ? request.status.trim()
+    : Number(request.percent) >= 100
+      ? "done"
+      : request._isLive
+        ? "queued"
+        : "interrupted";
+  const jobType = typeof request.jobType === "string" && request.jobType.trim()
+    ? request.jobType.trim()
+    : "conversion";
+  const uid = typeof request.uid === "string" ? request.uid.trim() : "";
+  const percent = Math.max(0, Math.min(Number(request.percent) || 0, 100));
+
+  return {
+    ...request,
+    id,
+    uid,
+    status,
+    jobType,
+    percent,
+  };
+}
+
+function getRequestFile(request) {
+  return request?.outputFilename || request?.filename || "Untitled";
+}
+
+function canCancelRequest(request) {
+  return CANCELLABLE_REQUEST_STATUSES.has(normalizeStatus(request?.status));
+}
+
+function canRestartRequest(request) {
+  return RESTARTABLE_REQUEST_STATUSES.has(normalizeStatus(request?.status));
+}
+
+function canDeleteRequest(request) {
+  return !ACTIVE_REQUEST_STATUSES.has(normalizeStatus(request?.status));
+}
+
+function getThemeToggleMarkup(theme) {
+  return theme === "dark"
+    ? '<i class="fa-solid fa-sun"></i> LIGHT_MODE'
+    : '<i class="fa-solid fa-moon"></i> DARK_MODE';
+}
+
+function syncThemeProfile(theme = document.documentElement.getAttribute("data-theme") || "dark") {
+  if (themeProfileValue) {
+    themeProfileValue.textContent = theme === "dark" ? "DARK_MODE" : "LIGHT_MODE";
+  }
+}
+
+function applyTheme(theme) {
+  document.documentElement.setAttribute("data-theme", theme);
+  localStorage.setItem("admin-theme", theme);
+  if (btnToggleTheme) {
+    btnToggleTheme.innerHTML = getThemeToggleMarkup(theme);
+  }
+  syncThemeProfile(theme);
+
+  if (themeColorMeta) {
+    themeColorMeta.setAttribute("content", THEME_META_COLORS[theme] || THEME_META_COLORS.dark);
+  }
+}
+
+window.toast = (message, type = "info") => {
+  const wrap = document.getElementById("toastWrap");
+  if (!wrap) return;
+
+  const el = document.createElement("div");
+  el.className = `toast ${type}`;
+  el.textContent = `[ ${String(type).toUpperCase()} ] ${message}`;
+  wrap.appendChild(el);
+
+  window.setTimeout(() => {
+    el.style.opacity = "0";
+    window.setTimeout(() => el.remove(), 400);
+  }, 4000);
+};
+
+function closeDialog(result = false) {
+  if (adminDialogLayer?.classList.contains("hidden")) {
+    dialogResolver = null;
+    return;
+  }
+
+  adminDialogLayer.classList.add("hidden");
+  if (adminDialogBody) {
+    adminDialogBody.innerHTML = "";
+  }
+
+  if (typeof dialogResolver === "function") {
+    const resolve = dialogResolver;
+    dialogResolver = null;
+    resolve(Boolean(result));
+  } else {
+    dialogResolver = null;
+  }
+}
+
+function showDialog({ eyebrow = "ADMIN_PANEL", title = "DETAILS", content = "", onMount } = {}) {
+  if (!adminDialogLayer || !adminDialogBody || !adminDialogTitle || !adminDialogEyebrow) {
+    return;
+  }
+
+  if (!adminDialogLayer.classList.contains("hidden")) {
+    closeDialog(false);
+  }
+
+  adminDialogEyebrow.textContent = eyebrow;
+  adminDialogTitle.textContent = title;
+  adminDialogBody.innerHTML = content;
+  adminDialogLayer.classList.remove("hidden");
+
+  if (typeof onMount === "function") {
+    onMount(adminDialogBody);
+  }
+}
+
+function askConfirm({
+  eyebrow = "SYSTEM_ACTION",
+  title = "Confirm action",
+  message = "Are you sure?",
+  confirmLabel = "CONFIRM",
+} = {}) {
+  return new Promise(resolve => {
+    dialogResolver = resolve;
+    showDialog({
+      eyebrow,
+      title,
+      content: `
+        <div class="dialog-stack">
+          <div class="dialog-note">${escapeHtml(message)}</div>
+          <div class="dialog-actions">
+            <button type="button" id="btnDialogCancel" class="btn btn-ghost">CANCEL</button>
+            <button type="button" id="btnDialogConfirm" class="btn btn-primary">${escapeHtml(confirmLabel)}</button>
+          </div>
+        </div>
+      `,
+      onMount(root) {
+        root.querySelector("#btnDialogCancel")?.addEventListener("click", () => closeDialog(false));
+        root.querySelector("#btnDialogConfirm")?.addEventListener("click", () => closeDialog(true));
+      },
     });
+  });
 }
 
-async function loadSystemHealth() {
+async function fetchAdminJSON(path, options = {}) {
+  const user = auth.currentUser;
+  if (!user) {
+    throw new Error("Unauthorized.");
+  }
+
+  const token = await user.getIdToken();
+  const headers = {
+    ...(options.headers || {}),
+    Authorization: `Bearer ${token}`,
+  };
+
+  let body = options.body;
+  if (body && !(body instanceof FormData) && typeof body !== "string") {
+    body = JSON.stringify(body);
+    headers["Content-Type"] = "application/json";
+  }
+
+  const res = await fetch(`${CONFIG.API_BASE}${path}`, {
+    ...options,
+    headers,
+    body,
+  });
+
+  if (!res.ok) {
+    let message = `Request failed with status ${res.status}.`;
     try {
-        if (!currentStats) {
-            currentStats = await fetchAdminJSON("/api/admin/stats");
-        }
-        renderSystemHealth();
-    } catch (err) {
-        window.toast?.(err.message || "Failed to load system health.", "error");
+      const errData = await res.json();
+      if (errData?.error) {
+        message = errData.error;
+      }
+    } catch (_err) {
+      // Ignore parsing failures.
     }
+    throw new Error(message);
+  }
+
+  return res.json();
+}
+
+function getActivePageId() {
+  return document.querySelector(".admin-page:not(.hidden)")?.id || "pageOverview";
+}
+
+function updateOverviewStats(stats) {
+  document.getElementById("statActiveUsers").textContent = formatNumber(stats.activeUsers ?? 0);
+  document.getElementById("statTotalUsers").textContent = formatNumber(stats.totalUsers ?? 0);
+  document.getElementById("statQueuedRequests").textContent = formatNumber(stats.queuedJobs ?? 0);
+  document.getElementById("statProcessingRequests").textContent = formatNumber(stats.processingJobs ?? 0);
+  document.getElementById("statServerLoad").textContent = stats.serverLoad ?? "0.0%";
+  document.getElementById("statCpuCount").textContent = formatNumber(stats.cpuCount ?? 0);
+  document.getElementById("statRamUsage").textContent = stats.ramUsage ?? "0GB";
+  document.getElementById("statRamTotal").textContent = stats.ramTotal ?? "0GB";
+}
+
+function buildProgressMarkup(request) {
+  const percent = getRequestPercent(request);
+  return `
+    <div class="progress-cell">
+      <div class="prog-bar-bg compact-progress">
+        <div class="prog-bar-fill admin-prog ${request?._isLive ? "active" : ""}" style="width:${percent}%"></div>
+      </div>
+      <span>${percent}%</span>
+    </div>
+  `;
+}
+
+function getQueueRequests() {
+  const queueRequests = allRequests.filter(request => {
+    const status = normalizeStatus(request.status);
+    return ACTIVE_REQUEST_STATUSES.has(status);
+  });
+  return queueRequests.length > 0 ? queueRequests : allRequests.slice(0, 10);
+}
+
+function renderQueue() {
+  if (!queueBody) return;
+
+  const queueRequests = getQueueRequests();
+  const pageCount = Math.max(Math.ceil(queueRequests.length / QUEUE_PAGE_SIZE), 1);
+  queuePage = Math.min(queuePage, pageCount);
+
+  const start = (queuePage - 1) * QUEUE_PAGE_SIZE;
+  const end = start + QUEUE_PAGE_SIZE;
+  const pageItems = queueRequests.slice(start, end);
+
+  const queuePageInfo = document.getElementById("queuePageInfo");
+  const btnPrevQueue = document.getElementById("btnPrevQueue");
+  const btnNextQueue = document.getElementById("btnNextQueue");
+  if (queuePageInfo) queuePageInfo.textContent = `Page ${queuePage} of ${pageCount}`;
+  if (btnPrevQueue) btnPrevQueue.disabled = queuePage <= 1;
+  if (btnNextQueue) btnNextQueue.disabled = end >= queueRequests.length;
+
+  if (pageItems.length === 0) {
+    queueBody.innerHTML = "<tr><td colspan='5' class='table-empty'>No active queue entries.</td></tr>";
+    return;
+  }
+
+  queueBody.innerHTML = pageItems.map(request => `
+    <tr>
+      <td><code>${escapeHtml(getRequestJobId(request))}</code></td>
+      <td><span class="mono-soft">${escapeHtml(getRequestUser(request))}</span></td>
+      <td><span class="badge ${request?.jobType === "correction" ? "badge-magenta" : "badge-blue"}">${escapeHtml(getRequestType(request))}</span></td>
+      <td><span class="badge ${getStatusBadgeClass(request?.status)}">${escapeHtml(String(request?.status || "unknown").toUpperCase())}</span></td>
+      <td>${buildProgressMarkup(request)}</td>
+    </tr>
+  `).join("");
+}
+
+function renderAttentionQueue() {
+  const list = document.getElementById("pendingApprovalsList");
+  if (!list) return;
+
+  const requestAttentionItems = allRequests
+    .filter(request => ATTENTION_REQUEST_STATUSES.has(normalizeStatus(request.status)))
+    .slice(0, 6);
+  const membershipAttentionItems = Array.isArray(membershipOverview?.requests)
+    ? membershipOverview.requests.filter(request => String(request.status || "").toUpperCase() === "PENDING").slice(0, 4)
+    : [];
+
+  if (requestAttentionItems.length === 0 && membershipAttentionItems.length === 0) {
+    list.innerHTML = '<div class="empty-state">No items currently need admin attention.</div>';
+    return;
+  }
+
+  const membershipMarkup = membershipAttentionItems.map(request => `
+    <div class="approval-item">
+      <div>
+        <div class="approval-title">MEMBERSHIP / ${escapeHtml(request.requestedPlanId || "PLAN")} / ${escapeHtml(request.fullName || request.email || request.uid || "User")}</div>
+        <div class="approval-meta">${escapeHtml(request.authCode || "NO_CODE")} / ${escapeHtml(request.phone || "NO_PHONE")} / ${escapeHtml(formatRequestDate(request.updatedAt || request.createdAt))}</div>
+      </div>
+      <span class="badge ${getMembershipStateBadgeClass(request.status)}">${escapeHtml(String(request.status || "PENDING").toUpperCase())}</span>
+    </div>
+  `).join("");
+
+  const requestMarkup = requestAttentionItems.map(request => `
+    <div class="approval-item">
+      <div>
+        <div class="approval-title">${escapeHtml(getRequestJobId(request))} / ${escapeHtml(getRequestType(request))}</div>
+        <div class="approval-meta">${escapeHtml(formatRequestDate(request.updatedAt || request.timestamp))} / USER ${escapeHtml(getRequestUser(request))}</div>
+      </div>
+      <span class="badge ${getStatusBadgeClass(request.status)}">${escapeHtml(String(request.status || "unknown").toUpperCase())}</span>
+    </div>
+  `).join("");
+
+  list.innerHTML = `${membershipMarkup}${requestMarkup}`;
+}
+
+function renderRequestSummary() {
+  document.getElementById("statRequestTotal").textContent = formatNumber(allRequests.length);
+  document.getElementById("statRequestLive").textContent = formatNumber(allRequests.filter(request => Boolean(request._isLive)).length);
+  document.getElementById("statRequestActive").textContent = formatNumber(allRequests.filter(request => ACTIVE_REQUEST_STATUSES.has(normalizeStatus(request.status))).length);
+  document.getElementById("statRequestFailed").textContent = formatNumber(allRequests.filter(request => FAILED_REQUEST_STATUSES.has(normalizeStatus(request.status))).length);
+}
+
+function getFilteredRequests() {
+  const query = requestSearch?.value.trim().toLowerCase() || "";
+  const status = requestStatusFilter?.value || "";
+  const type = requestTypeFilter?.value || "";
+  const liveOnly = Boolean(requestLiveOnly?.checked);
+
+  return allRequests.filter(request => {
+    if (status && normalizeStatus(request.status) !== status) return false;
+    if (type && String(request.jobType || "").toLowerCase() !== type) return false;
+    if (liveOnly && !request._isLive) return false;
+
+    if (!query) return true;
+
+    const haystack = [
+      request.id,
+      request.uid,
+      request.filename,
+      request.outputFilename,
+      request.status,
+      request.jobType,
+      request.mode,
+    ].join(" ").toLowerCase();
+
+    return haystack.includes(query);
+  });
+}
+
+function buildRequestActions(request) {
+  const actions = [
+    `<button class="btn-icon" title="Inspect" data-request-action="inspect" data-job-id="${escapeHtml(request.id)}"><i class="fa-solid fa-eye"></i></button>`,
+  ];
+
+  if (canCancelRequest(request)) {
+    actions.push(`<button class="btn-icon" title="Cancel" data-request-action="cancel" data-job-id="${escapeHtml(request.id)}"><i class="fa-solid fa-ban"></i></button>`);
+  }
+
+  if (canRestartRequest(request)) {
+    actions.push(`<button class="btn-icon" title="Restart" data-request-action="restart" data-job-id="${escapeHtml(request.id)}"><i class="fa-solid fa-rotate-right"></i></button>`);
+  }
+
+  if (canDeleteRequest(request)) {
+    actions.push(`<button class="btn-icon cancel" title="Delete" data-request-action="delete" data-job-id="${escapeHtml(request.id)}"><i class="fa-solid fa-trash"></i></button>`);
+  }
+
+  return `<div class="table-actions">${actions.join("")}</div>`;
+}
+
+function renderRequests() {
+  if (!requestBody) return;
+
+  const filteredRequests = getFilteredRequests();
+  if (filteredRequests.length === 0) {
+    requestBody.innerHTML = "<tr><td colspan='8' class='table-empty'>No requests match the current filters.</td></tr>";
+    return;
+  }
+
+  requestBody.innerHTML = filteredRequests.map(request => `
+    <tr>
+      <td><code>${escapeHtml(getRequestJobId(request))}</code></td>
+      <td><span class="mono-soft">${escapeHtml(getRequestUser(request))}</span></td>
+      <td>
+        <div class="cell-stack">
+          <strong>${escapeHtml(getRequestFile(request))}</strong>
+          <div class="request-file-cell">${escapeHtml(request.filename || "No upload source")} / ${escapeHtml(String(request.mode || "unknown").toUpperCase())}</div>
+        </div>
+      </td>
+      <td><span class="badge ${request?.jobType === "correction" ? "badge-magenta" : "badge-blue"}">${escapeHtml(getRequestType(request))}</span></td>
+      <td><span class="badge ${getStatusBadgeClass(request?.status)}">${escapeHtml(String(request?.status || "unknown").toUpperCase())}</span></td>
+      <td>${buildProgressMarkup(request)}</td>
+      <td>${escapeHtml(formatRequestDate(request.updatedAt || request.timestamp))}</td>
+      <td>${buildRequestActions(request)}</td>
+    </tr>
+  `).join("");
+}
+
+async function ensureUsersLoaded(force = false) {
+  if (!force && allUsers.length > 0) {
+    return allUsers;
+  }
+  return loadUsers(force);
+}
+
+async function loadUsers(force = false) {
+  if (!force && allUsers.length > 0) {
+    renderUsers();
+    return allUsers;
+  }
+
+  if (userBody && getActivePageId() === "pageUsers") {
+    userBody.innerHTML = "<tr><td colspan='7' class='table-empty'>Loading user database...</td></tr>";
+  }
+  if (userCardsMobile && getActivePageId() === "pageUsers") {
+    userCardsMobile.innerHTML = '<div class="empty-state">Loading user database...</div>';
+  }
+
+  try {
+    allUsers = await fetchAdminJSON("/api/admin/users");
+    renderUsers();
+    renderSettingsOverview();
+    renderSystemHealth();
+    return allUsers;
+  } catch (err) {
+    if (userBody && getActivePageId() === "pageUsers") {
+      userBody.innerHTML = `<tr><td colspan='7' class='table-empty table-empty-error'>${escapeHtml(err.message)}</td></tr>`;
+      if (userCardsMobile) {
+        userCardsMobile.innerHTML = `<div class="empty-state table-empty-error">${escapeHtml(err.message)}</div>`;
+      }
+    } else {
+      window.toast(err.message || "Failed to load users.", "error");
+    }
+    throw err;
+  }
+}
+
+function getFilteredUsers() {
+  const query = userSearch?.value.trim().toLowerCase() || "";
+  const status = userStatusFilter?.value || "";
+  const role = userRoleFilter?.value || "";
+
+  return allUsers.filter(user => {
+    if (status && String(user.status || "").toUpperCase() !== status) return false;
+    if (role && String(user.role || "").toUpperCase() !== role) return false;
+
+    if (!query) return true;
+    const haystack = [
+      user.uid,
+      user.displayName,
+      user.email,
+      user.subscription,
+      user.status,
+      user.role,
+      user.background,
+    ].join(" ").toLowerCase();
+
+    return haystack.includes(query);
+  });
+}
+
+function buildUserActions(user) {
+  const nextStatus = String(user.status || "").toUpperCase() === "SUSPENDED" ? "ACTIVE" : "SUSPENDED";
+  const toggleIcon = nextStatus === "SUSPENDED" ? "fa-ban" : "fa-user-check";
+  const toggleLabel = nextStatus === "SUSPENDED" ? "Suspend" : "Activate";
+
+  return `
+    <div class="table-actions">
+      <button class="btn-icon" title="Inspect" data-user-action="inspect" data-uid="${escapeHtml(user.uid)}"><i class="fa-solid fa-eye"></i></button>
+      <button class="btn-icon" title="Edit" data-user-action="edit" data-uid="${escapeHtml(user.uid)}"><i class="fa-solid fa-pen-to-square"></i></button>
+      <button class="btn-icon ${nextStatus === "SUSPENDED" ? "cancel" : ""}" title="${toggleLabel}" data-user-action="toggle-status" data-next-status="${nextStatus}" data-uid="${escapeHtml(user.uid)}"><i class="fa-solid ${toggleIcon}"></i></button>
+    </div>
+  `;
+}
+
+function buildUserMobileActions(user) {
+  const nextStatus = String(user.status || "").toUpperCase() === "SUSPENDED" ? "ACTIVE" : "SUSPENDED";
+  const toggleLabel = nextStatus === "SUSPENDED" ? "SUSPEND_USER" : "ACTIVATE_USER";
+
+  return `
+    <button class="btn btn-ghost" type="button" data-user-action="inspect" data-uid="${escapeHtml(user.uid)}">INSPECT</button>
+    <button class="btn btn-ghost" type="button" data-user-action="edit" data-uid="${escapeHtml(user.uid)}">EDIT</button>
+    <button class="btn ${nextStatus === "SUSPENDED" ? "btn-danger-soft" : "btn-primary"}" type="button" data-user-action="toggle-status" data-next-status="${nextStatus}" data-uid="${escapeHtml(user.uid)}">${toggleLabel}</button>
+  `;
+}
+
+function buildUserMobileCard(user) {
+  const status = String(user.status || "ACTIVE").toUpperCase();
+  const subscription = String(user.subscription || "NONE").toUpperCase();
+  const role = String(user.role || "USER").toUpperCase();
+  const quotaSummary = `${formatBytes(user.storageUsed || 0)} / ${formatStorageLimit(user.storageLimit)}`;
+  const activitySummary = `ACTIVE ${formatNumber(user.activeRequests || 0)} / FAILED ${formatNumber(user.failedRequests || 0)}`;
+
+  return `
+    <details class="admin-mobile-card">
+      <summary>
+        <div class="admin-mobile-card-title">
+          <strong>${escapeHtml(user.displayName || "User")}</strong>
+          <span>${escapeHtml(user.email || "—")}</span>
+        </div>
+        <div class="stack-inline">
+          <span class="badge ${getStatusBadgeClass(status)}">${escapeHtml(status)}</span>
+          <span class="badge ${getSubscriptionBadgeClass(subscription)}">${escapeHtml(subscription)}</span>
+        </div>
+      </summary>
+      <div class="admin-mobile-card-body">
+        <div class="admin-mobile-card-grid">
+          <div class="admin-mobile-card-stat">
+            <span>USER_ID</span>
+            <strong>${escapeHtml(user.uid || "—")}</strong>
+          </div>
+          <div class="admin-mobile-card-stat">
+            <span>ACCESS</span>
+            <strong>${escapeHtml(role)} / ${escapeHtml(subscription)}</strong>
+          </div>
+          <div class="admin-mobile-card-stat">
+            <span>STATUS</span>
+            <strong>${escapeHtml(status)}</strong>
+          </div>
+          <div class="admin-mobile-card-stat">
+            <span>QUOTA</span>
+            <strong>${escapeHtml(quotaSummary)}</strong>
+          </div>
+          <div class="admin-mobile-card-stat">
+            <span>THREAD_LIMIT</span>
+            <strong>${escapeHtml(String(user.threadLimit || 4))}</strong>
+          </div>
+          <div class="admin-mobile-card-stat">
+            <span>REQUESTS</span>
+            <strong>${escapeHtml(formatNumber(user.requestCount || 0))} total</strong>
+          </div>
+          <div class="admin-mobile-card-stat">
+            <span>ACTIVITY</span>
+            <strong>${escapeHtml(activitySummary)}</strong>
+          </div>
+          <div class="admin-mobile-card-stat">
+            <span>LAST_ACTIVE</span>
+            <strong>${escapeHtml(formatRelativeTime(user.lastActivityAt))}</strong>
+          </div>
+          <div class="admin-mobile-card-stat">
+            <span>BACKGROUND</span>
+            <strong>${escapeHtml(user.background || "No background set")}</strong>
+          </div>
+        </div>
+        <div class="admin-mobile-card-footer">
+          ${buildUserMobileActions(user)}
+        </div>
+      </div>
+    </details>
+  `;
+}
+
+function renderUsers() {
+  if (!userBody) return;
+
+  const filteredUsers = getFilteredUsers();
+  if (filteredUsers.length === 0) {
+    userBody.innerHTML = "<tr><td colspan='7' class='table-empty'>No users match the current search.</td></tr>";
+    if (userCardsMobile) {
+      userCardsMobile.innerHTML = '<div class="empty-state">No users match the current search.</div>';
+    }
+    return;
+  }
+
+  userBody.innerHTML = filteredUsers.map(user => `
+    <tr>
+      <td><code>${escapeHtml(user.uid.slice(0, 8))}...</code></td>
+      <td>
+        <div class="cell-stack">
+          <div class="user-name">${escapeHtml(user.displayName || "User")}</div>
+          <div class="mono-soft user-email">${escapeHtml(user.email || "—")}</div>
+        </div>
+      </td>
+      <td>
+        <div class="stack-inline">
+          <span class="badge ${getRoleBadgeClass(user.role)}">${escapeHtml(String(user.role || "USER").toUpperCase())}</span>
+          <span class="badge ${getSubscriptionBadgeClass(user.subscription)}">${escapeHtml(String(user.subscription || "NONE").toUpperCase())}</span>
+        </div>
+      </td>
+      <td>
+        <div class="cell-stack">
+          <span class="badge ${getStatusBadgeClass(user.status)}">${escapeHtml(String(user.status || "ACTIVE").toUpperCase())}</span>
+          <div class="quota-meta">${escapeHtml(`${user.membershipStatus || "NONE"} · ${user.background || "No background set"}`)}</div>
+        </div>
+      </td>
+      <td>
+        <div class="cell-stack">
+          <strong>${escapeHtml(formatBytes(user.storageUsed || 0))} / ${escapeHtml(formatStorageLimit(user.storageLimit))}</strong>
+          <div class="quota-meta">THREADS ${escapeHtml(String(user.threadLimit || 4))}</div>
+        </div>
+      </td>
+      <td>
+        <div class="cell-stack">
+          <strong>${escapeHtml(formatNumber(user.requestCount || 0))} total</strong>
+          <div class="activity-meta">ACTIVE ${escapeHtml(formatNumber(user.activeRequests || 0))} / FAILED ${escapeHtml(formatNumber(user.failedRequests || 0))} / ${escapeHtml(formatRelativeTime(user.lastActivityAt))}</div>
+        </div>
+      </td>
+      <td>${buildUserActions(user)}</td>
+    </tr>
+  `).join("");
+
+  if (userCardsMobile) {
+    userCardsMobile.innerHTML = filteredUsers.map(buildUserMobileCard).join("");
+  }
+}
+
+function getMembershipRequestById(requestId) {
+  if (!requestId || !Array.isArray(membershipOverview?.requests)) return null;
+  return membershipOverview.requests.find(request => request.id === requestId) || null;
+}
+
+function renderMembershipAdmin() {
+  const plans = Array.isArray(membershipOverview?.plans) ? membershipOverview.plans : [];
+  const requests = Array.isArray(membershipOverview?.requests) ? membershipOverview.requests : [];
+  const summary = membershipOverview?.summary || {};
+  const activeUsers = Array.isArray(membershipOverview?.activeUsers) ? membershipOverview.activeUsers : [];
+  const expiredUsers = Array.isArray(membershipOverview?.expiredUsers) ? membershipOverview.expiredUsers : [];
+  const whatsappNumber = String(membershipOverview?.config?.adminWhatsappNumber || "").trim();
+
+  const setText = (id, value) => {
+    const el = document.getElementById(id);
+    if (el) el.textContent = value;
+  };
+
+  setText("statMembershipPending", formatNumber(summary.pending ?? 0));
+  setText("statMembershipActive", formatNumber(summary.active ?? activeUsers.length));
+  setText("statMembershipExpired", formatNumber(summary.expired ?? expiredUsers.length));
+  setText("statMembershipWhatsapp", whatsappNumber ? `+${whatsappNumber}` : "NOT_SET");
+
+  if (membershipPlanGrid) {
+    membershipPlanGrid.innerHTML = plans.length > 0
+      ? plans.map(plan => `
+        <article class="membership-plan-card">
+          <div class="membership-plan-head">
+            <div>
+              <strong>${escapeHtml(plan.label || plan.id || "Membership")}</strong>
+              <span>${escapeHtml(plan.headline || plan.description || "Plan configuration")}</span>
+            </div>
+            <div class="membership-price">${escapeHtml(formatPlanPrice(plan))}</div>
+          </div>
+          <div class="membership-meta-grid">
+            <div class="membership-meta-card">
+              <span>STORAGE</span>
+              <strong>${escapeHtml(plan.storageLimitGb ? `${plan.storageLimitGb}GB` : "Discussion")}</strong>
+            </div>
+            <div class="membership-meta-card">
+              <span>THREADS</span>
+              <strong>${escapeHtml(Number.isFinite(Number(plan.threadLimit)) && Number(plan.threadLimit) > 0 ? String(plan.threadLimit) : "Custom")}</strong>
+            </div>
+            <div class="membership-meta-card">
+              <span>STATUS</span>
+              <strong>${escapeHtml(plan.active === false ? "Hidden" : "Public")}</strong>
+            </div>
+            <div class="membership-meta-card">
+              <span>FLOW</span>
+              <strong>${escapeHtml(plan.discussionRequired ? "Discussion" : "Approval")}</strong>
+            </div>
+          </div>
+          <div class="membership-request-copy">${escapeHtml(plan.description || "No public description configured.")}</div>
+          <div class="membership-plan-actions">
+            <button class="btn btn-ghost" type="button" data-membership-action="edit-plan" data-plan-id="${escapeHtml(plan.id)}">EDIT_PLAN</button>
+          </div>
+        </article>
+      `).join("")
+      : '<div class="empty-state">No membership plans are configured yet.</div>';
+  }
+
+  const pendingRequests = requests.filter(request => String(request.status || "").toUpperCase() === "PENDING");
+  if (membershipApprovalList) {
+    membershipApprovalList.innerHTML = pendingRequests.length > 0
+      ? pendingRequests.map(request => `
+        <article class="membership-request-card">
+          <div class="membership-request-head">
+            <div>
+              <strong>${escapeHtml(request.fullName || request.email || request.uid || "User")}</strong>
+              <span>${escapeHtml(request.requestedPlanLabel || request.requestedPlanId || "Membership")} / ${escapeHtml(request.email || "—")}</span>
+            </div>
+            <span class="badge ${getMembershipStateBadgeClass(request.status)}">${escapeHtml(String(request.status || "PENDING").toUpperCase())}</span>
+          </div>
+          <div class="membership-request-copy">
+            ${escapeHtml(request.authCode || "NO_CODE")} / ${escapeHtml(request.phone || "NO_PHONE")} / ${escapeHtml(request.priceLabel || "PRICE_PENDING")}
+          </div>
+          <div class="membership-meta-grid">
+            <div class="membership-meta-card">
+              <span>STORAGE_REQUEST</span>
+              <strong>${escapeHtml(request.requestedStorageLimitGb ? `${request.requestedStorageLimitGb}GB` : "Discussion")}</strong>
+            </div>
+            <div class="membership-meta-card">
+              <span>THREAD_REQUEST</span>
+              <strong>${escapeHtml(Number.isFinite(Number(request.requestedThreadLimit)) && Number(request.requestedThreadLimit) > 0 ? String(request.requestedThreadLimit) : "Custom")}</strong>
+            </div>
+            <div class="membership-meta-card">
+              <span>BACKGROUND</span>
+              <strong>${escapeHtml(request.background || "—")}</strong>
+            </div>
+            <div class="membership-meta-card">
+              <span>SUBMITTED</span>
+              <strong>${escapeHtml(formatRequestDate(request.createdAt))}</strong>
+            </div>
+          </div>
+          <div class="membership-request-copy">${escapeHtml(request.purpose || "No research purpose provided.")}</div>
+          <div class="membership-inline-actions">
+            <button class="btn btn-primary" type="button" data-membership-action="approve-request" data-request-id="${escapeHtml(request.id)}">APPROVE</button>
+            <button class="btn btn-danger-soft" type="button" data-membership-action="decline-request" data-request-id="${escapeHtml(request.id)}">DECLINE</button>
+            ${request.whatsappUrl
+              ? `<a class="btn btn-ghost" href="${escapeHtml(request.whatsappUrl)}" target="_blank" rel="noopener">OPEN_WHATSAPP</a>`
+              : '<button class="btn btn-ghost" type="button" disabled>WHATSAPP_NOT_SET</button>'}
+          </div>
+        </article>
+      `).join("")
+      : '<div class="empty-state">No membership approvals are waiting.</div>';
+  }
+
+  const visibleUsers = [...activeUsers, ...expiredUsers]
+    .sort((a, b) => (b.membershipExpiresAt || b.lastActivityAt || 0) - (a.membershipExpiresAt || a.lastActivityAt || 0))
+    .slice(0, 18);
+  if (membershipUserList) {
+    membershipUserList.innerHTML = visibleUsers.length > 0
+      ? visibleUsers.map(user => `
+        <article class="membership-user-card">
+          <div class="membership-user-head">
+            <div>
+              <strong>${escapeHtml(user.displayName || user.email || user.uid || "User")}</strong>
+              <span>${escapeHtml(user.membershipLabel || user.subscription || "Membership")} / ${escapeHtml(user.email || "—")}</span>
+            </div>
+            <span class="badge ${getMembershipStateBadgeClass(user.membershipStatus)}">${escapeHtml(String(user.membershipStatus || "NONE").toUpperCase())}</span>
+          </div>
+          <div class="membership-meta-grid">
+            <div class="membership-meta-card">
+              <span>EXPIRES</span>
+              <strong>${escapeHtml(formatRequestDate(user.membershipExpiresAt))}</strong>
+            </div>
+            <div class="membership-meta-card">
+              <span>ALLOWANCE</span>
+              <strong>${escapeHtml(`${formatStorageLimit(user.storageLimit)} / ${user.threadLimit || 0}T`)}</strong>
+            </div>
+            <div class="membership-meta-card">
+              <span>APPROVAL_CODE</span>
+              <strong>${escapeHtml(user.membershipApprovalCode || "—")}</strong>
+            </div>
+            <div class="membership-meta-card">
+              <span>PHONE</span>
+              <strong>${escapeHtml(user.phone || "—")}</strong>
+            </div>
+          </div>
+          <div class="membership-inline-actions">
+            <button class="btn btn-ghost" type="button" data-user-action="inspect" data-uid="${escapeHtml(user.uid)}">INSPECT_USER</button>
+            ${String(user.membershipStatus || "").toUpperCase() === "ACTIVE"
+              ? `<button class="btn btn-danger-soft" type="button" data-membership-action="expire-user" data-uid="${escapeHtml(user.uid)}">EXPIRE_NOW</button>`
+              : `<button class="btn btn-ghost" type="button" data-membership-action="approve-request" data-request-id="${escapeHtml(user.membershipRequestId || "")}" ${user.membershipRequestId ? "" : "disabled"}>REVIEW_REQUEST</button>`}
+          </div>
+        </article>
+      `).join("")
+      : '<div class="empty-state">No approved membership records yet.</div>';
+  }
 }
 
 function renderSystemHealth() {
-    const stats = currentStats || {};
-    const storagePct = Math.max(0, Math.min(Number(stats.storagePct) || 0, 100));
+  const stats = currentStats || {};
+  const storagePct = Math.max(0, Math.min(Number(stats.storagePct) || 0, 100));
+  const cpuPct = parsePercentValue(stats.serverLoad);
+  const ramPct = (() => {
+    const used = Number.parseFloat(String(stats.ramUsage || "0").replace(/[^\d.]+/g, ""));
+    const total = Number.parseFloat(String(stats.ramTotal || "0").replace(/[^\d.]+/g, ""));
+    if (!Number.isFinite(used) || !Number.isFinite(total) || total <= 0) return 0;
+    return Math.max(0, Math.min((used / total) * 100, 100));
+  })();
 
-    document.getElementById("systemCpuValue").textContent = stats.serverLoad || "0.0%";
-    document.getElementById("systemRamValue").textContent = `${stats.ramUsage || "0GB"} / ${stats.ramTotal || "0GB"}`;
-    document.getElementById("systemWorkerValue").textContent = String(stats.processingJobs ?? 0);
-    document.getElementById("systemStorageValue").textContent = stats.storageUsed || "0GB";
-    document.getElementById("cpuChart").textContent = `CPU_LOAD: ${stats.serverLoad || "0.0%"} / ${stats.cpuCount || 0} CORES`;
-    document.getElementById("cleanupProgress").style.width = `${storagePct}%`;
-    document.getElementById("cleanupStatusText").textContent = `${storagePct}% of current allowance used`;
+  document.getElementById("systemCpuValue").textContent = stats.serverLoad || "0.0%";
+  document.getElementById("systemRamValue").textContent = `${stats.ramUsage || "0GB"} / ${stats.ramTotal || "0GB"}`;
+  document.getElementById("systemWorkerValue").textContent = formatNumber(stats.processingJobs ?? 0);
+  document.getElementById("systemStorageValue").textContent = stats.storageUsed || "0GB";
+
+  const cpuChart = document.getElementById("cpuChart");
+  if (cpuChart) {
+    cpuChart.innerHTML = `
+      <div class="telemetry-stack">
+        <div class="telemetry-row">
+          <div class="telemetry-label"><span>CPU_LOAD / ${escapeHtml(String(stats.cpuCount || 0))} CORES</span><strong>${escapeHtml(stats.serverLoad || "0.0%")}</strong></div>
+          <div class="telemetry-meter"><div class="telemetry-fill ${cpuPct > 75 ? "warn" : "ok"}" style="width:${cpuPct}%"></div></div>
+        </div>
+        <div class="telemetry-row">
+          <div class="telemetry-label"><span>RAM_WINDOW</span><strong>${escapeHtml(`${stats.ramUsage || "0GB"} / ${stats.ramTotal || "0GB"}`)}</strong></div>
+          <div class="telemetry-meter"><div class="telemetry-fill ${ramPct > 80 ? "warn" : "ok"}" style="width:${ramPct}%"></div></div>
+        </div>
+        <div class="telemetry-row">
+          <div class="telemetry-label"><span>STORAGE_HEADROOM</span><strong>${escapeHtml(`${stats.storageUsed || "0GB"} / ${storagePct}%`)} </strong></div>
+          <div class="telemetry-meter"><div class="telemetry-fill ${storagePct > 75 ? "warn" : "ok"}" style="width:${storagePct}%"></div></div>
+        </div>
+      </div>
+    `;
+  }
+
+  const cleanupProgress = document.getElementById("cleanupProgress");
+  if (cleanupProgress) {
+    cleanupProgress.style.width = `${storagePct}%`;
+  }
+  const cleanupStatusText = document.getElementById("cleanupStatusText");
+  if (cleanupStatusText) {
+    cleanupStatusText.textContent = `${storagePct}% of current allowance used`;
+  }
+
+  const statusMap = document.getElementById("systemRequestStatusMap");
+  if (statusMap) {
+    statusMap.innerHTML = [
+      ["ACTIVE_PIPELINE", stats.activeRequests ?? 0],
+      ["FAILED_OR_STOPPED", stats.failedRequests ?? 0],
+      ["COMPLETED_STREAM", stats.completedRequests ?? 0],
+      ["LIVE_QUEUE", stats.queuedJobs ?? 0],
+    ].map(([label, value]) => `
+      <div class="policy-row">
+        <span>${escapeHtml(label)}</span>
+        <strong>${escapeHtml(formatNumber(value))}</strong>
+      </div>
+    `).join("");
+  }
+
+  const systemRefreshValue = document.getElementById("systemRefreshValue");
+  if (systemRefreshValue) {
+    systemRefreshValue.textContent = lastRefreshAt ? formatRequestDate(lastRefreshAt) : "NEVER";
+  }
+  const systemSuspendedValue = document.getElementById("systemSuspendedValue");
+  if (systemSuspendedValue) {
+    systemSuspendedValue.textContent = formatNumber(stats.suspendedUsers ?? 0);
+  }
+  const systemAdminUsersValue = document.getElementById("systemAdminUsersValue");
+  if (systemAdminUsersValue) {
+    systemAdminUsersValue.textContent = formatNumber(stats.adminUsers ?? 0);
+  }
+  const systemSubscriptionMixValue = document.getElementById("systemSubscriptionMixValue");
+  if (systemSubscriptionMixValue) {
+    systemSubscriptionMixValue.textContent = `NONE:${formatNumber(stats.noMembershipUsers ?? 0)} / PRO:${formatNumber(stats.proUsers ?? 0)} / MAX:${formatNumber(stats.maxUsers ?? 0)} / ENT:${formatNumber(stats.enterpriseUsers ?? 0)}`;
+  }
 }
 
-if (btnRunCleanup) {
-    btnRunCleanup.addEventListener("click", async () => {
+function renderSettingsOverview() {
+  const stats = currentStats || {};
+  const quotaDefault = Number(stats.quotaDefault) || DEFAULT_STORAGE_LIMIT;
+  const overrideCount = allUsers.filter(user => Number(user.storageLimit || 0) !== quotaDefault).length;
+  const threadValues = allUsers.map(user => Number(user.threadLimit || 0)).filter(Number.isFinite);
+  const uniqueThreadValues = Array.from(new Set(threadValues));
+  const threadBaseline = uniqueThreadValues.length === 1 && uniqueThreadValues[0] > 0
+    ? String(uniqueThreadValues[0])
+    : "MIXED (DEFAULT 4)";
+
+  const setText = (id, value) => {
+    const el = document.getElementById(id);
+    if (el) el.textContent = value;
+  };
+
+  setText("policyRoleGateValue", "ADMIN_ROLE_OR_PRIMARY_EMAIL");
+  setText("policySuspensionValue", "ACTIVE_ON_API");
+  setText("policyAdminUsersValue", formatNumber(stats.adminUsers ?? allUsers.filter(user => String(user.role || "").toUpperCase() === "ADMIN").length));
+  setText("policySuspendedUsersValue", formatNumber(stats.suspendedUsers ?? allUsers.filter(user => String(user.status || "").toUpperCase() === "SUSPENDED").length));
+  setText("policyQuotaDefaultValue", formatStorageLimit(quotaDefault));
+  setText("policyQuotaOverridesValue", formatNumber(overrideCount));
+  setText("policyThreadBaselineValue", threadBaseline);
+  setText("policySubscriptionMixValue", `NONE:${formatNumber(stats.noMembershipUsers ?? allUsers.filter(user => String(user.subscription || "").toUpperCase() === "NONE").length)} / PRO:${formatNumber(stats.proUsers ?? allUsers.filter(user => String(user.subscription || "").toUpperCase() === "PRO").length)} / MAX:${formatNumber(stats.maxUsers ?? allUsers.filter(user => String(user.subscription || "").toUpperCase() === "MAX").length)} / ENT:${formatNumber(stats.enterpriseUsers ?? allUsers.filter(user => String(user.subscription || "").toUpperCase() === "ENTERPRISE").length)}`);
+  setText("policyRefreshValue", `EVERY_${Math.round(REFRESH_INTERVAL_MS / 1000)}_SECONDS`);
+  setText("policyRequestActionsValue", "VIEW / CANCEL / RESTART / DELETE");
+  setText("policyCleanupValue", "MANUAL_PURGE_AVAILABLE");
+  syncThemeProfile();
+}
+
+async function refreshAdminDataBundle() {
+  await Promise.all([loadOverviewData(), loadUsers(true)]);
+}
+
+async function openMembershipPlanEditor(planId) {
+  const plan = Array.isArray(membershipOverview?.plans)
+    ? membershipOverview.plans.find(entry => entry.id === planId)
+    : null;
+  if (!plan) {
+    window.toast("Membership plan not found.", "error");
+    return;
+  }
+
+  showDialog({
+    eyebrow: "MEMBERSHIP_PLAN_EDITOR",
+    title: `Edit ${plan.label || plan.id}`,
+    content: `
+      <form id="membershipPlanForm" class="dialog-form">
+        <div class="dialog-grid">
+          <div class="dialog-field">
+            <label for="planLabelInput">LABEL</label>
+            <input id="planLabelInput" class="tui-input" type="text" value="${escapeHtml(plan.label || "")}">
+          </div>
+          <div class="dialog-field">
+            <label for="planHeadlineInput">HEADLINE</label>
+            <input id="planHeadlineInput" class="tui-input" type="text" value="${escapeHtml(plan.headline || "")}">
+          </div>
+          <div class="dialog-field">
+            <label for="planPriceInput">PRICE_LABEL</label>
+            <input id="planPriceInput" class="tui-input" type="text" value="${escapeHtml(plan.priceLabel || "")}">
+          </div>
+          <div class="dialog-field">
+            <label for="planMonthlyPriceInput">PRICE_INR</label>
+            <input id="planMonthlyPriceInput" class="tui-input" type="number" min="0" step="100" value="${escapeHtml(String(plan.monthlyPriceInr ?? ""))}">
+          </div>
+          <div class="dialog-field">
+            <label for="planStorageInput">STORAGE_GB</label>
+            <input id="planStorageInput" class="tui-input" type="number" min="0" step="1" value="${escapeHtml(String(plan.storageLimitGb ?? ""))}">
+          </div>
+          <div class="dialog-field">
+            <label for="planThreadInput">THREAD_LIMIT</label>
+            <input id="planThreadInput" class="tui-input" type="number" min="0" max="32" step="1" value="${escapeHtml(String(plan.threadLimit ?? ""))}">
+          </div>
+          <div class="dialog-field">
+            <label for="planActiveInput">PUBLIC_STATUS</label>
+            <select id="planActiveInput" class="tui-input">
+              <option value="true" ${plan.active === false ? "" : "selected"}>VISIBLE</option>
+              <option value="false" ${plan.active === false ? "selected" : ""}>HIDDEN</option>
+            </select>
+          </div>
+          <div class="dialog-field">
+            <label for="planDiscussionInput">APPROVAL_FLOW</label>
+            <select id="planDiscussionInput" class="tui-input">
+              <option value="false" ${plan.discussionRequired ? "" : "selected"}>STANDARD_APPROVAL</option>
+              <option value="true" ${plan.discussionRequired ? "selected" : ""}>DISCUSSION_REQUIRED</option>
+            </select>
+          </div>
+          <div class="dialog-field dialog-wide">
+            <label for="planDescriptionInput">DESCRIPTION</label>
+            <textarea id="planDescriptionInput" class="tui-input" rows="5">${escapeHtml(plan.description || "")}</textarea>
+          </div>
+        </div>
+        <div class="dialog-actions">
+          <button type="button" id="btnMembershipPlanCancel" class="btn btn-ghost">CANCEL</button>
+          <button type="submit" id="btnMembershipPlanSave" class="btn btn-primary">SAVE_PLAN</button>
+        </div>
+      </form>
+    `,
+    onMount(root) {
+      root.querySelector("#btnMembershipPlanCancel")?.addEventListener("click", () => closeDialog(false));
+      root.querySelector("#membershipPlanForm")?.addEventListener("submit", async event => {
+        event.preventDefault();
+        const saveButton = root.querySelector("#btnMembershipPlanSave");
         try {
-            btnRunCleanup.disabled = true;
-            btnRunCleanup.textContent = "PURGING...";
-            const result = await fetchAdminJSON("/api/admin/cleanup", { method: "POST" });
-            window.toast?.(result.message || "Cleanup finished.", "success");
-            currentStats = null;
-            await loadOverviewData();
+          setActionBusy(saveButton, true);
+          const storageGb = Number(root.querySelector("#planStorageInput")?.value || 0);
+          const threadLimit = Number(root.querySelector("#planThreadInput")?.value || 0);
+          const monthlyPriceInr = Number(root.querySelector("#planMonthlyPriceInput")?.value || 0);
+          await fetchAdminJSON(`/api/admin/membership/plans/${encodeURIComponent(plan.id)}`, {
+            method: "PUT",
+            body: {
+              label: root.querySelector("#planLabelInput")?.value.trim() || plan.label,
+              headline: root.querySelector("#planHeadlineInput")?.value.trim() || "",
+              description: root.querySelector("#planDescriptionInput")?.value.trim() || "",
+              priceLabel: root.querySelector("#planPriceInput")?.value.trim() || "",
+              monthlyPriceInr: monthlyPriceInr > 0 ? monthlyPriceInr : null,
+              storageLimit: storageGb > 0 ? Math.round(storageGb * (1024 ** 3)) : null,
+              threadLimit: threadLimit > 0 ? threadLimit : null,
+              active: root.querySelector("#planActiveInput")?.value !== "false",
+              discussionRequired: root.querySelector("#planDiscussionInput")?.value === "true",
+            },
+          });
+          closeDialog(false);
+          window.toast("Membership plan updated.", "success");
+          await loadOverviewData();
         } catch (err) {
-            window.toast?.(err.message || "Cleanup failed.", "error");
+          window.toast(err.message || "Failed to update membership plan.", "error");
         } finally {
-            btnRunCleanup.disabled = false;
-            btnRunCleanup.textContent = "TRIGGER_MANUAL_PURGE";
+          setActionBusy(saveButton, false);
         }
+      });
+    },
+  });
+}
+
+async function openMembershipConfigEditor() {
+  const config = membershipOverview?.config || {};
+  showDialog({
+    eyebrow: "MEMBERSHIP_GATEWAY",
+    title: "Edit membership approval gateway",
+    content: `
+      <form id="membershipConfigForm" class="dialog-form">
+        <div class="dialog-grid">
+          <div class="dialog-field">
+            <label for="membershipWhatsappInput">ADMIN_WHATSAPP_NUMBER</label>
+            <input id="membershipWhatsappInput" class="tui-input" type="text" value="${escapeHtml(String(config.adminWhatsappNumber || ""))}" placeholder="9198XXXXXXXX">
+          </div>
+          <div class="dialog-field">
+            <label for="membershipTermInput">DEFAULT_TERM_DAYS</label>
+            <input id="membershipTermInput" class="tui-input" type="number" min="1" max="3650" step="1" value="${escapeHtml(String(config.defaultTermDays || 30))}">
+          </div>
+        </div>
+        <div class="dialog-note">The WhatsApp number is used to generate the public approval message link. Default term days control how long approved memberships stay active before they expire automatically.</div>
+        <div class="dialog-actions">
+          <button type="button" id="btnMembershipConfigCancel" class="btn btn-ghost">CANCEL</button>
+          <button type="submit" id="btnMembershipConfigSave" class="btn btn-primary">SAVE_GATEWAY</button>
+        </div>
+      </form>
+    `,
+    onMount(root) {
+      root.querySelector("#btnMembershipConfigCancel")?.addEventListener("click", () => closeDialog(false));
+      root.querySelector("#membershipConfigForm")?.addEventListener("submit", async event => {
+        event.preventDefault();
+        const saveButton = root.querySelector("#btnMembershipConfigSave");
+        try {
+          setActionBusy(saveButton, true);
+          await fetchAdminJSON("/api/admin/membership/config", {
+            method: "PUT",
+            body: {
+              adminWhatsappNumber: root.querySelector("#membershipWhatsappInput")?.value.trim() || "",
+              defaultTermDays: Number(root.querySelector("#membershipTermInput")?.value || 30),
+            },
+          });
+          closeDialog(false);
+          window.toast("Membership gateway updated.", "success");
+          await loadOverviewData();
+        } catch (err) {
+          window.toast(err.message || "Failed to update membership gateway.", "error");
+        } finally {
+          setActionBusy(saveButton, false);
+        }
+      });
+    },
+  });
+}
+
+async function openMembershipApprovalDialog(requestId) {
+  const request = getMembershipRequestById(requestId);
+  if (!request) {
+    window.toast("Membership request not found.", "error");
+    return;
+  }
+
+  const defaultStorageGb = Number(request.requestedStorageLimitGb || 0);
+  const defaultThreads = Number(request.requestedThreadLimit || 0);
+  const defaultTermDays = Number(membershipOverview?.config?.defaultTermDays || 30);
+
+  showDialog({
+    eyebrow: "MEMBERSHIP_APPROVAL",
+    title: `Approve ${request.requestedPlanLabel || request.requestedPlanId || "Membership"}`,
+    content: `
+      <form id="membershipApproveForm" class="dialog-form">
+        <div class="dialog-note">
+          ${escapeHtml(request.fullName || request.email || request.uid || "User")} / ${escapeHtml(request.authCode || "NO_CODE")} / ${escapeHtml(request.phone || "NO_PHONE")}
+        </div>
+        <div class="dialog-grid">
+          <div class="dialog-field">
+            <label for="approveStorageInput">STORAGE_GB</label>
+            <input id="approveStorageInput" class="tui-input" type="number" min="0" step="1" value="${escapeHtml(String(defaultStorageGb || ""))}">
+          </div>
+          <div class="dialog-field">
+            <label for="approveThreadInput">THREAD_LIMIT</label>
+            <input id="approveThreadInput" class="tui-input" type="number" min="0" max="32" step="1" value="${escapeHtml(String(defaultThreads || ""))}">
+          </div>
+          <div class="dialog-field">
+            <label for="approveTermInput">TERM_DAYS</label>
+            <input id="approveTermInput" class="tui-input" type="number" min="1" max="3650" step="1" value="${escapeHtml(String(defaultTermDays))}">
+          </div>
+          <div class="dialog-field dialog-wide">
+            <label for="approveMembershipNote">ADMIN_NOTE</label>
+            <textarea id="approveMembershipNote" class="tui-input" rows="4" placeholder="Optional approval note..."></textarea>
+          </div>
+        </div>
+        <div class="dialog-actions">
+          <button type="button" id="btnApproveMembershipCancel" class="btn btn-ghost">CANCEL</button>
+          <button type="submit" id="btnApproveMembershipSave" class="btn btn-primary">APPROVE_MEMBERSHIP</button>
+        </div>
+      </form>
+    `,
+    onMount(root) {
+      root.querySelector("#btnApproveMembershipCancel")?.addEventListener("click", () => closeDialog(false));
+      root.querySelector("#membershipApproveForm")?.addEventListener("submit", async event => {
+        event.preventDefault();
+        const saveButton = root.querySelector("#btnApproveMembershipSave");
+        try {
+          setActionBusy(saveButton, true);
+          const storageGb = Number(root.querySelector("#approveStorageInput")?.value || 0);
+          const threadLimit = Number(root.querySelector("#approveThreadInput")?.value || 0);
+          await fetchAdminJSON(`/api/admin/membership/requests/${encodeURIComponent(request.id)}/approve`, {
+            method: "POST",
+            body: {
+              storageLimit: storageGb > 0 ? Math.round(storageGb * (1024 ** 3)) : null,
+              threadLimit: threadLimit > 0 ? threadLimit : null,
+              termDays: Number(root.querySelector("#approveTermInput")?.value || defaultTermDays),
+              adminNote: root.querySelector("#approveMembershipNote")?.value.trim() || "",
+            },
+          });
+          closeDialog(false);
+          window.toast("Membership approved.", "success");
+          await refreshAdminDataBundle();
+        } catch (err) {
+          window.toast(err.message || "Failed to approve membership.", "error");
+        } finally {
+          setActionBusy(saveButton, false);
+        }
+      });
+    },
+  });
+}
+
+async function declineMembershipRequestAction(requestId, button = null) {
+  const request = getMembershipRequestById(requestId);
+  if (!request) {
+    window.toast("Membership request not found.", "error");
+    return;
+  }
+
+  const confirmed = await askConfirm({
+    eyebrow: "MEMBERSHIP_DECLINE",
+    title: `DECLINE / ${request.requestedPlanId || "PLAN"}`,
+    message: `Decline the membership request for ${request.fullName || request.email || request.uid}?`,
+    confirmLabel: "DECLINE_REQUEST",
+  });
+
+  if (!confirmed) return;
+
+  try {
+    setActionBusy(button, true);
+    await fetchAdminJSON(`/api/admin/membership/requests/${encodeURIComponent(request.id)}/decline`, {
+      method: "POST",
+      body: { adminNote: "Declined from admin console." },
     });
+    window.toast("Membership request declined.", "success");
+    await refreshAdminDataBundle();
+  } catch (err) {
+    window.toast(err.message || "Failed to decline membership request.", "error");
+  } finally {
+    setActionBusy(button, false);
+  }
 }
 
-window.editUser = uid => {
-    window.toast?.(`User editor for ${uid.slice(0, 8)} is not wired yet.`, "info");
-};
+async function expireMembershipAction(uid, button = null) {
+  const user = allUsers.find(entry => entry.uid === uid);
+  const confirmed = await askConfirm({
+    eyebrow: "MEMBERSHIP_EXPIRY",
+    title: `EXPIRE / ${(user?.displayName || uid || "USER").slice(0, 24)}`,
+    message: "This will immediately stop protected processing access for this user until renewal.",
+    confirmLabel: "EXPIRE_NOW",
+  });
 
-btnExitAdmin.onclick = () => {
-    window.location.href = "../";
-};
+  if (!confirmed) return;
 
-btnAdminBack.onclick = () => {
-    window.location.href = "../";
-};
-
-function toggleMobileSidebar(show) {
-    document.body.classList.toggle("sidebar-active", show);
+  try {
+    setActionBusy(button, true);
+    await fetchAdminJSON(`/api/admin/membership/users/${encodeURIComponent(uid)}/expire`, {
+      method: "POST",
+      body: { adminNote: "Expired from admin console." },
+    });
+    window.toast("Membership expired.", "success");
+    await refreshAdminDataBundle();
+  } catch (err) {
+    window.toast(err.message || "Failed to expire membership.", "error");
+  } finally {
+    setActionBusy(button, false);
+  }
 }
 
-btnMobileNav.onclick = () => toggleMobileSidebar(true);
-sidebarOverlay.onclick = () => toggleMobileSidebar(false);
+async function loadOverviewData() {
+  try {
+    const [stats, requests, membership] = await Promise.all([
+      fetchAdminJSON("/api/admin/stats"),
+      fetchAdminJSON("/api/admin/requests?limit=200"),
+      fetchAdminJSON("/api/admin/membership/overview"),
+    ]);
+
+    currentStats = stats;
+    membershipOverview = membership;
+    allRequests = (Array.isArray(requests) ? requests : [])
+      .map(normalizeAdminRequestRecord)
+      .filter(Boolean);
+    lastRefreshAt = Date.now();
+    queuePage = Math.min(queuePage, Math.max(Math.ceil(getQueueRequests().length / QUEUE_PAGE_SIZE), 1));
+
+    updateOverviewStats(stats);
+    renderQueue();
+    renderAttentionQueue();
+    renderRequestSummary();
+    renderRequests();
+    renderSystemHealth();
+    renderSettingsOverview();
+    renderMembershipAdmin();
+  } catch (err) {
+    console.error("Failed to refresh admin overview.", err);
+    if (!currentStats) {
+      window.toast("Failed to load admin overview.", "error");
+    }
+  }
+}
+
+function setActionBusy(button, busy = true) {
+  if (!button) return;
+  if (busy) {
+    button.dataset.originalHtml = button.innerHTML;
+    button.disabled = true;
+    button.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i>';
+  } else {
+    button.disabled = false;
+    if (button.dataset.originalHtml) {
+      button.innerHTML = button.dataset.originalHtml;
+    }
+  }
+}
+
+function findRequest(jobId) {
+  return allRequests.find(request => request.id === jobId) || null;
+}
+
+async function openRequestDetails(jobId) {
+  const request = findRequest(jobId);
+  if (!request) {
+    window.toast("Request record no longer exists in the current admin cache.", "error");
+    return;
+  }
+
+  showDialog({
+    eyebrow: "REQUEST_AUDIT",
+    title: `${getRequestJobId(request)} / ${getRequestType(request)}`,
+    content: `
+      <div class="dialog-stack">
+        <div class="dialog-stat-grid">
+          <div class="dialog-stat"><span>STATUS</span><strong>${escapeHtml(String(request.status || "unknown").toUpperCase())}</strong></div>
+          <div class="dialog-stat"><span>PROGRESS</span><strong>${escapeHtml(String(getRequestPercent(request)))}%</strong></div>
+          <div class="dialog-stat"><span>LIVE_STREAM</span><strong>${request._isLive ? "YES" : "NO"}</strong></div>
+          <div class="dialog-stat"><span>UPDATED</span><strong>${escapeHtml(formatRelativeTime(request.updatedAt || request.timestamp))}</strong></div>
+        </div>
+        <div class="dialog-grid">
+          <div class="dialog-stack">
+            <div class="dialog-section-title">REQUEST_META</div>
+            <div class="detail-list">
+              <div class="detail-row"><span>JOB_ID</span><strong>${escapeHtml(request.id)}</strong></div>
+              <div class="detail-row"><span>USER_UID</span><strong>${escapeHtml(request.uid || "—")}</strong></div>
+              <div class="detail-row"><span>SOURCE_FILE</span><strong>${escapeHtml(request.filename || "—")}</strong></div>
+              <div class="detail-row"><span>OUTPUT_FILE</span><strong>${escapeHtml(request.outputFilename || "—")}</strong></div>
+              <div class="detail-row"><span>MODE</span><strong>${escapeHtml(String(request.mode || "unknown").toUpperCase())}</strong></div>
+              <div class="detail-row"><span>UPDATED_AT</span><strong>${escapeHtml(formatRequestDate(request.updatedAt || request.timestamp))}</strong></div>
+            </div>
+          </div>
+          <div class="dialog-stack">
+            <div class="dialog-section-title">PIPELINE_STATE</div>
+            <div class="detail-list">
+              <div class="detail-row"><span>DONE / TOTAL</span><strong>${escapeHtml(String(request.done || 0))} / ${escapeHtml(String(request.total || 0))}</strong></div>
+              <div class="detail-row"><span>CSV_SIZE</span><strong>${escapeHtml(formatBytes(request.csvSize || 0))}</strong></div>
+              <div class="detail-row"><span>ZIP_SIZE</span><strong>${escapeHtml(formatBytes(request.zipSize || 0))}</strong></div>
+              <div class="detail-row"><span>FILES_PRODUCED</span><strong>${escapeHtml(String((request.files || []).length || 0))}</strong></div>
+              <div class="detail-row"><span>ERROR_COUNT</span><strong>${escapeHtml(String((request.errors || []).length || 0))}</strong></div>
+              <div class="detail-row"><span>VARIANT_COUNT</span><strong>${escapeHtml(String((request.variants || []).length || 0))}</strong></div>
+            </div>
+          </div>
+          <div class="dialog-stack dialog-wide">
+            <div class="dialog-section-title">ERROR_LOG</div>
+            ${(request.errors || []).length > 0
+              ? `<div class="detail-code">${escapeHtml((request.errors || []).join("\n"))}</div>`
+              : '<div class="dialog-empty">No captured errors for this request.</div>'}
+          </div>
+          <div class="dialog-stack dialog-wide">
+            <div class="dialog-section-title">OUTPUT_FILE_LIST</div>
+            ${(request.files || []).length > 0
+              ? `<div class="detail-code">${escapeHtml((request.files || []).join("\n"))}</div>`
+              : '<div class="dialog-empty">No generated file list stored.</div>'}
+          </div>
+          <div class="dialog-actions dialog-wide">
+            ${canCancelRequest(request) ? '<button type="button" id="btnDialogRequestCancel" class="btn btn-ghost">CANCEL_REQUEST</button>' : ""}
+            ${canRestartRequest(request) ? '<button type="button" id="btnDialogRequestRestart" class="btn btn-ghost">RESTART_REQUEST</button>' : ""}
+            ${canDeleteRequest(request) ? '<button type="button" id="btnDialogRequestDelete" class="btn btn-primary">DELETE_REQUEST</button>' : ""}
+          </div>
+        </div>
+      </div>
+    `,
+    onMount(root) {
+      root.querySelector("#btnDialogRequestCancel")?.addEventListener("click", async () => {
+        closeDialog(false);
+        await handleRequestOperation("cancel", jobId);
+      });
+      root.querySelector("#btnDialogRequestRestart")?.addEventListener("click", async () => {
+        closeDialog(false);
+        await handleRequestOperation("restart", jobId);
+      });
+      root.querySelector("#btnDialogRequestDelete")?.addEventListener("click", async () => {
+        closeDialog(false);
+        await handleRequestOperation("delete", jobId);
+      });
+    },
+  });
+}
+
+async function handleRequestOperation(action, jobId, button = null) {
+  const request = findRequest(jobId);
+  const labels = {
+    cancel: "CANCEL_REQUEST",
+    restart: "RESTART_REQUEST",
+    delete: "DELETE_REQUEST",
+  };
+  const verbs = {
+    cancel: "cancel",
+    restart: "restart",
+    delete: "delete",
+  };
+
+  const confirmed = await askConfirm({
+    eyebrow: "REQUEST_CONTROL",
+    title: `${labels[action] || "REQUEST_ACTION"} / ${getRequestJobId(request || { id: jobId })}`,
+    message: `This will ${verbs[action] || "update"} request ${getRequestJobId(request || { id: jobId })}. Continue?`,
+    confirmLabel: labels[action] || "CONFIRM",
+  });
+
+  if (!confirmed) return;
+
+  try {
+    setActionBusy(button, true);
+    if (action === "cancel") {
+      await fetchAdminJSON(`/api/admin/requests/${encodeURIComponent(jobId)}/cancel`, { method: "POST" });
+      window.toast("Cancellation signal sent.", "success");
+    } else if (action === "restart") {
+      await fetchAdminJSON(`/api/admin/requests/${encodeURIComponent(jobId)}/restart`, { method: "POST" });
+      window.toast("Restart initiated.", "success");
+    } else if (action === "delete") {
+      await fetchAdminJSON(`/api/admin/requests/${encodeURIComponent(jobId)}`, { method: "DELETE" });
+      window.toast("Request deleted.", "success");
+    }
+
+    await loadOverviewData();
+    if (allUsers.length > 0) {
+      await loadUsers(true);
+    }
+  } catch (err) {
+    window.toast(err.message || "Request operation failed.", "error");
+  } finally {
+    setActionBusy(button, false);
+  }
+}
+
+async function openUserDetails(uid) {
+  try {
+    const payload = await fetchAdminJSON(`/api/admin/users/${encodeURIComponent(uid)}`);
+    const user = payload.user;
+    const recentRequests = Array.isArray(payload.recentRequests) ? payload.recentRequests : [];
+
+    showDialog({
+      eyebrow: "USER_INSPECTOR",
+      title: user.displayName || uid,
+      content: `
+        <div class="dialog-stack">
+          <div class="dialog-stat-grid">
+            <div class="dialog-stat"><span>ROLE</span><strong>${escapeHtml(String(user.role || "USER").toUpperCase())}</strong></div>
+            <div class="dialog-stat"><span>STATUS</span><strong>${escapeHtml(String(user.status || "ACTIVE").toUpperCase())}</strong></div>
+            <div class="dialog-stat"><span>REQUESTS</span><strong>${escapeHtml(formatNumber(user.requestCount || 0))}</strong></div>
+            <div class="dialog-stat"><span>STORAGE_USED</span><strong>${escapeHtml(formatBytes(user.storageUsed || 0))}</strong></div>
+          </div>
+          <div class="dialog-grid">
+            <div class="dialog-stack">
+              <div class="dialog-section-title">PROFILE</div>
+              <div class="detail-list">
+                <div class="detail-row"><span>EMAIL</span><strong>${escapeHtml(user.email || "—")}</strong></div>
+                <div class="detail-row"><span>PHONE</span><strong>${escapeHtml(user.phone || "—")}</strong></div>
+                <div class="detail-row"><span>BACKGROUND</span><strong>${escapeHtml(user.background || "—")}</strong></div>
+                <div class="detail-row"><span>SUBSCRIPTION</span><strong>${escapeHtml(String(user.subscription || "NONE").toUpperCase())}</strong></div>
+                <div class="detail-row"><span>MEMBERSHIP_STATE</span><strong>${escapeHtml(String(user.membershipStatus || "NONE").toUpperCase())}</strong></div>
+                <div class="detail-row"><span>MEMBERSHIP_EXPIRY</span><strong>${escapeHtml(formatRequestDate(user.membershipExpiresAt))}</strong></div>
+                <div class="detail-row"><span>STORAGE_LIMIT</span><strong>${escapeHtml(formatStorageLimit(user.storageLimit))}</strong></div>
+                <div class="detail-row"><span>THREAD_LIMIT</span><strong>${escapeHtml(String(user.threadLimit || 4))}</strong></div>
+              </div>
+            </div>
+            <div class="dialog-stack">
+              <div class="dialog-section-title">ACTIVITY</div>
+              <div class="detail-list">
+                <div class="detail-row"><span>ACTIVE_REQUESTS</span><strong>${escapeHtml(formatNumber(user.activeRequests || 0))}</strong></div>
+                <div class="detail-row"><span>FAILED_REQUESTS</span><strong>${escapeHtml(formatNumber(user.failedRequests || 0))}</strong></div>
+                <div class="detail-row"><span>COMPLETED_REQUESTS</span><strong>${escapeHtml(formatNumber(user.completedRequests || 0))}</strong></div>
+                <div class="detail-row"><span>LAST_ACTIVITY</span><strong>${escapeHtml(formatRequestDate(user.lastActivityAt))}</strong></div>
+                <div class="detail-row"><span>PROFILE_UPDATED</span><strong>${escapeHtml(formatRequestDate(user.updatedAt))}</strong></div>
+                <div class="detail-row"><span>CREATED_AT</span><strong>${escapeHtml(formatRequestDate(user.createdAt))}</strong></div>
+              </div>
+            </div>
+            <div class="dialog-stack dialog-wide">
+              <div class="dialog-section-title">PURPOSE</div>
+              ${user.purpose
+                ? `<div class="detail-code">${escapeHtml(user.purpose)}</div>`
+                : '<div class="dialog-empty">No stored purpose for this user.</div>'}
+            </div>
+            <div class="dialog-stack dialog-wide">
+              <div class="dialog-section-title">RECENT_REQUESTS</div>
+              ${recentRequests.length > 0
+                ? `<div class="detail-code">${escapeHtml(recentRequests.map(request => `${getRequestJobId(request)} | ${String(request.status || "unknown").toUpperCase()} | ${formatRequestDate(request.updatedAt || request.timestamp)}`).join("\n"))}</div>`
+                : '<div class="dialog-empty">No recent requests were found for this user.</div>'}
+            </div>
+            <div class="dialog-actions dialog-wide">
+              <button type="button" id="btnDialogEditUser" class="btn btn-primary">EDIT_USER</button>
+            </div>
+          </div>
+        </div>
+      `,
+      onMount(root) {
+        root.querySelector("#btnDialogEditUser")?.addEventListener("click", async () => {
+          closeDialog(false);
+          await openUserEditor(uid);
+        });
+      },
+    });
+  } catch (err) {
+    window.toast(err.message || "Failed to inspect user.", "error");
+  }
+}
+
+async function openUserEditor(uid) {
+  try {
+    const payload = await fetchAdminJSON(`/api/admin/users/${encodeURIComponent(uid)}`);
+    const user = payload.user;
+    const storageLimitGb = ((Number(user.storageLimit) || DEFAULT_STORAGE_LIMIT) / (1024 ** 3)).toFixed(1);
+
+    showDialog({
+      eyebrow: "USER_EDITOR",
+      title: `Edit ${user.displayName || uid}`,
+      content: `
+        <form id="adminUserEditForm" class="dialog-form">
+          <div class="dialog-grid">
+            <div class="dialog-field">
+              <label for="editDisplayName">DISPLAY_NAME</label>
+              <input id="editDisplayName" class="tui-input" type="text" value="${escapeHtml(user.displayName || "")}">
+            </div>
+            <div class="dialog-field">
+              <label for="editEmailReadonly">EMAIL_ID</label>
+              <input id="editEmailReadonly" class="tui-input" type="text" value="${escapeHtml(user.email || "—")}" disabled>
+            </div>
+            <div class="dialog-field">
+              <label for="editPhone">PHONE</label>
+              <input id="editPhone" class="tui-input" type="text" value="${escapeHtml(user.phone || "")}">
+            </div>
+            <div class="dialog-field">
+              <label for="editBackground">BACKGROUND</label>
+              <input id="editBackground" class="tui-input" type="text" value="${escapeHtml(user.background || "")}">
+            </div>
+            <div class="dialog-field">
+              <label for="editStatus">STATUS</label>
+              <select id="editStatus" class="tui-input">
+                <option value="ACTIVE" ${String(user.status).toUpperCase() === "ACTIVE" ? "selected" : ""}>ACTIVE</option>
+                <option value="SUSPENDED" ${String(user.status).toUpperCase() === "SUSPENDED" ? "selected" : ""}>SUSPENDED</option>
+                <option value="REVIEW" ${String(user.status).toUpperCase() === "REVIEW" ? "selected" : ""}>REVIEW</option>
+                <option value="PENDING" ${String(user.status).toUpperCase() === "PENDING" ? "selected" : ""}>PENDING</option>
+              </select>
+            </div>
+            <div class="dialog-field">
+              <label for="editRole">ROLE</label>
+              <select id="editRole" class="tui-input">
+                <option value="user" ${String(user.roleKey || "").toLowerCase() === "user" ? "selected" : ""}>USER</option>
+                <option value="admin" ${String(user.roleKey || "").toLowerCase() === "admin" ? "selected" : ""}>ADMIN</option>
+              </select>
+            </div>
+            <div class="dialog-field">
+              <label for="editSubscription">SUBSCRIPTION</label>
+              <select id="editSubscription" class="tui-input">
+                <option value="NONE" ${String(user.subscription).toUpperCase() === "NONE" ? "selected" : ""}>NONE</option>
+                <option value="PRO" ${String(user.subscription).toUpperCase() === "PRO" ? "selected" : ""}>PRO</option>
+                <option value="MAX" ${String(user.subscription).toUpperCase() === "MAX" ? "selected" : ""}>MAX</option>
+                <option value="ENTERPRISE" ${String(user.subscription).toUpperCase() === "ENTERPRISE" ? "selected" : ""}>ENTERPRISE</option>
+              </select>
+            </div>
+            <div class="dialog-field">
+              <label for="editStorageLimit">STORAGE_LIMIT_GB</label>
+              <input id="editStorageLimit" class="tui-input" type="number" min="1" step="0.5" value="${escapeHtml(storageLimitGb)}">
+            </div>
+            <div class="dialog-field">
+              <label for="editThreadLimit">THREAD_LIMIT</label>
+              <input id="editThreadLimit" class="tui-input" type="number" min="1" max="32" step="1" value="${escapeHtml(String(user.threadLimit || 4))}">
+            </div>
+            <div class="dialog-field dialog-wide">
+              <label for="editPurpose">PURPOSE</label>
+              <textarea id="editPurpose" class="tui-input" rows="5">${escapeHtml(user.purpose || "")}</textarea>
+            </div>
+          </div>
+          <div class="dialog-note">Status changes now affect protected API access. Storage limits are enforced for uploads. Role changes affect admin access checks.</div>
+          <div class="dialog-actions">
+            <button type="button" id="btnDialogCancelEdit" class="btn btn-ghost">CANCEL</button>
+            <button type="submit" id="btnDialogSaveUser" class="btn btn-primary">SAVE_USER</button>
+          </div>
+        </form>
+      `,
+      onMount(root) {
+        root.querySelector("#btnDialogCancelEdit")?.addEventListener("click", () => closeDialog(false));
+        root.querySelector("#adminUserEditForm")?.addEventListener("submit", async event => {
+          event.preventDefault();
+          const saveButton = root.querySelector("#btnDialogSaveUser");
+          try {
+            setActionBusy(saveButton, true);
+            const limitGb = Number(root.querySelector("#editStorageLimit")?.value || 0);
+            const threadLimit = Number(root.querySelector("#editThreadLimit")?.value || 4);
+            await fetchAdminJSON(`/api/admin/users/${encodeURIComponent(uid)}`, {
+              method: "PUT",
+              body: {
+                displayName: root.querySelector("#editDisplayName")?.value.trim() || user.displayName || "",
+                phone: root.querySelector("#editPhone")?.value.trim() || "",
+                background: root.querySelector("#editBackground")?.value.trim() || "",
+                purpose: root.querySelector("#editPurpose")?.value.trim() || "",
+                status: root.querySelector("#editStatus")?.value || "ACTIVE",
+                role: root.querySelector("#editRole")?.value || "user",
+                subscription: root.querySelector("#editSubscription")?.value || "NONE",
+                storageLimit: Math.round(Math.max(1, limitGb || 1) * (1024 ** 3)),
+                threadLimit: Math.max(1, Math.min(32, Math.round(threadLimit || 4))),
+              },
+            });
+            closeDialog(false);
+            window.toast("User profile updated.", "success");
+            await Promise.all([loadUsers(true), loadOverviewData()]);
+          } catch (err) {
+            window.toast(err.message || "Failed to update user.", "error");
+          } finally {
+            setActionBusy(saveButton, false);
+          }
+        });
+      },
+    });
+  } catch (err) {
+    window.toast(err.message || "Failed to open user editor.", "error");
+  }
+}
+
+async function toggleUserStatus(uid, nextStatus, button = null) {
+  const confirmed = await askConfirm({
+    eyebrow: "USER_ACCESS_CONTROL",
+    title: `${nextStatus === "SUSPENDED" ? "SUSPEND_USER" : "ACTIVATE_USER"} / ${uid.slice(0, 8)}`,
+    message: nextStatus === "SUSPENDED"
+      ? "This user will be blocked from protected API actions until reactivated."
+      : "This user will regain protected API access.",
+    confirmLabel: nextStatus === "SUSPENDED" ? "SUSPEND_USER" : "ACTIVATE_USER",
+  });
+
+  if (!confirmed) return;
+
+  try {
+    setActionBusy(button, true);
+    await fetchAdminJSON(`/api/admin/users/${encodeURIComponent(uid)}`, {
+      method: "PUT",
+      body: { status: nextStatus },
+    });
+    window.toast(`User status changed to ${nextStatus}.`, "success");
+    await Promise.all([loadUsers(true), loadOverviewData()]);
+  } catch (err) {
+    window.toast(err.message || "Failed to update user status.", "error");
+  } finally {
+    setActionBusy(button, false);
+  }
+}
+
+async function handleUserTableAction(action, uid, button, nextStatus = "") {
+  if (action === "inspect") {
+    await openUserDetails(uid);
+    return;
+  }
+  if (action === "edit") {
+    await openUserEditor(uid);
+    return;
+  }
+  if (action === "toggle-status") {
+    await toggleUserStatus(uid, nextStatus || "SUSPENDED", button);
+  }
+}
+
+function showAdminPanel() {
+  adminAuthOverlay?.classList.add("hidden");
+  adminApp?.classList.remove("hidden");
+  document.getElementById("adminName").textContent = currentAdmin?.displayName || "SUPER_ADMIN";
+  document.getElementById("adminAvatar").src =
+    currentAdmin?.photoURL ||
+    `https://api.dicebear.com/7.x/identicon/svg?seed=${currentAdmin?.uid || "admin"}`;
+
+  const activeNav = document.querySelector(".nav-item.active") || navItems[0];
+  if (activeNav) {
+    switchPage(activeNav.dataset.page, activeNav.dataset.title);
+  }
+}
+
+function showAuthOverlay() {
+  adminApp?.classList.add("hidden");
+  adminAuthOverlay?.classList.remove("hidden");
+  closeDialog(false);
+}
+
+function handleAuthError(message) {
+  window.toast(message, "error");
+  signOut(auth).catch(() => undefined);
+}
+
+function startRefreshLoop() {
+  if (refreshHandle) return;
+  refreshHandle = window.setInterval(async () => {
+    await loadOverviewData();
+    if (getActivePageId() === "pageUsers" && allUsers.length > 0) {
+      await loadUsers(true);
+    }
+  }, REFRESH_INTERVAL_MS);
+}
+
+function stopRefreshLoop() {
+  if (refreshHandle) {
+    clearInterval(refreshHandle);
+    refreshHandle = null;
+  }
+}
+
+function switchPage(pageId, title) {
+  const targetPage = document.getElementById(pageId);
+  if (!targetPage) {
+    window.toast(`View "${title || pageId}" is not available in this build.`, "error");
+    return;
+  }
+
+  pages.forEach(page => page.classList.add("hidden"));
+  navItems.forEach(item => item.classList.remove("active"));
+  targetPage.classList.remove("hidden");
+
+  const navBtn = document.querySelector(`[data-page="${pageId}"]`);
+  if (navBtn) {
+    navBtn.classList.add("active");
+  }
+
+  if (currentPageTitle) {
+    currentPageTitle.textContent = title || pageId;
+  }
+
+  if (pageId === "pageUsers") {
+    void ensureUsersLoaded();
+  } else if (pageId === "pageMemberships") {
+    renderMembershipAdmin();
+  } else if (pageId === "pageRequests") {
+    renderRequestSummary();
+    renderRequests();
+  } else if (pageId === "pageSystem") {
+    renderSystemHealth();
+  } else if (pageId === "pageSettings") {
+    void ensureUsersLoaded().then(() => renderSettingsOverview()).catch(() => undefined);
+  }
+}
 
 navItems.forEach(item => {
-    item.addEventListener("click", () => {
-        if (window.innerWidth <= 900) {
-            toggleMobileSidebar(false);
-        }
-    });
+  item.addEventListener("click", () => {
+    switchPage(item.dataset.page, item.dataset.title || item.textContent.trim());
+    if (window.innerWidth <= 900) {
+      toggleMobileSidebar(false);
+    }
+  });
 });
 
-window.toast = (message, type = "info") => {
-    const wrap = document.getElementById("toastWrap");
-    const el = document.createElement("div");
-    el.className = `toast ${type}`;
-    el.textContent = `[ ${type.toUpperCase()} ] ${message}`;
-    wrap.appendChild(el);
-    setTimeout(() => {
-        el.style.opacity = "0";
-        setTimeout(() => el.remove(), 400);
-    }, 4000);
-};
+document.getElementById("btnPrevQueue")?.addEventListener("click", () => {
+  if (queuePage > 1) {
+    queuePage -= 1;
+    renderQueue();
+  }
+});
+
+document.getElementById("btnNextQueue")?.addEventListener("click", () => {
+  const pageCount = Math.max(Math.ceil(getQueueRequests().length / QUEUE_PAGE_SIZE), 1);
+  if (queuePage < pageCount) {
+    queuePage += 1;
+    renderQueue();
+  }
+});
+
+[
+  userSearch,
+  userStatusFilter,
+  userRoleFilter,
+].forEach(input => {
+  input?.addEventListener("input", () => renderUsers());
+  input?.addEventListener("change", () => renderUsers());
+});
+
+[
+  requestSearch,
+  requestStatusFilter,
+  requestTypeFilter,
+  requestLiveOnly,
+].forEach(input => {
+  input?.addEventListener("input", () => renderRequests());
+  input?.addEventListener("change", () => renderRequests());
+});
+
+requestBody?.addEventListener("click", async event => {
+  const button = event.target.closest("[data-request-action]");
+  if (!button) return;
+
+  const action = button.dataset.requestAction;
+  const jobId = button.dataset.jobId;
+  if (!action || !jobId) return;
+
+  if (action === "inspect") {
+    await openRequestDetails(jobId);
+    return;
+  }
+
+  await handleRequestOperation(action, jobId, button);
+});
+
+userBody?.addEventListener("click", async event => {
+  const button = event.target.closest("[data-user-action]");
+  if (!button) return;
+
+  const action = button.dataset.userAction;
+  const uid = button.dataset.uid;
+  if (!action || !uid) return;
+
+  await handleUserTableAction(action, uid, button, button.dataset.nextStatus || "");
+});
+
+userCardsMobile?.addEventListener("click", async event => {
+  const button = event.target.closest("[data-user-action]");
+  if (!button) return;
+
+  const action = button.dataset.userAction;
+  const uid = button.dataset.uid;
+  if (!action || !uid) return;
+
+  await handleUserTableAction(action, uid, button, button.dataset.nextStatus || "");
+});
+
+[membershipPlanGrid, membershipApprovalList, membershipUserList].forEach(container => {
+  container?.addEventListener("click", async event => {
+    const button = event.target.closest("[data-membership-action]");
+    if (!button) return;
+
+    const action = button.dataset.membershipAction;
+    if (!action) return;
+
+    if (action === "edit-plan") {
+      await openMembershipPlanEditor(button.dataset.planId || "");
+      return;
+    }
+    if (action === "approve-request") {
+      const requestId = button.dataset.requestId || "";
+      if (requestId) {
+        await openMembershipApprovalDialog(requestId);
+      }
+      return;
+    }
+    if (action === "decline-request") {
+      const requestId = button.dataset.requestId || "";
+      if (requestId) {
+        await declineMembershipRequestAction(requestId, button);
+      }
+      return;
+    }
+    if (action === "expire-user") {
+      const uid = button.dataset.uid || "";
+      if (uid) {
+        await expireMembershipAction(uid, button);
+      }
+    }
+  });
+});
+
+btnEditMembershipConfig?.addEventListener("click", async () => {
+  await openMembershipConfigEditor();
+});
+
+btnToggleTheme?.addEventListener("click", () => {
+  const currentTheme = document.documentElement.getAttribute("data-theme") || "dark";
+  const nextTheme = currentTheme === "dark" ? "light" : "dark";
+  applyTheme(nextTheme);
+});
+
+applyTheme(localStorage.getItem("admin-theme") || "dark");
+
+btnAdminLogin?.addEventListener("click", async () => {
+  const email = adminEmailInput.value.trim();
+  const pass = adminPassInput.value;
+  if (!email || !pass) {
+    window.toast("Credentials required.", "error");
+    return;
+  }
+
+  try {
+    btnAdminLogin.disabled = true;
+    btnAdminLogin.textContent = "VERIFYING...";
+    await signInWithEmailAndPassword(auth, email, pass);
+  } catch (err) {
+    window.toast(`Authentication Failed: ${err.message}`, "error");
+  } finally {
+    btnAdminLogin.disabled = false;
+    btnAdminLogin.innerHTML = '<i class="fa-solid fa-key"></i> AUTHENTICATE_SYSTEM';
+  }
+});
+
+[adminEmailInput, adminPassInput].forEach(input => {
+  input?.addEventListener("keydown", event => {
+    if (event.key === "Enter") {
+      event.preventDefault();
+      btnAdminLogin?.click();
+    }
+  });
+});
+
+onAuthStateChanged(auth, async user => {
+  if (!user) {
+    currentAdmin = null;
+    stopRefreshLoop();
+    showAuthOverlay();
+    return;
+  }
+
+  try {
+    const verify = await fetchAdminJSON("/api/admin/verify");
+    if (!verify?.ok) {
+      throw new Error("Access denied: you are not an authorized super admin.");
+    }
+
+    currentAdmin = user;
+    showAdminPanel();
+    await Promise.all([loadOverviewData(), ensureUsersLoaded(true)]);
+    startRefreshLoop();
+  } catch (err) {
+    handleAuthError(err.message || "System error: failed to verify admin credentials.");
+  }
+});
+
+if (btnRunCleanup) {
+  btnRunCleanup.addEventListener("click", async () => {
+    const confirmed = await askConfirm({
+      eyebrow: "STORAGE_MAINTENANCE",
+      title: "TRIGGER_MANUAL_PURGE",
+      message: "This will remove expired persisted jobs and refresh retained admin job history.",
+      confirmLabel: "RUN_PURGE",
+    });
+
+    if (!confirmed) return;
+
+    try {
+      btnRunCleanup.disabled = true;
+      btnRunCleanup.textContent = "PURGING...";
+      const result = await fetchAdminJSON("/api/admin/cleanup", { method: "POST" });
+      window.toast(result.message || "Cleanup finished.", "success");
+      currentStats = null;
+      await loadOverviewData();
+      if (allUsers.length > 0) {
+        await loadUsers(true);
+      }
+    } catch (err) {
+      window.toast(err.message || "Cleanup failed.", "error");
+    } finally {
+      btnRunCleanup.disabled = false;
+      btnRunCleanup.textContent = "TRIGGER_MANUAL_PURGE";
+    }
+  });
+}
+
+btnExitAdmin?.addEventListener("click", async () => {
+  try {
+    await signOut(auth);
+  } catch (err) {
+    console.warn("Admin sign-out failed:", err);
+  } finally {
+    window.location.href = "../";
+  }
+});
+
+btnAdminBack?.addEventListener("click", () => {
+  window.location.href = "../";
+});
+
+function toggleMobileSidebar(show) {
+  document.body.classList.toggle("sidebar-active", show);
+}
+
+btnMobileNav?.addEventListener("click", () => toggleMobileSidebar(true));
+sidebarOverlay?.addEventListener("click", () => toggleMobileSidebar(false));
+btnCloseAdminDialog?.addEventListener("click", () => closeDialog(false));
+adminDialogLayer?.addEventListener("click", event => {
+  if (event.target === adminDialogLayer) {
+    closeDialog(false);
+  }
+});
+
+window.addEventListener("keydown", event => {
+  if (event.key === "Escape") {
+    if (!adminDialogLayer?.classList.contains("hidden")) {
+      closeDialog(false);
+      return;
+    }
+
+    if (document.body.classList.contains("sidebar-active")) {
+      toggleMobileSidebar(false);
+    }
+  }
+});
 
 if ("serviceWorker" in navigator) {
-    window.addEventListener("load", () => {
-        navigator.serviceWorker.register("../sw.js").then(reg => {
-            console.log("Admin Service Worker registered", reg);
-        }).catch(err => {
-            console.error("Admin Service Worker failed", err);
-        });
+  window.addEventListener("load", () => {
+    navigator.serviceWorker.register("../sw.js").then(reg => {
+      console.log("Admin Service Worker registered", reg);
+    }).catch(err => {
+      console.error("Admin Service Worker failed", err);
     });
+  });
 }

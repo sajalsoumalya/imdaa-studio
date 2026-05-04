@@ -1,9 +1,11 @@
-const PUBLIC_ASSET_VERSION = "20260504-02";
+const PUBLIC_ASSET_VERSION = "20260504-03";
+const MEMBERSHIP_ROUTE = "/membership";
+const DEFAULT_DASHBOARD_NEXT = "/dashboard";
 
-// ── PWA Standalone Redirect ──────────────────────────────────────────────
-// If the app is running as an installed PWA (standalone mode),
-// skip the index page entirely and go to the dashboard.
-// The dashboard's auth guard will handle login if needed.
+if (window.firebaseConfig && window.firebase && !firebase.apps.length) {
+  firebase.initializeApp(window.firebaseConfig);
+}
+
 const isStandalone =
   window.matchMedia("(display-mode: standalone)").matches ||
   window.navigator.standalone === true;
@@ -12,7 +14,6 @@ if (isStandalone && window.location.pathname === "/") {
   window.location.replace("/dashboard");
 }
 
-// ── Toast ────────────────────────────────────────────────────────────────
 function toast(message, type = "info", duration = 3500) {
   const wrap = document.getElementById("toastWrap");
   if (!wrap) return;
@@ -30,42 +31,455 @@ function toast(message, type = "info", duration = 3500) {
 
 window.toast = toast;
 
-// ── CTA Sync ─────────────────────────────────────────────────────────────
-function syncPublicCtas(user) {
+const membershipPlanGrid = document.getElementById("publicMembershipPlanGrid");
+const membershipStatusEl = document.getElementById("publicMembershipStatus");
+const membershipWorkspaceState = document.getElementById("publicMembershipWorkspaceState");
+const membershipForm = document.getElementById("publicMembershipForm");
+const membershipPendingCard = document.getElementById("publicMembershipPendingCard");
+const membershipFullName = document.getElementById("membershipFullName");
+const membershipPhone = document.getElementById("membershipPhone");
+const membershipBackground = document.getElementById("membershipBackground");
+const membershipPurpose = document.getElementById("membershipPurpose");
+const membershipSelectedPlan = document.getElementById("publicMembershipSelectedPlan");
+const btnSubmitMembershipRequest = document.getElementById("btnSubmitMembershipRequest");
+const btnMembershipSignIn = document.getElementById("btnMembershipSignIn");
+
+let currentPublicUser = firebase?.auth?.().currentUser || null;
+let publicMembershipCatalog = [];
+let publicMembershipStatus = null;
+let selectedMembershipPlanId = "";
+
+function sanitizeNextPath(rawPath) {
+  if (!rawPath || typeof rawPath !== "string") return DEFAULT_DASHBOARD_NEXT;
+  if (!rawPath.startsWith("/") || rawPath.startsWith("//")) return DEFAULT_DASHBOARD_NEXT;
+  const barePath = rawPath.split("?")[0].split("#")[0];
+  if (barePath === "/" || barePath === "/login" || barePath === "/signup" || barePath === MEMBERSHIP_ROUTE) {
+    return DEFAULT_DASHBOARD_NEXT;
+  }
+  return rawPath;
+}
+
+function membershipGatewayHref(nextPath = DEFAULT_DASHBOARD_NEXT) {
+  return `${MEMBERSHIP_ROUTE}?next=${encodeURIComponent(sanitizeNextPath(nextPath))}`;
+}
+
+async function buildAuthHeaders() {
+  const user = firebase?.auth?.().currentUser || null;
+  if (!user) return {};
+  const token = await user.getIdToken();
+  return { Authorization: `Bearer ${token}` };
+}
+
+async function fetchMembershipCatalog() {
+  const res = await fetch("/api/membership/catalog");
+  const payload = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    throw new Error(payload.error || "Failed to load memberships.");
+  }
+  publicMembershipCatalog = Array.isArray(payload.plans) ? payload.plans : [];
+  return payload;
+}
+
+async function fetchMembershipStatus({ quiet = false } = {}) {
+  const user = firebase?.auth?.().currentUser || null;
+  if (!user) {
+    publicMembershipStatus = null;
+    return null;
+  }
+
+  try {
+    const res = await fetch("/api/membership/status", {
+      headers: await buildAuthHeaders(),
+    });
+    const payload = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      throw new Error(payload.error || "Failed to load membership status.");
+    }
+    publicMembershipStatus = payload;
+    return payload;
+  } catch (err) {
+    if (!quiet) {
+      toast(err.message || "Failed to load membership status.", "error");
+    }
+    return publicMembershipStatus;
+  }
+}
+
+function getEffectiveMembershipState() {
+  return publicMembershipStatus?.policy?.membership || null;
+}
+
+function getDashboardCtaState() {
+  const membership = getEffectiveMembershipState();
+  if (!currentPublicUser) {
+    return {
+      href: "/login?next=%2Fdashboard",
+      label: "SIGN_IN",
+    };
+  }
+
+  if (membership?.canProcess) {
+    return {
+      href: DEFAULT_DASHBOARD_NEXT,
+      label: "ENTER_DASHBOARD",
+    };
+  }
+
+  return {
+    href: membershipGatewayHref(DEFAULT_DASHBOARD_NEXT),
+    label: membership?.isPending ? "MEMBERSHIP_PENDING" : "CHOOSE_MEMBERSHIP",
+  };
+}
+
+function syncPublicCtas() {
+  const ctaState = getDashboardCtaState();
+
   const navCta = document.querySelector("[data-public-nav-cta]");
   if (navCta) {
-    navCta.setAttribute("href", user ? "/dashboard" : "/login?next=%2Fdashboard");
-    navCta.textContent = user ? "ENTER_DASHBOARD" : "SIGN_IN";
+    navCta.setAttribute("href", ctaState.href);
+    navCta.textContent = ctaState.label;
   }
 
   const dashboardCtas = document.querySelectorAll("[data-dashboard-link]");
   dashboardCtas.forEach(cta => {
     if (!cta) return;
-
-    cta.setAttribute("href", user ? "/dashboard" : "/login?next=%2Fdashboard");
+    cta.setAttribute("href", ctaState.href);
 
     if (cta.id === "btnPublicDashboardCta") {
-      cta.textContent = user ? "CONTINUE_TO_DASHBOARD" : "ENTER_DASHBOARD";
+      cta.textContent = currentPublicUser
+        ? (getEffectiveMembershipState()?.canProcess ? "CONTINUE_TO_DASHBOARD" : "COMPLETE_MEMBERSHIP")
+        : "ENTER_DASHBOARD";
       return;
     }
 
     if (cta.classList.contains("btn")) {
-      cta.textContent = user ? "GO_TO_DASHBOARD" : "ENTER_DASHBOARD";
+      cta.textContent = currentPublicUser
+        ? (getEffectiveMembershipState()?.canProcess ? "GO_TO_DASHBOARD" : "OPEN_MEMBERSHIP_GATEWAY")
+        : "ENTER_DASHBOARD";
     }
   });
 }
 
-window.addEventListener("user-ready", event => {
-  syncPublicCtas(event.detail || null);
+function findPlan(planId) {
+  const normalized = String(planId || "").toUpperCase();
+  return publicMembershipCatalog.find(plan => String(plan.id || "").toUpperCase() === normalized) || null;
+}
+
+function ensureSelectedPlan() {
+  const membership = getEffectiveMembershipState();
+  if (!selectedMembershipPlanId) {
+    selectedMembershipPlanId =
+      membership?.requestedPlanId ||
+      membership?.planId ||
+      publicMembershipCatalog[0]?.id ||
+      "";
+  }
+}
+
+function renderMembershipPlanCards() {
+  if (!membershipPlanGrid) return;
+  ensureSelectedPlan();
+
+  membershipPlanGrid.innerHTML = publicMembershipCatalog.map(plan => {
+    const storageLabel = plan.storageLimitGb ? `${plan.storageLimitGb}GB` : "Discussion";
+    const threadLabel = Number.isFinite(Number(plan.threadLimit)) && Number(plan.threadLimit) > 0
+      ? `${plan.threadLimit} thread${Number(plan.threadLimit) === 1 ? "" : "s"}`
+      : "Custom";
+
+    return `
+      <article class="public-membership-card ${selectedMembershipPlanId === plan.id ? "active" : ""}">
+        <div class="public-membership-card-head">
+          <div>
+            <strong>${plan.label || plan.id}</strong>
+            <span>${plan.headline || plan.description || "Membership plan"}</span>
+          </div>
+          <div class="public-membership-price">${plan.priceLabel || "Discussion required"}</div>
+        </div>
+        <div class="public-membership-feature-grid">
+          <div class="public-membership-feature">
+            <span>STORAGE</span>
+            <strong>${storageLabel}</strong>
+          </div>
+          <div class="public-membership-feature">
+            <span>THREADS</span>
+            <strong>${threadLabel}</strong>
+          </div>
+          <div class="public-membership-feature">
+            <span>FLOW</span>
+            <strong>${plan.discussionRequired ? "Discussion" : "Approval"}</strong>
+          </div>
+          <div class="public-membership-feature">
+            <span>STATUS</span>
+            <strong>${plan.active === false ? "Hidden" : "Available"}</strong>
+          </div>
+        </div>
+        <div class="public-membership-copy">${plan.description || "Plan details will appear here."}</div>
+        <div class="public-btn-row" style="margin-top:auto;">
+          <button class="btn ${selectedMembershipPlanId === plan.id ? "btn-primary" : "btn-ghost"}" type="button" data-membership-plan="${plan.id}">${selectedMembershipPlanId === plan.id ? "SELECTED_PLAN" : "SELECT_PLAN"}</button>
+        </div>
+      </article>
+    `;
+  }).join("");
+
+  membershipPlanGrid.querySelectorAll("[data-membership-plan]").forEach(button => {
+    button.addEventListener("click", () => {
+      selectedMembershipPlanId = button.dataset.membershipPlan || "";
+      renderMembershipPlanCards();
+      renderMembershipWorkspace();
+    });
+  });
+}
+
+function renderMembershipPendingCard(membership) {
+  const request = publicMembershipStatus?.activeRequest || membership?.activeRequest || null;
+  if (!membershipPendingCard) return;
+
+  if (!request && !membership) {
+    membershipPendingCard.classList.add("hidden");
+    membershipPendingCard.innerHTML = "";
+    return;
+  }
+
+  const requestCode = membership?.authCode || request?.authCode || "—";
+  const expiryCopy = membership?.expiresAt
+    ? new Date(membership.expiresAt).toLocaleDateString()
+    : "Pending approval";
+  const whatsappUrl = request?.whatsappUrl || "";
+
+  membershipPendingCard.classList.remove("hidden");
+  membershipPendingCard.innerHTML = `
+    <div class="public-snapshot-label">${membership?.canProcess ? "Active Membership" : membership?.isPending ? "Approval Pending" : "Membership Status"}</div>
+    <div class="public-membership-note">
+      ${membership?.canProcess
+        ? `${membership.label || "Membership"} is active. Server allowance is visible in your protected profile and dashboard.`
+        : membership?.isPending
+          ? `Your request is waiting for admin approval. Keep the auth code and WhatsApp request handy so the admin can tally your payment and activate the plan.`
+          : `Your previous membership is not active. Submit a fresh request to continue.`}
+    </div>
+    <div class="public-membership-feature-grid" style="margin-top: 14px;">
+      <div class="public-membership-feature">
+        <span>AUTH_CODE</span>
+        <strong>${requestCode}</strong>
+      </div>
+      <div class="public-membership-feature">
+        <span>STATUS</span>
+        <strong>${membership?.state || request?.status || "NONE"}</strong>
+      </div>
+      <div class="public-membership-feature">
+        <span>PLAN</span>
+        <strong>${membership?.label || request?.requestedPlanLabel || request?.requestedPlanId || "Membership"}</strong>
+      </div>
+      <div class="public-membership-feature">
+        <span>EXPIRY</span>
+        <strong>${expiryCopy}</strong>
+      </div>
+    </div>
+    <div class="public-btn-row" style="margin-top: 16px;">
+      ${whatsappUrl
+        ? `<a href="${whatsappUrl}" target="_blank" rel="noopener" class="btn btn-primary">OPEN_WHATSAPP_REQUEST</a>`
+        : '<button type="button" class="btn btn-ghost" disabled>WHATSAPP_NOT_SET</button>'}
+      <a href="${getDashboardCtaState().href}" class="btn btn-ghost">${membership?.canProcess ? "ENTER_DASHBOARD" : "RETURN_LATER"}</a>
+    </div>
+  `;
+}
+
+function prefillMembershipForm() {
+  const profile = publicMembershipStatus?.profile || {};
+  if (membershipFullName && !membershipFullName.value) {
+    membershipFullName.value = profile.fullName || [profile.firstName, profile.lastName].filter(Boolean).join(" ") || "";
+  }
+  if (membershipPhone && !membershipPhone.value) {
+    membershipPhone.value = profile.phone || "";
+  }
+  if (membershipBackground && !membershipBackground.value) {
+    membershipBackground.value = profile.background || "";
+  }
+  if (membershipPurpose && !membershipPurpose.value) {
+    membershipPurpose.value = profile.purpose || "";
+  }
+}
+
+function renderMembershipWorkspace() {
+  const membership = getEffectiveMembershipState();
+  const selectedPlan = findPlan(selectedMembershipPlanId);
+  if (membershipSelectedPlan) {
+    membershipSelectedPlan.textContent = selectedPlan
+      ? `${selectedPlan.label} · ${selectedPlan.priceLabel || "Discussion required"}`
+      : "Choose a membership card";
+  }
+
+  if (!membershipWorkspaceState || !membershipForm || !membershipPendingCard) return;
+
+  if (!currentPublicUser) {
+    membershipWorkspaceState.textContent = "Sign in first. Then choose a plan, fill in your details, and send the approval request to the admin gateway.";
+    membershipForm.classList.add("hidden");
+    membershipPendingCard.classList.add("hidden");
+    if (btnMembershipSignIn) btnMembershipSignIn.classList.remove("hidden");
+    return;
+  }
+
+  if (btnMembershipSignIn) btnMembershipSignIn.classList.add("hidden");
+  prefillMembershipForm();
+
+  if (membership?.canProcess) {
+    membershipWorkspaceState.textContent = "Membership is active. You can go directly to the protected dashboard or reopen the public catalog whenever you need plan details.";
+    membershipForm.classList.add("hidden");
+    renderMembershipPendingCard(membership);
+    return;
+  }
+
+  if (membership?.isPending) {
+    membershipWorkspaceState.textContent = "Approval is pending. The admin will tally your details, selected membership, and auth code before activating the plan.";
+    membershipForm.classList.add("hidden");
+    renderMembershipPendingCard(membership);
+    return;
+  }
+
+  if (String(membership?.state || "").toUpperCase() === "EXPIRED") {
+    membershipWorkspaceState.textContent = "This membership expired. Choose a new plan and submit a renewal request to restore access.";
+  } else {
+    membershipWorkspaceState.textContent = "Choose a membership plan below, confirm your contact details, and generate the WhatsApp approval request.";
+  }
+
+  membershipForm.classList.remove("hidden");
+  membershipPendingCard.classList.add("hidden");
+}
+
+function renderMembershipStatus() {
+  const membership = getEffectiveMembershipState();
+  if (!membershipStatusEl) return;
+
+  if (!currentPublicUser) {
+    membershipStatusEl.textContent = "Sign in first to request a membership and receive your approval code.";
+    return;
+  }
+
+  if (membership?.canProcess) {
+    membershipStatusEl.textContent = `${membership.label || "Membership"} is active. Dashboard access is ready, and the current allowance stays visible inside your profile.`;
+    return;
+  }
+
+  if (membership?.isPending) {
+    membershipStatusEl.textContent = `Approval pending for ${membership.requestedPlanLabel || membership.label || "your selected plan"}. Use auth code ${membership.authCode || "—"} in the WhatsApp request and wait for admin activation.`;
+    return;
+  }
+
+  if (String(membership?.state || "").toUpperCase() === "EXPIRED") {
+    membershipStatusEl.textContent = "The last membership expired. Select a renewal plan below to unlock the workspace again.";
+    return;
+  }
+
+  membershipStatusEl.textContent = "No active membership is attached to this account yet. Choose a plan below to unlock the protected processing workspace.";
+}
+
+function renderPublicMembershipExperience() {
+  renderMembershipPlanCards();
+  renderMembershipStatus();
+  renderMembershipWorkspace();
+  syncPublicCtas();
+}
+
+async function refreshPublicMembershipExperience({ quiet = false } = {}) {
+  try {
+    currentPublicUser = firebase?.auth?.().currentUser || currentPublicUser;
+    if (publicMembershipCatalog.length === 0) {
+      await fetchMembershipCatalog();
+    }
+    if (firebase?.auth?.().currentUser) {
+      await fetchMembershipStatus({ quiet });
+    } else {
+      publicMembershipStatus = null;
+    }
+  } catch (err) {
+    if (!quiet) {
+      toast(err.message || "Failed to load membership catalog.", "error");
+    }
+  } finally {
+    renderPublicMembershipExperience();
+  }
+}
+
+window.resolvePublicPostAuthPath = async function resolvePublicPostAuthPath(_user, fallbackPath = DEFAULT_DASHBOARD_NEXT) {
+  const safeNext = sanitizeNextPath(fallbackPath);
+  try {
+    await refreshPublicMembershipExperience({ quiet: true });
+    const membership = getEffectiveMembershipState();
+    return membership?.canProcess ? safeNext : membershipGatewayHref(safeNext);
+  } catch {
+    return safeNext;
+  }
+};
+
+membershipForm?.addEventListener("submit", async event => {
+  event.preventDefault();
+
+  if (!currentPublicUser) {
+    toast("Sign in first to submit a membership request.", "warn");
+    return;
+  }
+  if (!selectedMembershipPlanId) {
+    toast("Choose a membership plan first.", "warn");
+    return;
+  }
+
+  const submitButton = btnSubmitMembershipRequest;
+  const originalLabel = submitButton?.textContent || "SEND_FOR_APPROVAL";
+
+  try {
+    if (submitButton) {
+      submitButton.disabled = true;
+      submitButton.textContent = "SENDING...";
+    }
+
+    const response = await fetch("/api/membership/request", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        ...(await buildAuthHeaders()),
+      },
+      body: JSON.stringify({
+        planId: selectedMembershipPlanId,
+        fullName: membershipFullName?.value.trim() || "",
+        phone: membershipPhone?.value.trim() || "",
+        background: membershipBackground?.value || "",
+        purpose: membershipPurpose?.value.trim() || "",
+      }),
+    });
+    const payload = await response.json().catch(() => ({}));
+    if (!response.ok) {
+      throw new Error(payload.error || "Failed to submit membership request.");
+    }
+
+    toast(payload.message || "Membership request submitted.", "success", 5000);
+    await refreshPublicMembershipExperience({ quiet: true });
+
+    const whatsappUrl = payload?.request?.whatsappUrl || publicMembershipStatus?.activeRequest?.whatsappUrl || "";
+    if (whatsappUrl) {
+      window.open(whatsappUrl, "_blank", "noopener");
+    }
+  } catch (err) {
+    toast(err.message || "Failed to submit membership request.", "error");
+  } finally {
+    if (submitButton) {
+      submitButton.disabled = false;
+      submitButton.textContent = originalLabel;
+    }
+  }
+});
+
+window.addEventListener("user-ready", async event => {
+  currentPublicUser = event.detail || firebase?.auth?.().currentUser || null;
+  await refreshPublicMembershipExperience({ quiet: true });
 });
 
 window.addEventListener("user-logout", () => {
-  syncPublicCtas(null);
+  currentPublicUser = null;
+  publicMembershipStatus = null;
+  renderPublicMembershipExperience();
 });
 
-syncPublicCtas(null);
+refreshPublicMembershipExperience({ quiet: true });
 
-// ── Service Worker ───────────────────────────────────────────────────────
 if ("serviceWorker" in navigator) {
   window.addEventListener("load", () => {
     navigator.serviceWorker.register(`/sw.js?v=${encodeURIComponent(PUBLIC_ASSET_VERSION)}`, {
@@ -76,7 +490,6 @@ if ("serviceWorker" in navigator) {
   });
 }
 
-// ── Mobile Navigation Toggle ─────────────────────────────────────────────
 const mobileMenuBtn = document.getElementById("btnMobileMenu");
 const publicNavLinks = document.getElementById("publicNavLinks");
 
@@ -88,7 +501,6 @@ if (mobileMenuBtn && publicNavLinks) {
       : '<i class="fa-solid fa-bars"></i>';
   });
 
-  // Auto-close on link click
   publicNavLinks.querySelectorAll("a").forEach(link => {
     link.addEventListener("click", () => {
       publicNavLinks.classList.remove("show");
@@ -97,9 +509,6 @@ if (mobileMenuBtn && publicNavLinks) {
   });
 }
 
-// ── PWA Install Logic ────────────────────────────────────────────────────
-
-// Detect device/OS
 function detectDevice() {
   const ua = navigator.userAgent || "";
   const platform = navigator.platform || "";
@@ -125,16 +534,14 @@ function detectDevice() {
   return { os: "Unknown", device: "this device", icon: "fa-solid fa-desktop" };
 }
 
-// Capture the beforeinstallprompt event (Chrome/Edge/Samsung)
 let deferredInstallPrompt = null;
 
-window.addEventListener("beforeinstallprompt", (e) => {
+window.addEventListener("beforeinstallprompt", e => {
   e.preventDefault();
   deferredInstallPrompt = e;
   updateInstallUI();
 });
 
-// Listen for successful install
 window.addEventListener("appinstalled", () => {
   deferredInstallPrompt = null;
   updateInstallUI();
@@ -151,12 +558,10 @@ function updateInstallUI() {
 
   const detected = detectDevice();
 
-  // Show detected device
   if (deviceInfo) {
     deviceInfo.innerHTML = `<i class="${detected.icon}"></i> Detected: ${detected.device} (${detected.os})`;
   }
 
-  // Already installed as PWA
   if (isStandalone) {
     btnInstall.disabled = true;
     btnInstall.innerHTML = '<i class="fa-solid fa-check"></i> Already Installed';
@@ -164,9 +569,8 @@ function updateInstallUI() {
     return;
   }
 
-  // iOS — no beforeinstallprompt, must use Share → Add to Home Screen
   if (detected.os === "iOS") {
-    btnInstall.innerHTML = '<i class="fa-solid fa-arrow-up-from-bracket"></i> Install on ' + detected.device;
+    btnInstall.innerHTML = `<i class="fa-solid fa-arrow-up-from-bracket"></i> Install on ${detected.device}`;
     btnInstall.onclick = () => {
       toast("Tap the Share button (↑) in Safari, then select 'Add to Home Screen'.", "info", 6000);
     };
@@ -174,7 +578,6 @@ function updateInstallUI() {
     return;
   }
 
-  // Chrome/Edge — native install prompt available
   if (deferredInstallPrompt) {
     btnInstall.innerHTML = '<i class="fa-solid fa-download"></i> Install Application';
     btnInstall.disabled = false;
@@ -186,11 +589,10 @@ function updateInstallUI() {
       }
       updateInstallUI();
     };
-    if (installStatus) installStatus.textContent = "One-click install available for " + detected.device + ".";
+    if (installStatus) installStatus.textContent = `One-click install available for ${detected.device}.`;
     return;
   }
 
-  // Fallback — browser doesn't support native install
   btnInstall.innerHTML = '<i class="fa-solid fa-download"></i> Install Application';
   btnInstall.onclick = () => {
     if (detected.os === "macOS" || detected.os === "Windows" || detected.os === "Linux") {
@@ -202,5 +604,27 @@ function updateInstallUI() {
   if (installStatus) installStatus.textContent = "Use Chrome or Edge for one-click install.";
 }
 
-// Run on load
-window.addEventListener("load", updateInstallUI);
+window.addEventListener("load", () => {
+  updateInstallUI();
+  if (window.location.pathname === MEMBERSHIP_ROUTE) {
+    document.getElementById("memberships")?.scrollIntoView({ behavior: "smooth", block: "start" });
+  }
+});
+
+// ── Theme Toggle ─────────────────────────────────────────────────────────
+const themeToggleBtn = document.getElementById("btnThemeToggle");
+if (themeToggleBtn) {
+  function syncThemeIcon() {
+    const isDark = document.documentElement.dataset.theme === "dark";
+    themeToggleBtn.innerHTML = isDark
+      ? '<i class="fa-solid fa-sun"></i>'
+      : '<i class="fa-solid fa-moon"></i>';
+  }
+  syncThemeIcon();
+  themeToggleBtn.addEventListener("click", () => {
+    const next = document.documentElement.dataset.theme === "dark" ? "light" : "dark";
+    document.documentElement.dataset.theme = next;
+    localStorage.setItem("atmonexus_theme", next);
+    syncThemeIcon();
+  });
+}

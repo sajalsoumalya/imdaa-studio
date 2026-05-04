@@ -176,7 +176,7 @@ if (authForm) {
 
 // ── Auth Observer ─────────────────────────────────────────────────────────
 
-auth.onAuthStateChanged((user) => {
+auth.onAuthStateChanged(async (user) => {
     if (user) {
         window.hideAuthOverlay?.();
 
@@ -195,7 +195,17 @@ auth.onAuthStateChanged((user) => {
         }));
 
         if (isPublicPage && isAuthRoute()) {
-            window.location.replace(getPostAuthPath());
+            const nextPath = getPostAuthPath();
+            if (typeof window.resolvePublicPostAuthPath === "function") {
+                try {
+                    const resolvedPath = await window.resolvePublicPostAuthPath(user, nextPath);
+                    window.location.replace(resolvedPath || nextPath);
+                    return;
+                } catch (err) {
+                    console.warn("Membership redirect fallback:", err);
+                }
+            }
+            window.location.replace(nextPath);
         }
     } else {
         window.dispatchEvent(new CustomEvent("user-logout"));
