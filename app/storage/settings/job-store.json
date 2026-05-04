@@ -325,6 +325,205 @@
         "outputPrefix": "Archive",
         "aggregations": []
       }
+    },
+    "917a820f-685c-4510-a9fb-c8803247cc51": {
+      "status": "done",
+      "filename": "Archive.zip",
+      "outputFilename": "Archive3.csv",
+      "mode": "online",
+      "timestamp": 1777924319674,
+      "updatedAt": 1777924337682,
+      "percent": 100,
+      "done": 7,
+      "total": 7,
+      "threads": 1,
+      "size": 2986725,
+      "uploadName": "1777407625460-Archive.zip",
+      "zipFiles": [],
+      "allZips": [],
+      "uploadExt": ".zip",
+      "uploadSize": 168715,
+      "authType": "firebase",
+      "jobType": "conversion",
+      "deviceId": "dev_5m5mqr05l",
+      "errors": [],
+      "columns": [
+        "time",
+        "lat",
+        "lon",
+        "10u_10m (m s**-1)",
+        "10v_10m (m s**-1)",
+        "2t_2m (K)",
+        "APCP_sfc (m)",
+        "msnswrf (W m**-2)"
+      ],
+      "variants": [
+        "APCP-sfc",
+        "NSWRF-sfc",
+        "TMP-2m",
+        "UGRD-10m",
+        "VGRD-10m"
+      ],
+      "spatialFilters": [],
+      "distanceThreshold": 50,
+      "peekRows": [
+        {
+          "fname_var": "APCP-sfc",
+          "internal_var": "param8.1.0",
+          "long_name": "param8.1.0",
+          "units": "m",
+          "dims": [
+            "time",
+            "lat",
+            "lon"
+          ],
+          "height_dim": null,
+          "height_labels": [],
+          "csv_columns": [
+            "APCP_sfc"
+          ]
+        },
+        {
+          "fname_var": "NSWRF-sfc",
+          "internal_var": "msnswrf",
+          "long_name": "Mean surface net short-wave radiation flux",
+          "units": "W m**-2",
+          "dims": [
+            "time",
+            "lat",
+            "lon"
+          ],
+          "height_dim": null,
+          "height_labels": [],
+          "csv_columns": [
+            "msnswrf"
+          ]
+        },
+        {
+          "fname_var": "TMP-2m",
+          "internal_var": "2t",
+          "long_name": "2 metre temperature",
+          "units": "K",
+          "dims": [
+            "time",
+            "height",
+            "lat",
+            "lon"
+          ],
+          "height_dim": "height",
+          "height_labels": [
+            "2m"
+          ],
+          "csv_columns": [
+            "2t_2m"
+          ]
+        },
+        {
+          "fname_var": "UGRD-10m",
+          "internal_var": "10u",
+          "long_name": "10 metre U wind component",
+          "units": "m s**-1",
+          "dims": [
+            "time",
+            "height",
+            "lat",
+            "lon"
+          ],
+          "height_dim": "height",
+          "height_labels": [
+            "10m"
+          ],
+          "csv_columns": [
+            "10u_10m"
+          ]
+        },
+        {
+          "fname_var": "VGRD-10m",
+          "internal_var": "10v",
+          "long_name": "10 metre V wind component",
+          "units": "m s**-1",
+          "dims": [
+            "time",
+            "height",
+            "lat",
+            "lon"
+          ],
+          "height_dim": "height",
+          "height_labels": [
+            "10m"
+          ],
+          "csv_columns": [
+            "10v_10m"
+          ]
+        }
+      ],
+      "diagnosticCols": [
+        "APCP_sfc (m)",
+        "msnswrf (W m**-2)",
+        "2t_2m (K)",
+        "10u_10m (m s**-1)",
+        "10v_10m (m s**-1)"
+      ],
+      "sourceJobId": "42e6f18d-1bc6-41f9-9cae-f040f4bf675c",
+      "runId": null,
+      "files": [],
+      "correctionMeta": null
+    },
+    "correction-02a3014b-922f-4c23-97ff-446d71035c49": {
+      "status": "done",
+      "filename": "IMDAA_Studio_Result_02a3014b.csv",
+      "outputFilename": "Archive3_Original.csv",
+      "mode": "online",
+      "timestamp": 1777924368000,
+      "updatedAt": 1777924368000,
+      "percent": 100,
+      "done": 9,
+      "total": 9,
+      "threads": 4,
+      "size": 2529823,
+      "uploadName": null,
+      "zipFiles": [],
+      "allZips": [],
+      "uploadExt": null,
+      "uploadSize": 0,
+      "authType": "firebase",
+      "jobType": "correction",
+      "deviceId": "dev_5m5mqr05l",
+      "errors": [],
+      "columns": [],
+      "variants": [],
+      "spatialFilters": [],
+      "distanceThreshold": 50,
+      "peekRows": null,
+      "diagnosticCols": [],
+      "sourceJobId": null,
+      "runId": "02a3014b-922f-4c23-97ff-446d71035c49",
+      "files": [
+        "Archive3_Original.csv",
+        "Archive3_Rainfall_Daily.csv",
+        "Archive3_Erosivity_EI30_Daily.csv",
+        "Archive3_Rainfall_Monthly.csv",
+        "Archive3_Erosivity_EI30_Monthly.csv",
+        "Archive3_Mean_Monthly_Erosivity.csv",
+        "Archive3_Rainfall_Yearly.csv",
+        "Archive3_Erosivity_EI30_Yearly.csv",
+        "Archive3_Mean_Annual_Erosivity.csv"
+      ],
+      "correctionMeta": {
+        "sourceBucket": "processed",
+        "sourceStorageName": "",
+        "sourceDisplayName": "",
+        "sourceJobId": "",
+        "sourceArchiveName": "",
+        "sourceArchiveStorageName": "",
+        "parentProcessedStorageName": "",
+        "variableHeader": "",
+        "moduleId": "rainfallerosivity",
+        "moduleLabel": "RainfallErosivity",
+        "frequency": "hourly",
+        "outputPrefix": "Archive3",
+        "aggregations": []
+      }
     }
   }
 }

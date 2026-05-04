@@ -869,6 +869,7 @@ function renderMembershipAdmin() {
   const activeUsers = Array.isArray(membershipOverview?.activeUsers) ? membershipOverview.activeUsers : [];
   const expiredUsers = Array.isArray(membershipOverview?.expiredUsers) ? membershipOverview.expiredUsers : [];
   const whatsappNumber = String(membershipOverview?.config?.adminWhatsappNumber || "").trim();
+  const hasAutomation = Boolean(membershipOverview?.config?.whatsappAccessToken && membershipOverview?.config?.whatsappPhoneNumberId);
 
   const setText = (id, value) => {
     const el = document.getElementById(id);
@@ -878,7 +879,11 @@ function renderMembershipAdmin() {
   setText("statMembershipPending", formatNumber(summary.pending ?? 0));
   setText("statMembershipActive", formatNumber(summary.active ?? activeUsers.length));
   setText("statMembershipExpired", formatNumber(summary.expired ?? expiredUsers.length));
-  setText("statMembershipWhatsapp", whatsappNumber ? `+${whatsappNumber}` : "NOT_SET");
+  
+  let waStatus = "NOT_SET";
+  if (hasAutomation) waStatus = "AUTOMATED";
+  else if (whatsappNumber) waStatus = `+${whatsappNumber}`;
+  setText("statMembershipWhatsapp", waStatus);
 
   if (membershipPlanGrid) {
     membershipPlanGrid.innerHTML = plans.length > 0
@@ -1236,8 +1241,12 @@ async function openMembershipConfigEditor() {
             <label for="membershipTermInput">DEFAULT_TERM_DAYS</label>
             <input id="membershipTermInput" class="tui-input" type="number" min="1" max="3650" step="1" value="${escapeHtml(String(config.defaultTermDays || 30))}">
           </div>
+          <div class="dialog-field dialog-field-wide">
+            <label for="paymentLinkInput">PAYMENT_LINK (URL)</label>
+            <input id="paymentLinkInput" class="tui-input" type="url" value="${escapeHtml(String(config.paymentLink || ""))}" placeholder="https://buy.stripe.com/...">
+          </div>
         </div>
-        <div class="dialog-note">The WhatsApp number is used to generate the public approval message link. Default term days control how long approved memberships stay active before they expire automatically.</div>
+        <div class="dialog-note">The Payment Link is displayed to users in the setup wizard after they select a plan.</div>
         <div class="dialog-actions">
           <button type="button" id="btnMembershipConfigCancel" class="btn btn-ghost">CANCEL</button>
           <button type="submit" id="btnMembershipConfigSave" class="btn btn-primary">SAVE_GATEWAY</button>
@@ -1246,6 +1255,40 @@ async function openMembershipConfigEditor() {
     `,
     onMount(root) {
       root.querySelector("#btnMembershipConfigCancel")?.addEventListener("click", () => closeDialog(false));
+
+      root.querySelector("#btnMembershipConfigTest")?.addEventListener("click", async () => {
+        const testBtn = root.querySelector("#btnMembershipConfigTest");
+        const phoneId = root.querySelector("#whatsappPhoneIdInput")?.value.trim();
+        const token = root.querySelector("#whatsappTokenInput")?.value.trim();
+        const adminPhone = root.querySelector("#membershipWhatsappInput")?.value.trim();
+
+        if (!phoneId || !token || !adminPhone) {
+          window.toast("Please fill all fields to test.", "error");
+          return;
+        }
+
+        try {
+          setActionBusy(testBtn, true);
+          const result = await fetchAdminJSON("/api/admin/membership/test-whatsapp", {
+            method: "POST",
+            body: {
+              whatsappPhoneNumberId: phoneId,
+              whatsappAccessToken: token,
+              adminWhatsappNumber: adminPhone,
+            },
+          });
+
+          if (result.ok) {
+            window.toast("Test message sent! Check your WhatsApp.", "success");
+          }
+        } catch (err) {
+          window.toast(`Test Failed: ${err.message}`, "error");
+        } finally {
+          setActionBusy(testBtn, false);
+          if (testBtn) testBtn.textContent = "TEST_CONNECTIVITY";
+        }
+      });
+
       root.querySelector("#membershipConfigForm")?.addEventListener("submit", async event => {
         event.preventDefault();
         const saveButton = root.querySelector("#btnMembershipConfigSave");
@@ -1256,6 +1299,10 @@ async function openMembershipConfigEditor() {
             body: {
               adminWhatsappNumber: root.querySelector("#membershipWhatsappInput")?.value.trim() || "",
               defaultTermDays: Number(root.querySelector("#membershipTermInput")?.value || 30),
+              whatsappPhoneNumberId: root.querySelector("#whatsappPhoneIdInput")?.value.trim() || "",
+              whatsappAccessToken: root.querySelector("#whatsappTokenInput")?.value.trim() || "",
+              whatsappAutomationEnabled: Boolean(root.querySelector("#whatsappAutomationToggle")?.checked),
+              paymentLink: root.querySelector("#paymentLinkInput")?.value.trim() || "",
             },
           });
           closeDialog(false);

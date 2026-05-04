@@ -14,6 +14,13 @@ if (isStandalone && window.location.pathname === "/") {
   window.location.replace("/dashboard");
 }
 
+// Redirect logged-in users away from the public membership gateway
+firebase?.auth?.().onAuthStateChanged(user => {
+  if (user && window.location.pathname === MEMBERSHIP_ROUTE) {
+    window.location.replace(DEFAULT_DASHBOARD_NEXT);
+  }
+});
+
 function toast(message, type = "info", duration = 3500) {
   const wrap = document.getElementById("toastWrap");
   if (!wrap) return;
@@ -110,24 +117,15 @@ function getEffectiveMembershipState() {
 }
 
 function getDashboardCtaState() {
-  const membership = getEffectiveMembershipState();
   if (!currentPublicUser) {
     return {
       href: "/login?next=%2Fdashboard",
       label: "SIGN_IN",
     };
   }
-
-  if (membership?.canProcess) {
-    return {
-      href: DEFAULT_DASHBOARD_NEXT,
-      label: "ENTER_DASHBOARD",
-    };
-  }
-
   return {
-    href: membershipGatewayHref(DEFAULT_DASHBOARD_NEXT),
-    label: membership?.isPending ? "MEMBERSHIP_PENDING" : "CHOOSE_MEMBERSHIP",
+    href: DEFAULT_DASHBOARD_NEXT,
+    label: "GO_TO_DASHBOARD",
   };
 }
 
@@ -144,19 +142,7 @@ function syncPublicCtas() {
   dashboardCtas.forEach(cta => {
     if (!cta) return;
     cta.setAttribute("href", ctaState.href);
-
-    if (cta.id === "btnPublicDashboardCta") {
-      cta.textContent = currentPublicUser
-        ? (getEffectiveMembershipState()?.canProcess ? "CONTINUE_TO_DASHBOARD" : "COMPLETE_MEMBERSHIP")
-        : "ENTER_DASHBOARD";
-      return;
-    }
-
-    if (cta.classList.contains("btn")) {
-      cta.textContent = currentPublicUser
-        ? (getEffectiveMembershipState()?.canProcess ? "GO_TO_DASHBOARD" : "OPEN_MEMBERSHIP_GATEWAY")
-        : "ENTER_DASHBOARD";
-    }
+    cta.textContent = currentPublicUser ? "GO_TO_DASHBOARD" : "ENTER_DASHBOARD";
   });
 }
 
@@ -374,8 +360,6 @@ function renderMembershipStatus() {
 
 function renderPublicMembershipExperience() {
   renderMembershipPlanCards();
-  renderMembershipStatus();
-  renderMembershipWorkspace();
   syncPublicCtas();
 }
 
@@ -400,14 +384,8 @@ async function refreshPublicMembershipExperience({ quiet = false } = {}) {
 }
 
 window.resolvePublicPostAuthPath = async function resolvePublicPostAuthPath(_user, fallbackPath = DEFAULT_DASHBOARD_NEXT) {
-  const safeNext = sanitizeNextPath(fallbackPath);
-  try {
-    await refreshPublicMembershipExperience({ quiet: true });
-    const membership = getEffectiveMembershipState();
-    return membership?.canProcess ? safeNext : membershipGatewayHref(safeNext);
-  } catch {
-    return safeNext;
-  }
+  // Always send to dashboard; the internal Setup Wizard will handle membership logic
+  return sanitizeNextPath(fallbackPath);
 };
 
 membershipForm?.addEventListener("submit", async event => {

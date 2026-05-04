@@ -266,73 +266,26 @@
     </section>
 
     <!-- ═══ MEMBERSHIPS ═══ -->
+    <!-- ═══ MEMBERSHIPS ═══ -->
     <section class="card public-membership-section" id="memberships">
       <div class="public-membership-top">
         <div>
           <div class="hero-kicker">Membership Access</div>
-          <h2>Choose the membership that unlocks your protected workspace.</h2>
+          <h2>Scientific data processing requires an active membership.</h2>
           <p class="public-hero-text">
-            IMDAA Studio does not use a free processing membership. Sign in, choose the right plan,
-            and send the generated approval request to the admin gateway before entering the protected dashboard.
+            IMDAA Studio operates a protected processing workspace. New users must register, select a plan,
+            and complete the automated WhatsApp approval process inside the dashboard.
           </p>
-        </div>
-        <div class="public-membership-status" id="publicMembershipStatus">
-          Sign in first to request a membership and receive your approval code.
         </div>
       </div>
 
-      <div id="publicMembershipPlanGrid" class="public-membership-plan-grid"></div>
-
-      <div class="public-membership-workspace">
-        <div class="public-membership-panel">
-          <div class="public-snapshot-label">Approval Workspace</div>
-          <div id="publicMembershipWorkspaceState" class="public-membership-note">
-            Sign in to choose a plan, send the WhatsApp approval request, and track activation or expiry.
-          </div>
-
-          <form id="publicMembershipForm" class="public-membership-form hidden">
-            <div class="public-membership-form-grid">
-              <div>
-                <label class="input-label" for="membershipFullName">FULL NAME</label>
-                <input type="text" id="membershipFullName" class="tui-input" placeholder="Researcher name">
-              </div>
-              <div>
-                <label class="input-label" for="membershipPhone">PHONE NUMBER</label>
-                <input type="tel" id="membershipPhone" class="tui-input" placeholder="WhatsApp-enabled number">
-              </div>
-              <div>
-                <label class="input-label" for="membershipBackground">BACKGROUND</label>
-                <select id="membershipBackground" class="tui-input">
-                  <option value="">Select your background</option>
-                  <option value="Meteorology">Meteorology</option>
-                  <option value="Climate Research">Climate Research</option>
-                  <option value="Hydrology">Hydrology</option>
-                  <option value="Agriculture">Agriculture</option>
-                  <option value="Energy Analytics">Energy Analytics</option>
-                  <option value="Disaster Risk Planning">Disaster Risk Planning</option>
-                  <option value="Student or Academic">Student or Academic</option>
-                  <option value="Policy or Government">Policy or Government</option>
-                  <option value="Independent Research">Independent Research</option>
-                  <option value="Other">Other</option>
-                </select>
-              </div>
-              <div class="public-membership-plan-readout">
-                <span>SELECTED_PLAN</span>
-                <strong id="publicMembershipSelectedPlan">Choose a membership card</strong>
-              </div>
-              <div class="public-membership-form-wide">
-                <label class="input-label" for="membershipPurpose">RESEARCH PURPOSE</label>
-                <textarea id="membershipPurpose" class="tui-input" rows="4" placeholder="Describe the research, forecasting, validation, reporting, or mapping goal..."></textarea>
-              </div>
-            </div>
-            <div class="public-btn-row" style="margin-top: 16px;">
-              <button type="submit" class="btn btn-primary" id="btnSubmitMembershipRequest">SEND_FOR_APPROVAL</button>
-              <a href="/login?next=%2Fmembership" class="btn btn-ghost hidden" id="btnMembershipSignIn">SIGN_IN_FIRST</a>
-            </div>
-          </form>
-
-          <div id="publicMembershipPendingCard" class="public-membership-pending hidden"></div>
-        </div>
+      <div id="publicMembershipPlanGrid" class="public-membership-plan-grid">
+        <!-- Plans will be loaded dynamically but read-only on index page -->
+      </div>
+      
+      <div class="public-btn-row" style="margin-top: 40px; border-top: 1px solid var(--panel-soft-border); padding-top: 30px;">
+        <a href="/dashboard" class="btn btn-primary" data-dashboard-link>ENTER_WORKSPACE</a>
+        <a href="/signup" class="btn btn-ghost">CREATE_ACCOUNT</a>
       </div>
     </section>
 

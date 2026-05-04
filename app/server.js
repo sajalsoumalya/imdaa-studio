@@ -262,6 +262,10 @@ function normalizeMembershipSettings(rawSettings = {}) {
       process.env.ADMIN_WHATSAPP_NUMBER ||
       ""
     ).replace(/[^\d]/g, "").slice(0, 16),
+    whatsappPhoneNumberId: String(rawConfig.whatsappPhoneNumberId || process.env.WHATSAPP_PHONE_NUMBER_ID || ""),
+    whatsappAccessToken: String(rawConfig.whatsappAccessToken || process.env.WHATSAPP_ACCESS_TOKEN || ""),
+    whatsappAutomationEnabled: rawConfig.whatsappAutomationEnabled === true,
+    paymentLink: String(rawConfig.paymentLink || process.env.PAYMENT_LINK || ""),
     defaultTermDays: Number.isFinite(parsedTermDays) && parsedTermDays > 0
       ? Math.min(3650, Math.round(parsedTermDays))
       : DEFAULT_MEMBERSHIP_TERM_DAYS,
@@ -1155,6 +1159,57 @@ function buildMembershipWhatsappUrl(phoneNumber, text) {
     return "";
   }
   return `https://wa.me/${normalizedPhone}?text=${encodeURIComponent(text)}`;
+}
+
+/**
+ * Send a WhatsApp message via Meta Cloud API (WhatsApp Business).
+ * Requires WHATSAPP_PHONE_NUMBER_ID and WHATSAPP_ACCESS_TOKEN env vars.
+ * Silently fails if credentials are not configured.
+ */
+async function sendWhatsappMessage(recipientPhone, messageText) {
+  const config = sysSettings.memberships?.config || {};
+  const phoneId = config.whatsappPhoneNumberId || WHATSAPP_PHONE_NUMBER_ID;
+  const token = config.whatsappAccessToken || WHATSAPP_ACCESS_TOKEN;
+
+  if (!phoneId || !token) {
+    console.log("[WHATSAPP] Skipping — credentials not configured.");
+    return { sent: false, reason: "credentials_not_configured" };
+  }
+
+  const normalizedPhone = String(recipientPhone || "").replace(/[^\d]/g, "").slice(0, 16);
+  if (!normalizedPhone) {
+    return { sent: false, reason: "invalid_phone" };
+  }
+
+  try {
+    const url = `https://graph.facebook.com/v19.0/${phoneId}/messages`;
+    const response = await fetch(url, {
+      method: "POST",
+      headers: {
+        "Authorization": `Bearer ${token}`,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({
+        messaging_product: "whatsapp",
+        to: normalizedPhone,
+        type: "text",
+        text: { body: String(messageText).slice(0, 4096) },
+      }),
+    });
+
+    const data = await response.json().catch(() => ({}));
+
+    if (response.ok) {
+      console.log(`[WHATSAPP] Message sent to ${normalizedPhone}`);
+      return { sent: true, messageId: data.messages?.[0]?.id || null };
+    }
+
+    console.warn(`[WHATSAPP] API error (${response.status}):`, data.error?.message || "Unknown");
+    return { sent: false, reason: data.error?.message || `HTTP ${response.status}` };
+  } catch (err) {
+    console.warn("[WHATSAPP] Network error:", err.message);
+    return { sent: false, reason: err.message };
+  }
 }
 
 function getUserMembershipSnapshot(userOrUid) {
@@ -3314,12 +3369,59 @@ app.put("/api/admin/membership/config", requireAdmin, (req, res) => {
     adminWhatsappNumber: String(req.body?.adminWhatsappNumber || getMembershipConfig().adminWhatsappNumber || "")
       .replace(/[^\d]/g, "")
       .slice(0, 16),
+    whatsappPhoneNumberId: String(req.body?.whatsappPhoneNumberId || getMembershipConfig().whatsappPhoneNumberId || ""),
+    whatsappAccessToken: String(req.body?.whatsappAccessToken || getMembershipConfig().whatsappAccessToken || ""),
+    whatsappAutomationEnabled: req.body?.whatsappAutomationEnabled === true,
+    paymentLink: String(req.body?.paymentLink || getMembershipConfig().paymentLink || ""),
     defaultTermDays: Number.isFinite(parsedTermDays) && parsedTermDays > 0
       ? Math.min(3650, Math.round(parsedTermDays))
       : getMembershipConfig().defaultTermDays || DEFAULT_MEMBERSHIP_TERM_DAYS,
   };
   saveSettings();
   res.json({ ok: true, config: getMembershipConfig() });
+});
+
+app.post("/api/admin/membership/test-whatsapp", requireAdmin, async (req, res) => {
+  const { whatsappPhoneNumberId, whatsappAccessToken, adminWhatsappNumber } = req.body;
+  
+  if (!whatsappPhoneNumberId || !whatsappAccessToken || !adminWhatsappNumber) {
+    return res.status(400).json({ error: "Missing required fields (ID, Token, or Admin Number)." });
+  }
+
+  // Use a temporary override for this test
+  const tempPhoneId = whatsappPhoneNumberId;
+  const tempToken = whatsappAccessToken;
+  const targetPhone = adminWhatsappNumber.replace(/[^\d]/g, "");
+
+  try {
+    const url = `https://graph.facebook.com/v19.0/${tempPhoneId}/messages`;
+    const response = await fetch(url, {
+      method: "POST",
+      headers: {
+        "Authorization": `Bearer ${tempToken}`,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({
+        messaging_product: "whatsapp",
+        to: targetPhone,
+        type: "text",
+        text: { body: "🔬 IMDAA Studio: WhatsApp Business API Test Successful! ✅" },
+      }),
+    });
+
+    const data = await response.json().catch(() => ({}));
+
+    if (response.ok) {
+      res.json({ ok: true, messageId: data.messages?.[0]?.id });
+    } else {
+      res.status(400).json({ 
+        error: data.error?.message || `API Error (${response.status})`,
+        details: data.error
+      });
+    }
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
 });
 
 app.post("/api/admin/membership/requests/:requestId/approve", requireAdmin, async (req, res) => {
@@ -4308,9 +4410,51 @@ app.post("/api/membership/request", requireAuth, async (req, res) => {
   try {
     const request = await createMembershipRequest(req.user, req.body || {});
     const policy = getUserPolicySnapshot(req.user);
+    const serialized = serializeMembershipRequestForClient(request);
+
+    // ── Send WhatsApp notifications (fire-and-forget) ──────────
+    const userProfile = localProfileStore[req.user.uid] || {};
+    const userPhone = userProfile.phone || req.body.phone;
+    const adminPhone = process.env.ADMIN_WHATSAPP_NUMBER;
+    const userName = userProfile.fullName || userProfile.displayName || req.user.email;
+    const planLabel = request.planLabel || request.planId || "Unknown";
+    const authCode = request.authCode || serialized.authCode || "—";
+
+    const userMsg = [
+      `🔬 IMDAA Studio — Membership Request Submitted`,
+      ``,
+      `Name: ${userName}`,
+      `Plan: ${planLabel}`,
+      `Auth Code: ${authCode}`,
+      ``,
+      `Your request is under review. You will be notified once approved.`,
+    ].join("\n");
+
+    const adminMsg = [
+      `📋 New Membership Request — IMDAA Studio`,
+      ``,
+      `Name: ${userName}`,
+      `Email: ${req.user.email}`,
+      `Phone: ${userPhone || "Not provided"}`,
+      `Background: ${userProfile.background || "—"}`,
+      `Plan: ${planLabel}`,
+      `Auth Code: ${authCode}`,
+      ``,
+      `Please review and approve at the admin portal.`,
+    ].join("\n");
+
+    // Send to user
+    if (userPhone) {
+      sendWhatsappMessage(userPhone, userMsg).catch(() => {});
+    }
+    // Send to admin
+    if (adminPhone) {
+      sendWhatsappMessage(adminPhone, adminMsg).catch(() => {});
+    }
+
     res.json({
       ok: true,
-      request: serializeMembershipRequestForClient(request),
+      request: serialized,
       policy,
       message: "Membership request submitted. Please send the generated WhatsApp request for admin approval.",
     });

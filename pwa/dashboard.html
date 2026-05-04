@@ -111,132 +111,80 @@
     </div>
   </div>
 
-  <!-- ── Membership Wizard Overlay ─────────────────────────────────── -->
+  <!-- ── TUI Membership Wizard ────────────────────────────────────── -->
   <div id="membershipWizardOverlay" class="mw-overlay hidden">
-    <div class="mw-modal">
-      <div class="mw-header">
-        <div class="mw-header-left">
-          <div class="hero-kicker" id="mwKicker">Action Required</div>
-          <h2 class="mw-title" id="mwTitle">Complete your workspace setup</h2>
-        </div>
-        <button class="mw-close hidden" id="mwBtnClose" aria-label="Close wizard">
-          <i class="fa-solid fa-xmark"></i>
-        </button>
+    <div class="mw-modal tui-wizard-modal">
+      <div class="mw-header-tui">
+        <div class="mw-tui-title">[ WORKSPACE_SETUP ]</div>
+        <button class="mw-close-tui hidden" id="mwBtnClose">&times;</button>
       </div>
 
-      <div class="mw-steps-bar" id="mwStepsBar">
-        <div class="mw-step-indicator" data-mw-step="1">
-          <div class="mw-step-dot" id="mwDot1"><span>1</span></div>
-          <div class="mw-step-label">Profile</div>
-        </div>
-        <div class="mw-step-connector"></div>
-        <div class="mw-step-indicator" data-mw-step="2">
-          <div class="mw-step-dot" id="mwDot2"><span>2</span></div>
-          <div class="mw-step-label">Plan</div>
-        </div>
-        <div class="mw-step-connector"></div>
-        <div class="mw-step-indicator" data-mw-step="3">
-          <div class="mw-step-dot" id="mwDot3"><span>3</span></div>
-          <div class="mw-step-label">Approval</div>
-        </div>
-        <div class="mw-step-connector"></div>
-        <div class="mw-step-indicator" data-mw-step="4">
-          <div class="mw-step-dot" id="mwDot4"><span>4</span></div>
-          <div class="mw-step-label">Status</div>
-        </div>
+      <div class="mw-tui-steps">
+        <div class="mw-tui-step" data-mw-step="1" id="mwDot1">1</div>
+        <div class="mw-tui-step" data-mw-step="2" id="mwDot2">2</div>
+        <div class="mw-tui-step" data-mw-step="3" id="mwDot3">3</div>
+        <div class="mw-tui-step" data-mw-step="4" id="mwDot4">4</div>
       </div>
 
-      <!-- Step 1: Profile -->
-      <div class="mw-step-panel" id="mwPanel1">
-        <div class="mw-panel-title"><i class="fa-solid fa-user"></i> Complete Your Research Profile</div>
-        <p class="mw-panel-sub">We need a few details to verify your membership and send approval notifications.</p>
-        <div class="mw-form-grid">
-          <div class="mw-field">
-            <label class="input-label" for="mwFullName">Full Name *</label>
-            <input type="text" id="mwFullName" class="tui-input" placeholder="Enter your full name" required>
-          </div>
-          <div class="mw-field">
-            <label class="input-label" for="mwPhone">Phone Number *</label>
-            <input type="tel" id="mwPhone" class="tui-input" placeholder="+91 9876543210" required>
-          </div>
-          <div class="mw-field">
-            <label class="input-label" for="mwBackground">Background</label>
-            <select id="mwBackground" class="tui-input">
-              <option value="">Select your background</option>
-              <option value="Student or Academic">Student or Academic</option>
-              <option value="Government Researcher">Government Researcher</option>
-              <option value="Industry Professional">Industry Professional</option>
-              <option value="Independent Researcher">Independent Researcher</option>
-              <option value="NGO or Non-Profit">NGO or Non-Profit</option>
-              <option value="Other">Other</option>
-            </select>
-          </div>
-          <div class="mw-field mw-field-full">
-            <label class="input-label" for="mwPurpose">Research Purpose</label>
-            <textarea id="mwPurpose" class="tui-input" rows="3"
-              placeholder="Describe your research, forecasting, or mapping goals..."></textarea>
-          </div>
-        </div>
-        <div class="mw-actions">
-          <button class="btn btn-primary" id="mwBtnSaveProfile">Save Profile & Continue →</button>
-        </div>
-      </div>
+      <div class="mw-tui-body">
+        <h2 id="mwTitle">Complete your profile</h2>
+        <p id="mwSubText" class="mw-tui-sub">Step 1 of 4. Tell us who is using IMDAA Studio.</p>
 
-      <!-- Step 2: Choose Plan -->
-      <div class="mw-step-panel hidden" id="mwPanel2">
-        <div class="mw-panel-title"><i class="fa-solid fa-layer-group"></i> Choose Your Membership</div>
-        <p class="mw-panel-sub">Select a plan that fits your processing needs. All plans require admin approval.</p>
-        <div class="mw-plans-grid" id="mwPlansGrid"></div>
-        <div class="mw-actions">
-          <button class="btn btn-ghost" id="mwBtnBackToProfile">← Back</button>
-          <button class="btn btn-primary" id="mwBtnConfirmPlan" disabled>Continue with selected plan →</button>
-        </div>
-      </div>
-
-      <!-- Step 3: Submit Approval Request -->
-      <div class="mw-step-panel hidden" id="mwPanel3">
-        <div class="mw-panel-title"><i class="fa-solid fa-paper-plane"></i> Submit for Approval</div>
-        <p class="mw-panel-sub">Review your details and send the approval request.</p>
-        <div class="mw-review-card" id="mwReviewCard"></div>
-        <div class="mw-actions">
-          <button class="btn btn-ghost" id="mwBtnBackToPlan">← Back</button>
-          <button class="btn btn-primary" id="mwBtnSubmitRequest">
-            <i class="fa-solid fa-paper-plane"></i> Send for Approval
-          </button>
-        </div>
-      </div>
-
-      <!-- Step 4: Pending Status -->
-      <div class="mw-step-panel hidden" id="mwPanel4">
-        <div class="mw-panel-title" id="mwStatusTitle"><i class="fa-solid fa-hourglass-half"></i> Awaiting Approval</div>
-        <div class="mw-status-card" id="mwStatusCard">
-          <div class="mw-auth-code-wrap">
-            <div class="mw-auth-code-label">Your Authorization Code</div>
-            <div class="mw-auth-code" id="mwAuthCode">IMD-XXXX-XXXX-XXXX</div>
+        <!-- Step 1: Profile -->
+        <div class="mw-step-panel" id="mwPanel1">
+          <div class="mw-form-grid">
+            <div class="mw-field">
+              <label class="input-label">FULL NAME</label>
+              <input type="text" id="mwFullName" class="tui-input" placeholder="Enter full name">
+            </div>
+            <div class="mw-field">
+              <label class="input-label">PHONE NUMBER</label>
+              <input type="tel" id="mwPhone" class="tui-input" placeholder="+91 XXXX XXXX XX">
+            </div>
+            <div class="mw-field mw-field-full">
+              <label class="input-label">RESEARCH PURPOSE</label>
+              <textarea id="mwPurpose" class="tui-input" rows="3" placeholder="Describe your goals..."></textarea>
+            </div>
           </div>
-          <p class="mw-status-text" id="mwStatusText">
-            Your membership request has been submitted. The administrator will review and approve your request.
-          </p>
-          <div class="mw-whatsapp-section" id="mwWhatsappSection">
-            <a href="#" class="btn btn-primary mw-wa-btn" id="mwWhatsappLink" target="_blank" rel="noopener">
-              <i class="fa-brands fa-whatsapp"></i> Send Approval Request via WhatsApp
-            </a>
-            <div class="mw-wa-note">Tap above to send the pre-filled request to the admin.</div>
+          <div class="mw-tui-notice">These details are required to unlock IMDAA Studio.</div>
+          <div class="mw-tui-actions">
+            <button class="btn btn-ghost" id="mwBtnLogout">SIGN_OUT</button>
+            <button class="btn btn-primary" id="mwBtnSaveProfile">NEXT</button>
           </div>
         </div>
-        <div class="mw-actions">
-          <button class="btn btn-ghost" id="mwBtnDismiss">Continue to Dashboard →</button>
-        </div>
-      </div>
 
-      <!-- Expired Panel -->
-      <div class="mw-step-panel hidden" id="mwPanelExpired">
-        <div class="mw-panel-title"><i class="fa-solid fa-clock-rotate-left" style="color:var(--orange);"></i> Membership Expired</div>
-        <p class="mw-panel-sub">Your membership has expired. Renew to continue using the processing workspace.</p>
-        <div class="mw-expired-info" id="mwExpiredInfo"></div>
-        <div class="mw-actions">
-          <button class="btn btn-primary" id="mwBtnRenew"><i class="fa-solid fa-rotate-right"></i> Renew Membership</button>
-          <button class="btn btn-ghost" id="mwBtnDismissExpired">Continue to Dashboard →</button>
+        <!-- Step 2: Plan Selection -->
+        <div class="mw-step-panel hidden" id="mwPanel2">
+          <div class="mw-plans-grid" id="mwPlansGrid"></div>
+          <div class="mw-tui-actions">
+            <button class="btn btn-ghost" id="mwBtnBackToProfile">BACK</button>
+            <button class="btn btn-primary" id="mwBtnConfirmPlan" disabled>NEXT</button>
+          </div>
+        </div>
+
+        <!-- Step 3: Review -->
+        <div class="mw-step-panel hidden" id="mwPanel3">
+          <div class="mw-review-card" id="mwReviewCard"></div>
+          <div class="mw-tui-actions">
+            <button class="btn btn-ghost" id="mwBtnBackToPlan">BACK</button>
+            <button class="btn btn-primary" id="mwBtnSubmitRequest">SUBMIT_REQUEST</button>
+          </div>
+        </div>
+
+        <!-- Step 4: Status -->
+        <div class="mw-step-panel hidden" id="mwPanel4">
+          <div class="mw-status-tui" id="mwStatusText"></div>
+          <div class="mw-tui-actions">
+            <button class="btn btn-primary" id="mwBtnDismiss">CONTINUE_TO_DASHBOARD</button>
+          </div>
+        </div>
+
+        <!-- Expired Panel -->
+        <div class="mw-step-panel hidden" id="mwPanelExpired">
+          <div class="mw-status-tui" id="mwExpiredInfo"></div>
+          <div class="mw-tui-actions">
+            <button class="btn btn-primary" id="mwBtnRenew">RENEW_MEMBERSHIP</button>
+          </div>
         </div>
       </div>
     </div>
@@ -1524,103 +1472,7 @@
     </div>
   </div>
 
-  <div id="setupWizardOverlay" class="modal-overlay hidden">
-    <div class="modal-card setup-wizard-modal">
-      <div class="modal-header">
-        <div class="modal-title">[ WORKSPACE_SETUP ]</div>
-      </div>
-      <div class="modal-body setup-wizard-body">
-        <div class="setup-wizard-top">
-          <div>
-            <div id="setupWizardHeading" class="setup-wizard-heading">Complete your research profile</div>
-            <div id="setupWizardSub" class="setup-wizard-sub">These details are required before you can use IMDAA
-              Studio.</div>
-          </div>
-          <div class="setup-wizard-progress" id="setupWizardProgress">
-            <span class="setup-progress-dot active">1</span>
-            <span class="setup-progress-dot">2</span>
-            <span class="setup-progress-dot">3</span>
-          </div>
-        </div>
-
-        <div class="setup-step active" data-step="0">
-          <div class="step-label" style="margin-bottom: 14px;">
-            <div class="step-num">1</div>
-            <div>
-              <div class="step-title">Identity</div>
-              <div class="step-sub">Tell us who is using IMDAA Studio.</div>
-            </div>
-          </div>
-          <div class="profile-form-grid">
-            <div>
-              <label class="input-label" for="setupFirstName">FIRST NAME</label>
-              <input type="text" id="setupFirstName" class="tui-input" autocomplete="given-name">
-            </div>
-            <div>
-              <label class="input-label" for="setupLastName">LAST NAME</label>
-              <input type="text" id="setupLastName" class="tui-input" autocomplete="family-name">
-            </div>
-            <div class="profile-wide">
-              <label class="input-label" for="setupPhone">PHONE NUMBER</label>
-              <input type="tel" id="setupPhone" class="tui-input" autocomplete="tel">
-            </div>
-          </div>
-        </div>
-
-        <div class="setup-step hidden" data-step="1">
-          <div class="step-label" style="margin-bottom: 14px;">
-            <div class="step-num">2</div>
-            <div>
-              <div class="step-title">Background</div>
-              <div class="step-sub">Choose the research or operational context you work in.</div>
-            </div>
-          </div>
-          <div>
-            <label class="input-label" for="setupBackground">USER BACKGROUND</label>
-            <select id="setupBackground" class="tui-input" style="width: 100%;">
-              <option value="">Select your background</option>
-              <option value="Meteorology">Meteorology</option>
-              <option value="Climate Research">Climate Research</option>
-              <option value="Hydrology">Hydrology</option>
-              <option value="Agriculture">Agriculture</option>
-              <option value="Energy Analytics">Energy Analytics</option>
-              <option value="Disaster Risk Planning">Disaster Risk Planning</option>
-              <option value="Student or Academic">Student or Academic</option>
-              <option value="Policy or Government">Policy or Government</option>
-              <option value="Independent Research">Independent Research</option>
-              <option value="Other">Other</option>
-            </select>
-          </div>
-        </div>
-
-        <div class="setup-step hidden" data-step="2">
-          <div class="step-label" style="margin-bottom: 14px;">
-            <div class="step-num">3</div>
-            <div>
-              <div class="step-title">Purpose</div>
-              <div class="step-sub">Describe why you need archive processing in IMDAA Studio.</div>
-            </div>
-          </div>
-          <div>
-            <label class="input-label" for="setupPurpose">PURPOSE OF DATA PROCESSING</label>
-            <textarea id="setupPurpose" class="tui-input" rows="6"
-              placeholder="Describe the research, forecasting, validation, planning, or reporting goal you are working on."></textarea>
-          </div>
-        </div>
-
-        <div id="setupWizardNotice" class="profile-save-note" style="margin-top: 16px;">These details are required to
-          unlock IMDAA Studio.</div>
-      </div>
-      <div class="modal-actions setup-wizard-actions">
-        <button class="btn btn-ghost" id="setupWizardSignOut" type="button">SIGN_OUT</button>
-        <div style="display:flex; gap:10px; flex-wrap:wrap;">
-          <button class="btn btn-ghost" id="setupWizardPrev" type="button">BACK</button>
-          <button class="btn btn-primary" id="setupWizardNext" type="button">NEXT</button>
-          <button class="btn btn-primary hidden" id="setupWizardSubmit" type="button">SUBMIT_SETUP</button>
-        </div>
-      </div>
-    </div>
-  </div>
+  <!-- Membership wizard handled by membership-wizard.js -->
 
   <div id="confirmOverlay" class="modal-overlay hidden">
     <div class="modal-card" style="border-color: var(--cyan);">

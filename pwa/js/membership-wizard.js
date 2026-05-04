@@ -95,6 +95,32 @@
       if (p) p.classList.toggle("hidden", i !== index);
     });
     if (panelExpired) panelExpired.classList.add("hidden");
+    
+    // Update Header Labels
+    const title = document.getElementById("mwTitle");
+    const sub = document.getElementById("mwSubText");
+    
+    if (title && sub) {
+      switch(index) {
+        case 0: 
+          title.textContent = "Complete your profile";
+          sub.textContent = "Step 1 of 4. Tell us who is using IMDAA Studio.";
+          break;
+        case 1:
+          title.textContent = "Choose your plan";
+          sub.textContent = "Step 2 of 4. Select a plan for your research.";
+          break;
+        case 2:
+          title.textContent = "Confirm & Submit";
+          sub.textContent = "Step 3 of 4. Review your details.";
+          break;
+        case 3:
+          title.textContent = "Awaiting Approval";
+          sub.textContent = "Step 4 of 4. Your request is being reviewed.";
+          break;
+      }
+    }
+
     updateDots(index);
   }
 
@@ -107,12 +133,12 @@
   function updateDots(activeIndex) {
     dots.forEach((dot, i) => {
       if (!dot) return;
-      dot.classList.remove("mw-dot-active", "mw-dot-done");
+      dot.classList.remove("active", "done");
       if (i < activeIndex) {
-        dot.classList.add("mw-dot-done");
+        dot.classList.add("done");
         dot.innerHTML = '<i class="fa-solid fa-check"></i>';
       } else if (i === activeIndex) {
-        dot.classList.add("mw-dot-active");
+        dot.classList.add("active");
         dot.innerHTML = `<span>${i + 1}</span>`;
       } else {
         dot.innerHTML = `<span>${i + 1}</span>`;
@@ -123,43 +149,64 @@
   // ── Determine Required Step ────────────────────────────────────────
   function getRequiredStep() {
     const { profile, policy } = wizardData;
-    if (!policy) return null;
-
-    const membership = policy.membership || {};
-    const state = membership.state || "NONE";
-
-    // Admin — no wizard needed
-    if (policy.role === "admin") return null;
-
-    // Active membership — all good
-    if (state === "ACTIVE" && membership.isActive) return null;
-
-    // Expired — show expired panel
-    if (state === "EXPIRED") return "expired";
-
-    // Pending — show step 4
-    if (state === "PENDING" || state === "DISCUSSION") return 4;
-
-    // Check if profile is incomplete
-    const hasProfile = Boolean(
-      profile &&
-      (profile.fullName || profile.firstName) &&
-      profile.phone
-    );
-    if (!hasProfile) return 1;
-
-    // Check if plan is selected and request exists
-    const hasRequest = wizardData.activeRequest || wizardData.requests.length > 0;
-    if (hasRequest) {
-      const req = wizardData.activeRequest || wizardData.requests[0];
-      if (req.status === "PENDING") return 4;
-      if (req.status === "APPROVED") return null;
+    console.log("[MW] Checking required step...", { profile, policy });
+    
+    if (!policy) {
+      console.log("[MW] No policy found.");
+      return null;
     }
 
-    // No active request — check if plan is selected
-    if (membership.planId && !membership.needsSelection) return 3;
+    const membership = policy.membership || {};
+    const state = String(membership.state || "NONE").toUpperCase();
+    console.log("[MW] Current State:", state);
 
-    return 2;
+    // Active membership — all good
+    if (state === "ACTIVE" && membership.isActive) {
+      console.log("[MW] Membership is Active. Skipping.");
+      return null;
+    }
+
+    // Expired — show expired panel
+    if (state === "EXPIRED") {
+      console.log("[MW] Membership Expired.");
+      return "expired";
+    }
+
+    // Check if profile is incomplete (Forced Step 1)
+    const hasProfile = Boolean(
+      profile &&
+      profile.fullName && profile.fullName.trim().length > 2 &&
+      profile.phone && profile.phone.trim().length > 5
+    );
+    if (!hasProfile) {
+      console.log("[MW] Profile Incomplete. Show Step 1.");
+      return 1;
+    }
+
+    // Pending — show step 4 (Status)
+    if (state === "PENDING" || state === "DISCUSSION" || state === "REQUESTED") {
+      console.log("[MW] Status is Pending. Show Step 4.");
+      return 4;
+    }
+
+    // Check if plan is selected and request exists
+    const hasRequest = wizardData.activeRequest || (wizardData.requests && wizardData.requests.length > 0);
+    if (hasRequest) {
+      const req = wizardData.activeRequest || wizardData.requests[0];
+      if (req.status === "PENDING") {
+        console.log("[MW] Request is Pending. Show Step 4.");
+        return 4;
+      }
+    }
+
+    // No active request — check if plan is selected (Forced Step 2)
+    if (membership.planId && !membership.needsSelection) {
+      console.log("[MW] Plan Selected. Show Step 3.");
+      return 3;
+    }
+
+    console.log("[MW] Selection Needed. Show Step 2.");
+    return 2; // Selection needed
   }
 
   // ── Populate Steps ─────────────────────────────────────────────────
@@ -173,7 +220,13 @@
     const bgSelect = document.getElementById("mwBackground");
     const purposeInput = document.getElementById("mwPurpose");
 
-    if (nameInput) nameInput.value = profile.fullName || profile.displayName || "";
+    // Try multiple fallbacks for name
+    if (nameInput) {
+      nameInput.value = profile.fullName || 
+                       (profile.firstName ? (profile.firstName + " " + (profile.lastName || "")).trim() : "") || 
+                       profile.displayName || "";
+    }
+    
     if (phoneInput) phoneInput.value = profile.phone || "";
     if (bgSelect) bgSelect.value = profile.background || "";
     if (purposeInput) purposeInput.value = profile.purpose || "";
@@ -275,12 +328,23 @@
       if (textEl) textEl.textContent = req.adminNote || "Your membership request was declined. Please contact the administrator.";
       if (waSection) waSection.classList.add("hidden");
     } else {
+      const paymentLink = wizardData.config?.paymentLink;
       if (titleEl) titleEl.innerHTML = '<i class="fa-solid fa-hourglass-half"></i> Awaiting Approval';
-      if (textEl) textEl.textContent = "Your request is being reviewed. Send the WhatsApp message below to expedite the process.";
-      if (waSection) waSection.classList.remove("hidden");
-      if (waLink && req.whatsappUrl) {
-        waLink.href = req.whatsappUrl;
+      
+      let statusHtml = `
+        <p style="margin-bottom: 16px;">Please await until the Admin approve your request.</p>
+        <p style="margin-bottom: 16px; font-weight: 700; color: var(--fg);">Make sure you have paid for your membership.</p>
+        <p style="margin-bottom: 24px; color: var(--fg-dim); font-size: 0.8rem;">If not, please make the payment using the link below. Thank you!</p>
+      `;
+
+      if (paymentLink) {
+        statusHtml += `
+          <a href="${paymentLink}" target="_blank" class="btn btn-primary mw-wa-btn" style="width:100%; margin-bottom: 24px; background: var(--green); border-color: var(--green); display: flex; align-items: center; justify-content: center; text-decoration: none;">
+            <i class="fa-solid fa-credit-card" style="margin-right: 8px;"></i> COMPLETE_PAYMENT
+          </a>
+        `;
       }
+      if (textEl) textEl.innerHTML = statusHtml;
     }
 
     // Allow dismiss when pending
@@ -413,6 +477,9 @@
 
   // ── Main Entry Point ──────────────────────────────────────────────
   async function initWizard() {
+    // Prevent double init
+    if (!overlay.classList.contains("hidden")) return;
+    
     const data = await fetchMembershipStatus();
     if (!data || !data.ok) return;
 
@@ -438,39 +505,38 @@
       return;
     }
 
-    // Show the right step, marking previous ones as done
     const stepIndex = step - 1;
-
-    if (stepIndex >= 1) {
-      populateProfileStep();  // Mark step 1 as done
-    }
-    if (stepIndex >= 2) {
-      populatePlanStep();     // Mark step 2 as done
-    }
+    if (stepIndex >= 1) populateProfileStep();
+    if (stepIndex >= 2) populatePlanStep();
 
     showPanel(stepIndex);
 
     switch (step) {
-      case 1:
-        populateProfileStep();
-        break;
-      case 2:
-        populatePlanStep();
-        break;
-      case 3:
-        populateReviewStep();
-        break;
-      case 4:
-        populateStatusStep();
-        break;
+      case 1: populateProfileStep(); break;
+      case 2: populatePlanStep(); break;
+      case 3: populateReviewStep(); break;
+      case 4: populateStatusStep(); break;
     }
   }
 
-  // ── Listen for Login ──────────────────────────────────────────────
-  window.addEventListener("user-ready", (e) => {
-    if (!e.detail?.uid) return;
-    // Small delay to let the auth overlay finish hiding
-    setTimeout(initWizard, 600);
+  // ── Listen for Auth State ─────────────────────────────────────────
+  firebase?.auth?.().onAuthStateChanged(user => {
+    if (user) {
+      console.log("[MW] Auth detected, scheduling wizard...");
+      setTimeout(initWizard, 1000);
+    } else {
+      hideOverlay();
+    }
+  });
+
+  // Also check on load for existing sessions
+  document.addEventListener("DOMContentLoaded", () => {
+    setTimeout(() => {
+      if (firebase?.auth?.().currentUser) {
+        console.log("[MW] User found on load, init wizard.");
+        initWizard();
+      }
+    }, 2000); // 2 second safety delay for slow networks
   });
 
   // Expose for testing

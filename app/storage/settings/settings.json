@@ -164,7 +164,7 @@
       },
       "hasScript": true,
       "hasTheory": true,
-      "timestamp": 1777911061244,
+      "timestamp": 1777922015703,
       "requiredVariables": [
         "Target Variable"
       ],
@@ -244,7 +244,7 @@
       },
       "hasScript": true,
       "hasTheory": true,
-      "timestamp": 1777911060749,
+      "timestamp": 1777922015111,
       "requiredVariables": [
         "Precipitation"
       ],
@@ -351,7 +351,7 @@
       },
       "hasScript": true,
       "hasTheory": true,
-      "timestamp": 1777911061003,
+      "timestamp": 1777922015381,
       "requiredVariables": [
         "Target Variable"
       ],
@@ -433,7 +433,7 @@
       },
       "hasScript": true,
       "hasTheory": true,
-      "timestamp": 1777911061483,
+      "timestamp": 1777922016020,
       "requiredVariables": [
         "Temperature (K)",
         "Relative Humidity (%)"
@@ -492,7 +492,7 @@
       },
       "hasScript": true,
       "hasTheory": true,
-      "timestamp": 1777911061731,
+      "timestamp": 1777922016292,
       "requiredVariables": [
         "U-component",
         "V-component"
@@ -555,7 +555,7 @@
       },
       "hasScript": true,
       "hasTheory": true,
-      "timestamp": 1777911060509,
+      "timestamp": 1777922014841,
       "requiredVariables": [
         "Net SW Flux (W/m2)",
         "Net LW Flux (W/m2)"
@@ -599,5 +599,51 @@
         }
       }
     }
-  ]
+  ],
+  "memberships": {
+    "plans": {
+      "PRO": {
+        "id": "PRO",
+        "label": "Pro Membership",
+        "headline": "Single-researcher monthly access",
+        "description": "10GB server storage with 1 processing thread for focused monthly archive work.",
+        "storageLimit": 10737418240,
+        "threadLimit": 1,
+        "monthlyPriceInr": 1000,
+        "priceLabel": "Rs. 1000 / month",
+        "active": true,
+        "discussionRequired": false
+      },
+      "MAX": {
+        "id": "MAX",
+        "label": "Max Membership",
+        "headline": "Higher-capacity monthly research access",
+        "description": "55GB server storage with 2 processing threads for heavier recurring processing runs.",
+        "storageLimit": 59055800320,
+        "threadLimit": 2,
+        "monthlyPriceInr": 2500,
+        "priceLabel": "Rs. 2500 / month",
+        "active": true,
+        "discussionRequired": false
+      },
+      "ENTERPRISE": {
+        "id": "ENTERPRISE",
+        "label": "Enterprise Membership",
+        "headline": "Institutional or team onboarding",
+        "description": "Requires admin discussion for custom storage, thread allocation, billing, and operational support.",
+        "storageLimit": null,
+        "threadLimit": null,
+        "monthlyPriceInr": null,
+        "priceLabel": "Discussion required",
+        "active": true,
+        "discussionRequired": true
+      }
+    },
+    "config": {
+      "adminWhatsappNumber": "919062656165",
+      "whatsappPhoneNumberId": "3903752156600827",
+      "whatsappAccessToken": "02277565f6f56af093e9491f1dcd8b86",
+      "defaultTermDays": 30
+    }
+  }
 }
