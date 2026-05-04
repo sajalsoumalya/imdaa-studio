@@ -164,7 +164,7 @@
       },
       "hasScript": true,
       "hasTheory": true,
-      "timestamp": 1777487163344,
+      "timestamp": 1777911061244,
       "requiredVariables": [
         "Target Variable"
       ],
@@ -173,59 +173,54 @@
           "options": [
             {
               "id": "original",
-              "label": "ORIGINAL",
+              "label": "ORIGINAL (Kelvin)",
               "default": true
-            },
-            {
-              "id": "converted",
-              "label": "UNIT CONVERTED",
-              "default": false
             }
           ]
         },
         "correctionOutputs": {
-          "note": "Temperature correction outputs can be generated at multiple temporal levels.",
+          "note": "Temperature Product Suite: Generates Tmax, Tmin, and Tmean in Celsius.",
           "aggregations": [
             {
               "temporal": "daily",
-              "label": "DAILY",
+              "label": "DAILY PRODUCTS",
               "defaultEnabled": true,
               "types": [
                 {
                   "id": "max",
-                  "label": "Max",
+                  "label": "Tmax (Max)",
                   "default": true
                 },
                 {
                   "id": "min",
-                  "label": "Min",
+                  "label": "Tmin (Min)",
                   "default": true
                 },
                 {
                   "id": "avg",
-                  "label": "Avg",
+                  "label": "Tmean (Mean)",
                   "default": true
                 }
               ]
             },
             {
               "temporal": "monthly",
-              "label": "MONTHLY",
+              "label": "MONTHLY SUMMARY",
               "defaultEnabled": false,
               "types": [
                 {
                   "id": "max",
-                  "label": "Max",
+                  "label": "Mean Tmax",
                   "default": true
                 },
                 {
                   "id": "min",
-                  "label": "Min",
+                  "label": "Mean Tmin",
                   "default": true
                 },
                 {
                   "id": "avg",
-                  "label": "Avg",
+                  "label": "Mean Tmean",
                   "default": true
                 }
               ]
@@ -249,7 +244,7 @@
       },
       "hasScript": true,
       "hasTheory": true,
-      "timestamp": 1777487162728,
+      "timestamp": 1777911060749,
       "requiredVariables": [
         "Precipitation"
       ],
@@ -356,7 +351,7 @@
       },
       "hasScript": true,
       "hasTheory": true,
-      "timestamp": 1777487163097,
+      "timestamp": 1777911061003,
       "requiredVariables": [
         "Target Variable"
       ],
@@ -365,18 +360,13 @@
           "options": [
             {
               "id": "original",
-              "label": "ORIGINAL",
+              "label": "ORIGINAL (%)",
               "default": true
-            },
-            {
-              "id": "converted",
-              "label": "UNIT CONVERTED",
-              "default": false
             }
           ]
         },
         "correctionOutputs": {
-          "note": "Relative humidity outputs are module-driven and can be expanded per workflow.",
+          "note": "Humidity Product Suite: Generates RHmean across multiple temporal scales.",
           "aggregations": [
             {
               "temporal": "daily",
@@ -384,40 +374,42 @@
               "defaultEnabled": true,
               "types": [
                 {
+                  "id": "avg",
+                  "label": "Daily RHmean",
+                  "default": true
+                },
+                {
                   "id": "max",
-                  "label": "Max",
+                  "label": "Daily RHmax",
                   "default": false
                 },
                 {
                   "id": "min",
-                  "label": "Min",
+                  "label": "Daily RHmin",
                   "default": false
-                },
-                {
-                  "id": "avg",
-                  "label": "Avg",
-                  "default": true
                 }
               ]
             },
             {
               "temporal": "monthly",
               "label": "MONTHLY",
+              "defaultEnabled": true,
+              "types": [
+                {
+                  "id": "avg",
+                  "label": "Monthly RHmean",
+                  "default": true
+                }
+              ]
+            },
+            {
+              "temporal": "yearly",
+              "label": "ANNUAL",
               "defaultEnabled": false,
               "types": [
                 {
-                  "id": "max",
-                  "label": "Max",
-                  "default": false
-                },
-                {
-                  "id": "min",
-                  "label": "Min",
-                  "default": false
-                },
-                {
                   "id": "avg",
-                  "label": "Avg",
+                  "label": "Annual RHmean",
                   "default": true
                 }
               ]
@@ -441,9 +433,9 @@
       },
       "hasScript": true,
       "hasTheory": true,
-      "timestamp": 1777487163577,
+      "timestamp": 1777911061483,
       "requiredVariables": [
-        "Temperature (Celsius)",
+        "Temperature (K)",
         "Relative Humidity (%)"
       ],
       "aggregationSchema": {
@@ -453,39 +445,30 @@
               "id": "original",
               "label": "ORIGINAL (T/RH)",
               "default": true
-            },
-            {
-              "id": "converted",
-              "label": "UNIT CONVERTED",
-              "default": false
             }
           ]
         },
         "correctionOutputs": {
+          "note": "Atmospheric Moisture Products: Generates ES (Saturation) and EA (Actual) Vapor Pressure.",
           "aggregations": [
             {
-              "temporal": "sub-daily",
-              "label": "Sub-Daily",
-              "types": [
-                {
-                  "id": "vpd",
-                  "label": "Vapor Pressure Deficit (VPD)",
-                  "default": true
-                }
-              ]
-            },
-            {
               "temporal": "daily",
-              "label": "Daily",
+              "label": "DAILY PRODUCTS",
+              "defaultEnabled": true,
               "types": [
                 {
-                  "id": "vpd_daily",
-                  "label": "Mean Daily VPD",
+                  "id": "es_daily",
+                  "label": "Daily ES (Saturation)",
                   "default": true
                 },
                 {
-                  "id": "ea_preferred",
-                  "label": "Actual Vapor Pressure (ea - Preferred)",
+                  "id": "ea_daily",
+                  "label": "Daily EA (Actual)",
+                  "default": true
+                },
+                {
+                  "id": "vpd_daily",
+                  "label": "Daily Mean VPD",
                   "default": false
                 }
               ]
@@ -509,7 +492,7 @@
       },
       "hasScript": true,
       "hasTheory": true,
-      "timestamp": 1777487163811,
+      "timestamp": 1777911061731,
       "requiredVariables": [
         "U-component",
         "V-component"
@@ -550,6 +533,65 @@
                   "id": "u2",
                   "label": "Wind Speed at 2m (u2)",
                   "default": false
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "radiation",
+      "label": "Radiation",
+      "ownerUid": "system-admin",
+      "isShared": true,
+      "script": {
+        "name": "radiation_correction.py",
+        "internalName": "Radiation/radiation_correction.py"
+      },
+      "theory": {
+        "name": "theory.md",
+        "internalName": "Radiation/theory.md"
+      },
+      "hasScript": true,
+      "hasTheory": true,
+      "timestamp": 1777911060509,
+      "requiredVariables": [
+        "Net SW Flux (W/m2)",
+        "Net LW Flux (W/m2)"
+      ],
+      "aggregationSchema": {
+        "baseline": {
+          "options": [
+            {
+              "id": "original",
+              "label": "ORIGINAL (W/m2)",
+              "default": true
+            }
+          ]
+        },
+        "correctionOutputs": {
+          "note": "Radiation Energy Suite: Converts 3-hourly flux (W/m2) to Daily Energy (MJ/m2/day).",
+          "aggregations": [
+            {
+              "temporal": "daily",
+              "label": "DAILY RADIATION",
+              "defaultEnabled": true,
+              "types": [
+                {
+                  "id": "sw_daily",
+                  "label": "Daily SW (MJ/m2)",
+                  "default": true
+                },
+                {
+                  "id": "lw_daily",
+                  "label": "Daily LW (MJ/m2)",
+                  "default": true
+                },
+                {
+                  "id": "rn_daily",
+                  "label": "Daily Rn (Total)",
+                  "default": true
                 }
               ]
             }

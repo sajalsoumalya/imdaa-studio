@@ -3693,6 +3693,33 @@ app.get("*", (req, res, next) => {
   if (req.path.startsWith("/api")) {
     return res.status(404).json({ error: "API endpoint not found." });
   }
+
+  const normalizedPath = req.path.length > 1 && req.path.endsWith("/")
+    ? req.path.slice(0, -1)
+    : req.path;
+
+  const publicRoutes = new Set(["/", "/login", "/signup"]);
+  const dashboardRoutes = new Set([
+    "/dashboard",
+    "/home",
+    "/requests",
+    "/files",
+    "/corrections",
+    "/settings",
+    "/account",
+    "/profile",
+    "/about",
+    "/designer"
+  ]);
+
+  if (dashboardRoutes.has(normalizedPath)) {
+    return res.sendFile(path.join(PWA_DIR, "dashboard.html"));
+  }
+
+  if (publicRoutes.has(normalizedPath)) {
+    return res.sendFile(path.join(PWA_DIR, "index.html"));
+  }
+
   res.sendFile(path.join(PWA_DIR, "index.html"));
 });
 

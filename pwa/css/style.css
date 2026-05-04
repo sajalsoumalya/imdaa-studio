@@ -311,6 +311,652 @@ body::after {
 .auth-toggle a { color: var(--cyan); text-decoration: none; }
 .auth-toggle a:hover { text-decoration: underline; }
 
+body.auth-locked {
+  overflow: hidden;
+  height: 100vh;
+}
+
+body.dashboard-auth-pending {
+  overflow: hidden;
+}
+
+body.dashboard-auth-pending > * {
+  visibility: hidden;
+}
+
+body.dashboard-auth-pending::before {
+  content: "";
+  position: fixed;
+  inset: 0;
+  background: var(--page-bg);
+  z-index: 10000;
+}
+
+.auth-overlay {
+  backdrop-filter: blur(10px);
+}
+
+.auth-overlay.show {
+  opacity: 1;
+  pointer-events: all;
+}
+
+.auth-close-row {
+  display: flex;
+  justify-content: flex-end;
+  margin-bottom: 10px;
+}
+
+.auth-close-link,
+.auth-inline-link {
+  color: var(--fg-dim);
+  text-decoration: none;
+  font-size: 0.72rem;
+  letter-spacing: 1px;
+}
+
+.auth-close-link:hover,
+.auth-inline-link:hover {
+  color: var(--fg);
+}
+
+.auth-submit-btn {
+  width: 100%;
+  justify-content: center;
+  margin-top: 15px;
+}
+
+.auth-footer-links {
+  display: flex;
+  justify-content: center;
+  gap: 16px;
+  margin-top: 12px;
+  font-size: 0.75rem;
+}
+
+/* ── Public Landing ────────────────────────────────────────────────────── */
+.public-body {
+  background:
+    radial-gradient(circle at top left, rgba(80, 200, 200, 0.08), transparent 32%),
+    radial-gradient(circle at top right, rgba(187, 102, 204, 0.08), transparent 28%),
+    var(--page-bg);
+  min-height: 100vh;
+}
+
+.public-nav {
+  position: sticky;
+  top: 0;
+  z-index: 900;
+  backdrop-filter: blur(16px);
+  background: rgba(246, 243, 236, 0.9);
+  border-bottom: 1px solid var(--border);
+}
+
+html[data-theme="dark"] .public-nav {
+  background: rgba(10, 10, 10, 0.88);
+}
+
+.public-nav-bar {
+  max-width: 1180px;
+  margin: 0 auto;
+  padding: 14px 24px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 20px;
+}
+
+.public-nav-links,
+.public-nav-actions,
+.public-btn-row,
+.public-status-row,
+.public-footer-links {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.public-nav-links a,
+.public-footer-links a {
+  color: var(--fg-dim);
+  text-decoration: none;
+  font-size: 0.8rem;
+}
+
+.public-nav-links a:hover,
+.public-footer-links a:hover {
+  color: var(--fg);
+}
+
+.public-shell {
+  max-width: 1180px;
+  margin: 0 auto;
+  padding: 32px 24px 72px;
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+}
+
+.public-hero-card {
+  overflow: hidden;
+  background:
+    linear-gradient(135deg, rgba(80, 200, 200, 0.08), transparent 44%),
+    linear-gradient(180deg, rgba(255, 255, 255, 0.12), transparent 34%),
+    var(--surface);
+}
+
+.public-hero-grid {
+  display: grid;
+  grid-template-columns: 1.4fr minmax(300px, 0.9fr);
+  gap: 32px;
+  align-items: center;
+}
+
+.public-hero-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.public-hero-title {
+  font-size: clamp(1.6rem, 3vw, 2.4rem);
+  line-height: 1.15;
+  margin: 8px 0 12px;
+  max-width: 22ch;
+}
+
+.public-hero-text,
+.public-snapshot-meta,
+.public-proof-card p,
+.public-feature-card p,
+.public-final-cta p {
+  color: var(--text-2);
+  font-size: 0.88rem;
+  line-height: 1.7;
+}
+
+.public-btn-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin: 8px 0;
+}
+
+.public-status-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin-top: 4px;
+}
+
+.public-status-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 12px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  font-size: 0.68rem;
+  color: var(--fg-dim);
+  white-space: nowrap;
+}
+
+.public-snapshot-card {
+  border: 1px solid var(--border);
+  background: rgba(255, 255, 255, 0.45);
+  padding: 18px;
+}
+
+html[data-theme="dark"] .public-snapshot-card {
+  background: rgba(255, 255, 255, 0.03);
+}
+
+.public-snapshot-label,
+.public-proof-kicker {
+  font-size: 0.72rem;
+  letter-spacing: 1.6px;
+  text-transform: uppercase;
+  color: var(--cyan);
+  font-weight: 800;
+  margin-bottom: 10px;
+}
+
+.public-snapshot-image {
+  width: 100%;
+  border: 1px solid var(--border);
+  display: block;
+  margin-bottom: 12px;
+}
+
+.public-proof-grid,
+.public-section-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 20px;
+}
+
+.public-proof-card h2,
+.public-feature-card h2,
+.public-final-cta h2 {
+  font-size: 1.1rem;
+  margin-bottom: 10px;
+}
+
+.public-feature-card {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.public-feature-icon {
+  width: 54px;
+  height: 54px;
+  border: 1px solid var(--border);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--magenta);
+  background: var(--surface);
+  font-size: 1.1rem;
+}
+
+.public-feature-list {
+  margin: 0;
+  padding-left: 18px;
+  color: var(--fg-dim);
+  font-size: 0.85rem;
+  line-height: 1.7;
+}
+
+.public-final-cta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 20px;
+  background:
+    linear-gradient(90deg, rgba(78, 201, 78, 0.08), transparent 45%),
+    var(--surface);
+}
+
+.public-footer {
+  max-width: 1180px;
+  margin: 0 auto;
+  padding: 0 24px 28px;
+  color: var(--fg-dim);
+  font-size: 0.8rem;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  flex-wrap: wrap;
+}
+
+/* ── Install Section ──────────────────────────────────────────────────── */
+.public-install-section {
+  overflow: hidden;
+  background:
+    linear-gradient(135deg, rgba(78, 201, 78, 0.06), transparent 50%),
+    linear-gradient(225deg, rgba(80, 200, 200, 0.04), transparent 40%),
+    var(--surface);
+}
+
+.public-install-grid {
+  display: grid;
+  grid-template-columns: 1.2fr 0.8fr;
+  gap: 32px;
+  align-items: center;
+}
+
+.public-install-copy h2 {
+  font-size: 1.3rem;
+  margin: 8px 0 16px;
+  line-height: 1.3;
+}
+
+.public-install-features {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-top: 20px;
+}
+
+.install-feature {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 0.82rem;
+  color: var(--fg-dim);
+  font-weight: 600;
+}
+
+.install-feature i {
+  color: var(--green);
+  width: 18px;
+  text-align: center;
+}
+
+.public-install-action {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.install-card-inner {
+  border: 1px solid var(--border);
+  background: var(--panel-soft-bg);
+  padding: 32px 28px;
+  text-align: center;
+  width: 100%;
+  max-width: 300px;
+}
+
+.install-icon-wrap {
+  margin-bottom: 16px;
+}
+
+.install-icon-wrap img {
+  border: 2px solid var(--border);
+  padding: 8px;
+  background: var(--surface);
+}
+
+.install-app-name {
+  font-size: 1rem;
+  font-weight: 800;
+  color: var(--fg);
+  margin-bottom: 4px;
+}
+
+.install-app-sub {
+  font-size: 0.72rem;
+  color: var(--fg-dim);
+  letter-spacing: 0.8px;
+  margin-bottom: 20px;
+}
+
+.install-btn {
+  width: 100%;
+  justify-content: center;
+  gap: 8px;
+  padding: 12px 20px;
+  font-size: 0.85rem;
+}
+
+.install-device-info {
+  margin-top: 14px;
+  font-size: 0.7rem;
+  color: var(--fg-dark);
+  font-weight: 600;
+  letter-spacing: 0.3px;
+}
+
+.install-device-info i {
+  margin-right: 4px;
+}
+
+.install-status {
+  margin-top: 8px;
+  font-size: 0.66rem;
+  color: var(--fg-dark);
+  font-style: italic;
+}
+
+/* ── Mobile Hamburger Toggle ──────────────────────────────────────────── */
+.public-mobile-toggle {
+  display: none;
+  background: none;
+  border: 1px solid var(--border);
+  color: var(--fg);
+  padding: 6px 10px;
+  cursor: pointer;
+  font-size: 1.1rem;
+  font-family: inherit;
+  margin-left: auto;
+}
+
+/* ── Security Section ─────────────────────────────────────────────────── */
+.public-security-section {
+  overflow: hidden;
+  background:
+    linear-gradient(135deg, rgba(80, 200, 200, 0.06), transparent 50%),
+    var(--surface);
+}
+
+.public-security-grid {
+  display: grid;
+  grid-template-columns: 1.4fr 0.6fr;
+  gap: 32px;
+  align-items: start;
+}
+
+.public-security-copy h2 {
+  font-size: 1.3rem;
+  margin: 8px 0 16px;
+  line-height: 1.3;
+}
+
+.public-security-features {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  margin-top: 20px;
+}
+
+.security-feature-item {
+  display: flex;
+  align-items: flex-start;
+  gap: 14px;
+  padding: 14px;
+  border: 1px solid var(--panel-soft-border);
+  background: var(--panel-soft-bg);
+}
+
+.security-feature-item > i {
+  color: var(--cyan);
+  font-size: 1rem;
+  margin-top: 2px;
+  flex-shrink: 0;
+}
+
+.security-feature-item strong {
+  display: block;
+  font-size: 0.82rem;
+  color: var(--fg);
+  margin-bottom: 3px;
+}
+
+.security-feature-item span {
+  font-size: 0.76rem;
+  color: var(--fg-dim);
+  line-height: 1.5;
+}
+
+.public-security-stats {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+}
+
+.security-stat-card {
+  border: 1px solid var(--border);
+  background: var(--panel-soft-bg);
+  padding: 20px;
+  text-align: center;
+}
+
+.security-stat-value {
+  font-size: 1.8rem;
+  font-weight: 800;
+  color: var(--fg);
+  font-family: 'JetBrains Mono', monospace;
+  margin-bottom: 6px;
+}
+
+.security-stat-label {
+  font-size: 0.65rem;
+  letter-spacing: 1.2px;
+  text-transform: uppercase;
+  color: var(--fg-dim);
+  font-weight: 700;
+}
+
+/* ── Public Section Grid — 2-col module layout ────────────────────────── */
+.public-section-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 20px;
+}
+
+/* ── Public Responsive ────────────────────────────────────────────────── */
+@media (max-width: 980px) {
+  .public-hero-grid,
+  .public-proof-grid,
+  .public-final-cta {
+    grid-template-columns: 1fr;
+    flex-direction: column;
+    align-items: flex-start;
+  }
+
+  .public-section-grid {
+    grid-template-columns: repeat(2, 1fr);
+  }
+
+  .public-security-grid,
+  .public-install-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .public-nav-bar {
+    flex-wrap: wrap;
+  }
+}
+
+@media (max-width: 768px) {
+  .public-mobile-toggle {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+
+  /* Keep brand visible on mobile, just hide the desktop nav links */
+  .nav-brand {
+    display: flex !important;
+  }
+
+  .public-nav-bar {
+    position: relative;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+  }
+
+  .public-nav-links {
+    display: none;
+    position: absolute;
+    top: 100%;
+    left: 0;
+    right: 0;
+    background: var(--surface);
+    border-bottom: 1px solid var(--border);
+    flex-direction: column;
+    padding: 12px 24px;
+    gap: 0;
+    z-index: 1000;
+    box-shadow: 0 8px 24px rgba(0,0,0,0.1);
+  }
+
+  .public-nav-links.show {
+    display: flex;
+  }
+
+  .public-nav-links a {
+    padding: 14px 0;
+    border-bottom: 1px solid var(--panel-soft-border);
+    width: 100%;
+    font-size: 0.85rem;
+  }
+
+  .public-nav-links a:last-child {
+    border-bottom: none;
+  }
+
+  .public-nav-actions {
+    display: none;
+  }
+
+  .public-section-grid,
+  .public-proof-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .public-security-stats {
+    grid-template-columns: repeat(2, 1fr);
+  }
+
+  .public-hero-title {
+    font-size: 1.5rem;
+    max-width: none;
+  }
+
+  .public-hero-text {
+    font-size: 0.82rem;
+  }
+
+  .public-install-copy h2,
+  .public-security-copy h2 {
+    font-size: 1.1rem;
+  }
+}
+
+@media (max-width: 640px) {
+  .public-shell,
+  .public-footer,
+  .public-nav-bar {
+    padding-left: 16px;
+    padding-right: 16px;
+  }
+
+  .auth-card {
+    width: calc(100% - 24px);
+    padding: 24px;
+  }
+
+  .public-btn-row {
+    flex-direction: row;
+    gap: 10px;
+  }
+
+  .public-status-row {
+    flex-direction: row;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+
+  .public-footer {
+    flex-direction: column;
+    text-align: center;
+  }
+
+  .public-footer-links {
+    justify-content: center;
+  }
+
+  .install-card-inner {
+    max-width: 100%;
+  }
+
+  .public-final-cta {
+    text-align: left;
+  }
+
+  .public-final-cta h2 {
+    font-size: 1rem;
+  }
+}
+
 /* ── Shared Brand Mark ─────────────────────────────────────────────────── */
 .brand-emblem {
   width: 52px;
@@ -1735,6 +2381,20 @@ html[data-theme="dark"] .fm-correction-stack {
   margin-bottom: 18px;
 }
 
+.workspace-col-left,
+.workspace-col-right {
+  min-width: 0;
+}
+
+.workspace-side-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  align-self: start;
+  position: sticky;
+  top: 92px;
+}
+
 .profile-form {
   display: flex;
   flex-direction: column;
@@ -1911,6 +2571,21 @@ html[data-theme="dark"] .fm-correction-stack {
 
 .workspace-purge-btn {
   justify-content: center;
+}
+
+.workspace-danger-btn {
+  width: 100%;
+  font-size: 0.68rem;
+  font-weight: 900;
+  letter-spacing: 1px;
+  color: var(--magenta);
+  border-color: rgba(255, 0, 255, 0.16);
+  background: rgba(255, 0, 255, 0.05);
+}
+
+.workspace-danger-btn:hover {
+  border-color: rgba(255, 0, 255, 0.28);
+  background: rgba(255, 0, 255, 0.1);
 }
 
 .about-workspace-card {
@@ -2261,6 +2936,11 @@ html[data-theme="dark"] .fm-correction-stack {
     grid-template-columns: 1fr;
   }
 
+  .workspace-side-stack {
+    position: static;
+    top: auto;
+  }
+
   .hero-brand-lockup,
   .workspace-hero-main,
   .auth-brand {
@@ -2338,6 +3018,14 @@ html[data-theme="dark"] .fm-correction-stack {
   border-color: var(--border-hi);
 }
 
+.workspace-panel-no-collapse {
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  overflow: hidden;
+  transition: var(--t);
+}
+
 .panel-header {
   padding: 16px 20px;
   display: flex;
@@ -2380,6 +3068,63 @@ html[data-theme="dark"] .fm-correction-stack {
   padding: 20px;
   border-top: 1px solid var(--border);
   background: var(--bg);
+}
+
+.workspace-side-card {
+  border-color: var(--panel-soft-border);
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.08);
+}
+
+.workspace-side-card .panel-header {
+  cursor: default;
+  background: var(--surface);
+  border-bottom: 1px solid var(--panel-soft-border);
+}
+
+.workspace-side-card .panel-icon {
+  background: var(--panel-soft-bg);
+  border-color: var(--panel-soft-border);
+}
+
+.workspace-side-card .panel-body {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  border-top: none;
+}
+
+.workspace-side-stack .account-mode-toggle {
+  margin-bottom: 0;
+}
+
+.workspace-citation-card {
+  cursor: pointer;
+  background: var(--panel-soft-bg) !important;
+  border: 1px solid var(--panel-soft-border) !important;
+  padding: 18px !important;
+  border-radius: 8px !important;
+  position: relative;
+  transition: var(--t);
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.workspace-citation-copy {
+  font-size: 0.74rem;
+  color: var(--text-2);
+  line-height: 1.6;
+  font-family: var(--font-mono);
+}
+
+.workspace-citation-action {
+  font-size: 0.58rem;
+  font-weight: 900;
+  letter-spacing: 1px;
+  color: var(--cyan);
+  display: flex;
+  align-items: center;
+  gap: 8px;
 }
 
 /* ── Citation Card ───────────────────────────────────────────────────────── */

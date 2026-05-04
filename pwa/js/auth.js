@@ -23,13 +23,40 @@ const btnReset     = document.getElementById("btnResetPass");
 const btnAccLogout = document.getElementById("btnAccLogout");
 const btnAccReset  = document.getElementById("btnResetPassAlt") || document.getElementById("btnResetPass");
 const toggleTxt    = document.getElementById("toggleText");
+const authForm     = document.getElementById("authForm");
+
+const pageContext = document.body?.dataset.appPage || "dashboard";
+const isDashboardPage = pageContext === "dashboard";
+const isPublicPage = pageContext === "public";
 
 let isLoginMode = true;
+
+function isAuthRoute(pathname = window.location.pathname) {
+    return pathname === "/login" || pathname === "/signup";
+}
+
+function sanitizeNextPath(rawPath) {
+    if (!rawPath || typeof rawPath !== "string") return "/dashboard";
+    if (!rawPath.startsWith("/") || rawPath.startsWith("//")) return "/dashboard";
+    const barePath = rawPath.split("?")[0].split("#")[0];
+    if (barePath === "/" || barePath === "/login" || barePath === "/signup") return "/dashboard";
+    return rawPath;
+}
+
+function getPostAuthPath() {
+    const params = new URLSearchParams(window.location.search);
+    return sanitizeNextPath(params.get("next"));
+}
+
+function setAuthScrollLock(locked) {
+    document.body?.classList.toggle("auth-locked", Boolean(locked));
+}
 
 // ── Auth Logic ────────────────────────────────────────────────────────────
 
 function setAuthMode(nextIsLoginMode) {
     isLoginMode = nextIsLoginMode;
+    if (!authCard || !authTitle || !authSub || !btnAction || !toggleTxt || !btnToggle || !authPass) return;
     authCard?.classList.toggle("signup-mode", !isLoginMode);
     authPassConfirm?.classList.toggle("hidden", isLoginMode);
     if (authPass) {
@@ -54,10 +81,18 @@ function setAuthMode(nextIsLoginMode) {
 }
 
 window.showAuthOverlay = (forceLogin = false) => {
+    if (!authModal) return;
     if (forceLogin) {
         setAuthMode(true);
     }
     authModal.classList.add("show");
+    setAuthScrollLock(true);
+};
+
+window.hideAuthOverlay = () => {
+    if (!authModal) return;
+    authModal.classList.remove("show");
+    setAuthScrollLock(false);
 };
 
 const handleAuth = async () => {
@@ -95,10 +130,18 @@ const handleAuth = async () => {
 };
 
 // Toggle between Login/Signup
-btnToggle.addEventListener("click", (e) => {
-    e.preventDefault();
-    setAuthMode(!isLoginMode);
-});
+if (btnToggle) {
+    btnToggle.addEventListener("click", (e) => {
+        e.preventDefault();
+
+        if (isPublicPage) {
+            window.location.assign(isLoginMode ? "/signup" : "/login");
+            return;
+        }
+
+        setAuthMode(!isLoginMode);
+    });
+}
 
 // Password Reset
 
@@ -124,19 +167,23 @@ if (btnAccLogout) {
 }
 
 // Handle form submit (Enter key support)
-document.getElementById("authForm").addEventListener("submit", (e) => {
-    e.preventDefault();
-    handleAuth();
-});
+if (authForm) {
+    authForm.addEventListener("submit", (e) => {
+        e.preventDefault();
+        handleAuth();
+    });
+}
 
 // ── Auth Observer ─────────────────────────────────────────────────────────
 
 auth.onAuthStateChanged((user) => {
     if (user) {
-        // Logged In
-        authModal.classList.remove("show");
-        
-        // Broadcast user state
+        window.hideAuthOverlay?.();
+
+        if (isDashboardPage) {
+            document.body?.classList.remove("dashboard-auth-pending");
+        }
+
         window.dispatchEvent(new CustomEvent("user-ready", {
             detail: {
                 uid: user.uid,
@@ -146,12 +193,39 @@ auth.onAuthStateChanged((user) => {
                 lastSignInTime: user.metadata?.lastSignInTime || null
             }
         }));
+
+        if (isPublicPage && isAuthRoute()) {
+            window.location.replace(getPostAuthPath());
+        }
     } else {
-        // Logged Out
-        setAuthMode(true);
-        authModal.classList.add("show");
         window.dispatchEvent(new CustomEvent("user-logout"));
+
+        if (isDashboardPage) {
+            document.body?.classList.add("dashboard-auth-pending");
+            setAuthScrollLock(true);
+            const nextPath = sanitizeNextPath(`${window.location.pathname || "/dashboard"}${window.location.search || ""}`);
+            window.location.replace(`/login?next=${encodeURIComponent(nextPath)}`);
+            return;
+        }
+
+        setAuthMode(true);
+        if (window.location.pathname === "/signup") {
+            setAuthMode(false);
+        }
+
+        if (isAuthRoute()) {
+            window.showAuthOverlay(window.location.pathname !== "/signup");
+        } else {
+            window.hideAuthOverlay?.();
+        }
     }
 });
 
 setAuthMode(true);
+
+if (isPublicPage && isAuthRoute()) {
+    if (window.location.pathname === "/signup") {
+        setAuthMode(false);
+    }
+    window.showAuthOverlay(window.location.pathname !== "/signup");
+}

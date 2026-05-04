@@ -2,7 +2,7 @@
   "name": "IMDAA Studio",
   "short_name": "IMDAA Studio",
   "description": "Process IMDAA archives into structured CSV, research-ready datasets, and mapping-ready outputs with live progress, previews, and correction tools.",
-  "start_url": "/",
+  "start_url": "/dashboard",
   "display": "standalone",
   "orientation": "any",
   "background_color": "#f6f3ec",
@@ -34,7 +34,7 @@
     {
       "name": "New Conversion",
       "short_name": "Convert",
-      "url": "/",
+      "url": "/dashboard",
       "description": "Start a new IMDAA archive to processed CSV run in IMDAA Studio"
     }
   ]

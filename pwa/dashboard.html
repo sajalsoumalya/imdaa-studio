@@ -1,0 +1,1476 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>IMDAA Studio Dashboard | Archive Processing Workspace</title>
+  <meta name="description"
+    content="IMDAA Studio: The advanced atmospheric research workbench. Transform raw NCMRWF IMDAA archives into high-fidelity, research-ready datasets with AI-powered correction engines and live telemetry tracking.">
+  <meta name="keywords"
+    content="IMDAA, NetCDF to CSV, climate data, reanalysis, meteorology, processed CSV, research-ready data, data mapping, archive processing, correction pipeline, NCMRWF">
+  <meta name="application-name" content="IMDAA Studio">
+  <meta name="apple-mobile-web-app-title" content="IMDAA Studio">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link
+    href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Outfit:wght@400;500;600;700;800&family=JetBrains+Mono&display=swap"
+    rel="stylesheet">
+  <script>
+    (() => {
+      try {
+        const savedTheme = localStorage.getItem("atmonexus_theme");
+        document.documentElement.dataset.theme = savedTheme === "dark" ? "dark" : "light";
+      } catch (_err) {
+        document.documentElement.dataset.theme = "light";
+      }
+    })();
+  </script>
+  <link rel="icon" type="image/svg+xml" href="icons/imdaa-studio-mark.svg">
+  <link rel="shortcut icon" type="image/svg+xml" href="icons/imdaa-studio-mark.svg">
+  <link rel="apple-touch-icon" href="icons/imdaa-studio-mark.svg">
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+  <link rel="stylesheet" href="css/style.css?v=20260504-01">
+  <link rel="manifest" href="manifest.json?v=20260504-01">
+  <meta name="theme-color" content="#f6f3ec">
+
+  <!-- Social Media Meta Tags -->
+  <meta property="og:site_name" content="IMDAA Studio">
+  <meta property="og:type" content="website">
+  <meta property="og:title" content="IMDAA Studio | Advanced Atmospheric Research & Data Mapping">
+  <meta property="og:description"
+    content="Transform raw NCMRWF IMDAA archives into high-fidelity, research-ready datasets. Featuring AI-powered correction engines and real-time scientific telemetry.">
+  <meta property="og:image" content="https://mynetcdf.soumalya.in/icons/imdaa-studio-social.svg">
+  <meta property="og:image:width" content="1024">
+  <meta property="og:image:height" content="1024">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="IMDAA Studio | Advanced Atmospheric Research">
+  <meta name="twitter:description"
+    content="Elevate your climate research with AI-powered IMDAA data pipelines and live telemetry tracking.">
+  <meta name="twitter:image" content="https://mynetcdf.soumalya.in/icons/imdaa-studio-social.svg">
+  <meta property="og:image:alt"
+    content="IMDAA Studio social card showing IMDAA archive processing, processed CSV outputs, research-ready data, and data mapping workflows.">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="IMDAA Studio | IMDAA Archives to Processed CSV and Data Mapping">
+  <meta name="twitter:description"
+    content="Process IMDAA archives into structured CSV, research-ready datasets, and mapping-ready outputs with live tracking, previews, and correction pipelines.">
+  <meta name="twitter:image" content="/icons/imdaa-studio-social.svg">
+  <meta name="twitter:image:alt" content="IMDAA Studio social card for IMDAA archive processing and data mapping.">
+
+  <!-- Firebase SDKs (Compat Mode) -->
+  <script src="https://www.gstatic.com/firebasejs/10.7.1/firebase-app-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.7.1/firebase-auth-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.7.1/firebase-database-compat.js"></script>
+
+  <!-- Socket.IO Fallback -->
+  <script src="https://cdn.socket.io/4.7.2/socket.io.min.js"></script>
+
+  <!-- KaTeX for Scientific Formulas -->
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.css">
+  <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.js"></script>
+  <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/contrib/auto-render.min.js"></script>
+</head>
+
+<body data-app-page="dashboard" class="dashboard-auth-pending">
+
+  <!-- ── Authentication Overlay ────────────────────────────────────── -->
+  <div id="authOverlay" class="auth-overlay">
+    <div class="auth-card" id="authCard">
+      <div class="auth-brand">
+        <div class="brand-emblem brand-emblem-auth" aria-hidden="true">
+          <span></span><span></span><span></span>
+        </div>
+        <div class="auth-brand-copy">
+          <div class="auth-kicker">IMDAA Archive to CSV Studio</div>
+          <h2 id="authTitle" style="color: var(--fg); font-size: 1rem;">Access IMDAA Studio</h2>
+          <p id="authSub" style="color: var(--fg-dim); font-size: 0.8rem;">IMDAA archives to processed CSV,
+            research-ready data, and data mapping workflows.</p>
+        </div>
+      </div>
+
+      <form id="authForm">
+        <div class="auth-fields">
+          <input type="email" id="authEmail" placeholder="Email Address" required autocomplete="username">
+          <input type="password" id="authPass" placeholder="Password" required autocomplete="current-password">
+          <input type="password" id="authPassConfirm" class="hidden" placeholder="Confirm Password"
+            autocomplete="new-password">
+        </div>
+
+        <button type="submit" class="btn btn-primary" id="btnAuthAction"
+          style="width: 100%; justify-content: center; margin-top: 15px;">Sign In</button>
+      </form>
+
+      <div class="auth-toggle">
+        <span id="toggleText">New user?</span>
+        <a href="#" id="btnToggleAuth">Create Account</a>
+      </div>
+
+      <div style="margin-top: 10px; font-size: 0.75rem;">
+        <a href="#" id="btnResetPass" style="color: var(--text-3); text-decoration: none;">Forgot password?</a>
+      </div>
+    </div>
+  </div>
+
+  <nav class="navbar">
+    <div class="nav-container">
+      <div class="nav-brand">
+        <div class="brand-emblem brand-emblem-nav" aria-hidden="true">
+          <span></span><span></span><span></span>
+        </div>
+        <div class="nav-brand-copy">
+          <span class="nav-brand-title">IMDAA Studio</span>
+          <span class="nav-brand-sub">Archives • CSV • Mapping</span>
+        </div>
+      </div>
+      <div class="nav-links">
+        <a href="#" class="nav-link active" data-page="pageHome"><span>[H]</span> Home</a>
+        <a href="#" class="nav-link" data-page="pageRequests"><span>[R]</span> Requests</a>
+        <a href="#" class="nav-link" data-page="pageFiles"><span>[F]</span> Files</a>
+        <a href="#" class="nav-link" data-page="pageCorrections"><span>[C]</span> Corrections</a>
+        <a href="#" class="nav-link" data-page="pageSettings"><span>[S]</span> Settings</a>
+        <a href="#" class="nav-link" data-page="pageAccount"><span>[P]</span> Profile</a>
+      </div>
+    </div>
+  </nav>
+
+  <div class="app-wrap">
+
+    <!-- ── Page: Home ────────────────────────────────────────────────── -->
+    <div id="pageHome" class="page-content active">
+      <div class="card app-hero" style="margin-bottom: 24px;">
+        <div class="app-hero-grid">
+          <div class="app-hero-main">
+            <div class="hero-kicker">IMDAA Archive to CSV Studio</div>
+            <div class="hero-brand-lockup">
+              <div class="brand-emblem brand-emblem-hero" aria-hidden="true">
+                <span></span><span></span><span></span>
+              </div>
+              <div>
+                <h1 class="hero-title">IMDAA Studio</h1>
+                <p class="hero-description">Transform IMDAA archives into processed CSV, research-ready tables, and
+                  mapping-ready data products with live tracking, correction pipelines, and reusable archive management.
+                </p>
+              </div>
+            </div>
+            <div class="hero-chip-row">
+              <span class="hero-chip">IMDAA Archive Intake</span>
+              <span class="hero-chip">Processed CSV Outputs</span>
+              <span class="hero-chip">Data Mapping Ready</span>
+            </div>
+            <p id="localStatus" class="hero-status-copy">IMDAA Studio is ready for secure archive upload, live progress,
+              and processed CSV delivery.</p>
+          </div>
+
+          <div class="hero-side-panel">
+            <div class="hero-panel-label">WHY RESEARCHERS USE IT</div>
+            <div class="hero-panel-item">
+              <div class="hero-panel-title">Archive Reuse</div>
+              <p>Pick previously uploaded IMDAA archives and rerun new processed CSV variants without re-uploading
+                source data.</p>
+            </div>
+            <div class="hero-panel-item">
+              <div class="hero-panel-title">Research-Ready Outputs</div>
+              <p>Track progress, processed CSV files, previews, correction outputs, and research-ready datasets from one
+                signed-in studio.</p>
+            </div>
+            <div class="hero-panel-item">
+              <div class="hero-panel-title">Data Mapping Flow</div>
+              <p>Move from archive conversion to mapping-friendly data preparation and downstream spatial analysis
+                without leaving IMDAA Studio.</p>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- TUI Console Logs -->
+      <div class="card telemetry-card">
+        <div
+          style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; padding: 0 4px;">
+          <span style="font-size: 0.7rem; color: var(--fg-dark); font-weight: 700;">[ TELEMETRY_FEED ]</span>
+          <span style="font-size: 0.65rem; color: var(--fg-dark);" id="logStatus">READY</span>
+        </div>
+        <div id="tuiLog" class="telemetry-console">
+          <div style="color: var(--fg-dark); font-style: italic;">>> INITIALIZING SYSTEM...</div>
+          <div style="color: var(--green-dim);">>> BOOT_SEQ_COMPLETE [OK]</div>
+        </div>
+      </div>
+
+      <!-- Setup Card -->
+      <div class="card hidden" id="cardSetup">
+        <div class="step-label">
+          <div class="step-num">!</div>
+          <div>
+            <div class="step-title">Power Up for Offline Mode</div>
+            <div class="step-sub">Localized processing required for unlimited files</div>
+          </div>
+        </div>
+        <div id="setupMac" class="hidden">
+          <p style="font-size:.85rem; color:var(--text-2); margin-bottom:18px;">Run this in Terminal:</p>
+          <code
+            style="display:block; background:rgba(0,0,0,0.3); padding:12px; border-radius:8px; font-family:monospace; margin-bottom:20px;"
+            id="setupCmd">curl...</code>
+        </div>
+        <div id="setupWin" class="hidden">
+          <p style="font-size:.85rem; color:var(--text-2); margin-bottom:18px;">Run this in Command Prompt:</p>
+          <code
+            style="display:block; background:rgba(0,0,0,0.3); padding:12px; border-radius:8px; font-family:monospace; margin-bottom:20px;">launch.bat</code>
+        </div>
+        <button class="btn btn-primary" id="btnCopySetup" style="width:100%; justify-content:center;">📋 Copy Setup
+          Command</button>
+        <button class="btn btn-ghost" id="btnCheckAgain" style="width:100%; justify-content:center; margin-top:10px;">🔄
+          I have started the Engine</button>
+      </div>
+
+      <!-- Performance Settings -->
+      <div class="card hidden" id="cardPerf">
+        <div class="step-label">
+          <div class="step-num">⚡</div>
+          <div>
+            <div class="step-title">Performance Settings</div>
+            <div class="step-sub">Boost processing speed using parallel CPU threads</div>
+          </div>
+        </div>
+        <div style="display:flex; align-items:center; gap:20px; margin-top:10px;">
+          <input type="range" id="threadRange" min="1" max="16" value="4" style="flex:1; cursor:pointer;">
+          <div id="threadVal" style="font-size:1.5rem; font-weight:800; color:var(--success); min-width:30px;">4</div>
+        </div>
+      </div>
+
+      <!-- Main Wizard Container -->
+      <div class="wizard-container" id="homeWizard">
+        <div class="wizard-header">
+          <div class="wizard-title-group">
+            <span style="font-size: 0.7rem; color: var(--fg-dark); font-weight: 800; letter-spacing: 1px;">[
+              PROCESS_FLOW ]</span>
+            <div id="homeStepTitle" style="font-size: 0.8rem; font-weight: 700; color: var(--fg);">DATA_ACQUISITION
+            </div>
+          </div>
+          <div class="wizard-controls">
+            <div class="btn-skip hidden" id="btnSkipPeek">SKIP_INSPECTION</div>
+            <div class="nav-arrows">
+              <div class="nav-arrow disabled" id="btnPrevHome">&lt;</div>
+              <div class="nav-arrow disabled" id="btnNextHome">&gt;</div>
+            </div>
+          </div>
+        </div>
+
+        <div class="wizard-steps">
+          <!-- Step 1: Upload -->
+          <div class="wizard-step active" id="stepHome1">
+            <div class="card" id="cardUpload">
+              <div class="step-label">
+                <div class="step-num current">1</div>
+                <div>
+                  <div class="step-title">Data Acquisition</div>
+                  <div class="step-sub">Uplink archive for cloud analysis</div>
+                </div>
+              </div>
+
+              <div class="drop-zone" id="dropZone" tabindex="0">
+                <div class="dz-icon">📦</div>
+                <div class="dz-msg">DROP_ARCHIVES_HERE OR <span>BROWSE</span></div>
+                <div style="font-size: 0.7rem; color: var(--fg-dark); margin-top: 10px;" id="dzLimit">[ 3GB_UPLINK_LIMIT
+                  ]</div>
+                <input type="file" id="fileInput" accept=".zip" multiple hidden>
+              </div>
+
+              <div
+                style="text-align: center; margin: 15px 0; color: var(--text-3); font-size: 0.8rem; font-weight: 600;">
+                — OR —
+              </div>
+
+              <button class="btn btn-ghost" id="btnLoadArchives"
+                style="width: 100%; justify-content: center; gap: 8px;">
+                🗂️ Use Previously Uploaded ZIP
+              </button>
+
+              <div id="homeArchiveList" class="hidden"
+                style="margin-top: 15px; max-height: 220px; overflow-y: auto; background: var(--glass); border-radius: 8px; border: 1px solid var(--glass-border);">
+                <!-- Populated by JS -->
+              </div>
+
+              <div id="fileChosen" class="hidden" style="margin-top: 20px;">
+                <div
+                  style="display: flex; align-items: center; gap: 16px; background: hsla(0,0%,100%,0.03); padding: 16px; border-radius: 16px; border: 1px solid var(--glass-border);">
+                  <div style="font-size: 1.8rem;">📄</div>
+                  <div style="flex: 1; overflow: hidden;">
+                    <div id="fcName"
+                      style="font-weight: 700; color: var(--fg); margin-bottom: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">
+                      Dataset.zip</div>
+                    <div id="fcSize" style="font-size: 0.75rem; color: var(--text-3);">0 KB</div>
+                  </div>
+                  <button id="fcClear" class="btn-icon" style="color: var(--error); padding: 8px;">✕</button>
+                </div>
+
+                <!-- Real Upload Progress Bar (Hidden initially) -->
+                <div id="uploadProgress" class="hidden" style="margin-top: 20px; padding: 0 4px;">
+                  <div style="display: flex; justify-content: space-between; font-size: 0.75rem; margin-bottom: 8px;">
+                    <span style="color: var(--text-2); font-weight: 600;">⬆️ Transmitting to Cloud...</span>
+                    <span id="uploadPctText" style="color: var(--accent); font-weight: 700;">0%</span>
+                  </div>
+                  <div class="prog-bar-bg" style="height: 6px;">
+                    <div id="uploadBar" class="prog-bar-fill" style="width: 0%;"></div>
+                  </div>
+                </div>
+
+                <button id="btnPeek" class="btn btn-primary"
+                  style="width: 100%; margin-top: 24px; padding: 16px; justify-content: center;" disabled>
+                  🔍 ANALYZE ARCHIVE
+                </button>
+              </div>
+            </div>
+          </div>
+
+          <!-- Step 2: Peek -->
+          <div class="wizard-step" id="stepHome2">
+            <div class="card" id="cardPeek">
+              <div class="step-label">
+                <div class="step-num current">2</div>
+                <div>
+                  <div class="step-title">Inspect Structure</div>
+                  <div class="step-sub">Detected NetCDF variables and dimensions</div>
+                </div>
+              </div>
+              <div class="table-wrap" style="overflow-y: auto;">
+                <table>
+                  <thead>
+                    <tr>
+                      <th>Variable</th>
+                      <th>Internal ID</th>
+                      <th>Description</th>
+                      <th>Levels</th>
+                      <th>Output Cols</th>
+                    </tr>
+                  </thead>
+                  <tbody id="peekBody"></tbody>
+                </table>
+              </div>
+
+              <div id="homeStep2Action" class="hidden"
+                style="margin-top: 20px; border-top: 1px solid var(--border); padding-top: 20px;">
+                <button class="btn btn-primary" onclick="homeWizard.next()"
+                  style="width: 100%; justify-content: center; gap: 8px;">
+                  PROCEED TO OUTPUT SELECTION ➔
+                </button>
+              </div>
+            </div>
+          </div>
+
+          <!-- Step 3: Variants -->
+          <div class="wizard-step" id="stepHome3">
+            <div class="card" id="cardVariants">
+              <div class="step-label">
+                <div class="step-num">3</div>
+                <div style="flex:1">
+                  <div class="step-title">Select Outputs</div>
+                  <div class="step-sub">Choose variables to include in the final CSV</div>
+                </div>
+                <div style="display:flex; gap:8px;">
+                  <button class="btn btn-ghost" id="btnSelAll" style="padding:4px 10px; font-size:.65rem">All</button>
+                  <button class="btn btn-ghost" id="btnSelNone" style="padding:4px 10px; font-size:.65rem">None</button>
+                </div>
+              </div>
+              <div class="variant-grid" id="variantGrid"></div>
+
+              <div style="margin-top: 18px;">
+                <label for="outputNameInput" class="input-label">OUTPUT CSV NAME</label>
+                <input id="outputNameInput" type="text" placeholder="example_output.csv" class="tui-input"
+                  style="width: 100%;">
+                <div style="font-size:0.65rem; color: var(--text-3); margin-top:6px;">
+                  Defaults to the source ZIP name. You can rename it before conversion.
+                </div>
+              </div>
+
+              <div id="homeStep3Action" class="hidden"
+                style="margin-top: 20px; border-top: 1px solid var(--border); padding-top: 20px;">
+                <button class="btn btn-primary" onclick="homeWizard.next()"
+                  style="width: 100%; justify-content: center; gap: 8px;">
+                  CONTINUE TO SPATIAL FILTERING ➔
+                </button>
+              </div>
+            </div>
+          </div>
+
+          <!-- Step 4: Spatial Filtering -->
+          <div class="wizard-step" id="stepHome4">
+            <div class="card" id="cardFilter">
+              <div class="step-label">
+                <div class="step-num">4</div>
+                <div style="flex:1">
+                  <div class="step-title">Spatial Filtering (Optional)</div>
+                  <div class="step-sub">Filter data by specific Lat/Lon coordinates</div>
+                </div>
+              </div>
+
+              <div style="display: flex; gap: 10px; margin-bottom: 20px; align-items: flex-end;">
+                <div style="flex: 1;">
+                  <label class="input-label">LATITUDE</label>
+                  <input type="number" id="inputLat" step="any" placeholder="45.33" class="tui-input">
+                </div>
+                <div style="flex: 1;">
+                  <label class="input-label">LONGITUDE</label>
+                  <input type="number" id="inputLon" step="any" placeholder="76.88" class="tui-input">
+                </div>
+                <button class="btn btn-ghost" id="btnAddFilter" style="height: 42px;">ADD_POINT</button>
+              </div>
+
+              <div class="table-wrap"
+                style="max-height: 200px; overflow-y: auto; margin-bottom: 20px; border: 1px solid var(--border);">
+                <table style="font-size: 0.8rem; width: 100%;">
+                  <thead style="position: sticky; top: 0; background: var(--surface);">
+                    <tr>
+                      <th style="text-align: left; padding: 8px;">Lat</th>
+                      <th style="text-align: left; padding: 8px;">Lon</th>
+                      <th width="40"></th>
+                    </tr>
+                  </thead>
+                  <tbody id="filterBody">
+                    <tr>
+                      <td colspan="3" style="text-align: center; color: var(--fg-dark); padding: 20px;">No points added.
+                        All data will be included.</td>
+                    </tr>
+                  </tbody>
+                </table>
+              </div>
+
+              <div style="margin-bottom: 20px;">
+                <label class="input-label">DISTANCE THRESHOLD (KM)</label>
+                <input type="number" id="inputThreshold" value="50" class="tui-input" style="width: 100px;">
+                <div style="font-size: 0.65rem; color: var(--fg-dark); margin-top: 4px;">Max distance from target points
+                  to include.</div>
+              </div>
+
+              <div style="margin-top: 20px; border-top: 1px solid var(--border); padding-top: 20px;">
+                <button class="btn btn-primary" onclick="homeWizard.next()"
+                  style="width: 100%; justify-content: center;">
+                  PREVIEW JOB SUMMARY ➔
+                </button>
+              </div>
+            </div>
+          </div>
+
+          <!-- Step 5: Preview -->
+          <div class="wizard-step" id="stepHome5">
+            <div class="card" id="cardPreview">
+              <div class="step-label">
+                <div class="step-num">5</div>
+                <div style="flex:1">
+                  <div class="step-title">Job Preview</div>
+                  <div class="step-sub">Final overview before starting conversion</div>
+                </div>
+              </div>
+
+              <div id="jobSummaryArea"
+                style="background: rgba(0,0,0,0.2); border: 1px solid var(--border); border-radius: 8px; padding: 16px; font-family: 'JetBrains Mono', monospace; font-size: 0.8rem; line-height: 1.6;">
+                <!-- Populated by JS -->
+              </div>
+
+              <div style="margin-top: 24px; display:flex; align-items:center; justify-content:space-between;">
+                <div class="sel-count" id="selCount">0 selected</div>
+                <button class="btn btn-primary" id="btnConvert" style="padding: 14px 28px;">
+                  <span class="spinner" id="convertSpinner" style="display: none;"></span>
+                  ⚙️ START_CONVERSION
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Track Progress Banner -->
+      <div id="trackBanner" class="track-banner hidden">
+        <div class="track-info">
+          <div class="track-title">CONVERSION_ACTIVE</div>
+          <div class="track-sub" id="trackBannerSub">DATA_UPLINK_IN_PROGRESS</div>
+        </div>
+        <div class="track-arrow">>></div>
+      </div>
+
+      <!-- Conversion Started Confirmation -->
+      <div id="cardConvStarted" class="card hidden" style="text-align: center; padding: 40px;">
+        <div style="font-size: 2rem; margin-bottom: 16px; color: var(--green);">[ OK ]</div>
+        <h2 style="margin-bottom: 8px;">UPLINK_SUCCESSFUL</h2>
+        <p style="color: var(--fg-dim); margin-bottom: 24px;">JOB_QUEUED_ON_CORE_STATION<br>LOCAL_DISCONNECTION_SAFE</p>
+        <button class="btn btn-primary" id="btnGoToRequests" style="margin: 0 auto; padding: 14px 32px;">[
+          VIEW_ACTIVE_JOBS ]</button>
+      </div>
+
+    </div> <!-- End pageHome -->
+
+    <!-- ── Page: Requests ──────────────────────────────────────────────── -->
+    <div id="pageRequests" class="page-content">
+      <div class="card header" style="margin-bottom: 24px; border-left: 3px solid var(--blue);">
+        <h1>UPLINK_HISTORY</h1>
+        <p>REMOTE_STATION_TRANSMISSION_LOGS</p>
+      </div>
+
+      <div class="card"
+        style="margin-bottom: 24px; background: rgba(255, 165, 0, 0.05); border: 1px solid rgba(255, 165, 0, 0.2); padding: 12px 16px; border-radius: 8px; display: flex; align-items: center; gap: 12px;">
+        <div style="font-size: 1.2rem; color: var(--orange);"><i class="fa-solid fa-circle-info"></i></div>
+        <div style="font-size: 0.65rem; color: var(--fg); line-height: 1.4;">
+          <strong style="color: var(--orange); letter-spacing: 0.5px;">DATA RETENTION POLICY:</strong>
+          Scientific records and files are automatically purged after 30 days of inactivity. Please keep your research
+          backups handy.
+        </div>
+      </div>
+
+      <div class="card" style="padding: 12px; margin-bottom: 24px;">
+        <!-- Quota Info -->
+        <div id="quotaSection" class="quota-section"
+          style="padding: 12px; background: var(--surface); border: 1px solid var(--border);">
+          <div style="display: flex; justify-content: space-between; font-size: 0.72rem; margin-bottom: 8px;">
+            <span style="color: var(--fg-dim); font-weight: 700;">[ STORAGE_QUOTA ]</span>
+            <span id="quotaText" style="color: var(--cyan); font-weight: 700;">0 / 10 GB</span>
+          </div>
+          <div class="prog-bar-bg" style="height: 8px;">
+            <div id="quotaBar" class="prog-bar-fill" style="width: 0%; background: var(--cyan);"></div>
+          </div>
+        </div>
+      </div>
+
+      <div id="reqEmpty"
+        style="padding: 80px 40px; text-align: center; color: var(--text-3); background: var(--glass); border-radius: 32px; border: 1px dashed var(--glass-border);">
+        <div style="font-size: 4rem; margin-bottom: 20px;">🏜️</div>
+        <h3 style="color: var(--fg); margin-bottom: 8px;">No requests found</h3>
+        <p>Start a new conversion on the Home tab to see it here.</p>
+      </div>
+
+      <div class="job-list" id="globalJobFeed"></div>
+    </div>
+
+    <!-- ── Page: Files ───────────────────────────────────────────────── -->
+    <div id="pageFiles" class="page-content">
+      <div class="card header" style="margin-bottom: 24px; border-left: 3px solid var(--magenta);">
+        <h1>FILE_INVENTORY</h1>
+        <p>SYSTEM_DATA_STORAGE_INTERFACE</p>
+      </div>
+
+      <div class="card"
+        style="margin-bottom: 24px; background: rgba(255, 165, 0, 0.05); border: 1px solid rgba(255, 165, 0, 0.2); padding: 12px 16px; border-radius: 8px; display: flex; align-items: center; gap: 12px;">
+        <div style="font-size: 1.2rem; color: var(--orange);"><i class="fa-solid fa-circle-info"></i></div>
+        <div style="font-size: 0.65rem; color: var(--fg); line-height: 1.4;">
+          <strong style="color: var(--orange); letter-spacing: 0.5px;">DATA RETENTION POLICY:</strong>
+          Scientific records and files are automatically purged after 30 days of inactivity. Please keep your research
+          backups handy.
+        </div>
+      </div>
+
+      <!-- Storage Quota -->
+      <div class="card" style="padding: 16px; margin-bottom: 24px;">
+        <div id="fmQuotaSection" style="padding: 12px; background: var(--surface); border: 1px solid var(--border);">
+          <div style="display: flex; justify-content: space-between; font-size: 0.72rem; margin-bottom: 8px;">
+            <span style="color: var(--fg-dim); font-weight: 700;">[ ARCHIVE_SPACE ]</span>
+            <span id="fmQuotaText" style="color: var(--magenta); font-weight: 700;">0 / 10 GB</span>
+          </div>
+          <div class="prog-bar-bg" style="height: 8px;">
+            <div id="fmQuotaBar" class="prog-bar-fill" style="width: 0%; background: var(--magenta);"></div>
+          </div>
+        </div>
+      </div>
+
+      <div class="card"
+        style="padding: 14px 16px; margin-bottom: 20px; background: var(--surface); border: 1px solid var(--border);">
+        <div style="font-size: 0.74rem; font-weight: 800; letter-spacing: 1px; color: var(--fg);">ARCHIVE TREE</div>
+        <div style="font-size: 0.68rem; color: var(--fg-dim); margin-top: 6px;">
+          Each source archive is shown first, then its processed CSV files, then the correction outputs stored for those
+          CSVs.
+        </div>
+      </div>
+
+      <div id="fmFileGrid" class="file-grid"></div>
+
+      <div id="fmEmpty" class="fm-empty hidden">
+        <div class="fm-empty-icon">📂</div>
+        <p>No archive, processed CSV, or correction output is stored yet.</p>
+      </div>
+    </div>
+
+    <!-- ── Page: Corrections ─────────────────────────────────────────── -->
+    <div id="pageCorrections" class="page-content">
+      <div class="card header" style="border-left: 3px solid var(--yellow);">
+        <div class="header-main">
+          <h1>DATA_CORRECTIONS</h1>
+          <p>SCIENTIFIC_CALIBRATION_AND_RESCALING</p>
+        </div>
+      </div>
+
+      <!-- Unit Converter Wizard Container -->
+      <div class="wizard-container" id="unitWizard">
+        <div class="wizard-header">
+          <div class="wizard-title-group">
+            <span style="font-size: 0.7rem; color: var(--fg-dark); font-weight: 800; letter-spacing: 1px;">[
+              CORRECTION_FLOW ]</span>
+            <div id="unitStepTitle" style="font-size: 0.8rem; font-weight: 700; color: var(--fg);">SOURCE_SELECTION
+            </div>
+          </div>
+          <div class="wizard-controls">
+            <div class="nav-arrows">
+              <div class="nav-arrow disabled" id="btnPrevUnit">&lt;</div>
+              <div class="nav-arrow disabled" id="btnNextUnit">&gt;</div>
+            </div>
+          </div>
+        </div>
+
+        <div class="wizard-steps">
+          <!-- Step 1: Upload CSV -->
+          <div class="wizard-step active" id="stepUnit1">
+            <div class="card" id="cardUnitUpload">
+              <div class="step-label">
+                <div class="step-num current">1</div>
+                <div>
+                  <div class="step-title">Upload Processed CSV</div>
+                  <div class="step-sub">Select the CSV file you downloaded from this app</div>
+                </div>
+              </div>
+              <div class="drop-zone" id="unitDropZone" tabindex="0">
+                <div class="dz-icon">📊</div>
+                <div class="dz-msg">LOAD_CSV_FOR_TRANSFORM OR <span>BROWSE</span></div>
+                <input type="file" id="unitFileInput" accept=".csv" hidden>
+              </div>
+
+              <div
+                style="text-align: center; margin: 15px 0; color: var(--text-3); font-size: 0.8rem; font-weight: 600;">
+                — OR —
+              </div>
+
+              <button class="btn btn-ghost" id="btnLoadMyFiles" style="width: 100%; justify-content: center; gap: 8px;">
+                📁 Load from My Requests
+              </button>
+
+              <!-- Hidden List for My Files -->
+              <div id="unitMyFilesList" class="hidden"
+                style="margin-top: 15px; max-height: 200px; overflow-y: auto; background: var(--glass); border-radius: 8px; border: 1px solid var(--glass-border);">
+                <!-- Populated by JS -->
+              </div>
+
+              <div class="file-chosen hidden" id="unitFileChosen">
+                <div style="display:flex; align-items:center; gap:12px;">
+                  <div class="fc-icon">📉</div>
+                  <div style="flex:1">
+                    <div class="fc-name" id="ufcName">-</div>
+                  </div>
+                </div>
+                <button class="fc-clear" id="ufcClear">✕</button>
+              </div>
+
+              <div id="unitStep1Action" class="hidden"
+                style="margin-top: 20px; border-top: 1px solid var(--border); padding-top: 20px;">
+                <button class="btn btn-primary" id="btnGoToConfig"
+                  style="width: 100%; justify-content: center; gap: 8px;">
+                  PROCEED TO CONFIGURATION ➔
+                </button>
+              </div>
+            </div>
+          </div>
+
+          <!-- Step 2: Configure Corrections -->
+          <div class="wizard-step" id="stepUnit2">
+            <div class="card" id="cardUnitConfig">
+              <div class="step-label">
+                <div class="step-num current">2</div>
+                <div>
+                  <div class="step-title">Configure Corrections</div>
+                  <div class="step-sub">Set source frequency, unit conversion, and correction outputs</div>
+                </div>
+              </div>
+
+              <!-- Module Selection -->
+              <div
+                style="margin-bottom: 24px; padding: 20px; background: rgba(255,255,255,0.02); border: 1px solid var(--border); border-radius: 8px;">
+                <div class="workspace-grid"
+                  style="display: grid; grid-template-columns: minmax(0, 1.65fr) minmax(280px, 0.65fr); gap: 16px; margin-bottom: 20px;">
+                  <div>
+                    <label class="input-label"
+                      style="color: var(--yellow); letter-spacing: 1.5px; font-size: 0.55rem;">1. SELECT CORRECTION
+                      ENGINE</label>
+                    <select id="selectCorrectionModule" class="tui-input"
+                      style="width: 100%; font-size: 0.8rem; padding: 10px; margin-top: 8px;">
+                      <!-- Populated by JS -->
+                    </select>
+                  </div>
+                  <div>
+                    <label class="input-label"
+                      style="color: var(--cyan); letter-spacing: 1.5px; font-size: 0.55rem;">SOURCE_FREQUENCY</label>
+                    <select id="selectFrequency" class="tui-input"
+                      style="width: 100%; font-size: 0.8rem; padding: 10px; margin-top: 8px;">
+                      <option value="hourly">Hourly / Sub-Daily</option>
+                      <option value="daily">Daily / 24h</option>
+                      <option value="monthly">Monthly Mean</option>
+                    </select>
+                  </div>
+                </div>
+
+                <div
+                  style="margin-top: 10px; display: grid; grid-template-columns: 1fr auto; gap: 16px; align-items: flex-end;">
+                  <div>
+                    <label class="input-label"
+                      style="font-size: 0.55rem; color: var(--fg-dark);">OUTPUT_FILENAME_PREFIX</label>
+                    <input type="text" id="outputPrefix" class="tui-input" placeholder="e.g. IMDAA_Correction"
+                      style="width: 100%; font-size: 0.75rem; padding: 10px; margin-top: 8px;">
+                  </div>
+                  <div id="pipelineControl" class="hidden" style="margin-bottom: 4px;">
+                    <label class="tui-checkbox-label"
+                      style="display: flex; align-items: center; gap: 8px; cursor: pointer; padding: 8px 12px; background: rgba(0,255,255,0.05); border: 1px solid rgba(0,255,255,0.1); border-radius: 4px;">
+                      <input type="checkbox" id="globalTranspose"
+                        style="width:16px; height:16px; accent-color: var(--cyan);">
+                      <span
+                        style="font-size: 0.6rem; color: var(--cyan); font-weight: 800; letter-spacing: 0.5px;">Format
+                        Transposed</span>
+                    </label>
+                  </div>
+                </div>
+
+                <div style="font-size: 0.6rem; color: var(--fg-dark); margin-top: 12px; line-height: 1.4;">
+                  Choose the scientific calibration module and source frequency. The output files will be prefixed with
+                  the name provided above.
+                </div>
+              </div>
+
+              <!-- Theory Section (Global for Module) -->
+              <div id="moduleTheoryWrap" class="hidden"
+                style="margin-bottom: 24px; border: 1px solid var(--border); border-radius: 8px; background: rgba(0,0,0,0.3); overflow: hidden;">
+                <div id="btnModuleTheory"
+                  style="display:flex; justify-content:space-between; align-items:center; padding:12px 16px; cursor:pointer; background:rgba(255,255,255,0.04);">
+                  <div style="font-weight: 800; font-size: 0.65rem; color: var(--cyan); letter-spacing: 1px;">📚
+                    SCIENTIFIC_THEORY & DOCUMENTATION</div>
+                  <span id="theoryArrow" style="font-size:0.7rem; color:var(--fg-dark)">▼</span>
+                </div>
+                <div id="moduleTheoryContent" class="hidden"
+                  style="padding:16px; border-top:1px solid var(--border); font-size: 0.75rem; line-height: 1.6; color: var(--text-2);">
+                </div>
+              </div>
+
+              <!-- Variable Mapping Grid -->
+              <div id="mappingSection" class="hidden" style="margin-bottom: 24px;">
+                <label class="input-label"
+                  style="color: var(--cyan); letter-spacing: 1.5px; margin-bottom: 12px; display: block;">2. MAP INPUT
+                  VARIABLES</label>
+                <div id="correctionGrid" style="display: flex; flex-direction: column; gap: 12px;">
+                  <!-- Populated by JS: Slots for required variables -->
+                </div>
+                <!-- Aggregation Options -->
+                <div id="aggregationContainer"
+                  style="border-top: 1px solid rgba(0,255,255,0.1); padding-top: 16px; margin-bottom: 24px;">
+                  <!-- Populated by JS based on module schema -->
+                </div>
+
+                <button class="btn btn-primary" id="btnRunPipeline"
+                  style="width: 100%; justify-content: center; padding: 14px; font-size: 0.85rem; font-weight: 900; letter-spacing: 2px; border-radius: 6px; box-shadow: 0 4px 15px rgba(0,0,0,0.3);">
+                  🚀 EXECUTE_CORRECTION
+                </button>
+              </div>
+
+              <div id="unitStep2Action"
+                style="margin-top: 20px; border-top: 1px solid var(--border); padding-top: 20px; display: flex; flex-direction: column; gap: 12px;">
+                <button class="btn btn-ghost" id="btnNoCorrections" style="width: 100%; justify-content: center;">
+                  🚫 SKIP_CORRECTIONS_AND_DOWNLOAD_RAW
+                </button>
+              </div>
+            </div>
+          </div>
+
+          <!-- Step 3: Results Dashboard -->
+          <div class="wizard-step" id="stepUnit3">
+            <div class="card" id="cardUnitResults">
+              <div class="step-label">
+                <div class="step-num current">3</div>
+                <div>
+                  <div class="step-title">Pipeline Results</div>
+                  <div class="step-sub" id="resultsSummary">Processing...</div>
+                </div>
+              </div>
+
+              <div id="resultsSpinner" style="text-align:center; padding:40px; color:var(--cyan);">
+                <div style="font-size:2rem; margin-bottom:12px;">⌛</div>
+                <div style="font-size:0.75rem; font-weight:700; letter-spacing:1px;">EXECUTING_PIPELINE...</div>
+                <div style="font-size:0.6rem; color:var(--fg-dark); margin-top:8px;">Running server-side scientific
+                  module</div>
+              </div>
+
+              <div id="resultsGrid" class="hidden"
+                style="display:grid; grid-template-columns:1fr; gap:12px; margin-bottom:24px;">
+                <!-- Populated by JS: Individual CSV result cards -->
+              </div>
+
+              <div id="resultsActions" class="hidden"
+                style="display:flex; gap:12px; border-top:1px solid var(--border); padding-top:20px;">
+                <button class="btn btn-ghost" id="btnNewPipeline" style="flex:1; justify-content:center;">🔄
+                  NEW_PIPELINE</button>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ── Page: Settings (Admin) ────────────────────────────────────────── -->
+    <div id="pageSettings" class="page-content">
+      <div class="card header" style="border-left: 3px solid var(--accent-2);">
+        <div class="header-main">
+          <h1>SYSTEM_CONTROL</h1>
+          <p>ENGINE_CONFIGURATION_AND_MODULE_MANAGEMENT</p>
+        </div>
+      </div>
+
+      <div class="card" style="padding: 0; overflow: hidden; margin-top: 24px;">
+        <div class="fm-tabs">
+          <button class="fm-tab active" data-set-tab="units">[ UNIT_REGISTRY ]</button>
+          <button class="fm-tab" data-set-tab="corrections">[ CORRECTION_ENGINE ]</button>
+        </div>
+
+        <div id="setTabUnits" class="set-tab-content" style="padding: 24px;">
+          <div style="margin-bottom: 24px;">
+            <h3 style="color: var(--fg); margin-bottom: 8px;">Manage Unit Conversions</h3>
+            <p style="color: var(--fg-dark); font-size: 0.75rem;">Add new mathematical transformations for IMDAA
+              variables.</p>
+          </div>
+
+          <!-- Add Unit Form -->
+          <div class="card"
+            style="background: rgba(255,255,255,0.02); border: 1px solid var(--border); padding: 20px; margin-bottom: 24px;">
+            <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin-bottom: 16px;">
+              <div>
+                <label class="input-label">LABEL (e.g. Kelvin to Celsius)</label>
+                <input type="text" id="inUnitLabel" class="tui-input" style="width: 100%;">
+              </div>
+              <div>
+                <label class="input-label">FORMULA (JS syntax, use 'x')</label>
+                <input type="text" id="inUnitFormula" class="tui-input" style="width: 100%;" placeholder="x - 273.15">
+              </div>
+            </div>
+            <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin-bottom: 16px;">
+              <div>
+                <label class="input-label">SOURCE UNIT</label>
+                <input type="text" id="inUnitSource" class="tui-input" style="width: 100%;" placeholder="K">
+              </div>
+              <div>
+                <label class="input-label">TARGET UNIT</label>
+                <input type="text" id="inUnitTarget" class="tui-input" style="width: 100%;" placeholder="Celsius">
+              </div>
+            </div>
+            <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin-bottom: 16px;">
+              <div style="display:flex; align-items:center; gap:10px; padding:8px 0;">
+                <input type="checkbox" id="inUnitShared" style="width:18px; height:18px; accent-color:var(--cyan);">
+                <label for="inUnitShared" class="input-label"
+                  style="margin:0; cursor:pointer;">SHARE_WITH_COMMUNITY</label>
+              </div>
+              <div style="font-size:0.65rem; color:var(--fg-dark); display:flex; align-items:center;">Shared units are
+                visible to all researchers but only you can modify them.</div>
+            </div>
+            <button class="btn btn-primary" id="btnAddUnit" style="width: 100%; justify-content: center;">➕
+              ADD_UNIT_TRANSFORMATION</button>
+          </div>
+
+          <div class="table-wrap" style="max-height: 400px; overflow-y: auto;">
+            <table style="font-size: 0.75rem;">
+              <thead>
+                <tr>
+                  <th>Label</th>
+                  <th>Source</th>
+                  <th>Target</th>
+                  <th>Formula</th>
+                  <th>Scope</th>
+                  <th>Action</th>
+                </tr>
+              </thead>
+              <tbody id="listUnits"></tbody>
+            </table>
+          </div>
+        </div>
+
+        <div id="setTabCorrections" class="set-tab-content hidden" style="padding: 24px;">
+          <div style="margin-bottom: 24px;">
+            <h3 style="color: var(--fg); margin-bottom: 8px;">Correction Engine Modules</h3>
+            <p style="color: var(--fg-dark); font-size: 0.75rem;">Upload Python logic and Scientific Theory for custom
+              corrections.</p>
+          </div>
+
+          <div class="card"
+            style="background: rgba(255,255,255,0.02); border: 1px solid var(--border); padding: 20px; margin-bottom: 24px;">
+            <div style="margin-bottom: 16px;">
+              <label class="input-label">MODULE LABEL (e.g. Bias Correction v2)</label>
+              <input type="text" id="inCorrLabel" class="tui-input" style="width: 100%;">
+            </div>
+
+            <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin-bottom: 20px;">
+              <div>
+                <label class="input-label">PYTHON SCRIPT (.py)</label>
+                <input type="file" id="inCorrScript" accept=".py" class="tui-input" style="width: 100%;">
+              </div>
+              <div>
+                <label class="input-label">THEORY DOCUMENT (.md)</label>
+                <input type="file" id="inCorrTheory" accept=".md" class="tui-input" style="width: 100%;">
+              </div>
+            </div>
+
+            <div style="display:flex; align-items:center; gap:10px; padding:8px 0; margin-bottom:16px;">
+              <input type="checkbox" id="inCorrShared" style="width:18px; height:18px; accent-color:var(--cyan);">
+              <label for="inCorrShared" class="input-label"
+                style="margin:0; cursor:pointer;">SHARE_WITH_COMMUNITY</label>
+              <span style="font-size:0.6rem; color:var(--fg-dark);">Shared modules are stored in the global research
+                library.</span>
+            </div>
+
+            <button class="btn btn-primary" id="btnUploadModule" style="width: 100%; justify-content: center;">🚀
+              UPLOAD_SCIENTIFIC_MODULE</button>
+
+            <div style="margin-top: 20px; padding-top: 15px; border-top: 1px solid rgba(255,255,255,0.05);">
+              <button class="btn btn-ghost"
+                style="width: 100%; color: var(--magenta); border-color: rgba(255,0,255,0.2); background: rgba(255,0,255,0.03); font-weight: 800; font-size: 0.7rem; letter-spacing: 1px;"
+                onclick="navigateTo('designer', '/designer')">
+                <i class="fa-solid fa-wand-magic-sparkles"></i> GO_TO_AI_DESIGNER
+              </button>
+            </div>
+          </div>
+
+          <div id="listCorrections" class="file-grid">
+            <!-- Populated by JS -->
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ── Page: Account ────────────────────────────────────────────────── -->
+    <div id="pageAccount" class="page-content">
+      <div class="card workspace-hero-card" style="position: relative;">
+        <!-- Header Actions -->
+        <div style="position: absolute; top: 16px; right: 16px; display: flex; gap: 10px;">
+          <button id="btnHeaderTheme" class="btn-icon-circle" title="Toggle Appearance">
+            <i id="headerThemeIcon" class="fa-solid fa-sun"></i>
+          </button>
+          <button id="btnHeaderLogout" class="btn-icon-circle" title="Sign Out" style="color: var(--red);">
+            <i class="fa-solid fa-right-from-bracket"></i>
+          </button>
+        </div>
+
+        <div class="workspace-hero-main">
+          <div class="brand-emblem brand-emblem-workspace" aria-hidden="true">
+            <span></span><span></span><span></span>
+          </div>
+          <div>
+            <div class="hero-kicker">Profile & Workspace</div>
+            <h2 id="accName">Research Profile</h2>
+            <p id="accSummary" class="workspace-summary">Scientific data-processing identity and studio configuration.
+            </p>
+          </div>
+        </div>
+        <div class="workspace-hero-stats">
+          <div class="workspace-stat">
+            <span class="workspace-stat-label">EMAIL</span>
+            <span class="workspace-stat-value" id="accEmail">user@example.com</span>
+          </div>
+          <div class="workspace-stat">
+            <span class="workspace-stat-label">BACKGROUND</span>
+            <span class="workspace-stat-value" id="accBackgroundBadge">Pending</span>
+          </div>
+          <div class="workspace-stat">
+            <span class="workspace-stat-label">STATUS</span>
+            <span class="workspace-stat-value" id="accModeBadge" style="color: var(--cyan);">[ ONLINE ]</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="workspace-grid">
+        <div class="workspace-col-left">
+          <!-- Research Profile Panel (Default Expanded) -->
+          <details class="workspace-panel" open>
+            <summary class="panel-header">
+              <span class="panel-icon"><i class="fa-solid fa-user-gear"></i></span>
+              <div class="panel-title-group">
+                <div class="panel-title">Research Profile Setup</div>
+                <div class="panel-sub">Manage your scientific identity and research context.</div>
+              </div>
+              <span class="panel-arrow">▼</span>
+            </summary>
+            <div class="panel-body">
+              <form id="accProfileForm" class="profile-form">
+                <div class="profile-form-grid">
+                  <div>
+                    <label class="input-label" for="accFirstName">FIRST NAME</label>
+                    <input type="text" id="accFirstName" class="tui-input" autocomplete="given-name">
+                  </div>
+                  <div>
+                    <label class="input-label" for="accLastName">LAST NAME</label>
+                    <input type="text" id="accLastName" class="tui-input" autocomplete="family-name">
+                  </div>
+                  <div>
+                    <label class="input-label" for="accProfileEmail">EMAIL ID</label>
+                    <input type="email" id="accProfileEmail" class="tui-input" autocomplete="email" disabled>
+                  </div>
+                  <div>
+                    <label class="input-label" for="accPhone">PHONE NUMBER</label>
+                    <input type="tel" id="accPhone" class="tui-input" autocomplete="tel">
+                  </div>
+                  <div>
+                    <label class="input-label" for="accBackground">USER BACKGROUND</label>
+                    <select id="accBackground" class="tui-input">
+                      <option value="">Select your background</option>
+                      <option value="Meteorology">Meteorology</option>
+                      <option value="Climate Research">Climate Research</option>
+                      <option value="Hydrology">Hydrology</option>
+                      <option value="Agriculture">Agriculture</option>
+                      <option value="Energy Analytics">Energy Analytics</option>
+                      <option value="Disaster Risk Planning">Disaster Risk Planning</option>
+                      <option value="Student or Academic">Student or Academic</option>
+                      <option value="Policy or Government">Policy or Government</option>
+                      <option value="Independent Research">Independent Research</option>
+                      <option value="Other">Other</option>
+                    </select>
+                  </div>
+                  <div class="profile-wide">
+                    <label class="input-label" for="accPurpose">PURPOSE OF DATA PROCESSING</label>
+                    <textarea id="accPurpose" class="tui-input" rows="4"
+                      placeholder="Describe the research, forecasting, or reporting goal..."></textarea>
+                  </div>
+                </div>
+                <div id="accSaveStatus" class="profile-save-note">Profile updates are synced to your cloud workspace.
+                </div>
+                <div class="profile-actions" style="margin-top: 15px;">
+                  <button class="btn btn-primary" id="btnSaveProfile" type="submit">SAVE_CHANGES</button>
+                  <button class="btn btn-ghost" id="btnResetPassAlt" type="button"
+                    style="font-size: 0.65rem;">RESET_PASSWORD</button>
+                </div>
+              </form>
+            </div>
+          </details>
+
+          <!-- Documentation Panel -->
+          <details class="workspace-panel" style="margin-top: 12px;">
+            <summary class="panel-header">
+              <span class="panel-icon"><i class="fa-solid fa-book-open"></i></span>
+              <div class="panel-title-group">
+                <div class="panel-title">Technical Documentation</div>
+                <div class="panel-sub">Guides, user manuals, and API specifications.</div>
+              </div>
+              <span class="panel-arrow">▼</span>
+            </summary>
+            <div class="panel-body">
+              <div style="display: flex; flex-direction: column; gap: 8px;">
+                <a href="/correction_engine_docs.md" target="_blank" class="tui-link"
+                  style="display: flex; align-items: center; gap: 10px; padding: 10px; background: rgba(255,255,255,0.03); border-radius: 4px; text-decoration: none;">
+                  <span style="font-size: 1.2rem;"><i class="fa-solid fa-file-pdf"></i></span>
+                  <div>
+                    <div style="font-size: 0.75rem; font-weight: 700; color: var(--fg);">Scientific Module Guide</div>
+                    <div style="font-size: 0.6rem; color: var(--fg-dark);">Learn how to build and map correction
+                      pipelines</div>
+                  </div>
+                </a>
+
+                <div class="tui-link"
+                  style="display: flex; align-items: center; gap: 10px; padding: 10px; background: rgba(255,0,255,0.05); border-radius: 4px; cursor: pointer;"
+                  onclick="navigateTo('designer')">
+                  <span style="font-size: 1.2rem; color: var(--magenta);"><i class="fa-solid fa-microchip"></i></span>
+                  <div>
+                    <div style="font-size: 0.75rem; font-weight: 700; color: var(--magenta);">AI Engine Designer</div>
+                    <div style="font-size: 0.6rem; color: var(--fg-dark);">Generate complex logic from formulas/images
+                      using LLMs.</div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </details>
+          <!-- About Studio (Multi-Section Integration) -->
+          <div class="workspace-panel-group"
+            style="margin-top: 12px; display: flex; flex-direction: column; gap: 12px;">
+            <div class="card"
+              style="padding: 16px; background: rgba(255,255,255,0.02); border: 1px solid var(--border);">
+              <div
+                style="font-size: 0.6rem; font-weight: 800; color: var(--cyan); letter-spacing: 1px; margin-bottom: 8px;">
+                ◎ STUDIO_FUNCTIONALITY</div>
+              <div style="font-size: 0.75rem; font-weight: 700; margin-bottom: 4px;">What it does</div>
+              <p style="font-size: 0.65rem; color: var(--fg-dark); line-height: 1.5; margin: 0;">IMDAA Studio turns
+                large IMDAA archives into structured processed CSV outputs, keeps request progress visible, and supports
+                correction pipelines with previewable research-ready files.</p>
+            </div>
+
+            <div class="card"
+              style="padding: 16px; background: rgba(255,255,255,0.02); border: 1px solid var(--border);">
+              <div
+                style="font-size: 0.6rem; font-weight: 800; color: var(--cyan); letter-spacing: 1px; margin-bottom: 8px;">
+                ◎ USER_ECOSYSTEM</div>
+              <div style="font-size: 0.75rem; font-weight: 700; margin-bottom: 4px;">Who it is for</div>
+              <p style="font-size: 0.65rem; color: var(--fg-dark); line-height: 1.5; margin: 0;">Built for
+                meteorologists, climate analysts, hydrology teams, students, planners, and researchers working with
+                IMDAA archives and downstream mapped atmospheric datasets.</p>
+            </div>
+
+            <div class="card"
+              style="padding: 16px; background: rgba(255,255,255,0.02); border: 1px solid var(--border);">
+              <div
+                style="font-size: 0.6rem; font-weight: 800; color: var(--cyan); letter-spacing: 1px; margin-bottom: 8px;">
+                ◎ PROCESSING_MODES</div>
+              <div style="font-size: 0.75rem; font-weight: 700; margin-bottom: 4px;">Hybrid Execution</div>
+              <p style="font-size: 0.65rem; color: var(--fg-dark); line-height: 1.5; margin: 0;">Use online mode for
+                cloud-backed sync and remote access. Use offline mode when you want the local engine to process very
+                large IMDAA archives on your own machine.</p>
+            </div>
+
+            <div class="card"
+              style="padding: 16px; background: rgba(255,255,255,0.02); border: 1px solid var(--border);">
+              <div
+                style="font-size: 0.6rem; font-weight: 800; color: var(--cyan); letter-spacing: 1px; margin-bottom: 8px;">
+                ◎ DATA_STEWARDSHIP</div>
+              <div style="font-size: 0.75rem; font-weight: 700; margin-bottom: 4px;">Privacy & Purge</div>
+              <p style="font-size: 0.65rem; color: var(--fg-dark); line-height: 1.5; margin: 0;">Your studio separates
+                uploads, processed CSV outputs, and correction results. The purge action removes website-entered files
+                from your signed-in IMDAA Studio account when you need a clean slate.</p>
+            </div>
+          </div>
+        </div>
+
+        <div class="workspace-col-right workspace-side-stack">
+          <section class="workspace-panel-no-collapse workspace-side-card">
+            <div class="panel-header">
+              <span class="panel-icon"><i class="fa-solid fa-graduation-cap"></i></span>
+              <div class="panel-title-group">
+                <div class="panel-title">Tool Citation</div>
+                <div class="panel-sub">Reference this studio in your publications.</div>
+              </div>
+            </div>
+            <div class="panel-body">
+              <div class="citation-card workspace-citation-card" id="btnCopyCitation">
+                <div class="workspace-citation-copy">
+                  Chowdhury, S. (2026). IMDAA Studio: A scientific correction and conversion pipeline for NCMRWF
+                  archives. <span style="color:var(--orange)">(Yet to be published)</span>
+                </div>
+                <div class="workspace-citation-action">
+                  <span><i class="fa-solid fa-copy"></i> CLICK_TO_COPY_CITATION</span>
+                </div>
+              </div>
+            </div>
+          </section>
+
+          <section class="workspace-panel-no-collapse workspace-side-card workspace-settings-card">
+            <div class="panel-header">
+              <span class="panel-icon"><i class="fa-solid fa-screwdriver-wrench"></i></span>
+              <div class="panel-title-group">
+                <div class="panel-title">Studio Maintenance</div>
+                <div class="panel-sub">Control connectivity, cache state, and local processing artifacts.</div>
+              </div>
+            </div>
+            <div class="panel-body">
+              <div class="workspace-theme-block">
+                <div class="workspace-theme-label">Studio Connectivity</div>
+                <div class="workspace-control-note">Switch between cloud-backed online work and local offline execution for large archive runs.</div>
+                <div class="mode-toggle account-mode-toggle">
+                  <button class="mode-btn active" id="modeOnline" style="flex: 1;">[ ONLINE ]</button>
+                  <button class="mode-btn" id="modeOffline" style="flex: 1;">[ OFFLINE ]</button>
+                </div>
+              </div>
+              <div class="workspace-theme-block">
+                <div class="workspace-theme-label">Clean Workspace</div>
+                <div class="workspace-control-note">Remove website-entered files and refresh local engine artifacts when you need a clean studio state.</div>
+                <button class="btn btn-ghost workspace-purge-btn workspace-danger-btn" id="btnCleanup">
+                  PURGE_STUDIO_FILES
+                </button>
+              </div>
+            </div>
+          </section>
+        </div>
+      </div>
+
+    </div>
+
+    <!-- Page: AI Engine Designer -->
+    <div id="pageDesigner" class="page-content">
+      <div class="account-header">
+        <h1 style="color: var(--magenta);"><i class="fa-solid fa-microchip"></i> AI Engine Designer</h1>
+        <p style="color: var(--fg-dark);">Convert scientific formulas and images into production-grade IMDAA modules.
+        </p>
+      </div>
+
+      <div class="workspace-grid">
+        <!-- Left: Workbench Configuration -->
+        <div class="workspace-col-left">
+          <!-- AI Provider Config -->
+          <div class="card" style="border-color: var(--magenta);">
+            <div
+              style="font-weight: 800; font-size: 0.6rem; color: var(--magenta); letter-spacing: 2px; margin-bottom: 16px; text-transform: uppercase;">
+              1. AI_LAB_CONFIGURATION</div>
+
+            <div style="margin-bottom: 16px;">
+              <label class="input-label">NEW MODULE NAME</label>
+              <input type="text" id="designerModuleName" class="tui-input"
+                style="width: 100%; border-color: rgba(255,0,255,0.2);" placeholder="e.g. Penman-Monteith">
+            </div>
+
+            <div style="margin-bottom: 16px;">
+              <label class="input-label">LLM PROVIDER</label>
+              <select id="designerAiProvider" class="tui-input" style="width: 100%; border-color: rgba(255,0,255,0.2);">
+                <option value="openai">OpenAI (GPT-4o / o1)</option>
+                <option value="anthropic">Anthropic (Claude 3.5 Sonnet)</option>
+                <option value="google">Google (Gemini 1.5 Pro)</option>
+                <option value="deepseek">DeepSeek (Coder-V2)</option>
+                <option value="local">Local Ollama (Experimental)</option>
+              </select>
+            </div>
+
+            <div style="margin-bottom: 16px;">
+              <label class="input-label">SECURE_API_KEY</label>
+              <div style="position: relative;">
+                <input type="password" id="designerApiKey" class="tui-input"
+                  style="width: 100%; border-color: rgba(255,0,255,0.2); padding-right: 40px;" placeholder="sk-...">
+                <button class="btn-ghost"
+                  style="position: absolute; right: 8px; top: 50%; transform: translateY(-50%); border: none; background: none; color: var(--magenta);"
+                  onclick="togglePassword('designerApiKey')">
+                  <i class="fa-solid fa-eye"></i>
+                </button>
+              </div>
+            </div>
+          </div>
+
+          <!-- Generation Specs -->
+          <div class="card" style="margin-top: 16px;">
+            <div
+              style="font-weight: 800; font-size: 0.6rem; color: var(--cyan); letter-spacing: 2px; margin-bottom: 16px; text-transform: uppercase;">
+              2. SCIENTIFIC_SPECIFICATIONS</div>
+
+            <div style="margin-bottom: 16px;">
+              <label class="input-label">LOGIC DESCRIPTION / FORMULA</label>
+              <textarea id="designerPrompt" class="tui-input" rows="6" style="width: 100%;"
+                placeholder="Example: Implement a Penman-Monteith Evapotranspiration correction..."></textarea>
+            </div>
+
+            <div style="margin-bottom: 20px;">
+              <label class="input-label">ATTACH FORMULA IMAGE (OCR Support)</label>
+              <div id="designerDropZone"
+                style="border: 2px dashed rgba(255,255,255,0.1); border-radius: 8px; padding: 24px; text-align: center; cursor: pointer;">
+                <i class="fa-solid fa-image" style="font-size: 1.5rem; color: var(--fg-dark); margin-bottom: 12px;"></i>
+                <div style="font-size: 0.65rem; color: var(--fg);">DROP_IMAGE_HERE</div>
+                <input type="file" id="designerImageInput" accept="image/*" hidden>
+              </div>
+            </div>
+
+            <button class="btn btn-primary" id="btnGenerateModule"
+              style="width: 100%; background: linear-gradient(45deg, var(--magenta), #8800ff); border: none;">
+              ✨ GENERATE_SCIENTIFIC_MODULE
+            </button>
+          </div>
+        </div>
+
+        <!-- Right: Output & Sandbox -->
+        <div class="workspace-col-right">
+          <div class="card" style="background: rgba(0,0,0,0.4); height: 100%; display: flex; flex-direction: column;">
+            <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 16px;">
+              <div
+                style="font-weight: 800; font-size: 0.6rem; color: var(--yellow); letter-spacing: 2px; text-transform: uppercase;">
+                3. LABORATORY_WORKBENCH</div>
+              <div id="designerStatus" style="font-size: 0.55rem; color: var(--fg-dark);">[ IDLE_STATE ]</div>
+            </div>
+
+            <div
+              style="display: flex; gap: 4px; background: rgba(0,0,0,0.3); padding: 4px; border-radius: 6px; margin-bottom: 12px;">
+              <button class="btn-tab active" data-designer-tab="code">logic.py</button>
+              <button class="btn-tab" data-designer-tab="theory">theory.md</button>
+              <button class="btn-tab" data-designer-tab="sandbox">🔬 SANDBOX_TEST</button>
+            </div>
+
+            <div id="designerCodeArea" class="designer-tab-content"
+              style="flex: 1; overflow: hidden; display: flex; flex-direction: column;">
+              <div
+                style="background: #0d0d0d; border-radius: 4px; flex: 1; position: relative; border: 1px solid var(--border);">
+                <pre id="designerCode"
+                  style="margin: 0; padding: 16px; font-family: var(--font-mono); font-size: 0.65rem; color: #a9b7c6; overflow: auto; height: 100%;"># Generated logic will appear here...</pre>
+              </div>
+            </div>
+
+            <div id="designerTheoryArea" class="designer-tab-content hidden"
+              style="flex: 1; overflow: hidden; display: flex; flex-direction: column;">
+              <div id="designerTheory"
+                style="background: #0d0d0d; border-radius: 4px; flex: 1; padding: 20px; font-size: 0.7rem; color: var(--text-2); overflow-y: auto;">
+                Scientific theory will be generated here...
+              </div>
+            </div>
+
+            <div id="designerSandboxArea" class="designer-tab-content hidden" style="flex: 1; overflow-y: auto;">
+              <div
+                style="background: rgba(0,255,255,0.03); border: 1px solid var(--cyan); padding: 16px; border-radius: 6px; margin-bottom: 16px;">
+                <div style="font-size: 0.65rem; color: var(--cyan); font-weight: 800; margin-bottom: 8px;">🔬
+                  VIRTUAL_SANDBOX</div>
+                <button class="btn btn-primary" id="btnRunSandbox" style="width: 100%; font-size: 0.65rem;">▶
+                  RUN_DRY_TEST_ON_SERVER</button>
+              </div>
+              <div id="sandboxTerminal"
+                style="background: #000; padding: 12px; font-family: var(--font-mono); font-size: 0.55rem; color: #0f0; border-radius: 4px; min-height: 150px;">
+                <div style="color: #666;">[SYSTEM] Sandbox initialized.</div>
+              </div>
+            </div>
+
+            <div
+              style="margin-top: 16px; padding-top: 16px; border-top: 1px solid rgba(255,255,255,0.05); display: flex; gap: 12px;">
+              <button class="btn btn-ghost" id="btnDownloadGen" style="flex: 1; font-size: 0.65rem;">📥
+                DOWNLOAD_FILES</button>
+              <button class="btn btn-primary" id="btnDeployGen"
+                style="flex: 1; font-size: 0.65rem; background: var(--cyan); color: #000; border: none;">🚀
+                DEPLOY_TO_STUDIO</button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div id="pageAbout" class="page-content"></div>
+
+  </div> <!-- End app-wrap -->
+
+  <div id="toastWrap" class="toast-wrap"></div>
+
+  <!-- TUI Confirmation Modal -->
+  <div id="modalOverlay" class="modal-overlay hidden">
+    <div class="modal-card">
+      <div class="modal-header">
+        <div class="modal-title">[ SYSTEM_CONFIRMATION ]</div>
+      </div>
+      <div class="modal-body" id="modalMsg">Are you sure you want to proceed?</div>
+      <div class="modal-actions">
+        <button class="btn btn-ghost" id="modalBtnNo">CANCEL</button>
+        <button class="btn btn-primary" id="modalBtnYes"
+          style="background:var(--error); border-color:var(--error);">EXECUTE_DELETE</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="csvPreviewOverlay" class="modal-overlay hidden">
+    <div class="modal-card csv-preview-modal">
+      <div class="modal-header">
+        <div class="modal-title">[ CSV_PREVIEW ]</div>
+      </div>
+      <div class="modal-body" style="padding-bottom: 16px;">
+        <div id="csvPreviewFile" style="font-size: 0.9rem; font-weight: 700; color: var(--fg); margin-bottom: 10px;">
+          Preview.csv</div>
+        <div id="csvPreviewMeta" class="csv-preview-meta"></div>
+        <div id="csvPreviewNote" class="csv-preview-note"></div>
+        <div id="csvPreviewTableWrap" class="csv-preview-wrap"></div>
+      </div>
+      <div class="modal-actions">
+        <button class="btn btn-primary" id="csvPreviewClose">CLOSE_PREVIEW</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="setupWizardOverlay" class="modal-overlay hidden">
+    <div class="modal-card setup-wizard-modal">
+      <div class="modal-header">
+        <div class="modal-title">[ WORKSPACE_SETUP ]</div>
+      </div>
+      <div class="modal-body setup-wizard-body">
+        <div class="setup-wizard-top">
+          <div>
+            <div id="setupWizardHeading" class="setup-wizard-heading">Complete your research profile</div>
+            <div id="setupWizardSub" class="setup-wizard-sub">These details are required before you can use IMDAA
+              Studio.</div>
+          </div>
+          <div class="setup-wizard-progress" id="setupWizardProgress">
+            <span class="setup-progress-dot active">1</span>
+            <span class="setup-progress-dot">2</span>
+            <span class="setup-progress-dot">3</span>
+          </div>
+        </div>
+
+        <div class="setup-step active" data-step="0">
+          <div class="step-label" style="margin-bottom: 14px;">
+            <div class="step-num">1</div>
+            <div>
+              <div class="step-title">Identity</div>
+              <div class="step-sub">Tell us who is using IMDAA Studio.</div>
+            </div>
+          </div>
+          <div class="profile-form-grid">
+            <div>
+              <label class="input-label" for="setupFirstName">FIRST NAME</label>
+              <input type="text" id="setupFirstName" class="tui-input" autocomplete="given-name">
+            </div>
+            <div>
+              <label class="input-label" for="setupLastName">LAST NAME</label>
+              <input type="text" id="setupLastName" class="tui-input" autocomplete="family-name">
+            </div>
+            <div class="profile-wide">
+              <label class="input-label" for="setupPhone">PHONE NUMBER</label>
+              <input type="tel" id="setupPhone" class="tui-input" autocomplete="tel">
+            </div>
+          </div>
+        </div>
+
+        <div class="setup-step hidden" data-step="1">
+          <div class="step-label" style="margin-bottom: 14px;">
+            <div class="step-num">2</div>
+            <div>
+              <div class="step-title">Background</div>
+              <div class="step-sub">Choose the research or operational context you work in.</div>
+            </div>
+          </div>
+          <div>
+            <label class="input-label" for="setupBackground">USER BACKGROUND</label>
+            <select id="setupBackground" class="tui-input" style="width: 100%;">
+              <option value="">Select your background</option>
+              <option value="Meteorology">Meteorology</option>
+              <option value="Climate Research">Climate Research</option>
+              <option value="Hydrology">Hydrology</option>
+              <option value="Agriculture">Agriculture</option>
+              <option value="Energy Analytics">Energy Analytics</option>
+              <option value="Disaster Risk Planning">Disaster Risk Planning</option>
+              <option value="Student or Academic">Student or Academic</option>
+              <option value="Policy or Government">Policy or Government</option>
+              <option value="Independent Research">Independent Research</option>
+              <option value="Other">Other</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="setup-step hidden" data-step="2">
+          <div class="step-label" style="margin-bottom: 14px;">
+            <div class="step-num">3</div>
+            <div>
+              <div class="step-title">Purpose</div>
+              <div class="step-sub">Describe why you need archive processing in IMDAA Studio.</div>
+            </div>
+          </div>
+          <div>
+            <label class="input-label" for="setupPurpose">PURPOSE OF DATA PROCESSING</label>
+            <textarea id="setupPurpose" class="tui-input" rows="6"
+              placeholder="Describe the research, forecasting, validation, planning, or reporting goal you are working on."></textarea>
+          </div>
+        </div>
+
+        <div id="setupWizardNotice" class="profile-save-note" style="margin-top: 16px;">These details are required to
+          unlock IMDAA Studio.</div>
+      </div>
+      <div class="modal-actions setup-wizard-actions">
+        <button class="btn btn-ghost" id="setupWizardSignOut" type="button">SIGN_OUT</button>
+        <div style="display:flex; gap:10px; flex-wrap:wrap;">
+          <button class="btn btn-ghost" id="setupWizardPrev" type="button">BACK</button>
+          <button class="btn btn-primary" id="setupWizardNext" type="button">NEXT</button>
+          <button class="btn btn-primary hidden" id="setupWizardSubmit" type="button">SUBMIT_SETUP</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div id="confirmOverlay" class="modal-overlay hidden">
+    <div class="modal-card" style="border-color: var(--cyan);">
+      <div class="modal-header">
+        <div class="modal-title" id="confirmTitle">[ SYSTEM_CONFIRMATION ]</div>
+      </div>
+      <div class="modal-body" id="confirmBody"
+        style="padding: 24px 20px; font-size: 0.85rem; line-height: 1.6; color: var(--fg);">
+        Are you sure you want to proceed?
+      </div>
+      <div class="modal-actions" style="justify-content: flex-end; gap: 12px; padding: 16px 20px;">
+        <button class="btn btn-ghost" id="confirmCancel" style="border-radius: 4px;">CANCEL</button>
+        <button class="btn btn-primary" id="confirmOk"
+          style="border-radius: 4px; background: var(--magenta); border-color: var(--magenta);">PROCEED</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- App Logic -->
+  <script src="js/firebase-config.js?v=20260504-01"></script>
+  <script src="js/auth.js?v=20260504-01"></script>
+  <script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+  <script src="js/app.js?v=20260504-01"></script>
+  <script src="js/unit-converter.js?v=20260504-01"></script>
+  <script src="js/settings.js?v=20260504-01"></script>
+</body>
+
+</html>

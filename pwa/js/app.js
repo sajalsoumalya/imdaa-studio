@@ -234,7 +234,9 @@ window.currentMode = currentMode;
 
 // ── Routing Module ───────────────────────────────────────────────────────
 const ROUTE_MAP = {
-  "/": "pageHome",
+  "/dashboard": "pageHome",
+  "/dashboard.html": "pageHome",
+  "/home": "pageHome",
   "/requests": "pageRequests",
   "/files": "pageFiles",
   "/corrections": "pageCorrections",
@@ -246,7 +248,7 @@ const ROUTE_MAP = {
 };
 
 function handleRouting(path) {
-  const pageId = ROUTE_MAP[path] || "pageHome";
+  const pageId = ROUTE_MAP[path] || ROUTE_MAP["/dashboard"];
   
   // Toggle Page Visibility
   pages.forEach(p => {
@@ -262,10 +264,6 @@ function handleRouting(path) {
 
   if (pageId === "pageDesigner") initDesigner();
 
-  if (path === "/login") {
-    if (typeof showAuthOverlay === "function") showAuthOverlay(true);
-    homeWizard.container.classList.remove("hidden");
-  }
   if (pageId === "pageFiles" && currentUser) {
     loadFileManager();
   }
@@ -456,7 +454,7 @@ navLinks.forEach(link => {
     e.preventDefault();
     const pageId = link.dataset.page;
     const path = "/" + pageId.replace("page", "").toLowerCase();
-    const finalPath = path === "/home" ? "/" : path;
+    const finalPath = path === "/home" ? "/dashboard" : path;
     navigateTo(pageId, finalPath);
   });
 });
@@ -578,8 +576,13 @@ function removeJobFromStore(id) {
 function refreshJobViews() {
   // Skip re-render if a confirmation modal is open (prevents dismiss)
   const confirmModal = document.getElementById("modalOverlay");
+  const systemConfirmModal = document.getElementById("confirmOverlay");
   const previewModal = document.getElementById("csvPreviewOverlay");
-  if ((confirmModal && !confirmModal.classList.contains("hidden")) || (previewModal && !previewModal.classList.contains("hidden"))) return;
+  if (
+    (confirmModal && !confirmModal.classList.contains("hidden")) ||
+    (systemConfirmModal && !systemConfirmModal.classList.contains("hidden")) ||
+    (previewModal && !previewModal.classList.contains("hidden"))
+  ) return;
 
   renderDashboard(dashboardJobs);
   updateTrackBanner(dashboardJobs);
@@ -1703,7 +1706,7 @@ if (btnHeaderLogout) {
                 else {
                     firebase?.auth?.().signOut().then(() => {
                         window.dispatchEvent(new CustomEvent("user-logout"));
-                        navigateTo("login");
+                        window.location.href = "/login";
                     });
                 }
             }
@@ -2329,49 +2332,83 @@ function updateTrackBanner(jobsData) {
 }
 
 // ── System Confirmation Modal ─────────────────────────────────────────────
-window.showConfirm = function(options = {}) {
-    const { 
-        title = "[ SYSTEM_CONFIRMATION ]", 
-        body = "Are you sure you want to proceed?",
-        okText = "PROCEED",
-        cancelText = "CANCEL",
-        onOk = () => {},
-        onCancel = () => {},
-        isDestructive = false
-    } = options;
+window.showConfirm = function(optionsOrMsg = {}, legacyOnYes) {
+  if (typeof optionsOrMsg === "string") {
+    const overlay = $("modalOverlay");
+    const msgEl = $("modalMsg");
+    const btnYes = $("modalBtnYes");
+    const btnNo = $("modalBtnNo");
+    const onYes = typeof legacyOnYes === "function" ? legacyOnYes : () => {};
 
-    const overlay = $("confirmOverlay");
-    const titleEl = $("confirmTitle");
-    const bodyEl = $("confirmBody");
-    const okBtn = $("confirmOk");
-    const cancelBtn = $("confirmCancel");
+    if (!overlay || !msgEl || !btnYes || !btnNo) return;
 
-    if (!overlay || !okBtn || !cancelBtn) return;
-
-    titleEl.textContent = title;
-    bodyEl.textContent = body;
-    okBtn.textContent = okText;
-    cancelBtn.textContent = cancelText;
-
-    // Style for destructive actions
-    if (isDestructive) {
-        okBtn.style.background = "var(--red)";
-        okBtn.style.borderColor = "var(--red)";
-    } else {
-        okBtn.style.background = "var(--magenta)";
-        okBtn.style.borderColor = "var(--magenta)";
-    }
-
+    msgEl.textContent = optionsOrMsg;
     overlay.classList.remove("hidden");
 
-    const close = () => {
-        overlay.classList.add("hidden");
-        okBtn.onclick = null;
-        cancelBtn.onclick = null;
+    const cleanup = () => {
+      overlay.classList.add("hidden");
+      btnYes.onclick = null;
+      btnNo.onclick = null;
     };
 
-    okBtn.onclick = () => { close(); onOk(); };
-    cancelBtn.onclick = () => { close(); onCancel(); };
+    btnYes.onclick = () => {
+      cleanup();
+      onYes();
+    };
+    btnNo.onclick = cleanup;
+    return;
+  }
+
+  const options = (optionsOrMsg && typeof optionsOrMsg === "object") ? optionsOrMsg : {};
+  const {
+    title = "[ SYSTEM_CONFIRMATION ]",
+    body = "Are you sure you want to proceed?",
+    okText = "PROCEED",
+    cancelText = "CANCEL",
+    onOk = () => {},
+    onCancel = () => {},
+    isDestructive = false
+  } = options;
+
+  const overlay = $("confirmOverlay");
+  const titleEl = $("confirmTitle");
+  const bodyEl = $("confirmBody");
+  const okBtn = $("confirmOk");
+  const cancelBtn = $("confirmCancel");
+  const handleOk = typeof onOk === "function" ? onOk : () => {};
+  const handleCancel = typeof onCancel === "function" ? onCancel : () => {};
+
+  if (!overlay || !titleEl || !bodyEl || !okBtn || !cancelBtn) return;
+
+  titleEl.textContent = title;
+  bodyEl.textContent = body;
+  okBtn.textContent = okText;
+  cancelBtn.textContent = cancelText;
+
+  if (isDestructive) {
+    okBtn.style.background = "var(--red)";
+    okBtn.style.borderColor = "var(--red)";
+  } else {
+    okBtn.style.background = "var(--magenta)";
+    okBtn.style.borderColor = "var(--magenta)";
+  }
+
+  overlay.classList.remove("hidden");
+
+  const close = () => {
+    overlay.classList.add("hidden");
+    okBtn.onclick = null;
+    cancelBtn.onclick = null;
+  };
+
+  okBtn.onclick = () => {
+    close();
+    handleOk();
+  };
+  cancelBtn.onclick = () => {
+    close();
+    handleCancel();
+  };
 };
 
 // ── Quota Bar ─────────────────────────────────────────────────────────────
@@ -3222,25 +3259,6 @@ function renderFileManager() {
     `;
   }).join("");
 }
-
-window.showConfirm = (msg, onYes) => {
-  const overlay = $("modalOverlay");
-  const msgEl = $("modalMsg");
-  const btnYes = $("modalBtnYes");
-  const btnNo = $("modalBtnNo");
-
-  msgEl.textContent = msg;
-  overlay.classList.remove("hidden");
-
-  const cleanup = () => {
-    overlay.classList.add("hidden");
-    btnYes.onclick = null;
-    btnNo.onclick = null;
-  };
-
-  btnYes.onclick = () => { onYes(); cleanup(); };
-  btnNo.onclick = cleanup;
-};
 
 window.deleteFileFromManager = (id) => {
   showConfirm("Are you sure you want to delete this file permanently from the server?", async () => {
