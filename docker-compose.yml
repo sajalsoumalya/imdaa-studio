@@ -40,14 +40,14 @@ services:
       - "traefik.docker.network=coolify"
 
       # ── HTTP router (ACME challenge + redirect to HTTPS) ──
-      - "traefik.http.routers.imdaa-api-http.rule=Host(`mynetcdf.soumalya.in`) || Host(`admin.mynetcdf.soumalya.in`)"
+      - "traefik.http.routers.imdaa-api-http.rule=Host(`imdaastudio.soumalya.in`) || Host(`admin.imdaastudio.soumalya.in`)"
       - "traefik.http.routers.imdaa-api-http.entrypoints=http"
       - "traefik.http.routers.imdaa-api-http.middlewares=redirect-to-https"
       - "traefik.http.middlewares.redirect-to-https.redirectscheme.scheme=https"
       - "traefik.http.middlewares.redirect-to-https.redirectscheme.permanent=true"
 
       # ── HTTPS router (Main App) ──
-      - "traefik.http.routers.imdaa-api.rule=Host(`mynetcdf.soumalya.in`)"
+      - "traefik.http.routers.imdaa-api.rule=Host(`imdaastudio.soumalya.in`)"
       - "traefik.http.routers.imdaa-api.entrypoints=https"
       - "traefik.http.routers.imdaa-api.tls=true"
       - "traefik.http.routers.imdaa-api.tls.certresolver=letsencrypt"
@@ -55,7 +55,7 @@ services:
       - "traefik.http.routers.imdaa-api.priority=100"
 
       # ── HTTPS router (Admin App) ──
-      - "traefik.http.routers.imdaa-admin.rule=Host(`admin.mynetcdf.soumalya.in`)"
+      - "traefik.http.routers.imdaa-admin.rule=Host(`admin.imdaastudio.soumalya.in`)"
       - "traefik.http.routers.imdaa-admin.entrypoints=https"
       - "traefik.http.routers.imdaa-admin.tls=true"
       - "traefik.http.routers.imdaa-admin.tls.certresolver=letsencrypt"
