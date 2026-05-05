@@ -1613,11 +1613,10 @@ async function expireMembershipAction(uid, button = null) {
 
 async function loadOverviewData() {
   try {
-    const [stats, requests, membership] = await Promise.all([
-      fetchAdminJSON("/api/admin/stats"),
-      fetchAdminJSON("/api/admin/requests?limit=200"),
-      fetchAdminJSON("/api/admin/membership/overview"),
-    ]);
+    const bundle = await fetchAdminJSON("/api/admin/overview-bundle");
+    const stats = bundle?.stats || {};
+    const requests = Array.isArray(bundle?.requests) ? bundle.requests : [];
+    const membership = bundle?.membership || {};
 
     currentStats = stats;
     membershipOverview = membership;

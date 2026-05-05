@@ -155,10 +155,23 @@ const FIREBASE_STORE_PATHS = {
 const FIREBASE_BACKUP_INTERVAL_MS = 2 * 60 * 60 * 1000;
 const FIREBASE_BACKUP_RETENTION_MS = 10 * 24 * 60 * 60 * 1000;
 let firebaseMirrorQueue = Promise.resolve();
+const ADMIN_AUTH_LOG_THROTTLE_MS = 60 * 1000;
+const adminAuthLogState = new Map();
 
 function clonePlain(value) {
   if (value === undefined) return undefined;
   return JSON.parse(JSON.stringify(value));
+}
+
+function shouldLogAdminAuthAttempt(uid, email) {
+  const key = `${uid}:${email}`;
+  const currentTime = now();
+  const lastLoggedAt = Number(adminAuthLogState.get(key) || 0);
+  if (currentTime - lastLoggedAt < ADMIN_AUTH_LOG_THROTTLE_MS) {
+    return false;
+  }
+  adminAuthLogState.set(key, currentTime);
+  return true;
 }
 
 function isObjectLike(value) {
@@ -3511,12 +3524,14 @@ async function requireAdmin(req, res, next) {
     const userEmail = String(user.email || "").toLowerCase().trim();
     const role = normalizeAdminRoleValue(profile.role);
 
-    console.log(`[ADMIN_AUTH] Attempt by: ${userEmail} (UID: ${user.uid})`);
-
     // Grant admin if email matches OR if role is already admin
     if (userEmail === adminEmail || role === "admin") {
       req.user = user;
       req.profile = { ...profile, role };
+
+      if (shouldLogAdminAuthAttempt(user.uid, userEmail)) {
+        console.log(`[ADMIN_AUTH] Verified admin access for: ${userEmail} (UID: ${user.uid})`);
+      }
       
       if (role !== "admin") {
           console.log(`[ADMIN_AUTH] Promoting user ${userEmail} to Super Admin.`);
@@ -3541,6 +3556,50 @@ async function requireAdmin(req, res, next) {
 
 app.get("/api/admin/verify", requireAdmin, (req, res) => {
   res.json({ ok: true, role: "admin", user: req.user });
+});
+
+function buildAdminStatsSnapshot() {
+  const liveJobs = Object.values(jobs);
+  const requests = listAdminRequestRecords();
+  const userIds = collectAdminUserIds();
+  const activeStatuses = new Set(["queued", "uploaded", "peeked", "peeking", "converting"]);
+  const failedStatuses = new Set(["failed", "error", "interrupted", "cancelled"]);
+
+  const users = userIds.map(uid => buildAdminUserView(uid, requests.filter(request => request.uid === uid)));
+  const userCount = users.length;
+
+  return {
+    activeUsers: new Set(liveJobs.map(j => j.uid)).size,
+    totalUsers: userCount,
+    queuedJobs: liveJobs.filter(j => j.status === "queued").length,
+    processingJobs: liveJobs.filter(j => j.status === "converting" || j.status === "peeking").length,
+    totalRequests: requests.length,
+    activeRequests: requests.filter(request => activeStatuses.has(String(request.status || "").toLowerCase())).length,
+    failedRequests: requests.filter(request => failedStatuses.has(String(request.status || "").toLowerCase())).length,
+    completedRequests: requests.filter(request => String(request.status || "").toLowerCase() === "done").length,
+    suspendedUsers: users.filter(user => user.status === "SUSPENDED").length,
+    adminUsers: users.filter(user => user.roleKey === "admin").length,
+    noMembershipUsers: users.filter(user => user.subscription === "NONE").length,
+    proUsers: users.filter(user => user.subscription === "PRO").length,
+    maxUsers: users.filter(user => user.subscription === "MAX").length,
+    enterpriseUsers: users.filter(user => user.subscription === "ENTERPRISE").length,
+    pendingMembershipUsers: users.filter(user => user.membershipStatus === "PENDING").length,
+    expiredMembershipUsers: users.filter(user => user.membershipStatus === "EXPIRED").length,
+    quotaDefault: USER_STORAGE_LIMIT,
+    serverLoad: `${(os.loadavg()[0] * 100 / os.cpus().length).toFixed(1)}%`,
+    ramUsage: `${((os.totalmem() - os.freemem()) / (1024 ** 3)).toFixed(1)}GB`,
+    ramTotal: `${(os.totalmem() / (1024 ** 3)).toFixed(1)}GB`,
+    cpuCount: os.cpus().length,
+    storagePct: 15,
+    storageUsed: "124GB"
+  };
+}
+
+app.get("/api/admin/overview-bundle", requireAdmin, async (req, res) => {
+  const requests = listAdminRequestRecords().slice(0, 200);
+  const membership = buildMembershipOverview();
+  const stats = buildAdminStatsSnapshot();
+  res.json({ ok: true, stats, requests, membership });
 });
 
 app.get("/api/admin/membership/overview", requireAdmin, (req, res) => {
@@ -4101,40 +4160,7 @@ async function loadAdminJob(jobId, { hydrate = true } = {}) {
 }
 
 app.get("/api/admin/stats", requireAdmin, async (req, res) => {
-  const liveJobs = Object.values(jobs);
-  const requests = listAdminRequestRecords();
-  const userIds = collectAdminUserIds();
-  const activeStatuses = new Set(["queued", "uploaded", "peeked", "peeking", "converting"]);
-  const failedStatuses = new Set(["failed", "error", "interrupted", "cancelled"]);
-
-  const users = userIds.map(uid => buildAdminUserView(uid, requests.filter(request => request.uid === uid)));
-  const userCount = users.length;
-
-  res.json({
-    activeUsers: new Set(liveJobs.map(j => j.uid)).size,
-    totalUsers: userCount,
-    queuedJobs: liveJobs.filter(j => j.status === "queued").length,
-    processingJobs: liveJobs.filter(j => j.status === "converting" || j.status === "peeking").length,
-    totalRequests: requests.length,
-    activeRequests: requests.filter(request => activeStatuses.has(String(request.status || "").toLowerCase())).length,
-    failedRequests: requests.filter(request => failedStatuses.has(String(request.status || "").toLowerCase())).length,
-    completedRequests: requests.filter(request => String(request.status || "").toLowerCase() === "done").length,
-    suspendedUsers: users.filter(user => user.status === "SUSPENDED").length,
-    adminUsers: users.filter(user => user.roleKey === "admin").length,
-    noMembershipUsers: users.filter(user => user.subscription === "NONE").length,
-    proUsers: users.filter(user => user.subscription === "PRO").length,
-    maxUsers: users.filter(user => user.subscription === "MAX").length,
-    enterpriseUsers: users.filter(user => user.subscription === "ENTERPRISE").length,
-    pendingMembershipUsers: users.filter(user => user.membershipStatus === "PENDING").length,
-    expiredMembershipUsers: users.filter(user => user.membershipStatus === "EXPIRED").length,
-    quotaDefault: USER_STORAGE_LIMIT,
-    serverLoad: `${(os.loadavg()[0] * 100 / os.cpus().length).toFixed(1)}%`,
-    ramUsage: `${((os.totalmem() - os.freemem()) / (1024 ** 3)).toFixed(1)}GB`,
-    ramTotal: `${(os.totalmem() / (1024 ** 3)).toFixed(1)}GB`,
-    cpuCount: os.cpus().length,
-    storagePct: 15, 
-    storageUsed: "124GB"
-  });
+  res.json(buildAdminStatsSnapshot());
 });
 
 app.get("/api/admin/users", requireAdmin, (req, res) => {
