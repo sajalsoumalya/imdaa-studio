@@ -201,6 +201,7 @@ That's it! Your domain now points to your VPS.
    Type: A
    Name: @          (for root domain)
    Name: imdaa      (for imdaa.yourdomain.com)
+   Name: admin      (for admin.yourdomain.com)
    IPv4: <YOUR_PUBLIC_IP>
    Proxy: DNS only (grey cloud) ← Important for SSL
    TTL: Auto
@@ -221,6 +222,15 @@ This is handled automatically by Coolify. No manual Certbot needed!
 2. Scroll to **Let's Encrypt Email**
 3. Enter your email address. Click Save.
 4. Coolify will automatically issue SSL certificates for any domain you configure on your applications.
+
+### For this project
+
+- Point both the public app domain and the admin subdomain to the same server IP.
+- Keep Cloudflare on `DNS only` while the first certificate is being issued.
+- The Docker Compose stack expects:
+  - `${APP_DOMAIN}` for the main site
+  - `${ADMIN_DOMAIN}` for the admin site
+  - `${TRAEFIK_CERTRESOLVER}` only if your Coolify Traefik resolver is named something other than `letsencrypt`
 
 ---
 

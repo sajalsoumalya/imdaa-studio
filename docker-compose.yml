@@ -39,28 +39,25 @@ services:
       - "traefik.enable=true"
       - "traefik.docker.network=coolify"
 
-      # ── HTTP router (ACME challenge + redirect to HTTPS) ──
-      - "traefik.http.routers.imdaa-api-http.rule=Host(`imdaastudio.soumalya.in`) || Host(`admin.imdaastudio.soumalya.in`)"
-      - "traefik.http.routers.imdaa-api-http.entrypoints=http"
-      - "traefik.http.routers.imdaa-api-http.middlewares=redirect-to-https"
+      # ── HTTP router (redirect both public and admin domains to HTTPS) ──
+      - "traefik.http.routers.imdaa-web-http.rule=Host(`${APP_DOMAIN:-imdaastudio.soumalya.in}`) || Host(`${ADMIN_DOMAIN:-admin.imdaastudio.soumalya.in}`)"
+      - "traefik.http.routers.imdaa-web-http.service=imdaa-api"
+      - "traefik.http.routers.imdaa-web-http.priority=100"
+      - "traefik.http.routers.imdaa-web-http.tls=false"
+      - "traefik.http.routers.imdaa-web-http.entrypoints=http"
+      - "traefik.http.routers.imdaa-web-http.middlewares=redirect-to-https"
       - "traefik.http.middlewares.redirect-to-https.redirectscheme.scheme=https"
       - "traefik.http.middlewares.redirect-to-https.redirectscheme.permanent=true"
 
-      # ── HTTPS router (Main App) ──
-      - "traefik.http.routers.imdaa-api.rule=Host(`imdaastudio.soumalya.in`)"
-      - "traefik.http.routers.imdaa-api.entrypoints=https"
-      - "traefik.http.routers.imdaa-api.tls=true"
-      - "traefik.http.routers.imdaa-api.tls.certresolver=letsencrypt"
-      - "traefik.http.routers.imdaa-api.service=imdaa-api"
-      - "traefik.http.routers.imdaa-api.priority=100"
-
-      # ── HTTPS router (Admin App) ──
-      - "traefik.http.routers.imdaa-admin.rule=Host(`admin.imdaastudio.soumalya.in`)"
-      - "traefik.http.routers.imdaa-admin.entrypoints=https"
-      - "traefik.http.routers.imdaa-admin.tls=true"
-      - "traefik.http.routers.imdaa-admin.tls.certresolver=letsencrypt"
-      - "traefik.http.routers.imdaa-admin.service=imdaa-api"
-      - "traefik.http.routers.imdaa-admin.priority=110"
+      # ── HTTPS router (single SAN certificate for app + admin) ──
+      - "traefik.http.routers.imdaa-web.rule=Host(`${APP_DOMAIN:-imdaastudio.soumalya.in}`) || Host(`${ADMIN_DOMAIN:-admin.imdaastudio.soumalya.in}`)"
+      - "traefik.http.routers.imdaa-web.entrypoints=https"
+      - "traefik.http.routers.imdaa-web.tls=true"
+      - "traefik.http.routers.imdaa-web.tls.certresolver=${TRAEFIK_CERTRESOLVER:-letsencrypt}"
+      - "traefik.http.routers.imdaa-web.tls.domains[0].main=${APP_DOMAIN:-imdaastudio.soumalya.in}"
+      - "traefik.http.routers.imdaa-web.tls.domains[0].sans=${ADMIN_DOMAIN:-admin.imdaastudio.soumalya.in}"
+      - "traefik.http.routers.imdaa-web.service=imdaa-api"
+      - "traefik.http.routers.imdaa-web.priority=110"
 
       # ── Load Balancer Settings ──
       - "traefik.http.services.imdaa-api.loadbalancer.server.port=3000"
