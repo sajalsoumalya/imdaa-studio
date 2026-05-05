@@ -1,12 +1,11 @@
 /**
  * Membership Setup Wizard — Post-Login Onboarding
- * Shows a multi-step modal after login when membership action is needed.
- * Steps: Profile → Plan → Approval → Status
+ * New users complete the full flow.
+ * Renewals only complete the plan-selection step before waiting for approval.
  */
 (() => {
   "use strict";
 
-  // ── State ──────────────────────────────────────────────────────────
   let wizardData = {
     profile: null,
     policy: null,
@@ -17,40 +16,75 @@
     selectedPlanId: null,
   };
 
-  // ── DOM Refs ───────────────────────────────────────────────────────
+  let wizardFlow = {
+    mode: "new",
+    progressPanels: [0, 1, 2, 3, 4, 5],
+    entryPanel: 0,
+  };
+
   const overlay = document.getElementById("membershipWizardOverlay");
+  if (!overlay) return;
+
   const panels = [
     document.getElementById("mwPanel1"),
     document.getElementById("mwPanel2"),
     document.getElementById("mwPanel3"),
     document.getElementById("mwPanel4"),
+    document.getElementById("mwPanel5"),
+    document.getElementById("mwPanel6"),
   ];
+
   const panelExpired = document.getElementById("mwPanelExpired");
   const dots = [
     document.getElementById("mwDot1"),
     document.getElementById("mwDot2"),
     document.getElementById("mwDot3"),
     document.getElementById("mwDot4"),
+    document.getElementById("mwDot5"),
+    document.getElementById("mwDot6"),
   ];
-  const stepsBar = document.getElementById("mwStepsBar");
+
+  const stepsBar = overlay.querySelector(".mw-tui-steps");
+  const titleEl = document.getElementById("mwTitle");
+  const subTextEl = document.getElementById("mwSubText");
   const btnClose = document.getElementById("mwBtnClose");
+  const btnDismiss = document.getElementById("mwBtnDismiss");
+  const btnConfirmPlan = document.getElementById("mwBtnConfirmPlan");
+  const btnLogout = document.getElementById("mwBtnLogout");
 
-  if (!overlay) return;
+  const PANEL_COPY = {
+    0: { title: "Let's create your account", lead: "A few things for you to review." },
+    1: { title: "Tell us about yourself", lead: "Enter your personal details." },
+    2: { title: "Describe your work", lead: "What best describes your research?" },
+    3: { title: "Organization details", lead: "Tell us where you work and how you will use the workspace." },
+    4: { title: "Choose your plan", lead: "Select a membership plan for approval." },
+    5: { title: "Awaiting Approval", lead: "Your request is waiting for admin approval." },
+  };
 
-  // ── Auth Helper ────────────────────────────────────────────────────
+  function notify(message, type = "info", duration = 3500) {
+    if (typeof window.toast === "function") {
+      window.toast(message, type, duration);
+      return;
+    }
+    if (type === "error") {
+      console.error(message);
+      return;
+    }
+    console.log(message);
+  }
+
   async function getAuthHeaders() {
     const headers = { "Content-Type": "application/json" };
     try {
       const user = firebase?.auth?.().currentUser;
       if (user) {
         const token = await user.getIdToken();
-        if (token) headers["Authorization"] = `Bearer ${token}`;
+        if (token) headers.Authorization = `Bearer ${token}`;
       }
     } catch (_) {}
     return headers;
   }
 
-  // ── API Calls ──────────────────────────────────────────────────────
   async function fetchMembershipStatus() {
     try {
       const res = await fetch("/api/membership/status", { headers: await getAuthHeaders() });
@@ -79,7 +113,6 @@
     return await res.json();
   }
 
-  // ── Show / Hide ────────────────────────────────────────────────────
   function showOverlay() {
     overlay.classList.remove("hidden");
     document.body.style.overflow = "hidden";
@@ -90,145 +123,258 @@
     document.body.style.overflow = "";
   }
 
-  function showPanel(index) {
-    panels.forEach((p, i) => {
-      if (p) p.classList.toggle("hidden", i !== index);
-    });
-    if (panelExpired) panelExpired.classList.add("hidden");
-    
-    // Update Header Labels
-    const title = document.getElementById("mwTitle");
-    const sub = document.getElementById("mwSubText");
-    
-    if (title && sub) {
-      switch(index) {
-        case 0: 
-          title.textContent = "Complete your profile";
-          sub.textContent = "Step 1 of 4. Tell us who is using IMDAA Studio.";
-          break;
-        case 1:
-          title.textContent = "Choose your plan";
-          sub.textContent = "Step 2 of 4. Select a plan for your research.";
-          break;
-        case 2:
-          title.textContent = "Confirm & Submit";
-          sub.textContent = "Step 3 of 4. Review your details.";
-          break;
-        case 3:
-          title.textContent = "Awaiting Approval";
-          sub.textContent = "Step 4 of 4. Your request is being reviewed.";
-          break;
-      }
-    }
-
-    updateDots(index);
+  function getMembershipState() {
+    return String(wizardData.policy?.membership?.state || "NONE").toUpperCase();
   }
 
-  function showExpiredPanel() {
-    panels.forEach(p => { if (p) p.classList.add("hidden"); });
-    if (panelExpired) panelExpired.classList.remove("hidden");
-    if (stepsBar) stepsBar.classList.add("hidden");
+  function getCurrentRequest() {
+    return wizardData.activeRequest ||
+      (wizardData.requests || []).find(request => String(request?.status || "").toUpperCase() === "PENDING") ||
+      (wizardData.requests || [])[0] ||
+      null;
   }
 
-  function updateDots(activeIndex) {
-    dots.forEach((dot, i) => {
-      if (!dot) return;
-      dot.classList.remove("active", "done");
-      if (i < activeIndex) {
-        dot.classList.add("done");
-        dot.innerHTML = '<i class="fa-solid fa-check"></i>';
-      } else if (i === activeIndex) {
-        dot.classList.add("active");
-        dot.innerHTML = `<span>${i + 1}</span>`;
-      } else {
-        dot.innerHTML = `<span>${i + 1}</span>`;
-      }
-    });
+  function splitNameParts(profile = {}) {
+    const firstName = String(profile.firstName || "").trim();
+    const lastName = String(profile.lastName || "").trim();
+    if (firstName || lastName) {
+      return { firstName, lastName };
+    }
+
+    const fullName = String(profile.fullName || profile.displayName || "").trim();
+    if (!fullName) {
+      return { firstName: "", lastName: "" };
+    }
+
+    const parts = fullName.split(/\s+/).filter(Boolean);
+    return {
+      firstName: parts[0] || "",
+      lastName: parts.slice(1).join(" "),
+    };
   }
 
-  // ── Determine Required Step ────────────────────────────────────────
-  function getRequiredStep() {
-    const { profile, policy } = wizardData;
-    console.log("[MW] Checking required step...", { profile, policy });
-    
-    if (!policy) {
-      console.log("[MW] No policy found.");
-      return null;
+  function hasIdentity(profile = {}) {
+    const resolvedFullName = String(
+      profile.fullName ||
+      [profile.firstName, profile.lastName].filter(Boolean).join(" ")
+    ).trim();
+    const phone = String(profile.phone || "").trim();
+    return resolvedFullName.length > 2 && phone.length > 5;
+  }
+
+  function hasCompleteMembershipProfile(profile = {}) {
+    return hasIdentity(profile) &&
+      String(profile.background || "").trim().length > 0 &&
+      String(profile.purpose || "").trim().length > 0;
+  }
+
+  function hasPendingApproval() {
+    const membership = wizardData.policy?.membership || {};
+    const state = getMembershipState();
+    const requestStatus = String(getCurrentRequest()?.status || "").toUpperCase();
+    return membership.isPending === true ||
+      state === "PENDING" ||
+      state === "DISCUSSION" ||
+      requestStatus === "PENDING" ||
+      requestStatus === "REQUESTED" ||
+      requestStatus === "DISCUSSION";
+  }
+
+  function resolveEntryPanelForNewUser() {
+    const profile = wizardData.profile || {};
+
+    if (!hasIdentity(profile)) {
+      return 0;
     }
-
-    const membership = policy.membership || {};
-    const state = String(membership.state || "NONE").toUpperCase();
-    console.log("[MW] Current State:", state);
-
-    // Active membership — all good
-    if (state === "ACTIVE" && membership.isActive) {
-      console.log("[MW] Membership is Active. Skipping.");
-      return null;
+    if (!String(profile.background || "").trim()) {
+      return 2;
     }
-
-    // Expired — show expired panel
-    if (state === "EXPIRED") {
-      console.log("[MW] Membership Expired.");
-      return "expired";
-    }
-
-    // Check if profile is incomplete (Forced Step 1)
-    const hasProfile = Boolean(
-      profile &&
-      profile.fullName && profile.fullName.trim().length > 2 &&
-      profile.phone && profile.phone.trim().length > 5
-    );
-    if (!hasProfile) {
-      console.log("[MW] Profile Incomplete. Show Step 1.");
-      return 1;
-    }
-
-    // Pending — show step 4 (Status)
-    if (state === "PENDING" || state === "DISCUSSION" || state === "REQUESTED") {
-      console.log("[MW] Status is Pending. Show Step 4.");
-      return 4;
-    }
-
-    // Check if plan is selected and request exists
-    const hasRequest = wizardData.activeRequest || (wizardData.requests && wizardData.requests.length > 0);
-    if (hasRequest) {
-      const req = wizardData.activeRequest || wizardData.requests[0];
-      if (req.status === "PENDING") {
-        console.log("[MW] Request is Pending. Show Step 4.");
-        return 4;
-      }
-    }
-
-    // No active request — check if plan is selected (Forced Step 2)
-    if (membership.planId && !membership.needsSelection) {
-      console.log("[MW] Plan Selected. Show Step 3.");
+    if (!String(profile.purpose || "").trim()) {
       return 3;
     }
-
-    console.log("[MW] Selection Needed. Show Step 2.");
-    return 2; // Selection needed
+    return 4;
   }
 
-  // ── Populate Steps ─────────────────────────────────────────────────
+  function resolveFlow() {
+    const membership = wizardData.policy?.membership || {};
+
+    if (membership.isActive === true || getMembershipState() === "ACTIVE") {
+      return null;
+    }
+
+    if (hasPendingApproval()) {
+      return {
+        mode: "pending",
+        progressPanels: [],
+        entryPanel: 5,
+      };
+    }
+
+    if (hasCompleteMembershipProfile(wizardData.profile || {})) {
+      return {
+        mode: "renewal",
+        progressPanels: [4],
+        entryPanel: 4,
+      };
+    }
+
+    return {
+      mode: "new",
+      progressPanels: [0, 1, 2, 3, 4, 5],
+      entryPanel: resolveEntryPanelForNewUser(),
+    };
+  }
+
+  function syncHeader(panelIndex) {
+    if (!titleEl || !subTextEl) return;
+
+    const copy = PANEL_COPY[panelIndex] || PANEL_COPY[0];
+    const request = getCurrentRequest();
+    const requestStatus = String(request?.status || "").toUpperCase();
+    const membership = wizardData.policy?.membership || {};
+
+    if (wizardFlow.mode === "renewal") {
+      if (panelIndex === 4) {
+        const hadPreviousMembership = Boolean(membership.planId || membership.expiresAt || wizardData.requests?.length);
+        titleEl.textContent = hadPreviousMembership ? "Choose your renewal plan" : "Choose your plan";
+        subTextEl.textContent = "Step 1 of 1. Select a membership plan and send it for approval.";
+        return;
+      }
+      if (panelIndex === 5) {
+        titleEl.textContent = "Awaiting Approval";
+        subTextEl.textContent = "Your renewal request has been submitted and is waiting for approval.";
+        return;
+      }
+    }
+
+    if (wizardFlow.mode === "pending") {
+      titleEl.textContent = requestStatus === "DECLINED" ? "Request Declined" : "Awaiting Approval";
+      subTextEl.textContent = requestStatus === "DECLINED"
+        ? "Your last membership request was declined. Submit a fresh request when you are ready."
+        : "Your request has already been submitted and is waiting for admin approval.";
+      return;
+    }
+
+    const stepNumber = panelIndex + 1;
+    const totalSteps = 6;
+    titleEl.textContent = copy.title;
+    subTextEl.textContent = `Step ${stepNumber} of ${totalSteps}. ${copy.lead}`;
+  }
+
+  function syncProgress(panelIndex) {
+    const progressPanels = Array.isArray(wizardFlow.progressPanels) ? wizardFlow.progressPanels : [];
+    const shouldShow = Boolean(stepsBar && progressPanels.length > 0 && progressPanels.includes(panelIndex));
+
+    if (stepsBar) {
+      stepsBar.classList.toggle("hidden", !shouldShow);
+    }
+
+    dots.forEach((dot, index) => {
+      if (!dot) return;
+
+      const visible = shouldShow && index < progressPanels.length;
+      dot.classList.toggle("hidden", !visible);
+      dot.classList.remove("active", "done");
+
+      if (!visible) {
+        dot.textContent = "";
+        return;
+      }
+
+      const activeProgressIndex = progressPanels.indexOf(panelIndex);
+      if (index < activeProgressIndex) {
+        dot.classList.add("done");
+        dot.innerHTML = '<i class="fa-solid fa-check"></i>';
+      } else if (index === activeProgressIndex) {
+        dot.classList.add("active");
+        dot.innerHTML = `<span>${index + 1}</span>`;
+      } else {
+        dot.innerHTML = `<span>${index + 1}</span>`;
+      }
+    });
+  }
+
+  function syncActionLabels(panelIndex) {
+    if (btnConfirmPlan && panelIndex === 4) {
+      btnConfirmPlan.textContent = wizardFlow.mode === "renewal" ? "SEND_RENEWAL_REQUEST" : "SEND_FOR_APPROVAL";
+    }
+    if (btnDismiss && panelIndex === 5) {
+      btnDismiss.textContent = "RETURN_TO_DASHBOARD";
+    }
+    if (btnClose) {
+      btnClose.classList.toggle("hidden", panelIndex !== 5);
+    }
+  }
+
+  function showPanel(index) {
+    panels.forEach((panel, panelIndex) => {
+      if (panel) panel.classList.toggle("hidden", panelIndex !== index);
+    });
+    if (panelExpired) {
+      panelExpired.classList.add("hidden");
+    }
+
+    syncHeader(index);
+    syncProgress(index);
+    syncActionLabels(index);
+  }
+
+  function ensureSelectedPlan() {
+    const availablePlanIds = new Set((wizardData.plans || []).map(plan => String(plan.id || "").toUpperCase()));
+    const candidateIds = [
+      wizardData.selectedPlanId,
+      getCurrentRequest()?.requestedPlanId,
+      wizardData.policy?.membership?.requestedPlanId,
+      wizardData.policy?.membership?.planId,
+      wizardData.plans?.[0]?.id,
+    ]
+      .map(value => String(value || "").toUpperCase())
+      .filter(Boolean);
+
+    wizardData.selectedPlanId = candidateIds.find(id => availablePlanIds.has(id)) || null;
+  }
 
   function populateProfileStep() {
-    const { profile } = wizardData;
-    if (!profile) return;
-
-    const nameInput = document.getElementById("mwFullName");
+    const profile = wizardData.profile || {};
+    const firstNameInput = document.getElementById("mwFirstName");
+    const lastNameInput = document.getElementById("mwLastName");
     const phoneInput = document.getElementById("mwPhone");
-    const bgSelect = document.getElementById("mwBackground");
-    const purposeInput = document.getElementById("mwPurpose");
+    const { firstName, lastName } = splitNameParts(profile);
 
-    // Try multiple fallbacks for name
-    if (nameInput) {
-      nameInput.value = profile.fullName || 
-                       (profile.firstName ? (profile.firstName + " " + (profile.lastName || "")).trim() : "") || 
-                       profile.displayName || "";
-    }
-    
+    if (firstNameInput) firstNameInput.value = firstName;
+    if (lastNameInput) lastNameInput.value = lastName;
     if (phoneInput) phoneInput.value = profile.phone || "";
-    if (bgSelect) bgSelect.value = profile.background || "";
+  }
+
+  function populateWorkStep() {
+    const list = document.getElementById("mwWorkList");
+    const nextButton = document.getElementById("mwBtnNext3");
+    if (!list) return;
+
+    const selectedBackground = String(wizardData.profile?.background || "").trim();
+    const cards = list.querySelectorAll(".mw-option-card");
+
+    cards.forEach(card => {
+      const isSelected = selectedBackground && card.dataset.work === selectedBackground;
+      card.classList.toggle("selected", isSelected);
+      card.onclick = () => {
+        cards.forEach(item => item.classList.remove("selected"));
+        card.classList.add("selected");
+        wizardData.profile = { ...(wizardData.profile || {}), background: card.dataset.work || "" };
+        if (nextButton) nextButton.disabled = false;
+      };
+    });
+
+    if (nextButton) {
+      nextButton.disabled = !selectedBackground;
+    }
+  }
+
+  function populateOrgStep() {
+    const profile = wizardData.profile || {};
+    const orgInput = document.getElementById("mwOrgName");
+    const purposeInput = document.getElementById("mwPurpose");
+    if (orgInput) orgInput.value = profile.organization || "";
     if (purposeInput) purposeInput.value = profile.purpose || "";
   }
 
@@ -237,243 +383,318 @@
     if (!grid) return;
 
     const plans = wizardData.plans || [];
-    grid.innerHTML = plans.map(plan => `
-      <div class="mw-plan-card-tui ${wizardData.selectedPlanId === plan.id ? 'selected' : ''}" data-plan-id="${plan.id}">
-        <div class="mw-plan-row">
-          <div class="mw-plan-name-tui">${escHtml(plan.label || plan.id)}</div>
-          <div class="mw-plan-price-tui">${escHtml(plan.priceLabel || "")}</div>
-        </div>
-        <div class="mw-plan-specs-tui">
-          <span>${plan.storageLimitGb ? plan.storageLimitGb + "GB_STORAGE" : "CUSTOM_STORAGE"}</span>
-          <span class="mw-sep">•</span>
-          <span>${plan.threadLimit ?? "CUSTOM"}_THREADS</span>
-        </div>
-        <div class="mw-plan-status-tui ${plan.discussionRequired ? 'discuss' : ''}">
-          ${plan.discussionRequired ? '[ DISCUSSION_REQUIRED ]' : '[ AVAILABLE_NOW ]'}
-        </div>
-      </div>
-    `).join("");
+    ensureSelectedPlan();
 
-    // Bind click
+    if (plans.length === 0) {
+      grid.innerHTML = '<div class="mw-tui-loading">[ FETCHING_PLANS... ]</div>';
+      if (btnConfirmPlan) btnConfirmPlan.disabled = true;
+      return;
+    }
+
+    grid.innerHTML = plans.map(plan => {
+      const planId = String(plan.id || "").toUpperCase();
+      const isDiscuss = plan.discussionRequired === true;
+      const isSelected = String(wizardData.selectedPlanId || "").toUpperCase() === planId;
+      const storageInGb = Number(plan.storageLimitGb) ||
+        (Number(plan.storageLimit) > 0 ? Math.round(Number(plan.storageLimit) / 1073741824) : 0);
+      const threadLabel = Number(plan.threadLimit) > 0 ? `${plan.threadLimit} Thread` : "Custom";
+
+      return `
+        <div class="mw-plan-card-tui ${isSelected ? "selected" : ""} ${isDiscuss ? "full-width" : ""}" data-plan-id="${escHtml(plan.id)}">
+          <div class="mw-plan-tick"><i class="fa-solid fa-square-check"></i></div>
+          <div class="mw-plan-name-tui">${escHtml(plan.label || plan.id || "Plan")}</div>
+          ${isDiscuss
+            ? `<div class="mw-plan-desc-tui">${escHtml(plan.description || "Institutional or team onboarding required.")}</div>`
+            : `
+              <div class="mw-plan-specs-tui" style="font-style: italic; color: var(--fg-dim); font-size: 0.75rem;">
+                ${escHtml(threadLabel)} - ${storageInGb > 0 ? `${storageInGb}GB Storage` : "Custom Storage"}
+              </div>
+              <div class="mw-plan-price-tui" style="color: var(--magenta); font-weight: 800; margin-top: 4px;">${escHtml(plan.priceLabel || "")}</div>
+            `}
+        </div>
+      `;
+    }).join("");
+
     grid.querySelectorAll(".mw-plan-card-tui").forEach(card => {
-      card.addEventListener("click", () => {
-        grid.querySelectorAll(".mw-plan-card-tui").forEach(c => c.classList.remove("selected"));
+      card.onclick = () => {
+        grid.querySelectorAll(".mw-plan-card-tui").forEach(item => item.classList.remove("selected"));
         card.classList.add("selected");
-        wizardData.selectedPlanId = card.dataset.planId;
-        const btnConfirm = document.getElementById("mwBtnConfirmPlan");
-        if (btnConfirm) btnConfirm.disabled = false;
-      });
+        wizardData.selectedPlanId = String(card.dataset.planId || "").toUpperCase();
+        if (btnConfirmPlan) btnConfirmPlan.disabled = false;
+      };
     });
-  }
 
-  function populateReviewStep() {
-    const card = document.getElementById("mwReviewCard");
-    if (!card) return;
-
-    const { profile } = wizardData;
-    const plan = (wizardData.plans || []).find(p => p.id === wizardData.selectedPlanId);
-
-    card.innerHTML = `
-      <div class="mw-review-grid">
-        <div class="mw-review-item">
-          <span class="mw-review-label">Name</span>
-          <span class="mw-review-value">${escHtml(profile?.fullName || profile?.displayName || "—")}</span>
-        </div>
-        <div class="mw-review-item">
-          <span class="mw-review-label">Phone</span>
-          <span class="mw-review-value">${escHtml(profile?.phone || "—")}</span>
-        </div>
-        <div class="mw-review-item">
-          <span class="mw-review-label">Background</span>
-          <span class="mw-review-value">${escHtml(profile?.background || "—")}</span>
-        </div>
-        <div class="mw-review-item mw-review-item-full">
-          <span class="mw-review-label">Purpose</span>
-          <span class="mw-review-value">${escHtml(profile?.purpose || "—")}</span>
-        </div>
-        <div class="mw-review-item mw-review-item-full mw-review-plan">
-          <span class="mw-review-label">Selected Plan</span>
-          <span class="mw-review-value">${escHtml(plan?.label || wizardData.selectedPlanId || "—")} · ${escHtml(plan?.priceLabel || "")}</span>
-        </div>
-      </div>
-    `;
+    if (btnConfirmPlan) {
+      btnConfirmPlan.disabled = !wizardData.selectedPlanId;
+    }
   }
 
   function populateStatusStep() {
-    const req = wizardData.activeRequest || (wizardData.requests || [])[0];
-    if (!req) return;
+    const statusEl = document.getElementById("mwStatusText");
+    if (!statusEl) return;
 
-    const codeEl = document.getElementById("mwAuthCode");
-    const textEl = document.getElementById("mwStatusText");
-    const waLink = document.getElementById("mwWhatsappLink");
-    const waSection = document.getElementById("mwWhatsappSection");
-    const titleEl = document.getElementById("mwStatusTitle");
-
-    if (codeEl) codeEl.textContent = req.authCode || "—";
-
-    if (req.status === "APPROVED") {
-      if (titleEl) titleEl.innerHTML = '<i class="fa-solid fa-check-circle" style="color:var(--green);"></i> Membership Approved';
-      if (textEl) textEl.textContent = "Your membership has been approved. You now have full access to the processing workspace.";
-      if (waSection) waSection.classList.add("hidden");
-    } else if (req.status === "DECLINED") {
-      if (titleEl) titleEl.innerHTML = '<i class="fa-solid fa-xmark-circle" style="color:var(--error);"></i> Request Declined';
-      if (textEl) textEl.textContent = req.adminNote || "Your membership request was declined. Please contact the administrator.";
-      if (waSection) waSection.classList.add("hidden");
-    } else {
-      const paymentLink = wizardData.config?.paymentLink;
-      if (titleEl) titleEl.innerHTML = '<i class="fa-solid fa-hourglass-half"></i> Awaiting Approval';
-      
-      let statusHtml = `
-        <p style="margin-bottom: 16px;">Please await until the Admin approve your request.</p>
-        <p style="margin-bottom: 16px; font-weight: 700; color: var(--fg);">Make sure you have paid for your membership.</p>
-        <p style="margin-bottom: 24px; color: var(--fg-dim); font-size: 0.8rem;">If not, please make the payment using the link below. Thank you!</p>
-      `;
-
-      if (paymentLink) {
-        statusHtml += `
-          <a href="${paymentLink}" target="_blank" class="btn btn-primary mw-wa-btn" style="width:100%; margin-bottom: 24px; background: var(--green); border-color: var(--green); display: flex; align-items: center; justify-content: center; text-decoration: none;">
-            <i class="fa-solid fa-credit-card" style="margin-right: 8px;"></i> COMPLETE_PAYMENT
-          </a>
-        `;
-      }
-      if (textEl) textEl.innerHTML = statusHtml;
+    const request = getCurrentRequest();
+    if (!request) {
+      statusEl.innerHTML = '<p>No membership request is available yet.</p>';
+      return;
     }
 
-    // Allow dismiss when pending
-    if (btnClose) btnClose.classList.remove("hidden");
-  }
+    const requestStatus = String(request.status || "").toUpperCase();
+    const planLabel = request.requestedPlanLabel || request.requestedPlanId || wizardData.policy?.membership?.label || "Membership";
+    const submittedHeading = wizardFlow.mode === "renewal"
+      ? "Thank you for continuing with us."
+      : "Thank you for setting up your workspace.";
+    const submittedMessage = "Please wait while the admin approves your request.";
 
-  function populateExpiredPanel() {
-    const info = document.getElementById("mwExpiredInfo");
-    if (!info) return;
+    if (requestStatus === "APPROVED") {
+      statusEl.innerHTML = `
+        <div class="mw-review-grid">
+          <div class="mw-review-item">
+            <span class="mw-review-label">Plan</span>
+            <span class="mw-review-value">${escHtml(planLabel)}</span>
+          </div>
+          <div class="mw-review-item">
+            <span class="mw-review-label">Status</span>
+            <span class="mw-review-value" style="color: var(--green);">APPROVED</span>
+          </div>
+        </div>
+        <p style="margin-top: 20px;">Your membership has been approved. You now have access to the processing workspace.</p>
+      `;
+      return;
+    }
 
-    const membership = wizardData.policy?.membership || {};
-    const plan = membership.plan;
-    const expiredAt = membership.expiresAt ? new Date(membership.expiresAt).toLocaleDateString("en-IN") : "Unknown";
+    if (requestStatus === "DECLINED") {
+      statusEl.innerHTML = `
+        <div class="mw-review-grid">
+          <div class="mw-review-item">
+            <span class="mw-review-label">Plan</span>
+            <span class="mw-review-value">${escHtml(planLabel)}</span>
+          </div>
+          <div class="mw-review-item">
+            <span class="mw-review-label">Status</span>
+            <span class="mw-review-value" style="color: var(--error);">DECLINED</span>
+          </div>
+        </div>
+        <p style="margin-top: 20px;">${escHtml(request.adminNote || "Your request was declined. Please contact the administrator or submit a fresh request.")}</p>
+      `;
+      return;
+    }
 
-    info.innerHTML = `
-      <div class="mw-review-grid">
-        <div class="mw-review-item">
-          <span class="mw-review-label">Plan</span>
-          <span class="mw-review-value">${escHtml(membership.label || "—")}</span>
-        </div>
-        <div class="mw-review-item">
-          <span class="mw-review-label">Expired On</span>
-          <span class="mw-review-value">${expiredAt}</span>
-        </div>
-        <div class="mw-review-item">
-          <span class="mw-review-label">Auth Code</span>
-          <span class="mw-review-value">${escHtml(membership.authCode || "—")}</span>
-        </div>
+    statusEl.innerHTML = `
+      <div class="mw-status-card">
+        <p style="margin-top: 24px; margin-bottom: 10px; font-size: 1.15rem; font-weight: 700;">
+          ${escHtml(submittedHeading)}
+        </p>
+        <p style="font-size: 0.92rem; color: var(--fg-dim); line-height: 1.75;">
+          ${escHtml(submittedMessage)}
+        </p>
       </div>
     `;
   }
 
-  // ── Event Handlers ─────────────────────────────────────────────────
-
-  // Step 1: Save Profile
-  document.getElementById("mwBtnSaveProfile")?.addEventListener("click", async () => {
-    const fullName = document.getElementById("mwFullName")?.value.trim();
-    const phone = document.getElementById("mwPhone")?.value.trim();
-    const background = document.getElementById("mwBackground")?.value;
-    const purpose = document.getElementById("mwPurpose")?.value.trim();
-
-    if (!fullName) return toast?.("Full name is required.", "error") || alert("Full name is required.");
-    if (!phone) return toast?.("Phone number is required.", "error") || alert("Phone number is required.");
-
-    const btn = document.getElementById("mwBtnSaveProfile");
-    if (btn) { btn.disabled = true; btn.textContent = "Saving..."; }
-
-    try {
-      const result = await saveProfile({ fullName, phone, background, purpose });
-      if (result.ok) {
-        wizardData.profile = result.profile;
-        if (result.policy) wizardData.policy = result.policy;
-        showPanel(1);
-        populatePlanStep();
-      } else {
-        toast?.(result.error || "Failed to save profile.", "error");
-      }
-    } catch (err) {
-      toast?.("Network error. Please try again.", "error");
-    } finally {
-      if (btn) { btn.disabled = false; btn.textContent = "Save Profile & Continue →"; }
-    }
-  });
-
-  // Step 2: Back / Confirm Plan
-  document.getElementById("mwBtnBackToProfile")?.addEventListener("click", () => {
-    showPanel(0);
-    populateProfileStep();
-  });
-
-  document.getElementById("mwBtnConfirmPlan")?.addEventListener("click", () => {
-    if (!wizardData.selectedPlanId) return;
-    showPanel(2);
-    populateReviewStep();
-  });
-
-  // Step 3: Back / Submit
-  document.getElementById("mwBtnBackToPlan")?.addEventListener("click", () => {
-    showPanel(1);
-    populatePlanStep();
-  });
-
-  document.getElementById("mwBtnSubmitRequest")?.addEventListener("click", async () => {
-    const btn = document.getElementById("mwBtnSubmitRequest");
-    if (btn) { btn.disabled = true; btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> Submitting...'; }
-
-    try {
-      const result = await submitMembershipRequest({
-        planId: wizardData.selectedPlanId,
-        fullName: wizardData.profile?.fullName,
-        phone: wizardData.profile?.phone,
-        background: wizardData.profile?.background,
-        purpose: wizardData.profile?.purpose,
-      });
-
-      if (result.ok) {
-        wizardData.activeRequest = result.request;
-        if (result.policy) wizardData.policy = result.policy;
-        showPanel(3);
-        populateStatusStep();
-        toast?.("Membership request submitted!", "success");
-      } else {
-        toast?.(result.error || "Failed to submit request.", "error");
-      }
-    } catch (err) {
-      toast?.("Network error. Please try again.", "error");
-    } finally {
-      if (btn) { btn.disabled = false; btn.innerHTML = '<i class="fa-solid fa-paper-plane"></i> Send for Approval'; }
-    }
-  });
-
-  // Step 4: Dismiss
-  document.getElementById("mwBtnDismiss")?.addEventListener("click", hideOverlay);
-  btnClose?.addEventListener("click", hideOverlay);
-
-  // Expired: Renew / Dismiss
-  document.getElementById("mwBtnRenew")?.addEventListener("click", () => {
-    if (stepsBar) stepsBar.classList.remove("hidden");
-    showPanel(1);
-    populatePlanStep();
-  });
-  document.getElementById("mwBtnDismissExpired")?.addEventListener("click", hideOverlay);
-
-  // ── Utility ────────────────────────────────────────────────────────
   function escHtml(str) {
     const el = document.createElement("span");
     el.textContent = String(str || "");
     return el.innerHTML;
   }
 
-  // ── Main Entry Point ──────────────────────────────────────────────
+  function escAttr(str) {
+    return String(str || "")
+      .replace(/&/g, "&amp;")
+      .replace(/"/g, "&quot;")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;");
+  }
+
+  function goToPlanSelection() {
+    wizardFlow = {
+      mode: "renewal",
+      progressPanels: [4],
+      entryPanel: 4,
+    };
+    populatePlanStep();
+    showPanel(4);
+  }
+
+  document.getElementById("mwBtnNext1")?.addEventListener("click", () => {
+    populateProfileStep();
+    showPanel(1);
+  });
+
+  const checkTerms = document.getElementById("mwCheckTerms");
+  const checkConsent = document.getElementById("mwCheckConsent");
+  const btnNext1 = document.getElementById("mwBtnNext1");
+  [checkTerms, checkConsent].forEach(input => {
+    input?.addEventListener("change", () => {
+      if (btnNext1) {
+        btnNext1.disabled = !(checkTerms?.checked && checkConsent?.checked);
+      }
+    });
+  });
+
+  document.getElementById("mwBtnBackTo1")?.addEventListener("click", () => showPanel(0));
+
+  document.getElementById("mwBtnNext2")?.addEventListener("click", () => {
+    const firstName = document.getElementById("mwFirstName")?.value.trim() || "";
+    const lastName = document.getElementById("mwLastName")?.value.trim() || "";
+    const phone = document.getElementById("mwPhone")?.value.trim() || "";
+
+    if (!firstName || !lastName || !phone) {
+      notify("Please fill all personal details.", "error");
+      return;
+    }
+
+    wizardData.profile = {
+      ...(wizardData.profile || {}),
+      firstName,
+      lastName,
+      fullName: `${firstName} ${lastName}`.trim(),
+      phone,
+    };
+
+    populateWorkStep();
+    showPanel(2);
+  });
+
+  document.getElementById("mwBtnBackTo2")?.addEventListener("click", () => {
+    populateProfileStep();
+    showPanel(1);
+  });
+
+  document.getElementById("mwBtnNext3")?.addEventListener("click", () => {
+    if (!String(wizardData.profile?.background || "").trim()) {
+      notify("Please select your work background.", "error");
+      return;
+    }
+    populateOrgStep();
+    showPanel(3);
+  });
+
+  document.getElementById("mwBtnBackTo3")?.addEventListener("click", () => {
+    populateWorkStep();
+    showPanel(2);
+  });
+
+  document.getElementById("mwBtnNext4")?.addEventListener("click", async () => {
+    const organization = document.getElementById("mwOrgName")?.value.trim() || "";
+    const purpose = document.getElementById("mwPurpose")?.value.trim() || "";
+
+    if (!organization || !purpose) {
+      notify("Please fill organization and purpose.", "error");
+      return;
+    }
+
+    wizardData.profile = {
+      ...(wizardData.profile || {}),
+      organization,
+      purpose,
+    };
+
+    const button = document.getElementById("mwBtnNext4");
+    const originalLabel = button?.textContent || "CONTINUE";
+
+    if (button) {
+      button.disabled = true;
+      button.textContent = "SAVING...";
+    }
+
+    try {
+      const result = await saveProfile(wizardData.profile);
+      if (!result?.ok) {
+        notify(result?.error || "Failed to save profile.", "error");
+        return;
+      }
+
+      wizardData.profile = { ...(wizardData.profile || {}), ...(result.profile || {}) };
+      if (result.policy) {
+        wizardData.policy = result.policy;
+      }
+
+      populatePlanStep();
+      showPanel(4);
+    } catch (_) {
+      notify("Network error while saving the profile.", "error");
+    } finally {
+      if (button) {
+        button.disabled = false;
+        button.textContent = originalLabel;
+      }
+    }
+  });
+
+  document.getElementById("mwBtnBackTo4")?.addEventListener("click", () => {
+    if (wizardFlow.mode === "renewal") {
+      hideOverlay();
+      return;
+    }
+    populateOrgStep();
+    showPanel(3);
+  });
+
+  btnConfirmPlan?.addEventListener("click", async () => {
+    if (!wizardData.selectedPlanId) {
+      notify("Choose a membership plan first.", "error");
+      return;
+    }
+
+    const originalLabel = btnConfirmPlan.textContent || "SEND_FOR_APPROVAL";
+    btnConfirmPlan.disabled = true;
+    btnConfirmPlan.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> SUBMITTING...';
+
+    try {
+      const result = await submitMembershipRequest({
+        planId: wizardData.selectedPlanId,
+        ...wizardData.profile,
+      });
+
+      if (!result?.ok) {
+        notify(result?.error || "Failed to submit request.", "error");
+        return;
+      }
+
+      wizardData.activeRequest = result.request || null;
+      wizardData.requests = [
+        ...(result.request ? [result.request] : []),
+        ...(wizardData.requests || []).filter(request => request?.id !== result?.request?.id),
+      ];
+      if (result.policy) {
+        wizardData.policy = result.policy;
+      }
+
+      populateStatusStep();
+      showPanel(5);
+      notify("Request submitted. Waiting for approval.", "success", 5000);
+    } catch (_) {
+      notify("Network error. Please try again.", "error");
+    } finally {
+      btnConfirmPlan.disabled = false;
+      btnConfirmPlan.textContent = originalLabel;
+    }
+  });
+
+  btnDismiss?.addEventListener("click", hideOverlay);
+  btnClose?.addEventListener("click", hideOverlay);
+
+  document.getElementById("mwBtnRenew")?.addEventListener("click", () => {
+    showOverlay();
+    goToPlanSelection();
+  });
+
+  btnLogout?.addEventListener("click", async () => {
+    try {
+      await firebase?.auth?.().signOut?.();
+    } catch (_) {
+      notify("Unable to sign out right now.", "error");
+      return;
+    }
+    hideOverlay();
+  });
+
   async function initWizard() {
-    // Prevent double init
     if (!overlay.classList.contains("hidden")) return;
-    
+
     const data = await fetchMembershipStatus();
-    if (!data || !data.ok) return;
+    if (!data?.ok) return;
 
     wizardData.profile = data.profile || {};
     wizardData.policy = data.policy || {};
@@ -481,56 +702,38 @@
     wizardData.requests = data.requests || [];
     wizardData.activeRequest = data.activeRequest || null;
     wizardData.config = data.config || {};
+    wizardData.selectedPlanId = null;
 
-    const step = getRequiredStep();
-    if (step === null) return; // No action needed
+    const nextFlow = resolveFlow();
+    if (!nextFlow) return;
 
+    wizardFlow = nextFlow;
     showOverlay();
 
-    if (step === "expired") {
-      const kicker = document.getElementById("mwKicker");
-      const title = document.getElementById("mwTitle");
-      if (kicker) kicker.textContent = "Membership Expired";
-      if (title) title.textContent = "Your membership needs renewal";
-      showExpiredPanel();
-      populateExpiredPanel();
-      return;
-    }
+    if (wizardFlow.entryPanel >= 1) populateProfileStep();
+    if (wizardFlow.entryPanel >= 2) populateWorkStep();
+    if (wizardFlow.entryPanel >= 3) populateOrgStep();
+    if (wizardFlow.entryPanel >= 4) populatePlanStep();
+    if (wizardFlow.entryPanel >= 5) populateStatusStep();
 
-    const stepIndex = step - 1;
-    if (stepIndex >= 1) populateProfileStep();
-    if (stepIndex >= 2) populatePlanStep();
-
-    showPanel(stepIndex);
-
-    switch (step) {
-      case 1: populateProfileStep(); break;
-      case 2: populatePlanStep(); break;
-      case 3: populateReviewStep(); break;
-      case 4: populateStatusStep(); break;
-    }
+    showPanel(wizardFlow.entryPanel);
   }
 
-  // ── Listen for Auth State ─────────────────────────────────────────
   firebase?.auth?.().onAuthStateChanged(user => {
     if (user) {
-      console.log("[MW] Auth detected, scheduling wizard...");
       setTimeout(initWizard, 1000);
     } else {
       hideOverlay();
     }
   });
 
-  // Also check on load for existing sessions
   document.addEventListener("DOMContentLoaded", () => {
     setTimeout(() => {
       if (firebase?.auth?.().currentUser) {
-        console.log("[MW] User found on load, init wizard.");
         initWizard();
       }
-    }, 2000); // 2 second safety delay for slow networks
+    }, 2000);
   });
 
-  // Expose for testing
   window.membershipWizard = { init: initWizard, hide: hideOverlay };
 })();

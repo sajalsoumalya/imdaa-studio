@@ -806,7 +806,13 @@ server.keepAliveTimeout = UPLOAD_TIMEOUT_MS;
 server.headersTimeout = UPLOAD_TIMEOUT_MS + 5000; // must be > keepAliveTimeout
 
 app.use(cors({
-    origin: ["https://admin.mynetcdf.soumalya.in", "https://mynetcdf.soumalya.in", "http://localhost:3000"],
+    origin: [
+      "https://admin.imdaastudio.soumalya.in",
+      "https://imdaastudio.soumalya.in",
+      "https://admin.mynetcdf.soumalya.in",
+      "https://mynetcdf.soumalya.in",
+      "http://localhost:3000",
+    ],
     methods: ["GET", "POST", "PUT", "DELETE", "OPTIONS"],
     allowedHeaders: ["Content-Type", "Authorization", "X-Device", "X-Uid"],
     credentials: true
@@ -5216,9 +5222,9 @@ app.get("/api/corrections/preview/:runId/:filename", identifyUser, async (req, r
 // ── Static & SPA Support ──────────────────────────────────────────────────
 // ── Host-based Routing for Admin Subdomain ────────────────────────────────
 app.use((req, res, next) => {
-  const host = req.headers.host || "";
+  const host = String(req.headers.host || "").split(":")[0].toLowerCase();
   // Check if accessing via the admin subdomain
-  if (host.includes("admin.mynetcdf.soumalya.in")) {
+  if (host.startsWith("admin.")) {
     // If it's the root path, serve the admin entry point
     if (req.path === "/" || req.path === "/index.html") {
       return res.sendFile(path.join(PWA_DIR, "admin", "index.html"));
@@ -5246,7 +5252,7 @@ app.get("*", (req, res, next) => {
     : req.path;
 
   // ── Subdomain Routing: Admin Portal ──
-  const host = req.headers.host || "";
+  const host = String(req.headers.host || "").split(":")[0].toLowerCase();
   if (host.startsWith("admin.")) {
     return res.sendFile(path.join(PWA_DIR, "admin", "index.html"));
   }

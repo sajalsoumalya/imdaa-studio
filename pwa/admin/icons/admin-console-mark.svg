@@ -1,0 +1,28 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" role="img" aria-labelledby="title desc">
+  <title id="title">IMDAA Admin Console mark</title>
+  <desc id="desc">A shield-framed admin control badge with stacked data rails and a central access core.</desc>
+  <defs>
+    <linearGradient id="frame" x1="16" y1="16" x2="112" y2="112" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#f163ba"/>
+      <stop offset="1" stop-color="#4cd283"/>
+    </linearGradient>
+    <linearGradient id="core" x1="40" y1="34" x2="88" y2="94" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#6ed5d5"/>
+      <stop offset="1" stop-color="#68a0ff"/>
+    </linearGradient>
+  </defs>
+
+  <rect width="128" height="128" rx="28" fill="#0f1013"/>
+  <path d="M64 16 102 31v31c0 22-13 40-38 50C39 102 26 84 26 62V31l38-15Z" fill="none" stroke="url(#frame)" stroke-width="8" stroke-linejoin="round"/>
+
+  <rect x="39" y="36" width="50" height="14" rx="7" fill="#17171b" stroke="#f163ba" stroke-width="4"/>
+  <rect x="39" y="57" width="50" height="14" rx="7" fill="#17171b" stroke="#6ed5d5" stroke-width="4"/>
+  <rect x="39" y="78" width="50" height="14" rx="7" fill="#17171b" stroke="#4cd283" stroke-width="4"/>
+
+  <circle cx="51" cy="43" r="4" fill="#f163ba"/>
+  <circle cx="77" cy="64" r="4" fill="#6ed5d5"/>
+  <circle cx="63" cy="85" r="4" fill="#4cd283"/>
+
+  <path d="M64 45v38M50 64h28" stroke="url(#core)" stroke-width="6" stroke-linecap="round"/>
+  <circle cx="64" cy="64" r="11" fill="#0f1013" stroke="url(#core)" stroke-width="5"/>
+</svg>

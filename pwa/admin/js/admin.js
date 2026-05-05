@@ -17,10 +17,10 @@ if (!firebaseConfig) {
   console.error("Firebase configuration missing.");
 }
 
+const ADMIN_BRAND_MARK = "icons/admin-console-mark.svg";
+
 const CONFIG = {
-  API_BASE: window.location.hostname.includes("admin")
-    ? "https://mynetcdf.soumalya.in"
-    : window.location.origin,
+  API_BASE: window.location.origin,
 };
 
 const app = initializeApp(firebaseConfig);
@@ -80,8 +80,15 @@ const requestBody = document.getElementById("requestBody");
 const userBody = document.getElementById("userBody");
 const userCardsMobile = document.getElementById("userCardsMobile");
 const membershipPlanGrid = document.getElementById("membershipPlanGrid");
+const membershipConfigOverview = document.getElementById("membershipConfigOverview");
+const membershipApprovalSection = document.getElementById("membershipApprovalSection");
 const membershipApprovalList = document.getElementById("membershipApprovalList");
+const membershipApprovalPageInfo = document.getElementById("membershipApprovalPageInfo");
+const btnPrevMembershipApproval = document.getElementById("btnPrevMembershipApproval");
+const btnNextMembershipApproval = document.getElementById("btnNextMembershipApproval");
 const membershipUserList = document.getElementById("membershipUserList");
+const membershipUserCardsMobile = document.getElementById("membershipUserCardsMobile");
+const membershipExpiryFilter = document.getElementById("membershipExpiryFilter");
 const btnEditMembershipConfig = document.getElementById("btnEditMembershipConfig");
 
 adminAuthUI.innerHTML = `
@@ -108,6 +115,7 @@ let currentAdmin = null;
 let currentStats = null;
 let membershipOverview = null;
 let queuePage = 1;
+let membershipApprovalPage = 1;
 let allRequests = [];
 let allUsers = [];
 let refreshHandle = null;
@@ -862,28 +870,134 @@ function getMembershipRequestById(requestId) {
   return membershipOverview.requests.find(request => request.id === requestId) || null;
 }
 
-function renderMembershipAdmin() {
-  const plans = Array.isArray(membershipOverview?.plans) ? membershipOverview.plans : [];
-  const requests = Array.isArray(membershipOverview?.requests) ? membershipOverview.requests : [];
-  const summary = membershipOverview?.summary || {};
+function getMembershipUsersByFilter() {
   const activeUsers = Array.isArray(membershipOverview?.activeUsers) ? membershipOverview.activeUsers : [];
   const expiredUsers = Array.isArray(membershipOverview?.expiredUsers) ? membershipOverview.expiredUsers : [];
-  const whatsappNumber = String(membershipOverview?.config?.adminWhatsappNumber || "").trim();
-  const hasAutomation = Boolean(membershipOverview?.config?.whatsappAccessToken && membershipOverview?.config?.whatsappPhoneNumberId);
+  const filter = String(membershipExpiryFilter?.value || "").toUpperCase();
+  const nowTs = Date.now();
+  const fiveDaysMs = 5 * 24 * 60 * 60 * 1000;
 
-  const setText = (id, value) => {
-    const el = document.getElementById(id);
-    if (el) el.textContent = value;
-  };
+  const combinedUsers = [...activeUsers, ...expiredUsers].sort((a, b) => {
+    const aTime = Number(a.membershipExpiresAt || a.lastActivityAt || 0);
+    const bTime = Number(b.membershipExpiresAt || b.lastActivityAt || 0);
+    return aTime - bTime;
+  });
 
-  setText("statMembershipPending", formatNumber(summary.pending ?? 0));
-  setText("statMembershipActive", formatNumber(summary.active ?? activeUsers.length));
-  setText("statMembershipExpired", formatNumber(summary.expired ?? expiredUsers.length));
-  
-  let waStatus = "NOT_SET";
-  if (hasAutomation) waStatus = "AUTOMATED";
-  else if (whatsappNumber) waStatus = `+${whatsappNumber}`;
-  setText("statMembershipWhatsapp", waStatus);
+  if (filter === "ACTIVE") {
+    return combinedUsers.filter(user => String(user.membershipStatus || "").toUpperCase() === "ACTIVE");
+  }
+
+  if (filter === "EXPIRED") {
+    return combinedUsers.filter(user => String(user.membershipStatus || "").toUpperCase() === "EXPIRED");
+  }
+
+  if (filter === "EXPIRING_5") {
+    return combinedUsers.filter(user => {
+      const state = String(user.membershipStatus || "").toUpperCase();
+      const expiresAt = Number(user.membershipExpiresAt || 0);
+      return state === "ACTIVE" && expiresAt > nowTs && expiresAt <= nowTs + fiveDaysMs;
+    });
+  }
+
+  return combinedUsers;
+}
+
+function getMembershipExpiryLabel(user) {
+  const state = String(user.membershipStatus || "").toUpperCase();
+  const expiresAt = Number(user.membershipExpiresAt || 0);
+  if (!expiresAt) {
+    return state === "ACTIVE" ? "No expiry recorded" : "No active expiry";
+  }
+
+  if (state === "EXPIRED" || expiresAt <= Date.now()) {
+    return `Expired ${formatRelativeTime(expiresAt)}`;
+  }
+
+  const diffMs = expiresAt - Date.now();
+  const diffDays = Math.ceil(diffMs / (24 * 60 * 60 * 1000));
+  if (diffDays <= 5) {
+    return `Expiring in ${diffDays} day${diffDays === 1 ? "" : "s"}`;
+  }
+  return `Expires ${formatRequestDate(expiresAt)}`;
+}
+
+function buildMembershipUserMobileCard(user) {
+  const membershipState = String(user.membershipStatus || "NONE").toUpperCase();
+  const allowanceCopy = `${formatStorageLimit(user.storageLimit)} / ${user.threadLimit || 0}T`;
+
+  return `
+    <details class="admin-mobile-card membership-mobile-card">
+      <summary>
+        <div class="admin-mobile-card-title">
+          <strong>${escapeHtml(user.displayName || user.email || user.uid || "User")}</strong>
+          <span>${escapeHtml(user.membershipLabel || user.subscription || "Membership")} / ${escapeHtml(user.email || "—")}</span>
+        </div>
+        <div class="stack-inline">
+          <span class="badge ${getMembershipStateBadgeClass(membershipState)}">${escapeHtml(membershipState)}</span>
+        </div>
+      </summary>
+      <div class="admin-mobile-card-body">
+        <div class="admin-mobile-card-grid">
+          <div class="admin-mobile-card-stat">
+            <span>EXPIRY</span>
+            <strong>${escapeHtml(getMembershipExpiryLabel(user))}</strong>
+          </div>
+          <div class="admin-mobile-card-stat">
+            <span>ALLOWANCE</span>
+            <strong>${escapeHtml(allowanceCopy)}</strong>
+          </div>
+          <div class="admin-mobile-card-stat">
+            <span>PHONE</span>
+            <strong>${escapeHtml(user.phone || "—")}</strong>
+          </div>
+          <div class="admin-mobile-card-stat">
+            <span>REQUESTS</span>
+            <strong>${escapeHtml(formatNumber(user.requestCount || 0))} total</strong>
+          </div>
+          <div class="admin-mobile-card-stat">
+            <span>LAST_ACTIVE</span>
+            <strong>${escapeHtml(formatRelativeTime(user.lastActivityAt))}</strong>
+          </div>
+          <div class="admin-mobile-card-stat">
+            <span>BACKGROUND</span>
+            <strong>${escapeHtml(user.background || "No background set")}</strong>
+          </div>
+        </div>
+        <div class="admin-mobile-card-footer">
+          <button class="btn btn-ghost" type="button" data-user-action="inspect" data-uid="${escapeHtml(user.uid)}">INSPECT_USER</button>
+          ${membershipState === "ACTIVE"
+            ? `<button class="btn btn-danger-soft" type="button" data-membership-action="expire-user" data-uid="${escapeHtml(user.uid)}">EXPIRE_NOW</button>`
+            : `<button class="btn btn-ghost" type="button" data-membership-action="approve-request" data-request-id="${escapeHtml(user.membershipRequestId || "")}" ${user.membershipRequestId ? "" : "disabled"}>REVIEW_REQUEST</button>`}
+        </div>
+      </div>
+    </details>
+  `;
+}
+
+function renderMembershipConfigurations() {
+  const plans = Array.isArray(membershipOverview?.plans) ? membershipOverview.plans : [];
+  const config = membershipOverview?.config || {};
+  const whatsappNumber = String(config.adminWhatsappNumber || "").trim();
+  const hasAutomation = Boolean(config.whatsappAccessToken && config.whatsappPhoneNumberId);
+
+  if (membershipConfigOverview) {
+    membershipConfigOverview.innerHTML = `
+      <div class="membership-meta-grid membership-config-grid">
+        <div class="membership-meta-card">
+          <span>GATEWAY_ROUTE</span>
+          <strong>${escapeHtml(hasAutomation ? "AUTOMATED_WHATSAPP" : whatsappNumber ? `+${whatsappNumber}` : "NOT_SET")}</strong>
+        </div>
+        <div class="membership-meta-card">
+          <span>DEFAULT_TERM</span>
+          <strong>${escapeHtml(String(config.defaultTermDays || 30))} DAYS</strong>
+        </div>
+        <div class="membership-meta-card membership-meta-card-wide">
+          <span>PAYMENT_LINK</span>
+          <strong>${escapeHtml(config.paymentLink || "NOT_CONFIGURED")}</strong>
+        </div>
+      </div>
+    `;
+  }
 
   if (membershipPlanGrid) {
     membershipPlanGrid.innerHTML = plans.length > 0
@@ -922,56 +1036,98 @@ function renderMembershipAdmin() {
       `).join("")
       : '<div class="empty-state">No membership plans are configured yet.</div>';
   }
+}
 
-  const pendingRequests = requests.filter(request => String(request.status || "").toUpperCase() === "PENDING");
+function renderMembershipAdmin() {
+  const requests = Array.isArray(membershipOverview?.requests) ? membershipOverview.requests : [];
+  const summary = membershipOverview?.summary || {};
+  const activeUsers = Array.isArray(membershipOverview?.activeUsers) ? membershipOverview.activeUsers : [];
+  const expiredUsers = Array.isArray(membershipOverview?.expiredUsers) ? membershipOverview.expiredUsers : [];
+  const whatsappNumber = String(membershipOverview?.config?.adminWhatsappNumber || "").trim();
+  const hasAutomation = Boolean(membershipOverview?.config?.whatsappAccessToken && membershipOverview?.config?.whatsappPhoneNumberId);
+
+  const setText = (id, value) => {
+    const el = document.getElementById(id);
+    if (el) el.textContent = value;
+  };
+
+  setText("statMembershipPending", formatNumber(summary.pending ?? 0));
+  setText("statMembershipActive", formatNumber(summary.active ?? activeUsers.length));
+  setText("statMembershipExpired", formatNumber(summary.expired ?? expiredUsers.length));
+  
+  let waStatus = "NOT_SET";
+  if (hasAutomation) waStatus = "AUTOMATED";
+  else if (whatsappNumber) waStatus = `+${whatsappNumber}`;
+  setText("statMembershipWhatsapp", waStatus);
+
+  const pendingRequests = requests
+    .filter(request => String(request.status || "").toUpperCase() === "PENDING")
+    .sort((a, b) => Number(b.createdAt || 0) - Number(a.createdAt || 0));
+
+  const approvalPageCount = Math.max(pendingRequests.length, 1);
+  membershipApprovalPage = Math.min(Math.max(membershipApprovalPage, 1), approvalPageCount);
+  const activeApproval = pendingRequests[membershipApprovalPage - 1] || null;
+
+  if (membershipApprovalSection) {
+    membershipApprovalSection.classList.toggle("hidden", pendingRequests.length === 0);
+  }
+  if (membershipApprovalPageInfo) {
+    membershipApprovalPageInfo.textContent = `< ${pendingRequests.length === 0 ? "0/0" : `${membershipApprovalPage}/${pendingRequests.length}`} >`;
+  }
+  if (btnPrevMembershipApproval) {
+    btnPrevMembershipApproval.disabled = pendingRequests.length <= 1 || membershipApprovalPage <= 1;
+  }
+  if (btnNextMembershipApproval) {
+    btnNextMembershipApproval.disabled = pendingRequests.length <= 1 || membershipApprovalPage >= pendingRequests.length;
+  }
+
   if (membershipApprovalList) {
-    membershipApprovalList.innerHTML = pendingRequests.length > 0
-      ? pendingRequests.map(request => `
+    membershipApprovalList.innerHTML = activeApproval
+      ? `
         <article class="membership-request-card">
           <div class="membership-request-head">
             <div>
-              <strong>${escapeHtml(request.fullName || request.email || request.uid || "User")}</strong>
-              <span>${escapeHtml(request.requestedPlanLabel || request.requestedPlanId || "Membership")} / ${escapeHtml(request.email || "—")}</span>
+              <strong>${escapeHtml(activeApproval.fullName || activeApproval.email || activeApproval.uid || "User")}</strong>
+              <span>${escapeHtml(activeApproval.requestedPlanLabel || activeApproval.requestedPlanId || "Membership")} / ${escapeHtml(activeApproval.email || "—")}</span>
             </div>
-            <span class="badge ${getMembershipStateBadgeClass(request.status)}">${escapeHtml(String(request.status || "PENDING").toUpperCase())}</span>
+            <span class="badge ${getMembershipStateBadgeClass(activeApproval.status)}">${escapeHtml(String(activeApproval.status || "PENDING").toUpperCase())}</span>
           </div>
           <div class="membership-request-copy">
-            ${escapeHtml(request.authCode || "NO_CODE")} / ${escapeHtml(request.phone || "NO_PHONE")} / ${escapeHtml(request.priceLabel || "PRICE_PENDING")}
+            ${escapeHtml(activeApproval.authCode || "NO_CODE")} / ${escapeHtml(activeApproval.phone || "NO_PHONE")} / ${escapeHtml(activeApproval.priceLabel || "PRICE_PENDING")}
           </div>
           <div class="membership-meta-grid">
             <div class="membership-meta-card">
               <span>STORAGE_REQUEST</span>
-              <strong>${escapeHtml(request.requestedStorageLimitGb ? `${request.requestedStorageLimitGb}GB` : "Discussion")}</strong>
+              <strong>${escapeHtml(activeApproval.requestedStorageLimitGb ? `${activeApproval.requestedStorageLimitGb}GB` : "Discussion")}</strong>
             </div>
             <div class="membership-meta-card">
               <span>THREAD_REQUEST</span>
-              <strong>${escapeHtml(Number.isFinite(Number(request.requestedThreadLimit)) && Number(request.requestedThreadLimit) > 0 ? String(request.requestedThreadLimit) : "Custom")}</strong>
+              <strong>${escapeHtml(Number.isFinite(Number(activeApproval.requestedThreadLimit)) && Number(activeApproval.requestedThreadLimit) > 0 ? String(activeApproval.requestedThreadLimit) : "Custom")}</strong>
             </div>
             <div class="membership-meta-card">
               <span>BACKGROUND</span>
-              <strong>${escapeHtml(request.background || "—")}</strong>
+              <strong>${escapeHtml(activeApproval.background || "—")}</strong>
             </div>
             <div class="membership-meta-card">
               <span>SUBMITTED</span>
-              <strong>${escapeHtml(formatRequestDate(request.createdAt))}</strong>
+              <strong>${escapeHtml(formatRequestDate(activeApproval.createdAt))}</strong>
             </div>
           </div>
-          <div class="membership-request-copy">${escapeHtml(request.purpose || "No research purpose provided.")}</div>
+          <div class="membership-request-copy">${escapeHtml(activeApproval.purpose || "No research purpose provided.")}</div>
           <div class="membership-inline-actions">
-            <button class="btn btn-primary" type="button" data-membership-action="approve-request" data-request-id="${escapeHtml(request.id)}">APPROVE</button>
-            <button class="btn btn-danger-soft" type="button" data-membership-action="decline-request" data-request-id="${escapeHtml(request.id)}">DECLINE</button>
-            ${request.whatsappUrl
-              ? `<a class="btn btn-ghost" href="${escapeHtml(request.whatsappUrl)}" target="_blank" rel="noopener">OPEN_WHATSAPP</a>`
+            <button class="btn btn-primary" type="button" data-membership-action="approve-request" data-request-id="${escapeHtml(activeApproval.id)}">APPROVE</button>
+            <button class="btn btn-danger-soft" type="button" data-membership-action="decline-request" data-request-id="${escapeHtml(activeApproval.id)}">DECLINE</button>
+            ${activeApproval.whatsappUrl
+              ? `<a class="btn btn-ghost" href="${escapeHtml(activeApproval.whatsappUrl)}" target="_blank" rel="noopener">OPEN_WHATSAPP</a>`
               : '<button class="btn btn-ghost" type="button" disabled>WHATSAPP_NOT_SET</button>'}
           </div>
         </article>
-      `).join("")
+      `
       : '<div class="empty-state">No membership approvals are waiting.</div>';
   }
 
-  const visibleUsers = [...activeUsers, ...expiredUsers]
-    .sort((a, b) => (b.membershipExpiresAt || b.lastActivityAt || 0) - (a.membershipExpiresAt || a.lastActivityAt || 0))
-    .slice(0, 18);
+  const visibleUsers = getMembershipUsersByFilter();
+
   if (membershipUserList) {
     membershipUserList.innerHTML = visibleUsers.length > 0
       ? visibleUsers.map(user => `
@@ -986,7 +1142,7 @@ function renderMembershipAdmin() {
           <div class="membership-meta-grid">
             <div class="membership-meta-card">
               <span>EXPIRES</span>
-              <strong>${escapeHtml(formatRequestDate(user.membershipExpiresAt))}</strong>
+              <strong>${escapeHtml(getMembershipExpiryLabel(user))}</strong>
             </div>
             <div class="membership-meta-card">
               <span>ALLOWANCE</span>
@@ -1009,6 +1165,12 @@ function renderMembershipAdmin() {
           </div>
         </article>
       `).join("")
+      : '<div class="empty-state">No approved membership records yet.</div>';
+  }
+
+  if (membershipUserCardsMobile) {
+    membershipUserCardsMobile.innerHTML = visibleUsers.length > 0
+      ? visibleUsers.map(buildMembershipUserMobileCard).join("")
       : '<div class="empty-state">No approved membership records yet.</div>';
   }
 }
@@ -1472,6 +1634,7 @@ async function loadOverviewData() {
     renderRequests();
     renderSystemHealth();
     renderSettingsOverview();
+    renderMembershipConfigurations();
     renderMembershipAdmin();
   } catch (err) {
     console.error("Failed to refresh admin overview.", err);
@@ -1854,7 +2017,7 @@ function showAdminPanel() {
   document.getElementById("adminName").textContent = currentAdmin?.displayName || "SUPER_ADMIN";
   document.getElementById("adminAvatar").src =
     currentAdmin?.photoURL ||
-    `https://api.dicebear.com/7.x/identicon/svg?seed=${currentAdmin?.uid || "admin"}`;
+    ADMIN_BRAND_MARK;
 
   const activeNav = document.querySelector(".nav-item.active") || navItems[0];
   if (activeNav) {
@@ -1914,6 +2077,8 @@ function switchPage(pageId, title) {
     void ensureUsersLoaded();
   } else if (pageId === "pageMemberships") {
     renderMembershipAdmin();
+  } else if (pageId === "pageMembershipConfig") {
+    renderMembershipConfigurations();
   } else if (pageId === "pageRequests") {
     renderRequestSummary();
     renderRequests();
@@ -1948,6 +2113,23 @@ document.getElementById("btnNextQueue")?.addEventListener("click", () => {
   }
 });
 
+btnPrevMembershipApproval?.addEventListener("click", () => {
+  if (membershipApprovalPage > 1) {
+    membershipApprovalPage -= 1;
+    renderMembershipAdmin();
+  }
+});
+
+btnNextMembershipApproval?.addEventListener("click", () => {
+  const pendingCount = Array.isArray(membershipOverview?.requests)
+    ? membershipOverview.requests.filter(request => String(request.status || "").toUpperCase() === "PENDING").length
+    : 0;
+  if (membershipApprovalPage < pendingCount) {
+    membershipApprovalPage += 1;
+    renderMembershipAdmin();
+  }
+});
+
 [
   userSearch,
   userStatusFilter,
@@ -1966,6 +2148,9 @@ document.getElementById("btnNextQueue")?.addEventListener("click", () => {
   input?.addEventListener("input", () => renderRequests());
   input?.addEventListener("change", () => renderRequests());
 });
+
+membershipExpiryFilter?.addEventListener("input", () => renderMembershipAdmin());
+membershipExpiryFilter?.addEventListener("change", () => renderMembershipAdmin());
 
 requestBody?.addEventListener("click", async event => {
   const button = event.target.closest("[data-request-action]");
@@ -2005,7 +2190,7 @@ userCardsMobile?.addEventListener("click", async event => {
   await handleUserTableAction(action, uid, button, button.dataset.nextStatus || "");
 });
 
-[membershipPlanGrid, membershipApprovalList, membershipUserList].forEach(container => {
+[membershipPlanGrid, membershipApprovalList, membershipUserList, membershipUserCardsMobile].forEach(container => {
   container?.addEventListener("click", async event => {
     const button = event.target.closest("[data-membership-action]");
     if (!button) return;
@@ -2038,6 +2223,17 @@ userCardsMobile?.addEventListener("click", async event => {
       }
     }
   });
+});
+
+membershipUserCardsMobile?.addEventListener("click", async event => {
+  const button = event.target.closest("[data-user-action]");
+  if (!button) return;
+
+  const action = button.dataset.userAction;
+  const uid = button.dataset.uid;
+  if (!action || !uid) return;
+
+  await handleUserTableAction(action, uid, button, button.dataset.nextStatus || "");
 });
 
 btnEditMembershipConfig?.addEventListener("click", async () => {

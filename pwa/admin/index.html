@@ -1,22 +1,25 @@
 <!DOCTYPE html>
 <html lang="en" data-theme="dark">
+
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
     <title>Imdaa Studio Admin</title>
-    
+
     <!-- PWA Metadata -->
     <link rel="manifest" href="manifest.json">
     <meta id="themeColorMeta" name="theme-color" content="#09090b">
     <meta name="apple-mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
     <meta name="apple-mobile-web-app-title" content="Imdaa Admin">
+    <link rel="icon" type="image/svg+xml" href="icons/admin-console-mark.svg">
     <link rel="apple-touch-icon" href="icons/icon-192.png">
 
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
     <link rel="stylesheet" href="../css/style.css?v=20260504-03">
-    <link rel="stylesheet" href="css/admin-style.css?v=20260504-03">
+    <link rel="stylesheet" href="css/admin-style.css?v=20260505-09">
 </head>
+
 <body class="tui-body">
     <div id="adminApp" class="hidden">
         <div class="sidebar-overlay"></div>
@@ -24,8 +27,10 @@
         <aside class="admin-sidebar">
             <div class="sidebar-header">
                 <div class="brand">
-                    <span class="brand-icon">⚡</span>
-                    <span class="brand-text">IMDAA_ADMIN</span>
+                    <span class="brand-icon">
+                        <img src="icons/admin-console-mark.svg" alt="IMDAA Admin">
+                    </span>
+                    <span class="brand-text">Imdaa Studio</span>
                 </div>
                 <div class="system-status">
                     <span class="status-dot online"></span> SYSTEM_LIVE
@@ -40,6 +45,9 @@
                 </button>
                 <button class="nav-item" data-page="pageMemberships" data-title="MEMBERSHIPS">
                     <i class="fa-solid fa-id-card"></i> MEMBERSHIPS
+                </button>
+                <button class="nav-item" data-page="pageMembershipConfig" data-title="CONFIGURATIONS">
+                    <i class="fa-solid fa-sliders"></i> CONFIGURATIONS
                 </button>
                 <button class="nav-item" data-page="pageRequests" data-title="ALL_REQUESTS">
                     <i class="fa-solid fa-list-check"></i> ALL_REQUESTS
@@ -70,13 +78,13 @@
                         <i class="fa-solid fa-bars"></i>
                     </button>
                     <div class="breadcrumb">
-                        <span class="root">ADMIN_ROOT</span>
+                        <span class="root">ROOT</span>
                         <span class="sep">/</span>
                         <span id="currentPageTitle">OVERVIEW</span>
                     </div>
                 </div>
                 <div class="admin-user-profile">
-                    <span id="adminName">SUPER_ADMIN</span>
+                    <span id="adminName">ADMIN</span>
                     <img id="adminAvatar" src="https://api.dicebear.com/7.x/identicon/svg?seed=Admin" alt="Avatar">
                 </div>
             </header>
@@ -112,9 +120,11 @@
                             <div class="card-header card-header-split">
                                 <h2>LIVE_QUEUE_MONITOR</h2>
                                 <div class="pagination-controls">
-                                    <button id="btnPrevQueue" class="btn btn-ghost btn-sm" disabled><i class="fa-solid fa-chevron-left"></i></button>
+                                    <button id="btnPrevQueue" class="btn btn-ghost btn-sm" disabled><i
+                                            class="fa-solid fa-chevron-left"></i></button>
                                     <span id="queuePageInfo" class="page-note">Page 1</span>
-                                    <button id="btnNextQueue" class="btn btn-ghost btn-sm"><i class="fa-solid fa-chevron-right"></i></button>
+                                    <button id="btnNextQueue" class="btn btn-ghost btn-sm"><i
+                                            class="fa-solid fa-chevron-right"></i></button>
                                 </div>
                             </div>
                             <div class="table-wrap">
@@ -149,7 +159,8 @@
                         <div class="card-header card-header-split">
                             <h2>USER_DATABASE</h2>
                             <div class="header-actions header-actions-wrap">
-                                <input type="text" id="userSearch" class="tui-input input-compact" placeholder="Search user...">
+                                <input type="text" id="userSearch" class="tui-input input-compact"
+                                    placeholder="Search user...">
                                 <select id="userStatusFilter" class="tui-input input-compact">
                                     <option value="">ALL_STATUS</option>
                                     <option value="ACTIVE">ACTIVE</option>
@@ -207,34 +218,64 @@
                         </div>
                     </div>
 
+                    <div id="membershipApprovalSection" class="card" style="margin-top: 20px;">
+                        <div class="card-header card-header-split">
+                            <div>
+                                <h2>REQUEST_APPROVAL_QUEUE</h2>
+                                <p class="section-copy">Review one approval at a time, validate request context, and
+                                    move through the queue without leaving the page.</p>
+                            </div>
+                            <div class="pagination-controls">
+                                <button id="btnPrevMembershipApproval" class="btn btn-ghost btn-sm" disabled><i
+                                        class="fa-solid fa-chevron-left"></i></button>
+                                <span id="membershipApprovalPageInfo" class="page-note">&lt; 0/0 &gt;</span>
+                                <button id="btnNextMembershipApproval" class="btn btn-ghost btn-sm" disabled><i
+                                        class="fa-solid fa-chevron-right"></i></button>
+                            </div>
+                        </div>
+                        <div id="membershipApprovalList" class="compact-list membership-approval-stack">
+                            <div class="empty-state">No membership approvals are waiting.</div>
+                        </div>
+                    </div>
+
+                    <div class="card" style="margin-top: 20px;">
+                        <div class="card-header card-header-split">
+                            <div>
+                                <h2>ACTIVE_AND_EXPIRED_MEMBERS</h2>
+                                <p class="section-copy">Monitor active, expiring, and expired memberships across the
+                                    workspace. Use filters to focus on renewals before access is interrupted.</p>
+                            </div>
+                            <div class="header-actions header-actions-wrap">
+                                <select id="membershipExpiryFilter" class="tui-input input-compact">
+                                    <option value="">ALL_MEMBERS</option>
+                                    <option value="EXPIRING_5">EXPIRING_IN_5_DAYS</option>
+                                    <option value="EXPIRED">EXPIRED_ONLY</option>
+                                    <option value="ACTIVE">ACTIVE_ONLY</option>
+                                </select>
+                            </div>
+                        </div>
+                        <div id="membershipUserList" class="compact-list membership-user-list-desktop">
+                            <div class="empty-state">No approved membership records yet.</div>
+                        </div>
+                        <div id="membershipUserCardsMobile" class="admin-mobile-card-list">
+                            <div class="empty-state">No approved membership records yet.</div>
+                        </div>
+                    </div>
+                </section>
+
+                <section id="pageMembershipConfig" class="admin-page hidden">
                     <div class="card">
                         <div class="card-header card-header-split">
                             <div>
-                                <h2>MEMBERSHIP_CATALOG</h2>
-                                <p class="section-copy">Manage public plan visibility, storage limits, threads, pricing, and the WhatsApp approval gateway.</p>
+                                <h2>GATEWAY_CATALOG_CONFIGURATIONS</h2>
+                                <p class="section-copy">Manage WhatsApp approval routing, default membership terms,
+                                    payment link behavior, and the public membership catalog from one configuration
+                                    surface.</p>
                             </div>
                             <button id="btnEditMembershipConfig" class="btn btn-ghost btn-sm">EDIT_GATEWAY</button>
                         </div>
+                        <div id="membershipConfigOverview" class="membership-config-overview"></div>
                         <div id="membershipPlanGrid" class="membership-plan-grid"></div>
-                    </div>
-
-                    <div class="dashboard-secondary" style="margin-top: 20px;">
-                        <div class="card section-card">
-                            <div class="card-header">
-                                <h2>REQUEST_APPROVAL_QUEUE</h2>
-                            </div>
-                            <div id="membershipApprovalList" class="compact-list">
-                                <div class="empty-state">No membership approvals are waiting.</div>
-                            </div>
-                        </div>
-                        <div class="card section-card section-card-wide">
-                            <div class="card-header">
-                                <h2>ACTIVE_AND_EXPIRED_MEMBERS</h2>
-                            </div>
-                            <div id="membershipUserList" class="compact-list">
-                                <div class="empty-state">No approved membership records yet.</div>
-                            </div>
-                        </div>
                     </div>
                 </section>
 
@@ -267,10 +308,12 @@
                         <div class="card-header card-header-split">
                             <div>
                                 <h2>REQUEST_AUDIT_STREAM</h2>
-                                <p class="section-copy">Search, filter, inspect, and operate on any recent request from one admin control surface.</p>
+                                <p class="section-copy">Search, filter, inspect, and operate on any recent request from
+                                    one admin control surface.</p>
                             </div>
                             <div class="header-actions header-actions-wrap request-filter-row">
-                                <input type="text" id="requestSearch" class="tui-input input-compact" placeholder="Search request, file, user...">
+                                <input type="text" id="requestSearch" class="tui-input input-compact"
+                                    placeholder="Search request, file, user...">
                                 <select id="requestStatusFilter" class="tui-input input-compact">
                                     <option value="">ALL_STATUS</option>
                                     <option value="queued">QUEUED</option>
@@ -340,7 +383,8 @@
                         <div class="card">
                             <div class="card-header">
                                 <h2>CPU_UTILIZATION</h2>
-                                <p class="section-copy">Live operating load mapped into a compact admin telemetry card.</p>
+                                <p class="section-copy">Live operating load mapped into a compact admin telemetry card.
+                                </p>
                             </div>
                             <div class="chart-container" id="cpuChart">
                                 CPU_LOAD: 0% / 0 CORES
@@ -349,7 +393,8 @@
                         <div class="card">
                             <div class="card-header">
                                 <h2>STORAGE_CLEANUP_JOB</h2>
-                                <p class="section-copy">Manual purge keeps retained job history under the configured storage window.</p>
+                                <p class="section-copy">Manual purge keeps retained job history under the configured
+                                    storage window.</p>
                             </div>
                             <div class="cleanup-card">
                                 <p>Retention Policy: 30 Days (Default)</p>
@@ -366,7 +411,8 @@
                         <div class="card">
                             <div class="card-header">
                                 <h2>REQUEST_STATUS_MAP</h2>
-                                <p class="section-copy">Fast breakdown of live, completed, failed, and flagged workload states.</p>
+                                <p class="section-copy">Fast breakdown of live, completed, failed, and flagged workload
+                                    states.</p>
                             </div>
                             <div id="systemRequestStatusMap" class="policy-list">
                                 <div class="policy-row"><span>ACTIVE_PIPELINE</span><strong>0</strong></div>
@@ -375,7 +421,8 @@
                         <div class="card">
                             <div class="card-header">
                                 <h2>OPS_SNAPSHOT</h2>
-                                <p class="section-copy">Visibility into admin refresh cadence, account flags, and platform distribution.</p>
+                                <p class="section-copy">Visibility into admin refresh cadence, account flags, and
+                                    platform distribution.</p>
                             </div>
                             <div class="policy-list">
                                 <div class="policy-row">
@@ -405,7 +452,8 @@
                         <div class="card policy-card">
                             <div class="card-header">
                                 <h2>ACCESS_POLICY</h2>
-                                <p class="section-copy">Current access posture for the admin workspace and the protected user application.</p>
+                                <p class="section-copy">Current access posture for the admin workspace and the protected
+                                    user application.</p>
                             </div>
                             <div class="policy-list">
                                 <div class="policy-row">
@@ -434,7 +482,8 @@
                         <div class="card policy-card">
                             <div class="card-header">
                                 <h2>QUOTA_PROFILE</h2>
-                                <p class="section-copy">Default limits, active quota overrides, and subscription spread now surface from the real admin data model.</p>
+                                <p class="section-copy">Default limits, active quota overrides, and subscription spread
+                                    now surface from the real admin data model.</p>
                             </div>
                             <div class="policy-list">
                                 <div class="policy-row">
@@ -459,7 +508,8 @@
                         <div class="card policy-card">
                             <div class="card-header">
                                 <h2>ADMIN_TOOLSET</h2>
-                                <p class="section-copy">What the admin console can do right now across request operations, cleanup, and theming.</p>
+                                <p class="section-copy">What the admin console can do right now across request
+                                    operations, cleanup, and theming.</p>
                             </div>
                             <div class="policy-list">
                                 <div class="policy-row">
@@ -518,6 +568,7 @@
     <div id="toastWrap" class="toast-wrap"></div>
 
     <script src="../js/firebase-config.js?v=20260504-03"></script>
-    <script type="module" src="js/admin.js?v=20260504-03"></script>
+    <script type="module" src="js/admin.js?v=20260505-10"></script>
 </body>
+
 </html>

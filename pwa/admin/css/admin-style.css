@@ -240,15 +240,24 @@ body.tui-body::before {
 }
 
 .brand-icon {
-    width: 34px;
-    height: 34px;
+    width: 42px;
+    height: 42px;
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    border-radius: 12px;
-    color: var(--admin-pink);
-    background: var(--admin-pink-soft);
-    box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.06);
+    border-radius: 14px;
+    background: linear-gradient(180deg, var(--admin-panel-soft), rgba(255, 255, 255, 0.02));
+    box-shadow:
+        inset 0 0 0 1px var(--admin-panel-edge),
+        0 10px 24px rgba(0, 0, 0, 0.12);
+    overflow: hidden;
+    flex-shrink: 0;
+}
+
+.brand-icon img {
+    width: 100%;
+    height: 100%;
+    display: block;
 }
 
 .brand-text {
@@ -256,6 +265,7 @@ body.tui-body::before {
     letter-spacing: 1.8px;
     font-size: 0.88rem;
     color: var(--fg);
+    line-height: 1.15;
 }
 
 .system-status {
@@ -399,6 +409,7 @@ body.tui-body::before {
     border-radius: 50%;
     border: 2px solid var(--admin-pink);
     background: var(--admin-surface);
+    object-fit: cover;
 }
 
 .admin-content-wrap {
@@ -624,6 +635,14 @@ body.tui-body::before {
     gap: 16px;
 }
 
+.membership-config-overview {
+    margin-bottom: 18px;
+}
+
+.membership-config-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
 .membership-plan-card {
     padding: 18px;
     border-radius: 18px;
@@ -715,6 +734,20 @@ body.tui-body::before {
     display: flex;
     flex-direction: column;
     gap: 14px;
+}
+
+.membership-approval-stack {
+    min-height: 160px;
+}
+
+.membership-user-list-desktop {
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+}
+
+.membership-user-card {
+    width: 100%;
 }
 
 .membership-request-head,
@@ -1662,6 +1695,59 @@ body.tui-body::before {
         align-items: flex-start;
     }
 
+    #membershipApprovalSection .card-header-split {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) auto;
+        align-items: start;
+        column-gap: 12px;
+        row-gap: 10px;
+        width: 100%;
+    }
+
+    #membershipApprovalSection .card-header-split > div:first-child,
+    #pageMemberships .card-header-split > div:first-child {
+        min-width: 0;
+    }
+
+    #membershipApprovalSection .pagination-controls {
+        justify-self: end;
+        align-self: start;
+        flex-shrink: 0;
+        margin-left: auto;
+    }
+
+    #membershipApprovalSection .page-note {
+        margin: 0 6px;
+        white-space: nowrap;
+    }
+
+    #pageMemberships .card-header h2,
+    #pageMemberships .section-copy,
+    .membership-request-head strong,
+    .membership-request-head span,
+    .membership-user-head strong,
+    .membership-user-head span,
+    .membership-request-copy {
+        max-width: 100%;
+        overflow: hidden;
+        text-overflow: ellipsis;
+    }
+
+    #pageMemberships .card-header h2,
+    .membership-request-head strong,
+    .membership-request-head span,
+    .membership-user-head strong,
+    .membership-user-head span {
+        white-space: nowrap;
+    }
+
+    #pageMemberships .section-copy {
+        display: -webkit-box;
+        -webkit-line-clamp: 1;
+        -webkit-box-orient: vertical;
+        line-clamp: 1;
+    }
+
     .header-actions,
     .input-compact {
         width: 100%;
@@ -1687,6 +1773,21 @@ body.tui-body::before {
     .membership-user-head,
     .membership-plan-head {
         flex-direction: column;
+    }
+
+    .membership-config-grid {
+        grid-template-columns: 1fr;
+    }
+
+    #membershipUserList {
+        display: none;
+    }
+
+    #membershipUserCardsMobile {
+        display: flex;
+        flex-direction: column;
+        gap: 14px;
+        margin-top: 14px;
     }
 
     .admin-mobile-card summary {

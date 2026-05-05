@@ -30,7 +30,7 @@
   <link rel="shortcut icon" type="image/svg+xml" href="icons/imdaa-studio-mark.svg">
   <link rel="apple-touch-icon" href="icons/imdaa-studio-mark.svg">
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
-  <link rel="stylesheet" href="css/style.css?v=20260504-03">
+  <link rel="stylesheet" href="css/style.css?v=20260505-06">
   <link rel="manifest" href="manifest.json?v=20260504-03">
   <meta name="theme-color" content="#f6f3ec">
 
@@ -111,7 +111,7 @@
     </div>
   </div>
 
-  <!-- ── TUI Membership Wizard ────────────────────────────────────── -->
+  <!-- ── TUI Membership Wizard (6-Step Onboarding) ────────────────── -->
   <div id="membershipWizardOverlay" class="mw-overlay hidden">
     <div class="mw-modal tui-wizard-modal">
       <div class="mw-header-tui">
@@ -124,55 +124,109 @@
         <div class="mw-tui-step" data-mw-step="2" id="mwDot2">2</div>
         <div class="mw-tui-step" data-mw-step="3" id="mwDot3">3</div>
         <div class="mw-tui-step" data-mw-step="4" id="mwDot4">4</div>
+        <div class="mw-tui-step" data-mw-step="5" id="mwDot5">5</div>
+        <div class="mw-tui-step" data-mw-step="6" id="mwDot6">6</div>
       </div>
 
       <div class="mw-tui-body">
-        <h2 id="mwTitle">Complete your profile</h2>
-        <p id="mwSubText" class="mw-tui-sub">Step 1 of 4. Tell us who is using IMDAA Studio.</p>
+        <h2 id="mwTitle">Let's create your account</h2>
+        <p id="mwSubText" class="mw-tui-sub">Step 1 of 6. A few things for you to review.</p>
 
-        <!-- Step 1: Profile -->
+        <!-- Step 1: Welcome & Terms -->
         <div class="mw-step-panel" id="mwPanel1">
+          <div class="mw-welcome-box">
+            <div class="mw-field-check">
+              <label class="tui-checkbox-label">
+                <input type="checkbox" id="mwCheckTerms">
+                <span>I agree to the Terms of Service and Privacy Policy.</span>
+              </label>
+            </div>
+            <div class="mw-field-check">
+              <label class="tui-checkbox-label">
+                <input type="checkbox" id="mwCheckConsent">
+                <span>I consent to the collection of my research data.</span>
+              </label>
+            </div>
+          </div>
+          <div class="mw-tui-actions">
+            <button class="btn btn-ghost" id="mwBtnLogout">SIGN_OUT</button>
+            <button class="btn btn-primary" id="mwBtnNext1" disabled>CREATE_ACCOUNT</button>
+          </div>
+        </div>
+
+        <!-- Step 2: Personal Details -->
+        <div class="mw-step-panel hidden" id="mwPanel2">
           <div class="mw-form-grid">
             <div class="mw-field">
-              <label class="input-label">FULL NAME</label>
-              <input type="text" id="mwFullName" class="tui-input" placeholder="Enter full name">
+              <label class="input-label">FIRST NAME</label>
+              <input type="text" id="mwFirstName" class="tui-input" placeholder="First name">
             </div>
             <div class="mw-field">
+              <label class="input-label">LAST NAME</label>
+              <input type="text" id="mwLastName" class="tui-input" placeholder="Last name">
+            </div>
+            <div class="mw-field mw-field-full">
               <label class="input-label">PHONE NUMBER</label>
               <input type="tel" id="mwPhone" class="tui-input" placeholder="+91 XXXX XXXX XX">
             </div>
-            <div class="mw-field mw-field-full">
-              <label class="input-label">RESEARCH PURPOSE</label>
-              <textarea id="mwPurpose" class="tui-input" rows="3" placeholder="Describe your goals..."></textarea>
+          </div>
+          <div class="mw-tui-actions">
+            <button class="btn btn-ghost" id="mwBtnBackTo1">BACK</button>
+            <button class="btn btn-primary" id="mwBtnNext2">CONTINUE</button>
+          </div>
+        </div>
+
+        <!-- Step 3: Work Description -->
+        <div class="mw-step-panel hidden" id="mwPanel3">
+          <div class="mw-options-list" id="mwWorkList">
+            <div class="mw-option-card" data-work="academic">
+              <div class="mw-opt-title">Academic / Research</div>
+              <div class="mw-opt-desc">Student, Faculty, or Independent Researcher focusing on atmospheric data.</div>
+            </div>
+            <div class="mw-option-card" data-work="gov">
+              <div class="mw-opt-title">Governmental</div>
+              <div class="mw-opt-desc">Meteorological departments or governmental research institutes.</div>
+            </div>
+            <div class="mw-option-card" data-work="commercial">
+              <div class="mw-opt-title">Commercial / Corporate</div>
+              <div class="mw-opt-desc">Enterprise processing for industry analysis or private forecasting.</div>
             </div>
           </div>
-          <div class="mw-tui-notice">These details are required to unlock IMDAA Studio.</div>
           <div class="mw-tui-actions">
-            <button class="btn btn-ghost" id="mwBtnLogout">SIGN_OUT</button>
-            <button class="btn btn-primary" id="mwBtnSaveProfile">NEXT</button>
+            <button class="btn btn-ghost" id="mwBtnBackTo2">BACK</button>
+            <button class="btn btn-primary" id="mwBtnNext3" disabled>CONTINUE</button>
           </div>
         </div>
 
-        <!-- Step 2: Plan Selection -->
-        <div class="mw-step-panel hidden" id="mwPanel2">
+        <!-- Step 4: Organizational Data -->
+        <div class="mw-step-panel hidden" id="mwPanel4">
+          <div class="mw-form-grid">
+            <div class="mw-field mw-field-full">
+              <label class="input-label" id="mwOrgLabel">ORGANIZATION / INSTITUTION</label>
+              <input type="text" id="mwOrgName" class="tui-input" placeholder="Name of your workplace/university">
+            </div>
+            <div class="mw-field mw-field-full">
+              <label class="input-label">RESEARCH PURPOSE</label>
+              <textarea id="mwPurpose" class="tui-input" rows="3" placeholder="Briefly describe your work..."></textarea>
+            </div>
+          </div>
+          <div class="mw-tui-actions">
+            <button class="btn btn-ghost" id="mwBtnBackTo3">BACK</button>
+            <button class="btn btn-primary" id="mwBtnNext4">CONTINUE</button>
+          </div>
+        </div>
+
+        <!-- Step 5: Plan Selection -->
+        <div class="mw-step-panel hidden" id="mwPanel5">
           <div class="mw-plans-grid" id="mwPlansGrid"></div>
           <div class="mw-tui-actions">
-            <button class="btn btn-ghost" id="mwBtnBackToProfile">BACK</button>
-            <button class="btn btn-primary" id="mwBtnConfirmPlan" disabled>NEXT</button>
+            <button class="btn btn-ghost" id="mwBtnBackTo4">BACK</button>
+            <button class="btn btn-primary" id="mwBtnConfirmPlan" disabled>CONTINUE</button>
           </div>
         </div>
 
-        <!-- Step 3: Review -->
-        <div class="mw-step-panel hidden" id="mwPanel3">
-          <div class="mw-review-card" id="mwReviewCard"></div>
-          <div class="mw-tui-actions">
-            <button class="btn btn-ghost" id="mwBtnBackToPlan">BACK</button>
-            <button class="btn btn-primary" id="mwBtnSubmitRequest">SUBMIT_REQUEST</button>
-          </div>
-        </div>
-
-        <!-- Step 4: Status -->
-        <div class="mw-step-panel hidden" id="mwPanel4">
+        <!-- Step 6: Status -->
+        <div class="mw-step-panel hidden" id="mwPanel6">
           <div class="mw-status-tui" id="mwStatusText"></div>
           <div class="mw-tui-actions">
             <button class="btn btn-primary" id="mwBtnDismiss">CONTINUE_TO_DASHBOARD</button>
@@ -273,6 +327,26 @@
           <div style="color: var(--green-dim);">>> BOOT_SEQ_COMPLETE [OK]</div>
         </div>
       </div>
+
+      <!-- Stats Cards -->
+    <div class="stats-grid" id="statsGrid">
+      <!-- Dynamically filled -->
+    </div>
+
+    <!-- Approval Queue Section (Dynamic) -->
+    <section id="mwQueueSection" class="hidden" style="margin-top: 24px;">
+      <div class="section-header" style="display: flex; justify-content: space-between; align-items: center;">
+        <h2 class="section-title" style="margin:0;">[ REQUEST_APPROVAL_QUEUE ]</h2>
+        <div class="mw-queue-nav" id="mwQueueNav" style="font-family: 'JetBrains Mono', monospace; font-size: 0.8rem; color: var(--cyan);">
+          <span class="btn-icon" id="mwQueuePrev" style="cursor:pointer; padding: 0 8px;">&lt;</span>
+          <span id="mwQueueCount">1/1</span>
+          <span class="btn-icon" id="mwQueueNext" style="cursor:pointer; padding: 0 8px;">&gt;</span>
+        </div>
+      </div>
+      <div id="mwQueueContent" class="mw-queue-container" style="margin-top: 12px;">
+        <!-- Filled via JS -->
+      </div>
+    </section>
 
       <!-- Setup Card -->
       <div class="card hidden" id="cardSetup">
@@ -1238,7 +1312,6 @@
               </div>
               <div id="accMembershipNote" class="profile-save-note" style="margin-top: 14px;">Membership approval details will appear here.</div>
               <div class="profile-actions" style="margin-top: 14px;">
-                <a href="/membership?next=%2Fdashboard" class="btn btn-primary" id="btnOpenMembershipGateway">OPEN_MEMBERSHIP_GATEWAY</a>
               </div>
             </div>
           </section>
@@ -1494,7 +1567,7 @@
   <!-- App Logic -->
   <script src="js/firebase-config.js?v=20260505-01"></script>
   <script src="js/auth.js?v=20260505-01"></script>
-  <script src="js/membership-wizard.js?v=20260505-01"></script>
+  <script src="js/membership-wizard.js?v=20260505-03"></script>
   <script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
   <script src="js/app.js?v=20260505-01"></script>

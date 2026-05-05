@@ -164,7 +164,7 @@
       },
       "hasScript": true,
       "hasTheory": true,
-      "timestamp": 1777922015703,
+      "timestamp": 1777925026752,
       "requiredVariables": [
         "Target Variable"
       ],
@@ -244,7 +244,7 @@
       },
       "hasScript": true,
       "hasTheory": true,
-      "timestamp": 1777922015111,
+      "timestamp": 1777925026201,
       "requiredVariables": [
         "Precipitation"
       ],
@@ -351,7 +351,7 @@
       },
       "hasScript": true,
       "hasTheory": true,
-      "timestamp": 1777922015381,
+      "timestamp": 1777925026488,
       "requiredVariables": [
         "Target Variable"
       ],
@@ -433,7 +433,7 @@
       },
       "hasScript": true,
       "hasTheory": true,
-      "timestamp": 1777922016020,
+      "timestamp": 1777925027057,
       "requiredVariables": [
         "Temperature (K)",
         "Relative Humidity (%)"
@@ -492,7 +492,7 @@
       },
       "hasScript": true,
       "hasTheory": true,
-      "timestamp": 1777922016292,
+      "timestamp": 1777925027344,
       "requiredVariables": [
         "U-component",
         "V-component"
@@ -555,7 +555,7 @@
       },
       "hasScript": true,
       "hasTheory": true,
-      "timestamp": 1777922014841,
+      "timestamp": 1777925025760,
       "requiredVariables": [
         "Net SW Flux (W/m2)",
         "Net LW Flux (W/m2)"
@@ -604,7 +604,7 @@
     "plans": {
       "PRO": {
         "id": "PRO",
-        "label": "Pro Membership",
+        "label": "Pro",
         "headline": "Single-researcher monthly access",
         "description": "10GB server storage with 1 processing thread for focused monthly archive work.",
         "storageLimit": 10737418240,
@@ -616,7 +616,7 @@
       },
       "MAX": {
         "id": "MAX",
-        "label": "Max Membership",
+        "label": "Max",
         "headline": "Higher-capacity monthly research access",
         "description": "55GB server storage with 2 processing threads for heavier recurring processing runs.",
         "storageLimit": 59055800320,
@@ -628,7 +628,7 @@
       },
       "ENTERPRISE": {
         "id": "ENTERPRISE",
-        "label": "Enterprise Membership",
+        "label": "Enterprise",
         "headline": "Institutional or team onboarding",
         "description": "Requires admin discussion for custom storage, thread allocation, billing, and operational support.",
         "storageLimit": null,
@@ -643,6 +643,8 @@
       "adminWhatsappNumber": "919062656165",
       "whatsappPhoneNumberId": "3903752156600827",
       "whatsappAccessToken": "02277565f6f56af093e9491f1dcd8b86",
+      "whatsappAutomationEnabled": false,
+      "paymentLink": "",
       "defaultTermDays": 30
     }
   }
