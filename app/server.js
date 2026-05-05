@@ -75,6 +75,24 @@ const JOB_STORE_PATH = path.join(SETTINGS_DIR, "job-store.json");
 const PROFILE_STORE_PATH = path.join(SETTINGS_DIR, "profile-store.json");
 const SETTINGS_PATH = path.join(SETTINGS_DIR, "settings.json");
 const MEMBERSHIP_REQUESTS_PATH = path.join(SETTINGS_DIR, "membership-requests.json");
+const DB_BACKUPS_DIR = path.join(STORAGE_ROOT, "db-backups");
+
+if (!fs.existsSync(DB_BACKUPS_DIR)) {
+  fs.mkdirSync(DB_BACKUPS_DIR, { recursive: true });
+}
+
+function isPopulatedJsonFile(filePath) {
+  try {
+    return fs.existsSync(filePath) && fs.readFileSync(filePath, "utf8").trim().length > 0;
+  } catch {
+    return false;
+  }
+}
+
+const LOCAL_JOB_STORE_PRESENT = isPopulatedJsonFile(JOB_STORE_PATH);
+const LOCAL_PROFILE_STORE_PRESENT = isPopulatedJsonFile(PROFILE_STORE_PATH);
+const LOCAL_SETTINGS_STORE_PRESENT = isPopulatedJsonFile(SETTINGS_PATH);
+const LOCAL_MEMBERSHIP_REQUESTS_PRESENT = isPopulatedJsonFile(MEMBERSHIP_REQUESTS_PATH);
 
 const PYTHON_BIN = process.env.PYTHON_BIN || "python3";
 const WORKER_PY = path.join(ROOT, "python", "worker_entry.py");
@@ -128,6 +146,82 @@ const firebaseTokenCache = {
   certs: null,
   expiresAt: 0,
 };
+const FIREBASE_STORE_PATHS = {
+  profiles: "profiles",
+  jobs: "jobs",
+  membershipRequests: "membershipRequests",
+  settings: "settings",
+};
+const FIREBASE_BACKUP_INTERVAL_MS = 2 * 60 * 60 * 1000;
+const FIREBASE_BACKUP_RETENTION_MS = 10 * 24 * 60 * 60 * 1000;
+let firebaseMirrorQueue = Promise.resolve();
+
+function clonePlain(value) {
+  if (value === undefined) return undefined;
+  return JSON.parse(JSON.stringify(value));
+}
+
+function isObjectLike(value) {
+  return Boolean(value) && typeof value === "object" && !Array.isArray(value);
+}
+
+function replaceObjectContents(target, source) {
+  Object.keys(target).forEach(key => delete target[key]);
+  if (isObjectLike(source)) {
+    Object.assign(target, source);
+  }
+}
+
+function formatBackupStamp(timestamp = Date.now()) {
+  return new Date(timestamp).toISOString().replace(/[:.]/g, "-");
+}
+
+function pruneExpiredFirebaseBackups() {
+  try {
+    const cutoff = Date.now() - FIREBASE_BACKUP_RETENTION_MS;
+    fs.readdirSync(DB_BACKUPS_DIR)
+      .filter(name => name.startsWith("firebase-rtdb-backup-") && name.endsWith(".json"))
+      .forEach(name => {
+        const filePath = path.join(DB_BACKUPS_DIR, name);
+        const stat = fs.statSync(filePath);
+        if ((stat.mtimeMs || 0) < cutoff) {
+          fs.unlinkSync(filePath);
+        }
+      });
+  } catch (err) {
+    console.warn("⚠️  Failed to prune old Firebase backups:", err.message);
+  }
+}
+
+async function readFirebaseStore(pathName) {
+  if (!FIREBASE_ADMIN_READY) return null;
+  const snap = await db.ref(pathName).once("value");
+  return snap.exists() ? snap.val() : null;
+}
+
+function enqueueFirebaseMirror(task, label) {
+  if (!FIREBASE_ADMIN_READY) {
+    return Promise.resolve(false);
+  }
+
+  const runner = async () => {
+    try {
+      await task();
+      return true;
+    } catch (err) {
+      console.warn(`⚠️  Firebase mirror failed for ${label}:`, err.message);
+      return false;
+    }
+  };
+
+  firebaseMirrorQueue = firebaseMirrorQueue.then(runner, runner);
+  return firebaseMirrorQueue;
+}
+
+function mirrorStoreToFirebase(pathName, payload, label) {
+  if (!FIREBASE_ADMIN_READY) return;
+  void enqueueFirebaseMirror(() => db.ref(pathName).set(clonePlain(payload)), label);
+}
 
 function loadLocalJobStore() {
   try {
@@ -376,27 +470,36 @@ function loadMembershipRequestStore() {
 
 const membershipRequestStore = loadMembershipRequestStore();
 
-function saveLocalProfileStore() {
+function saveLocalProfileStore({ skipFirebase = false } = {}) {
   try {
     fs.writeFileSync(PROFILE_STORE_PATH, JSON.stringify(localProfileStore, null, 2));
   } catch (err) {
     console.error("Failed to save local profile store:", err.message);
   }
+  if (!skipFirebase) {
+    mirrorStoreToFirebase(FIREBASE_STORE_PATHS.profiles, localProfileStore, "profiles");
+  }
 }
 
-function saveLocalJobStore() {
+function saveLocalJobStore({ skipFirebase = false } = {}) {
   try {
     fs.writeFileSync(JOB_STORE_PATH, JSON.stringify(localJobStore, null, 2));
   } catch (err) {
     console.error("Failed to save local job store:", err.message);
   }
+  if (!skipFirebase) {
+    mirrorStoreToFirebase(FIREBASE_STORE_PATHS.jobs, localJobStore, "jobs");
+  }
 }
 
-function saveMembershipRequestStore() {
+function saveMembershipRequestStore({ skipFirebase = false } = {}) {
   try {
     fs.writeFileSync(MEMBERSHIP_REQUESTS_PATH, JSON.stringify(membershipRequestStore, null, 2));
   } catch (err) {
     console.error("Failed to save membership request store:", err.message);
+  }
+  if (!skipFirebase) {
+    mirrorStoreToFirebase(FIREBASE_STORE_PATHS.membershipRequests, membershipRequestStore, "membershipRequests");
   }
 }
 
@@ -700,6 +803,83 @@ function bootstrapUnits() {
 }
 
 const sysSettings = loadSettings();
+
+async function restorePersistentStoresFromFirebase() {
+  if (!FIREBASE_ADMIN_READY) return;
+
+  try {
+    if (!LOCAL_PROFILE_STORE_PRESENT || Object.keys(localProfileStore).length === 0) {
+      const remoteProfiles = await readFirebaseStore(FIREBASE_STORE_PATHS.profiles);
+      if (isObjectLike(remoteProfiles) && Object.keys(remoteProfiles).length > 0) {
+        replaceObjectContents(localProfileStore, remoteProfiles);
+        saveLocalProfileStore({ skipFirebase: true });
+        console.log(`☁️  Restored ${Object.keys(localProfileStore).length} profile record(s) from Firebase.`);
+      }
+    }
+
+    if (!LOCAL_JOB_STORE_PRESENT || Object.keys(localJobStore).length === 0) {
+      const remoteJobs = await readFirebaseStore(FIREBASE_STORE_PATHS.jobs);
+      if (isObjectLike(remoteJobs) && Object.keys(remoteJobs).length > 0) {
+        const normalizedRemoteJobs = normalizeLoadedJobStore(remoteJobs).store;
+        replaceObjectContents(localJobStore, normalizedRemoteJobs);
+        saveLocalJobStore({ skipFirebase: true });
+        console.log(`☁️  Restored ${Object.keys(localJobStore).length} job bucket(s) from Firebase.`);
+      }
+    }
+
+    if (!LOCAL_MEMBERSHIP_REQUESTS_PRESENT || Object.keys(membershipRequestStore).length === 0) {
+      const remoteMembershipRequests = await readFirebaseStore(FIREBASE_STORE_PATHS.membershipRequests);
+      if (isObjectLike(remoteMembershipRequests) && Object.keys(remoteMembershipRequests).length > 0) {
+        replaceObjectContents(membershipRequestStore, remoteMembershipRequests);
+        saveMembershipRequestStore({ skipFirebase: true });
+        console.log(`☁️  Restored ${Object.keys(membershipRequestStore).length} membership request(s) from Firebase.`);
+      }
+    }
+
+    if (!LOCAL_SETTINGS_STORE_PRESENT) {
+      const remoteSettings = await readFirebaseStore(FIREBASE_STORE_PATHS.settings);
+      if (isObjectLike(remoteSettings) && Object.keys(remoteSettings).length > 0) {
+        replaceObjectContents(sysSettings, normalizeMembershipSettings(remoteSettings));
+        fs.writeFileSync(SETTINGS_PATH, JSON.stringify(sysSettings, null, 2));
+        console.log("☁️  Restored settings store from Firebase.");
+      }
+    }
+  } catch (err) {
+    console.warn("⚠️  Firebase restore bootstrap failed:", err.message);
+  }
+}
+
+async function backupFirebaseToDisk(reason = "scheduled") {
+  if (!FIREBASE_ADMIN_READY) return false;
+
+  try {
+    await firebaseMirrorQueue;
+    const snapshot = {
+      createdAt: now(),
+      reason,
+      source: "firebase-realtime-database",
+      projectId: resolveFirebaseProjectId() || "",
+      data: {
+        profiles: (await readFirebaseStore(FIREBASE_STORE_PATHS.profiles)) || {},
+        jobs: (await readFirebaseStore(FIREBASE_STORE_PATHS.jobs)) || {},
+        membershipRequests: (await readFirebaseStore(FIREBASE_STORE_PATHS.membershipRequests)) || {},
+        settings: (await readFirebaseStore(FIREBASE_STORE_PATHS.settings)) || {},
+      },
+    };
+
+    const filePath = path.join(DB_BACKUPS_DIR, `firebase-rtdb-backup-${formatBackupStamp(snapshot.createdAt)}.json`);
+    fs.writeFileSync(filePath, JSON.stringify(snapshot, null, 2));
+    pruneExpiredFirebaseBackups();
+    console.log(`💾 Firebase backup saved (${reason}): ${filePath}`);
+    return true;
+  } catch (err) {
+    console.warn("⚠️  Firebase backup failed:", err.message);
+    return false;
+  }
+}
+
+await restorePersistentStoresFromFirebase();
+
 function cleanupStuckJobs() {
   console.log("🔍 [SYSTEM] Checking for orphaned background jobs...");
   let repaired = 0;
@@ -780,6 +960,11 @@ autoCleanupOldJobs();
 setInterval(autoCleanupOldJobs, 24 * 60 * 60 * 1000);
 
 bootstrapUnits();
+syncAllPersistentStoresToFirebase();
+void enqueueFirebaseMirror(async () => true, "startup-sync-flush").then(() => backupFirebaseToDisk("startup"));
+setInterval(() => {
+  void backupFirebaseToDisk("scheduled");
+}, FIREBASE_BACKUP_INTERVAL_MS);
 
 function saveSettings() {
   try {
@@ -787,6 +972,15 @@ function saveSettings() {
   } catch (err) {
     console.error("Failed to save settings:", err.message);
   }
+  mirrorStoreToFirebase(FIREBASE_STORE_PATHS.settings, sysSettings, "settings");
+}
+
+function syncAllPersistentStoresToFirebase() {
+  if (!FIREBASE_ADMIN_READY) return;
+  mirrorStoreToFirebase(FIREBASE_STORE_PATHS.profiles, localProfileStore, "profiles");
+  mirrorStoreToFirebase(FIREBASE_STORE_PATHS.jobs, localJobStore, "jobs");
+  mirrorStoreToFirebase(FIREBASE_STORE_PATHS.membershipRequests, membershipRequestStore, "membershipRequests");
+  mirrorStoreToFirebase(FIREBASE_STORE_PATHS.settings, sysSettings, "settings");
 }
 // ── App setup ─────────────────────────────────────────────────────────────
 const app = express();
@@ -4492,26 +4686,10 @@ app.get("/api/corrections/theory/:id", requireAuth, async (req, res) => {
 
 app.get("/api/settings", identifyUser, async (req, res) => {
   const user = req.user;
-  let registry = { units: [...sysSettings.units] };
-
-  if (db) {
-    try {
-      const snap = await db.collection("imdaa_settings").doc("registry").get();
-      if (snap.exists) {
-        const cloudUnits = snap.data().units || [];
-        // Filter: Shared units + User's private units
-        registry.units = cloudUnits.filter(u => u.isShared || u.ownerUid === user.uid);
-      }
-    } catch (err) {
-      console.warn("Failed to fetch settings from Firebase, falling back to local:", err.message);
-    }
-  } else {
-    // Local mode fallback: just return the static/local ones
-    registry.units = sysSettings.units.filter(u => u.isShared || !u.ownerUid || u.ownerUid === user.uid);
-  }
-
-  // Include corrections from local settings
-  let corrections = [...(sysSettings.corrections || [])].map(attachModuleSchema);
+  const registry = {
+    units: sysSettings.units.filter(u => u.isShared || !u.ownerUid || u.ownerUid === user.uid),
+  };
+  const corrections = [...(sysSettings.corrections || [])].map(attachModuleSchema);
 
   res.json({ ok: true, settings: { ...registry, corrections } });
 });
@@ -4538,22 +4716,6 @@ app.post("/api/settings/units", requireAuth, async (req, res) => {
   sysSettings.units.push(newUnit);
   saveSettings();
 
-  if (db) {
-    try {
-      // In a real multi-user scenario, we'd store these as separate docs, 
-      // but for now we keep the 'registry' doc as the aggregator.
-      const docRef = db.collection("imdaa_settings").doc("registry");
-      await db.runTransaction(async (t) => {
-        const doc = await t.get(docRef);
-        let units = doc.exists ? (doc.data().units || []) : [];
-        units.push(newUnit);
-        t.set(docRef, { units }, { merge: true });
-      });
-    } catch (err) {
-      console.error("Firebase sync failed:", err.message);
-    }
-  }
-
   res.json({ ok: true, unit: newUnit });
 });
 
@@ -4561,31 +4723,13 @@ app.delete("/api/settings/units/:id", requireAuth, async (req, res) => {
   const { id } = req.params;
   const user = req.user;
 
-  // Verify ownership before deleting
-  if (db) {
-    try {
-      const docRef = db.collection("imdaa_settings").doc("registry");
-      const doc = await docRef.get();
-      if (doc.exists) {
-        let units = doc.data().units || [];
-        const unit = units.find(u => u.id === id);
-
-        if (unit && unit.ownerUid !== user.uid) {
-          return res.status(403).json({ error: "FORBIDDEN", message: "Only the owner can delete this unit definition." });
-        }
-
-        const filtered = units.filter(u => u.id !== id);
-        await docRef.set({ units: filtered }, { merge: true });
-        sysSettings.units = filtered;
-        saveSettings();
-      }
-    } catch (err) {
-      return res.status(500).json({ error: "Firebase sync failed." });
-    }
-  } else {
-    sysSettings.units = sysSettings.units.filter(u => u.id !== id);
-    saveSettings();
+  const unit = sysSettings.units.find(u => u.id === id);
+  if (unit && unit.ownerUid && unit.ownerUid !== user.uid) {
+    return res.status(403).json({ error: "FORBIDDEN", message: "Only the owner can delete this unit definition." });
   }
+
+  sysSettings.units = sysSettings.units.filter(u => u.id !== id);
+  saveSettings();
 
   res.json({ ok: true });
 });
@@ -4639,11 +4783,7 @@ app.post("/api/settings/modules", requireAuth, (req, res, next) => {
     createdAt: now()
   };
 
-  if (db) await db.collection("imdaa_modules").doc(moduleId).set(metadata).catch(console.error);
-
-  // Always save locally as fallback
   if (!sysSettings.corrections) sysSettings.corrections = [];
-  // Remove old entry with same id if re-uploading
   sysSettings.corrections = sysSettings.corrections.filter(c => c.id !== moduleId);
   sysSettings.corrections.push({
     id: moduleId,
@@ -4668,26 +4808,7 @@ app.post("/api/settings/modules", requireAuth, (req, res, next) => {
 
 app.get("/api/settings/modules", identifyUser, async (req, res) => {
   const user = req.user;
-  let modules = [];
-
-  if (db) {
-    try {
-      const sSnap = await db.collection("imdaa_modules").where("isShared", "==", true).get();
-      const pSnap = await db.collection("imdaa_modules").where("ownerUid", "==", user.uid).where("isShared", "==", false).get();
-      sSnap.forEach(d => modules.push(d.data()));
-      pSnap.forEach(d => modules.push(d.data()));
-    } catch (err) {
-      console.warn("Firebase modules fetch failed", err.message);
-    }
-  }
-
-  // Merge local corrections as fallback (dedup by id)
-  const fbIds = new Set(modules.map(m => m.id));
-  (sysSettings.corrections || []).forEach(c => {
-    if (!fbIds.has(c.id) && (c.isShared || c.ownerUid === user.uid)) {
-      modules.push(c);
-    }
-  });
+  const modules = (sysSettings.corrections || []).filter(c => c.isShared || c.ownerUid === user.uid);
 
   res.json({ ok: true, modules: modules.map(attachModuleSchema) });
 });
@@ -4699,16 +4820,7 @@ app.get("/api/settings/theory/:id", identifyUser, async (req, res) => {
   const user = req.user;
 
   try {
-    let metadata;
-    if (db) {
-      const doc = await db.collection("imdaa_modules").doc(id).get();
-      if (doc.exists) metadata = doc.data();
-    }
-
-    // Fallback to local settings if not found in DB
-    if (!metadata) {
-      metadata = (sysSettings.corrections || []).find(c => c.id === id);
-    }
+    const metadata = (sysSettings.corrections || []).find(c => c.id === id);
 
     if (!metadata) return res.status(404).json({ error: "Module metadata not found." });
     if (!metadata.theory) return res.status(404).json({ error: "No theory file associated." });
@@ -4730,18 +4842,11 @@ app.delete("/api/settings/modules/:id", requireAuth, async (req, res) => {
   const user = req.user;
 
   try {
-    // Delete from Firebase if exists
-    if (db) {
-      const doc = await db.collection("imdaa_modules").doc(id).get();
-      if (doc.exists) {
-        if (doc.data().ownerUid !== user.uid) {
-          return res.status(403).json({ error: "FORBIDDEN" });
-        }
-        await db.collection("imdaa_modules").doc(id).delete();
-      }
+    const metadata = (sysSettings.corrections || []).find(c => c.id === id);
+    if (metadata && metadata.ownerUid !== user.uid) {
+      return res.status(403).json({ error: "FORBIDDEN" });
     }
 
-    // Delete from local
     sysSettings.corrections = (sysSettings.corrections || []).filter(c => c.id !== id);
     saveSettings();
     res.json({ ok: true });
@@ -4961,15 +5066,7 @@ app.post("/api/corrections/apply", requireAuth, largeJson, async (req, res) => {
   if (!moduleId || !csvData) return res.status(400).json({ error: "Missing moduleId or csvData." });
 
   try {
-    let metadata;
-    if (db) {
-      const doc = await db.collection("imdaa_modules").doc(moduleId).get();
-      if (doc.exists) metadata = doc.data();
-    }
-
-    if (!metadata) {
-      metadata = (sysSettings.corrections || []).find(c => c.id === moduleId);
-    }
+    const metadata = (sysSettings.corrections || []).find(c => c.id === moduleId);
 
     if (!metadata) return res.status(404).json({ error: "Correction module metadata not found." });
     if (!canUserAccessModule(user, metadata)) {
