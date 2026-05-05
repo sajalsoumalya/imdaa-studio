@@ -438,7 +438,7 @@ body.tui-body::before {
 
 #adminApp .card,
 .metric-card,
-.auth-card,
+.admin-auth-card,
 .admin-dialog {
     background:
         linear-gradient(180deg, rgba(255, 255, 255, 0.035), transparent),
@@ -1119,13 +1119,13 @@ body.tui-body::before {
 }
 
 #adminApp .btn,
-.auth-card .btn,
+.admin-auth-card .btn,
 .admin-dialog .btn {
     border-radius: 12px;
 }
 
 #adminApp .btn-ghost,
-.auth-card .btn-ghost,
+.admin-auth-card .btn-ghost,
 .admin-dialog .btn-ghost {
     background: transparent;
     border: 1px solid var(--border);
@@ -1133,7 +1133,7 @@ body.tui-body::before {
 }
 
 #adminApp .btn-ghost:hover,
-.auth-card .btn-ghost:hover,
+.admin-auth-card .btn-ghost:hover,
 .admin-dialog .btn-ghost:hover {
     color: var(--fg);
     border-color: var(--admin-border-strong);
@@ -1145,7 +1145,7 @@ body.tui-body::before {
 }
 
 #adminApp .btn-primary,
-.auth-card .btn-primary,
+.admin-auth-card .btn-primary,
 .admin-dialog .btn-primary {
     background: linear-gradient(90deg, var(--admin-pink), var(--admin-pink-strong));
     border-color: transparent;
@@ -1154,13 +1154,13 @@ body.tui-body::before {
 }
 
 #adminApp .btn-primary:hover,
-.auth-card .btn-primary:hover,
+.admin-auth-card .btn-primary:hover,
 .admin-dialog .btn-primary:hover {
     background: linear-gradient(90deg, var(--admin-pink-strong), var(--admin-pink));
 }
 
 #adminApp .btn-primary:disabled,
-.auth-card .btn-primary:disabled,
+.admin-auth-card .btn-primary:disabled,
 .admin-dialog .btn-primary:disabled {
     opacity: 0.55;
     box-shadow: none;
@@ -1575,19 +1575,19 @@ body.tui-body::before {
     z-index: 9999;
 }
 
-.auth-card {
+.admin-auth-card {
     width: min(100%, 420px);
     padding: 32px;
     text-align: center;
 }
 
-.auth-card h1 {
+.admin-auth-card h1 {
     font-size: 1.1rem;
     color: var(--admin-pink);
     letter-spacing: 1.2px;
 }
 
-.auth-card p {
+.admin-auth-card p {
     margin: 18px 0 4px;
     font-size: 0.78rem;
     color: var(--fg-dim);
@@ -1841,7 +1841,7 @@ body.tui-body::before {
 
     .metric-card,
     #adminApp .card,
-    .auth-card,
+    .admin-auth-card,
     .admin-dialog {
         padding: 20px;
     }
