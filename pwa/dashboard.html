@@ -348,30 +348,93 @@
       </div>
     </section>
 
-      <!-- Setup Card -->
-      <div class="card hidden" id="cardSetup">
-        <div class="step-label">
-          <div class="step-num">!</div>
+      <!-- Offline Setup Wizard -->
+      <div class="card hidden" id="cardSetup" style="padding: 0; overflow: hidden;">
+        <div style="padding: 20px 24px; border-bottom: 1px solid var(--border); display: flex; justify-content: space-between; align-items: center;">
           <div>
-            <div class="step-title">Power Up for Offline Mode</div>
-            <div class="step-sub">Localized processing required for unlimited files</div>
+            <div style="font-size: 0.65rem; font-weight: 800; color: var(--cyan); letter-spacing: 1.5px;">[ OFFLINE_ENGINE_SETUP ]</div>
+            <div style="font-size: 0.8rem; font-weight: 700; color: var(--fg); margin-top: 4px;">Follow these steps to run IMDAA Studio locally</div>
+          </div>
+          <button class="btn btn-ghost" id="btnCheckAgain" style="font-size: 0.65rem; padding: 6px 14px;">
+            <i class="fa-solid fa-arrows-rotate"></i> RE-CHECK
+          </button>
+        </div>
+
+        <!-- Status Bar -->
+        <div id="offlineStatusBar" style="padding: 12px 24px; font-family: var(--font-mono); font-size: 0.72rem; display: flex; align-items: center; gap: 10px; border-bottom: 1px solid var(--border); background: rgba(0,200,255,0.04);">
+          <span id="offlineStatusIcon" style="font-size: 1rem;">⏳</span>
+          <span id="offlineStatusText" style="color: var(--fg-dim);">Checking system status...</span>
+        </div>
+
+        <div style="padding: 20px 24px;">
+          <!-- Step 1: Node.js -->
+          <div class="offline-step" id="offStep1" style="margin-bottom: 16px; padding: 16px; border: 1px solid var(--border); border-radius: 8px; transition: all 0.3s;">
+            <div style="display: flex; align-items: center; gap: 12px; margin-bottom: 10px;">
+              <div class="offline-step-num" style="width: 28px; height: 28px; border-radius: 50%; border: 2px solid var(--border); display: flex; align-items: center; justify-content: center; font-family: var(--font-mono); font-size: 0.7rem; font-weight: 800; color: var(--fg-dim); flex-shrink: 0;">1</div>
+              <div>
+                <div style="font-size: 0.82rem; font-weight: 700;">Install Node.js</div>
+                <div style="font-size: 0.65rem; color: var(--fg-dim);">Runtime v18+ required</div>
+              </div>
+            </div>
+            <div class="offline-step-body" id="offStep1Body" style="font-size: 0.75rem; line-height: 1.6; color: var(--fg);">
+              <p>Check if Node.js is installed:</p>
+              <code style="display: block; background: #0d1117; color: #c9d1d9; padding: 10px 14px; border-radius: 6px; font-family: var(--font-mono); font-size: 0.72rem; margin: 8px 0; border: 1px solid #30363d;"><span style="color:#7ee787; user-select:none;">$ </span>node --version</code>
+              <div id="offNodeInstallGuide" style="display: none; margin-top: 12px;">
+                <div style="display: flex; gap: 4px; margin-bottom: 8px;">
+                  <button class="os-sel-btn" onclick="offSwitchOS('mac',this)" style="padding:4px 10px; border:1px solid var(--border); border-radius:4px; background:var(--cyan); color:var(--bg); font-family:var(--font-mono); font-size:0.62rem; cursor:pointer;">macOS</button>
+                  <button class="os-sel-btn" onclick="offSwitchOS('linux',this)" style="padding:4px 10px; border:1px solid var(--border); border-radius:4px; background:transparent; color:var(--fg-dim); font-family:var(--font-mono); font-size:0.62rem; cursor:pointer;">Linux</button>
+                  <button class="os-sel-btn" onclick="offSwitchOS('win',this)" style="padding:4px 10px; border:1px solid var(--border); border-radius:4px; background:transparent; color:var(--fg-dim); font-family:var(--font-mono); font-size:0.62rem; cursor:pointer;">Windows</button>
+                </div>
+                <div id="offOsMac"><code style="display:block; background:#0d1117; color:#c9d1d9; padding:10px 14px; border-radius:6px; font-family:var(--font-mono); font-size:0.72rem; margin:6px 0; border:1px solid #30363d; line-height:1.5;"><span style="color:#7ee787; user-select:none;">$ </span>curl -o- https://raw.githubusercontent.com/nvm-sh/nvm/v0.40.3/install.sh | bash<br><span style="color:#7ee787; user-select:none;">$ </span>nvm install --lts</code></div>
+                <div id="offOsLinux" style="display:none"><code style="display:block; background:#0d1117; color:#c9d1d9; padding:10px 14px; border-radius:6px; font-family:var(--font-mono); font-size:0.72rem; margin:6px 0; border:1px solid #30363d; line-height:1.5;"><span style="color:#7ee787; user-select:none;">$ </span>curl -o- https://raw.githubusercontent.com/nvm-sh/nvm/v0.40.3/install.sh | bash<br><span style="color:#7ee787; user-select:none;">$ </span>source ~/.bashrc && nvm install --lts</code></div>
+                <div id="offOsWin" style="display:none"><p>Download from <a href="https://nodejs.org" target="_blank" style="color:var(--cyan)">nodejs.org</a> or run:</p><code style="display:block; background:#0d1117; color:#c9d1d9; padding:10px 14px; border-radius:6px; font-family:var(--font-mono); font-size:0.72rem; margin:6px 0; border:1px solid #30363d;"><span style="color:#7ee787; user-select:none;">> </span>winget install OpenJS.NodeJS.LTS</code></div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Step 2: Install Package -->
+          <div class="offline-step" id="offStep2" style="margin-bottom: 16px; padding: 16px; border: 1px solid var(--border); border-radius: 8px; opacity: 0.35; transition: all 0.3s;">
+            <div style="display: flex; align-items: center; gap: 12px; margin-bottom: 10px;">
+              <div class="offline-step-num" style="width: 28px; height: 28px; border-radius: 50%; border: 2px solid var(--border); display: flex; align-items: center; justify-content: center; font-family: var(--font-mono); font-size: 0.7rem; font-weight: 800; color: var(--fg-dim); flex-shrink: 0;">2</div>
+              <div>
+                <div style="font-size: 0.82rem; font-weight: 700;">Install IMDAA Studio</div>
+                <div style="font-size: 0.65rem; color: var(--fg-dim);">Install the CLI package via npm</div>
+              </div>
+            </div>
+            <div class="offline-step-body" style="font-size: 0.75rem; line-height: 1.6;">
+              <code style="display: block; background: #0d1117; color: #c9d1d9; padding: 10px 14px; border-radius: 6px; font-family: var(--font-mono); font-size: 0.72rem; margin: 8px 0; border: 1px solid #30363d;"><span style="color:#7ee787; user-select:none;">$ </span>npm i imdaa-studio</code>
+            </div>
+          </div>
+
+          <!-- Step 3: Verify -->
+          <div class="offline-step" id="offStep3" style="margin-bottom: 16px; padding: 16px; border: 1px solid var(--border); border-radius: 8px; opacity: 0.35; transition: all 0.3s;">
+            <div style="display: flex; align-items: center; gap: 12px; margin-bottom: 10px;">
+              <div class="offline-step-num" style="width: 28px; height: 28px; border-radius: 50%; border: 2px solid var(--border); display: flex; align-items: center; justify-content: center; font-family: var(--font-mono); font-size: 0.7rem; font-weight: 800; color: var(--fg-dim); flex-shrink: 0;">3</div>
+              <div>
+                <div style="font-size: 0.82rem; font-weight: 700;">Verify Installation</div>
+                <div style="font-size: 0.65rem; color: var(--fg-dim);">Confirm the CLI is available</div>
+              </div>
+            </div>
+            <div class="offline-step-body" style="font-size: 0.75rem; line-height: 1.6;">
+              <code style="display: block; background: #0d1117; color: #c9d1d9; padding: 10px 14px; border-radius: 6px; font-family: var(--font-mono); font-size: 0.72rem; margin: 8px 0; border: 1px solid #30363d;"><span style="color:#7ee787; user-select:none;">$ </span>imdaa-studio --version</code>
+            </div>
+          </div>
+
+          <!-- Step 4: Start -->
+          <div class="offline-step" id="offStep4" style="padding: 16px; border: 1px solid var(--border); border-radius: 8px; opacity: 0.35; transition: all 0.3s;">
+            <div style="display: flex; align-items: center; gap: 12px; margin-bottom: 10px;">
+              <div class="offline-step-num" style="width: 28px; height: 28px; border-radius: 50%; border: 2px solid var(--border); display: flex; align-items: center; justify-content: center; font-family: var(--font-mono); font-size: 0.7rem; font-weight: 800; color: var(--fg-dim); flex-shrink: 0;">4</div>
+              <div>
+                <div style="font-size: 0.82rem; font-weight: 700;">Start the Server</div>
+                <div style="font-size: 0.65rem; color: var(--fg-dim);">Launch localhost:3000</div>
+              </div>
+            </div>
+            <div class="offline-step-body" style="font-size: 0.75rem; line-height: 1.6;">
+              <code style="display: block; background: #0d1117; color: #c9d1d9; padding: 10px 14px; border-radius: 6px; font-family: var(--font-mono); font-size: 0.72rem; margin: 8px 0; border: 1px solid #30363d;"><span style="color:#7ee787; user-select:none;">$ </span>imdaa-studio start</code>
+              <p style="margin-top: 8px; color: var(--fg-dim);">Then click <strong>RE-CHECK</strong> above to detect the running server.</p>
+            </div>
           </div>
         </div>
-        <div id="setupMac" class="hidden">
-          <p style="font-size:.85rem; color:var(--text-2); margin-bottom:18px;">Run this in Terminal:</p>
-          <code
-            style="display:block; background:rgba(0,0,0,0.3); padding:12px; border-radius:8px; font-family:monospace; margin-bottom:20px;"
-            id="setupCmd">curl...</code>
-        </div>
-        <div id="setupWin" class="hidden">
-          <p style="font-size:.85rem; color:var(--text-2); margin-bottom:18px;">Run this in Command Prompt:</p>
-          <code
-            style="display:block; background:rgba(0,0,0,0.3); padding:12px; border-radius:8px; font-family:monospace; margin-bottom:20px;">launch.bat</code>
-        </div>
-        <button class="btn btn-primary" id="btnCopySetup" style="width:100%; justify-content:center;">📋 Copy Setup
-          Command</button>
-        <button class="btn btn-ghost" id="btnCheckAgain" style="width:100%; justify-content:center; margin-top:10px;">🔄
-          I have started the Engine</button>
       </div>
 
       <!-- Performance Settings -->
@@ -963,8 +1026,15 @@
     <div id="pageSettings" class="page-content">
       <div class="card header" style="border-left: 3px solid var(--accent-2);">
         <div class="header-main">
-          <h1>SYSTEM_CONTROL</h1>
-          <p>ENGINE_CONFIGURATION_AND_MODULE_MANAGEMENT</p>
+          <div style="display: flex; justify-content: space-between; align-items: center; width: 100%;">
+            <div>
+              <h1>SYSTEM_CONTROL</h1>
+              <p>ENGINE_CONFIGURATION_AND_MODULE_MANAGEMENT</p>
+            </div>
+            <a href="/docs.html" class="btn btn-ghost" style="font-size: 0.65rem; gap: 8px; border-color: var(--cyan); color: var(--cyan);">
+              <i class="fa-solid fa-book-open"></i> VIEW_DOCUMENTATION
+            </a>
+          </div>
         </div>
       </div>
 
@@ -1036,9 +1106,15 @@
 
         <div id="setTabCorrections" class="set-tab-content hidden" style="padding: 24px;">
           <div style="margin-bottom: 24px;">
-            <h3 style="color: var(--fg); margin-bottom: 8px;">Correction Engine Modules</h3>
-            <p style="color: var(--fg-dark); font-size: 0.75rem;">Upload Python logic and Scientific Theory for custom
-              corrections.</p>
+            <div style="display: flex; justify-content: space-between; align-items: flex-start;">
+              <div>
+                <h3 style="color: var(--fg); margin-bottom: 8px;">Correction Engine Modules</h3>
+                <p style="color: var(--fg-dark); font-size: 0.75rem;">Upload Python logic and Scientific Theory for custom corrections.</p>
+              </div>
+              <a href="/docs.html" class="tui-link" style="font-size: 0.65rem; color: var(--cyan); text-decoration: none;">
+                <i class="fa-solid fa-circle-question"></i> HOW_TO_BUILD_MODULES
+              </a>
+            </div>
           </div>
 
           <div class="card"
@@ -1071,11 +1147,10 @@
               UPLOAD_SCIENTIFIC_MODULE</button>
 
             <div style="margin-top: 20px; padding-top: 15px; border-top: 1px solid rgba(255,255,255,0.05);">
-              <button class="btn btn-ghost"
-                style="width: 100%; color: var(--magenta); border-color: rgba(255,0,255,0.2); background: rgba(255,0,255,0.03); font-weight: 800; font-size: 0.7rem; letter-spacing: 1px;"
-                onclick="navigateTo('designer', '/designer')">
-                <i class="fa-solid fa-wand-magic-sparkles"></i> GO_TO_AI_DESIGNER
-              </button>
+              <a href="/docs.html" class="btn btn-ghost"
+                style="width: 100%; color: var(--cyan); border-color: rgba(0,255,255,0.2); background: rgba(0,255,255,0.03); font-weight: 800; font-size: 0.7rem; letter-spacing: 1px; display: flex; justify-content: center; text-decoration: none;">
+                <i class="fa-solid fa-book-open"></i> VIEW_DOCUMENTATION_AND_GUIDES
+              </a>
             </div>
           </div>
 
@@ -1224,16 +1299,7 @@
                   </div>
                 </a>
 
-                <div class="tui-link"
-                  style="display: flex; align-items: center; gap: 10px; padding: 10px; background: rgba(255,0,255,0.05); border-radius: 4px; cursor: pointer;"
-                  onclick="navigateTo('designer')">
-                  <span style="font-size: 1.2rem; color: var(--magenta);"><i class="fa-solid fa-microchip"></i></span>
-                  <div>
-                    <div style="font-size: 0.75rem; font-weight: 700; color: var(--magenta);">AI Engine Designer</div>
-                    <div style="font-size: 0.6rem; color: var(--fg-dark);">Generate complex logic from formulas/images
-                      using LLMs.</div>
-                  </div>
-                </div>
+
               </div>
             </div>
           </details>
@@ -1368,103 +1434,6 @@
 
     </div>
 
-    <!-- Page: AI Engine Designer -->
-    <div id="pageDesigner" class="page-content">
-      <div class="account-header">
-        <h1 style="color: var(--magenta);"><i class="fa-solid fa-microchip"></i> AI Engine Designer</h1>
-        <p style="color: var(--fg-dark);">Convert scientific formulas and images into production-grade IMDAA modules.
-        </p>
-      </div>
-
-      <div class="workspace-grid">
-        <!-- Left: Workbench Configuration -->
-        <div class="workspace-col-left">
-          <!-- AI Provider Config -->
-          <div class="card" style="border-color: var(--magenta);">
-            <div
-              style="font-weight: 800; font-size: 0.6rem; color: var(--magenta); letter-spacing: 2px; margin-bottom: 16px; text-transform: uppercase;">
-              1. AI_LAB_CONFIGURATION</div>
-
-            <div style="margin-bottom: 16px;">
-              <label class="input-label">NEW MODULE NAME</label>
-              <input type="text" id="designerModuleName" class="tui-input"
-                style="width: 100%; border-color: rgba(255,0,255,0.2);" placeholder="e.g. Penman-Monteith">
-            </div>
-
-            <div style="margin-bottom: 16px;">
-              <label class="input-label">LLM PROVIDER</label>
-              <select id="designerAiProvider" class="tui-input" style="width: 100%; border-color: rgba(255,0,255,0.2);">
-                <option value="openai">OpenAI (GPT-4o / o1)</option>
-                <option value="anthropic">Anthropic (Claude 3.5 Sonnet)</option>
-                <option value="google">Google (Gemini 1.5 Pro)</option>
-                <option value="deepseek">DeepSeek (Coder-V2)</option>
-                <option value="local">Local Ollama (Experimental)</option>
-              </select>
-            </div>
-
-            <div style="margin-bottom: 16px;">
-              <label class="input-label">SECURE_API_KEY</label>
-              <div style="position: relative;">
-                <input type="password" id="designerApiKey" class="tui-input"
-                  style="width: 100%; border-color: rgba(255,0,255,0.2); padding-right: 40px;" placeholder="sk-...">
-                <button class="btn-ghost"
-                  style="position: absolute; right: 8px; top: 50%; transform: translateY(-50%); border: none; background: none; color: var(--magenta);"
-                  onclick="togglePassword('designerApiKey')">
-                  <i class="fa-solid fa-eye"></i>
-                </button>
-              </div>
-            </div>
-          </div>
-
-          <!-- Generation Specs -->
-          <div class="card" style="margin-top: 16px;">
-            <div
-              style="font-weight: 800; font-size: 0.6rem; color: var(--cyan); letter-spacing: 2px; margin-bottom: 16px; text-transform: uppercase;">
-              2. SCIENTIFIC_SPECIFICATIONS</div>
-
-            <div style="margin-bottom: 16px;">
-              <label class="input-label">LOGIC DESCRIPTION / FORMULA</label>
-              <textarea id="designerPrompt" class="tui-input" rows="6" style="width: 100%;"
-                placeholder="Example: Implement a Penman-Monteith Evapotranspiration correction..."></textarea>
-            </div>
-
-            <div style="margin-bottom: 20px;">
-              <label class="input-label">ATTACH FORMULA IMAGE (OCR Support)</label>
-              <div id="designerDropZone"
-                style="border: 2px dashed rgba(255,255,255,0.1); border-radius: 8px; padding: 24px; text-align: center; cursor: pointer;">
-                <i class="fa-solid fa-image" style="font-size: 1.5rem; color: var(--fg-dark); margin-bottom: 12px;"></i>
-                <div style="font-size: 0.65rem; color: var(--fg);">DROP_IMAGE_HERE</div>
-                <input type="file" id="designerImageInput" accept="image/*" hidden>
-              </div>
-            </div>
-
-            <button class="btn btn-primary" id="btnGenerateModule"
-              style="width: 100%; background: linear-gradient(45deg, var(--magenta), #8800ff); border: none;">
-              ✨ GENERATE_SCIENTIFIC_MODULE
-            </button>
-          </div>
-        </div>
-
-        <!-- Right: Output & Sandbox -->
-        <div class="workspace-col-right">
-          <div class="card" style="background: rgba(0,0,0,0.4); height: 100%; display: flex; flex-direction: column;">
-            <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 16px;">
-              <div
-                style="font-weight: 800; font-size: 0.6rem; color: var(--yellow); letter-spacing: 2px; text-transform: uppercase;">
-                3. LABORATORY_WORKBENCH</div>
-              <div id="designerStatus" style="font-size: 0.55rem; color: var(--fg-dark);">[ IDLE_STATE ]</div>
-            </div>
-
-            <div
-              style="display: flex; gap: 4px; background: rgba(0,0,0,0.3); padding: 4px; border-radius: 6px; margin-bottom: 12px;">
-              <button class="btn-tab active" data-designer-tab="code">logic.py</button>
-              <button class="btn-tab" data-designer-tab="theory">theory.md</button>
-              <button class="btn-tab" data-designer-tab="sandbox">🔬 SANDBOX_TEST</button>
-            </div>
-
-            <div id="designerCodeArea" class="designer-tab-content"
-              style="flex: 1; overflow: hidden; display: flex; flex-direction: column;">
-              <div
                 style="background: #0d0d0d; border-radius: 4px; flex: 1; position: relative; border: 1px solid var(--border);">
                 <pre id="designerCode"
                   style="margin: 0; padding: 16px; font-family: var(--font-mono); font-size: 0.65rem; color: #a9b7c6; overflow: auto; height: 100%;"># Generated logic will appear here...</pre>

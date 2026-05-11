@@ -442,8 +442,6 @@ membershipForm?.addEventListener("submit", async event => {
 
     toast(payload.message || "Membership request submitted.", "success", 5000);
     await refreshPublicMembershipExperience({ quiet: true });
-
-    }
   } catch (err) {
     toast(err.message || "Failed to submit membership request.", "error");
   } finally {

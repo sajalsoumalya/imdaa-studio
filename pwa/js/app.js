@@ -76,9 +76,6 @@ let distanceThreshold = 50;
 const $ = id => document.getElementById(id);
 
 const cardSetup = $("cardSetup");
-const setupMac = $("setupMac");
-const setupWin = $("setupWin");
-const btnCopySetup = $("btnCopySetup");
 const btnCheckAgain = $("btnCheckAgain");
 const cardPerf = $("cardPerf");
 const threadRange = $("threadRange");
@@ -89,7 +86,6 @@ const cardUpload = $("cardUpload");
 const modeOnline = $("modeOnline");
 const modeOffline = $("modeOffline");
 const localStatus = $("localStatus");
-const setupCmd = $("setupCmd");
 
 const dropZone = $("dropZone");
 const fileInput = $("fileInput");
@@ -283,8 +279,7 @@ const ROUTE_MAP = {
   "/settings": "pageSettings",
   "/account": "pageAccount",
   "/profile": "pageAccount",
-  "/about": "pageAbout",
-  "/designer": "pageDesigner"
+  "/about": "pageAbout"
 };
 
 function handleRouting(path) {
@@ -302,7 +297,7 @@ function handleRouting(path) {
       else l.classList.remove("active");
   });
 
-  if (pageId === "pageDesigner") initDesigner();
+
 
   if (pageId === "pageFiles" && currentUser) {
     loadFileManager();
@@ -314,176 +309,7 @@ function handleRouting(path) {
   window.scrollTo({ top: 0, behavior: "smooth" });
 }
 
-// ── AI Engine Designer Logic ──────────────────────────────────────────────
-let designerGeneratedCode = "";
-let designerGeneratedTheory = "";
 
-function initDesigner() {
-    const btnGenerate = $("btnGenerateModule");
-    const btnRunSandbox = $("btnRunSandbox");
-    const btnDownload = $("btnDownloadGen");
-    const btnDeploy = $("btnDeployGen");
-    const tabs = document.querySelectorAll("[data-designer-tab]");
-    
-    // Tab switching
-    tabs.forEach(tab => {
-        tab.onclick = () => {
-            tabs.forEach(t => t.classList.remove("active"));
-            tab.classList.add("active");
-            
-            document.querySelectorAll(".designer-tab-content").forEach(c => c.classList.add("hidden"));
-            const targetId = `designer${tab.dataset.designerTab.charAt(0).toUpperCase() + tab.dataset.designerTab.slice(1)}Area`;
-            if ($(targetId)) $(targetId).classList.remove("hidden");
-        };
-    });
-
-    if (btnGenerate && !btnGenerate.dataset.init) {
-        btnGenerate.dataset.init = "true";
-        btnGenerate.onclick = async () => {
-            const provider = $("designerAiProvider").value;
-            const apiKey = $("designerApiKey").value;
-            const prompt = $("designerPrompt").value;
-            
-            if (!apiKey) return toast("API_KEY_REQUIRED", "error");
-            if (!prompt) return toast("INSTRUCTIONS_REQUIRED", "warn");
-
-            $("designerStatus").innerText = "[ GENERATING... ]";
-            $("designerStatus").style.color = "var(--magenta)";
-            btnGenerate.disabled = true;
-
-            try {
-                const resp = await apiFetch("/api/designer/generate", {
-                    method: "POST",
-                    body: JSON.stringify({ provider, apiKey, prompt })
-                });
-
-                if (resp.error) throw new Error(resp.error);
-
-                designerGeneratedCode = resp.code;
-                designerGeneratedTheory = resp.theory;
-
-                $("designerCode").innerText = designerGeneratedCode;
-                
-                const theoryContainer = $("designerTheory");
-                if (window.marked && typeof window.marked.parse === "function") {
-                    const rawHtml = window.marked.parse(designerGeneratedTheory);
-  const safeDiv = document.createElement("div"); safeDiv.innerHTML = rawHtml;
-  theoryContainer.innerHTML = "";
-  while (safeDiv.firstChild) theoryContainer.appendChild(safeDiv.firstChild);
-  theoryContainer.querySelectorAll("script,iframe,object,embed,form").forEach(el => el.remove());
-                    if (window.renderMathInElement) {
-                        window.renderMathInElement(theoryContainer, {
-                            delimiters: [
-                                {left: '$$', right: '$$', display: true},
-                                {left: '$', right: '$', display: false},
-                                {left: '\\(', right: '\\)', display: false},
-                                {left: '\\[', right: '\\]', display: true}
-                            ],
-                            throwOnError: false
-                        });
-                    }
-                }
-                
-                $("designerStatus").innerText = "[ READY_FOR_TEST ]";
-                $("designerStatus").style.color = "var(--green)";
-                toast("MODULE_GENERATED_SUCCESSFULLY", "success");
-            } catch (e) {
-                $("designerStatus").innerText = "[ ERROR_OCCURRED ]";
-                $("designerStatus").style.color = "var(--error)";
-                toast(e.message, "error");
-            } finally {
-                btnGenerate.disabled = false;
-            }
-        };
-    }
-
-    if (btnRunSandbox && !btnRunSandbox.dataset.init) {
-        btnRunSandbox.dataset.init = "true";
-        btnRunSandbox.onclick = async () => {
-            if (!designerGeneratedCode) return toast("NO_CODE_TO_TEST", "warn");
-            
-            const terminal = $("sandboxTerminal");
-            terminal.innerHTML = '<div style="color:var(--cyan)">[SYSTEM] Initializing Sandbox Environment...</div>';
-            
-            try {
-                const resp = await apiFetch("/api/designer/test", {
-                    method: "POST",
-                    body: JSON.stringify({ code: designerGeneratedCode })
-                });
-
-                terminal.innerHTML += `<div>[RUN] Executing apply_correction()...</div>`;
-                if (resp.logs) {
-                    resp.logs.forEach(log => {
-                        terminal.innerHTML += `<div style="color:#aaa">> ${escHtml(log)}</div>`;
-                    });
-                }
-                
-                if (resp.success) {
-                    terminal.innerHTML += `<div style="color:var(--green)">[SUCCESS] Logic verified against IMDAA dummy data.</div>`;
-                } else {
-                    terminal.innerHTML += `<div style="color:var(--error)">[FAILED] ${escHtml(resp.error)}</div>`;
-                }
-            } catch (e) {
-                terminal.innerHTML += `<div style="color:var(--error)">[FATAL] ${escHtml(e.message)}</div>`;
-            }
-        };
-    }
-    if (btnDownload && !btnDownload.dataset.init) {
-        btnDownload.dataset.init = "true";
-        btnDownload.onclick = () => {
-            if (!designerGeneratedCode) return toast("NO_FILES_TO_DOWNLOAD", "warn");
-            
-            const name = $("designerModuleName").value || "AI_Module";
-            const zip = new JSZip();
-            zip.file("logic.py", designerGeneratedCode);
-            zip.file("theory.md", designerGeneratedTheory);
-            
-            zip.generateAsync({ type: "blob" }).then(content => {
-                const link = document.createElement("a");
-                link.href = URL.createObjectURL(content);
-                link.download = `${name.replace(/\s+/g, "_")}_Pipeline.zip`;
-                link.click();
-            });
-        };
-    }
-
-    if (btnDeploy && !btnDeploy.dataset.init) {
-        btnDeploy.dataset.init = "true";
-        btnDeploy.onclick = async () => {
-            if (!designerGeneratedCode) return toast("NO_CODE_TO_DEPLOY", "warn");
-            const name = $("designerModuleName").value;
-            if (!name) return toast("MODULE_NAME_REQUIRED", "warn");
-
-            btnDeploy.disabled = true;
-            $("designerStatus").innerText = "[ DEPLOYING... ]";
-            
-            try {
-                const resp = await apiFetch("/api/designer/deploy", {
-                    method: "POST",
-                    body: JSON.stringify({ 
-                        name, 
-                        code: designerGeneratedCode, 
-                        theory: designerGeneratedTheory 
-                    })
-                });
-
-                if (resp.error) throw new Error(resp.error);
-
-                toast("MODULE_DEPLOYED_TO_STUDIO", "success");
-                $("designerStatus").innerText = "[ DEPLOYED_SUCCESS ]";
-                $("designerStatus").style.color = "var(--cyan)";
-                
-                // Refresh settings to show new module
-                if (typeof fetchSettings === "function") fetchSettings();
-            } catch (e) {
-                $("designerStatus").innerText = "[ DEPLOY_FAILED ]";
-                toast(e.message, "error");
-            } finally {
-                btnDeploy.disabled = false;
-            }
-        };
-    }
-}
 
 function navigateTo(pageId, path) {
   if (window.location.pathname === path) return;
@@ -1931,11 +1757,14 @@ async function setMode(m) {
       addLog("OFFLINE ENGINE NOT DETECTED", "error");
       cardUpload.classList.add("hidden");
       cardSetup.classList.remove("hidden");
-      if (navigator.userAgent.includes("Win")) { setupWin.classList.remove("hidden"); setupMac.classList.add("hidden"); }
-      else { setupMac.classList.remove("hidden"); setupWin.classList.add("hidden"); }
+      // Update the offline wizard status bar
+      offlineSetupStatus("missing");
+      // Show Node.js install guide by default
+      const guide = $("offNodeInstallGuide");
+      if (guide) guide.style.display = "";
       renderWorkspaceState();
       if (localStatus) {
-        localStatus.textContent = "Offline engine not detected yet. Start the local engine to unlock large local processing on this device.";
+        localStatus.textContent = "Offline engine not detected. Follow the setup steps below to install and start the local engine.";
       }
       return;
     }
@@ -1960,9 +1789,75 @@ async function setMode(m) {
   }
 }
 
+// ── Offline Setup Wizard Helpers ──────────────────────────────────────────
+function offlineSetupStatus(state) {
+  const icon = $("offlineStatusIcon");
+  const text = $("offlineStatusText");
+  const bar = $("offlineStatusBar");
+  if (!icon || !text || !bar) return;
+
+  if (state === "ok") {
+    icon.textContent = "✅";
+    text.textContent = "Server detected on localhost:3000 — all steps complete.";
+    text.style.color = "var(--green, #22c55e)";
+    bar.style.background = "rgba(34,197,94,0.06)";
+    // Mark all steps done
+    for (let i = 1; i <= 4; i++) {
+      const step = $("offStep" + i);
+      if (step) { step.style.opacity = "1"; step.style.borderColor = "var(--green, #22c55e)"; }
+      const num = step?.querySelector(".offline-step-num");
+      if (num) { num.style.borderColor = "var(--green, #22c55e)"; num.style.background = "var(--green, #22c55e)"; num.style.color = "#fff"; num.textContent = "✓"; }
+    }
+  } else {
+    icon.textContent = "⚠️";
+    text.textContent = "Local server not detected. Complete the steps below, then click RE-CHECK.";
+    text.style.color = "var(--orange, orange)";
+    bar.style.background = "rgba(255,165,0,0.05)";
+    // Step 1 active, rest locked
+    for (let i = 1; i <= 4; i++) {
+      const step = $("offStep" + i);
+      if (!step) continue;
+      const num = step.querySelector(".offline-step-num");
+      if (i === 1) {
+        step.style.opacity = "1"; step.style.borderColor = "var(--cyan)";
+        if (num) { num.style.borderColor = "var(--cyan)"; num.style.color = "var(--cyan)"; num.style.background = "transparent"; num.textContent = "1"; }
+      } else {
+        step.style.opacity = "0.35"; step.style.borderColor = "var(--border)";
+        if (num) { num.style.borderColor = "var(--border)"; num.style.color = "var(--fg-dim)"; num.style.background = "transparent"; num.textContent = String(i); }
+      }
+    }
+  }
+}
+
+window.offSwitchOS = function(os, btn) {
+  document.querySelectorAll(".os-sel-btn").forEach(b => {
+    b.style.background = "transparent"; b.style.color = "var(--fg-dim)";
+  });
+  btn.style.background = "var(--cyan)"; btn.style.color = "var(--bg)";
+  if ($("offOsMac")) $("offOsMac").style.display = os === "mac" ? "" : "none";
+  if ($("offOsLinux")) $("offOsLinux").style.display = os === "linux" ? "" : "none";
+  if ($("offOsWin")) $("offOsWin").style.display = os === "win" ? "" : "none";
+};
+
+// ── PWA-Only Offline Gate ─────────────────────────────────────────────────
+const isPwaInstalled = window.matchMedia("(display-mode: standalone)").matches || window.navigator.standalone === true;
+
+if (!isPwaInstalled && modeOffline) {
+  modeOffline.disabled = true;
+  modeOffline.style.opacity = "0.4";
+  modeOffline.style.cursor = "not-allowed";
+  modeOffline.title = "Install the IMDAA Studio PWA app to unlock offline mode";
+}
+
 btnCheckAgain.addEventListener("click", () => setMode("offline"));
 modeOnline.addEventListener("click", () => setMode("online"));
-modeOffline.addEventListener("click", () => setMode("offline"));
+modeOffline.addEventListener("click", () => {
+  if (!isPwaInstalled) {
+    toast("Install the IMDAA Studio app first to use offline mode.", "warn");
+    return;
+  }
+  setMode("offline");
+});
 if (themeLight) themeLight.addEventListener("click", () => applyTheme("light"));
 if (themeDark) themeDark.addEventListener("click", () => applyTheme("dark"));
 
@@ -3652,12 +3547,7 @@ window.loadInventoryFileInUnits = (id) => {
 
 // ── Cleanup (Handled in early listener) ──────────────────────────────────
 
-// ── Setup Wizard ──────────────────────────────────────────────────────────
-btnCopySetup.addEventListener("click", () => {
-  const isWin = !setupWin.classList.contains("hidden");
-  navigator.clipboard.writeText(isWin ? "launch.bat" : "bash launch.sh");
-  toast("Command copied!", "success");
-});
+// ── Setup Wizard (handled inline in the offline wizard card) ──────────────
 
 // ── PWA Service Worker ────────────────────────────────────────────────────
 if ("serviceWorker" in navigator) {
