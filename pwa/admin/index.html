@@ -10,6 +10,7 @@
     <link rel="manifest" href="manifest.json">
     <meta id="themeColorMeta" name="theme-color" content="#09090b">
     <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
     <meta name="apple-mobile-web-app-title" content="Imdaa Admin">
     <link rel="icon" type="image/svg+xml" href="icons/admin-console-mark.svg">
@@ -17,12 +18,22 @@
 
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
     <link rel="stylesheet" href="../css/style.css?v=20260504-03">
-    <link rel="stylesheet" href="css/admin-style.css?v=20260505-10">
+    <link rel="stylesheet" href="css/admin-style.css?v=20260510-09">
 </head>
 
 <body class="tui-body">
+    <!-- Initial Loading Overlay -->
+    <div id="adminLoadingOverlay" class="admin-loading-overlay">
+        <div class="loading-content">
+            <div class="loading-spinner">
+                <i class="fa-solid fa-circle-notch fa-spin"></i>
+            </div>
+            <span>Loading Admin...</span>
+        </div>
+    </div>
+    
     <div id="adminApp" class="hidden">
-        <div class="sidebar-overlay"></div>
+        
         <!-- Sidebar -->
         <aside class="admin-sidebar">
             <div class="sidebar-header">
@@ -36,104 +47,233 @@
                     <span class="status-dot online"></span> SYSTEM_LIVE
                 </div>
             </div>
+            
             <nav class="sidebar-nav">
-                <button class="nav-item active" data-page="pageOverview" data-title="OVERVIEW">
-                    <i class="fa-solid fa-chart-line"></i> OVERVIEW
-                </button>
-                <button class="nav-item" data-page="pageUsers" data-title="USER_MGMT">
-                    <i class="fa-solid fa-users"></i> USER_MGMT
-                </button>
-                <button class="nav-item" data-page="pageMemberships" data-title="MEMBERSHIPS">
-                    <i class="fa-solid fa-id-card"></i> MEMBERSHIPS
-                </button>
-                <button class="nav-item" data-page="pageMembershipConfig" data-title="CONFIGURATIONS">
-                    <i class="fa-solid fa-sliders"></i> CONFIGURATIONS
-                </button>
-                <button class="nav-item" data-page="pageRequests" data-title="ALL_REQUESTS">
-                    <i class="fa-solid fa-list-check"></i> ALL_REQUESTS
-                </button>
-                <button class="nav-item" data-page="pageSystem" data-title="SYSTEM_HEALTH">
-                    <i class="fa-solid fa-server"></i> SYSTEM_HEALTH
-                </button>
-                <button class="nav-item" data-page="pageSettings" data-title="GLOBAL_POLICIES">
-                    <i class="fa-solid fa-gears"></i> GLOBAL_POLICIES
-                </button>
+                <div class="nav-group">
+                    <div class="nav-group-title">PRIMARY</div>
+                    <button class="nav-item active" data-page="pageDashboard" data-title="DASHBOARD">
+                        <i class="fa-solid fa-gauge-high"></i> DASHBOARD
+                    </button>
+                </div>
+                
+                <div class="nav-group">
+                    <div class="nav-group-title">OPERATIONS</div>
+                    <button class="nav-item" data-page="pageUsers" data-title="USERS">
+                        <i class="fa-solid fa-users"></i> USERS
+                    </button>
+                    <button class="nav-item" data-page="pageRequests" data-title="REQUESTS">
+                        <i class="fa-solid fa-folder-open"></i> REQUESTS
+                    </button>
+                    <button class="nav-item" data-page="pageMemberships" data-title="MEMBERSHIPS">
+                        <i class="fa-solid fa-id-card"></i> MEMBERSHIPS
+                    </button>
+                </div>
+                
+                <div class="nav-group">
+                    <div class="nav-group-title">INTELLIGENCE</div>
+                    <button class="nav-item" data-page="pageAnalytics" data-title="ANALYTICS">
+                        <i class="fa-solid fa-chart-pie"></i> ANALYTICS
+                    </button>
+                    <button class="nav-item" data-page="pageActivity" data-title="ACTIVITY_LOG">
+                        <i class="fa-solid fa-clock-rotate-left"></i> ACTIVITY_LOG
+                    </button>
+                </div>
+                
+                <div class="nav-group">
+                    <div class="nav-group-title">SYSTEM</div>
+                    <button class="nav-item" data-page="pageSystem" data-title="SYSTEM">
+                        <i class="fa-solid fa-server"></i> SYSTEM
+                    </button>
+                    <button class="nav-item" data-page="pageConfigs" data-title="CONFIGS">
+                        <i class="fa-solid fa-sliders"></i> CONFIGS
+                    </button>
+                    <button class="nav-item" data-page="pagePolicies" data-title="POLICIES">
+                        <i class="fa-solid fa-shield-halved"></i> POLICIES
+                    </button>
+                </div>
             </nav>
+            
             <div class="sidebar-footer">
+                <div class="quick-stats">
+                    <div class="quick-stat">
+                        <i class="fa-solid fa-users"></i>
+                        <span id="footerActiveUsers">0</span>
+                    </div>
+                    <div class="quick-stat">
+                        <i class="fa-solid fa-bolt"></i>
+                        <span id="footerActiveJobs">0</span>
+                    </div>
+                    <div class="quick-stat warning">
+                        <i class="fa-solid fa-triangle-exclamation"></i>
+                        <span id="footerPendingApprovals">0</span>
+                    </div>
+                </div>
                 <button id="btnToggleTheme" class="btn btn-ghost footer-action">
-                    <i class="fa-solid fa-moon"></i> THEME_SWITCH
+                    <i class="fa-solid fa-moon"></i> THEME
                 </button>
                 <button id="btnExitAdmin" class="btn btn-ghost footer-action">
-                    <i class="fa-solid fa-door-open"></i> EXIT_CONSOLE
+                    <i class="fa-solid fa-door-open"></i> EXIT
                 </button>
             </div>
         </aside>
 
         <!-- Main Content -->
         <main class="admin-main">
-            <!-- Header / Top Bar -->
+            <!-- Header -->
             <header class="admin-header">
                 <div class="header-left">
                     <button id="btnMobileNav" class="btn-icon mobile-only mobile-nav-btn">
                         <i class="fa-solid fa-bars"></i>
                     </button>
                     <div class="breadcrumb">
-                        <span class="root">ROOT</span>
+                        <span class="root">ADMIN</span>
                         <span class="sep">/</span>
-                        <span id="currentPageTitle">OVERVIEW</span>
+                        <span id="currentPageTitle">DASHBOARD</span>
                     </div>
                 </div>
-                <div class="admin-user-profile">
-                    <span id="adminName">ADMIN</span>
-                    <img id="adminAvatar" src="https://api.dicebear.com/7.x/identicon/svg?seed=Admin" alt="Avatar">
+                <div class="header-center">
+                    <div class="search-box">
+                        <i class="fa-solid fa-magnifying-glass"></i>
+                        <input type="text" id="globalSearch" placeholder="Quick search...">
+                    </div>
+                </div>
+                <div class="header-right">
+                    <button id="btnRefreshData" class="btn-icon" title="Refresh Data">
+                        <i class="fa-solid fa-rotate"></i>
+                    </button>
+                    <button id="btnNotifications" class="btn-icon" title="Notifications">
+                        <i class="fa-solid fa-bell"></i>
+                        <span id="notificationBadge" class="badge-dot hidden">0</span>
+                    </button>
+                    <div class="admin-user-profile">
+                        <span id="adminName">ADMIN</span>
+                        <img id="adminAvatar" src="https://api.dicebear.com/7.x/identicon/svg?seed=Admin" alt="Avatar">
+                    </div>
                 </div>
             </header>
 
             <div class="admin-content-wrap">
-                <!-- Overview Page -->
-                <section id="pageOverview" class="admin-page">
-                    <div class="metrics-grid">
-                        <div class="metric-card">
-                            <div class="metric-label">ACTIVE_USERS</div>
-                            <div class="metric-value" id="statActiveUsers">0</div>
-                            <div class="metric-footer">Total Registered: <span id="statTotalUsers">0</span></div>
+                <!-- Dashboard Page -->
+                <section id="pageDashboard" class="admin-page">
+                    <div class="metrics-row">
+                        <div class="metric-tile" data-metric="active">
+                            <div class="metric-icon"><i class="fa-solid fa-users"></i></div>
+                            <div class="metric-content">
+                                <span class="metric-label">ACTIVE_USERS</span>
+                                <span class="metric-value" id="statActiveUsers">0</span>
+                            </div>
+                            <div class="metric-trend up">
+                                <i class="fa-solid fa-arrow-up"></i>
+                                <span id="statActiveUsersTrend">0%</span>
+                            </div>
                         </div>
-                        <div class="metric-card">
-                            <div class="metric-label">QUEUED_REQUESTS</div>
-                            <div class="metric-value" id="statQueuedRequests">0</div>
-                            <div class="metric-footer">Processing: <span id="statProcessingRequests">0</span></div>
+                        <div class="metric-tile" data-metric="processing">
+                            <div class="metric-icon processing"><i class="fa-solid fa-gears"></i></div>
+                            <div class="metric-content">
+                                <span class="metric-label">PROCESSING</span>
+                                <span class="metric-value" id="statProcessingRequests">0</span>
+                            </div>
+                            <div class="metric-trend">
+                                <span class="metric-sub">of <span id="statQueuedRequests">0</span> queued</span>
+                            </div>
                         </div>
-                        <div class="metric-card">
-                            <div class="metric-label">SERVER_LOAD (CPU)</div>
-                            <div class="metric-value" id="statServerLoad">0.0%</div>
-                            <div class="metric-footer">Cores Available: <span id="statCpuCount">0</span></div>
+                        <div class="metric-tile" data-metric="completed">
+                            <div class="metric-icon success"><i class="fa-solid fa-check-circle"></i></div>
+                            <div class="metric-content">
+                                <span class="metric-label">COMPLETED_24H</span>
+                                <span class="metric-value" id="statCompleted24h">0</span>
+                            </div>
+                            <div class="metric-trend up">
+                                <i class="fa-solid fa-arrow-up"></i>
+                                <span id="statCompletedTrend">0%</span>
+                            </div>
                         </div>
-                        <div class="metric-card">
-                            <div class="metric-label">RAM_UTILIZATION</div>
-                            <div class="metric-value" id="statRamUsage">0GB</div>
-                            <div class="metric-footer">Total Available: <span id="statRamTotal">0GB</span></div>
+                        <div class="metric-tile" data-metric="failed">
+                            <div class="metric-icon danger"><i class="fa-solid fa-circle-xmark"></i></div>
+                            <div class="metric-content">
+                                <span class="metric-label">FAILED_24H</span>
+                                <span class="metric-value" id="statFailed24h">0</span>
+                            </div>
+                            <div class="metric-trend down">
+                                <i class="fa-solid fa-arrow-down"></i>
+                                <span id="statFailedTrend">0%</span>
+                            </div>
                         </div>
                     </div>
 
-                    <div class="dashboard-secondary">
-                        <div class="card section-card section-card-wide">
+                    <div class="dashboard-grid">
+                        <div class="card dashboard-main">
+                            <div class="card-header">
+                                <h2>LIVE_OPERATIONS</h2>
+                                <div class="live-indicator">
+                                    <span class="pulse"></span> LIVE
+                                </div>
+                            </div>
+                            <div class="ops-grid">
+                                <div class="ops-item">
+                                    <div class="ops-header">
+                                        <span>CPU_LOAD</span>
+                                        <strong id="opsCpuValue">0%</strong>
+                                    </div>
+                                    <div class="ops-bar">
+                                        <div class="ops-fill" id="opsCpuBar" style="width: 0%"></div>
+                                    </div>
+                                </div>
+                                <div class="ops-item">
+                                    <div class="ops-header">
+                                        <span>RAM_USAGE</span>
+                                        <strong id="opsRamValue">0 / 0 GB</strong>
+                                    </div>
+                                    <div class="ops-bar">
+                                        <div class="ops-fill" id="opsRamBar" style="width: 0%"></div>
+                                    </div>
+                                </div>
+                                <div class="ops-item">
+                                    <div class="ops-header">
+                                        <span>STORAGE</span>
+                                        <strong id="opsStorageValue">0 GB</strong>
+                                    </div>
+                                    <div class="ops-bar">
+                                        <div class="ops-fill" id="opsStorageBar" style="width: 0%"></div>
+                                    </div>
+                                </div>
+                                <div class="ops-item">
+                                    <div class="ops-header">
+                                        <span>WORKERS</span>
+                                        <strong id="opsWorkersValue">0</strong>
+                                    </div>
+                                    <div class="ops-bar compact">
+                                        <div class="ops-fill" id="opsWorkersBar" style="width: 0%"></div>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+
+                        <div class="card dashboard-alerts">
+                            <div class="card-header">
+                                <h2>ACTION_REQUIRED</h2>
+                                <span class="alert-count" id="alertCount">0</span>
+                            </div>
+                            <div id="alertsList" class="alerts-list">
+                                <div class="empty-state small">No actions needed</div>
+                            </div>
+                        </div>
+
+                        <div class="card dashboard-queue">
                             <div class="card-header card-header-split">
-                                <h2>LIVE_QUEUE_MONITOR</h2>
+                                <h2>ACTIVE_JOBS</h2>
                                 <div class="pagination-controls">
-                                    <button id="btnPrevQueue" class="btn btn-ghost btn-sm" disabled><i
-                                            class="fa-solid fa-chevron-left"></i></button>
-                                    <span id="queuePageInfo" class="page-note">Page 1</span>
-                                    <button id="btnNextQueue" class="btn btn-ghost btn-sm"><i
-                                            class="fa-solid fa-chevron-right"></i></button>
+                                    <button id="btnPrevQueue" class="btn btn-ghost btn-sm" disabled><i class="fa-solid fa-chevron-left"></i></button>
+                                    <span id="queuePageInfo" class="page-note">1</span>
+                                    <button id="btnNextQueue" class="btn btn-ghost btn-sm"><i class="fa-solid fa-chevron-right"></i></button>
                                 </div>
                             </div>
                             <div class="table-wrap">
                                 <table id="queueTable">
                                     <thead>
                                         <tr>
-                                            <th>JOB_ID</th>
+                                            <th>JOB</th>
                                             <th>USER</th>
-                                            <th>TYPE</th>
                                             <th>STATUS</th>
                                             <th>PROGRESS</th>
                                         </tr>
@@ -142,338 +282,600 @@
                                 </table>
                             </div>
                         </div>
-                        <div class="card section-card">
+
+                        <div class="card dashboard-quick-actions">
                             <div class="card-header">
-                                <h2>ATTENTION_QUEUE</h2>
+                                <h2>QUICK_ACTIONS</h2>
                             </div>
-                            <div id="pendingApprovalsList" class="compact-list">
-                                <div class="empty-state">No items currently need admin attention.</div>
+                            <div class="quick-actions-grid">
+                                <button class="quick-action" id="qaRefreshAll">
+                                    <i class="fa-solid fa-sync"></i>
+                                    <span>Refresh All</span>
+                                </button>
+                                <button class="quick-action" id="qaClearCache">
+                                    <i class="fa-solid fa-broom"></i>
+                                    <span>Clear Cache</span>
+                                </button>
+                                <button class="quick-action" id="qaExportUsers">
+                                    <i class="fa-solid fa-download"></i>
+                                    <span>Export Users</span>
+                                </button>
+                                <button class="quick-action" id="qaExportJobs">
+                                    <i class="fa-solid fa-file-export"></i>
+                                    <span>Export Jobs</span>
+                                </button>
+                                <button class="quick-action" id="qaBulkNotify">
+                                    <i class="fa-solid fa-paper-plane"></i>
+                                    <span>Notify Users</span>
+                                </button>
+                                <button class="quick-action" id="qaSystemHealth">
+                                    <i class="fa-solid fa-stethoscope"></i>
+                                    <span>Health Check</span>
+                                </button>
                             </div>
                         </div>
                     </div>
                 </section>
 
-                <!-- User Management Page -->
+                <!-- Users Page -->
                 <section id="pageUsers" class="admin-page hidden">
-                    <div class="card">
-                        <div class="card-header card-header-split">
-                            <h2>USER_DATABASE</h2>
-                            <div class="header-actions header-actions-wrap">
-                                <input type="text" id="userSearch" class="tui-input input-compact"
-                                    placeholder="Search user...">
-                                <select id="userStatusFilter" class="tui-input input-compact">
-                                    <option value="">ALL_STATUS</option>
-                                    <option value="ACTIVE">ACTIVE</option>
-                                    <option value="SUSPENDED">SUSPENDED</option>
-                                    <option value="REVIEW">REVIEW</option>
+                    <div class="page-toolbar">
+                        <div class="toolbar-left">
+                            <h2>USER_MANAGEMENT</h2>
+                            <span class="record-count"><span id="userCount">0</span> users</span>
+                        </div>
+                        <div class="toolbar-actions toolbar-actions-stacked">
+                            <div class="toolbar-row">
+                                <div class="search-input">
+                                    <i class="fa-solid fa-search"></i>
+                                    <input type="text" id="userSearch" placeholder="Search users...">
+                                </div>
+                                <select id="userStatusFilter" class="tui-input">
+                                    <option value="">All Status</option>
+                                    <option value="ACTIVE">Active</option>
+                                    <option value="SUSPENDED">Suspended</option>
+                                    <option value="REVIEW">Review</option>
                                 </select>
-                                <select id="userRoleFilter" class="tui-input input-compact">
-                                    <option value="">ALL_ROLES</option>
-                                    <option value="ADMIN">ADMIN</option>
-                                    <option value="USER">USER</option>
+                                <select id="userRoleFilter" class="tui-input">
+                                    <option value="">All Roles</option>
+                                    <option value="ADMIN">Admin</option>
+                                    <option value="USER">User</option>
                                 </select>
+                                <button class="btn btn-primary" id="btnAddUser">
+                                    <i class="fa-solid fa-plus"></i> ADD_USER
+                                </button>
                             </div>
-                        </div>
-                        <div class="table-wrap user-table-wrap">
-                            <table id="userTable">
-                                <thead>
-                                    <tr>
-                                        <th>USER_ID</th>
-                                        <th>NAME / EMAIL</th>
-                                        <th>ACCESS</th>
-                                        <th>STATUS</th>
-                                        <th>QUOTA</th>
-                                        <th>ACTIVITY</th>
-                                        <th>ACTIONS</th>
-                                    </tr>
-                                </thead>
-                                <tbody id="userBody"></tbody>
-                            </table>
-                        </div>
-                        <div id="userCardsMobile" class="admin-mobile-card-list"></div>
-                    </div>
-                </section>
-
-                <section id="pageMemberships" class="admin-page hidden">
-                    <div class="metrics-grid requests-summary-grid">
-                        <div class="metric-card summary-card">
-                            <div class="metric-label">PENDING_APPROVALS</div>
-                            <div class="summary-value" id="statMembershipPending">0</div>
-                            <div class="metric-footer">Requests waiting for admin action</div>
-                        </div>
-                        <div class="metric-card summary-card">
-                            <div class="metric-label">ACTIVE_MEMBERS</div>
-                            <div class="summary-value" id="statMembershipActive">0</div>
-                            <div class="metric-footer">Users currently allowed into processing</div>
-                        </div>
-                        <div class="metric-card summary-card">
-                            <div class="metric-label">EXPIRED_MEMBERS</div>
-                            <div class="summary-value" id="statMembershipExpired">0</div>
-                            <div class="metric-footer">Users who must renew before more work</div>
-                        </div>
-                        <div class="metric-card summary-card">
-                            <div class="metric-label">WHATSAPP_ROUTE</div>
-                            <div class="summary-value" id="statMembershipWhatsapp">NOT_SET</div>
-                            <div class="metric-footer">Gateway used by public approval requests</div>
                         </div>
                     </div>
-
-                    <div id="membershipApprovalSection" class="card" style="margin-top: 20px;">
-                        <div class="card-header card-header-split">
-                            <div>
-                                <h2>REQUEST_APPROVAL_QUEUE</h2>
-                                <p class="section-copy">Review one approval at a time, validate request context, and
-                                    move through the queue without leaving the page.</p>
+                    
+                    <div class="users-layout">
+                        <div class="card users-table-card">
+                            <div class="table-wrap user-table-wrap">
+                                <table id="userTable">
+                                    <thead>
+                                        <tr>
+                                            <th>USER</th>
+                                            <th>ROLE</th>
+                                            <th>STATUS</th>
+                                            <th>QUOTA</th>
+                                            <th>ACTIVITY</th>
+                                            <th>JOINED</th>
+                                            <th>ACTIONS</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody id="userBody"></tbody>
+                                </table>
                             </div>
-                            <div class="pagination-controls">
-                                <button id="btnPrevMembershipApproval" class="btn btn-ghost btn-sm" disabled><i
-                                        class="fa-solid fa-chevron-left"></i></button>
-                                <span id="membershipApprovalPageInfo" class="page-note">&lt; 0/0 &gt;</span>
-                                <button id="btnNextMembershipApproval" class="btn btn-ghost btn-sm" disabled><i
-                                        class="fa-solid fa-chevron-right"></i></button>
+                            <div id="userCardsMobile" class="admin-mobile-card-list"></div>
+                        </div>
+                        
+                        <div class="card user-detail-panel hidden" id="userDetailPanel">
+                            <div class="card-header">
+                                <h2>USER_DETAILS</h2>
+                                <button class="btn btn-ghost btn-sm" id="btnCloseUserDetail">
+                                    <i class="fa-solid fa-xmark"></i>
+                                </button>
                             </div>
+                            <div id="userDetailContent" class="user-detail-content"></div>
                         </div>
-                        <div id="membershipApprovalList" class="compact-list membership-approval-stack">
-                            <div class="empty-state">No membership approvals are waiting.</div>
-                        </div>
-                    </div>
-
-                    <div class="card" style="margin-top: 20px;">
-                        <div class="card-header card-header-split">
-                            <div>
-                                <h2>ACTIVE_AND_EXPIRED_MEMBERS</h2>
-                                <p class="section-copy">Monitor active, expiring, and expired memberships across the
-                                    workspace. Use filters to focus on renewals before access is interrupted.</p>
-                            </div>
-                            <div class="header-actions header-actions-wrap">
-                                <select id="membershipExpiryFilter" class="tui-input input-compact">
-                                    <option value="">ALL_MEMBERS</option>
-                                    <option value="EXPIRING_5">EXPIRING_IN_5_DAYS</option>
-                                    <option value="EXPIRED">EXPIRED_ONLY</option>
-                                    <option value="ACTIVE">ACTIVE_ONLY</option>
-                                </select>
-                            </div>
-                        </div>
-                        <div id="membershipUserList" class="compact-list membership-user-list-desktop">
-                            <div class="empty-state">No approved membership records yet.</div>
-                        </div>
-                        <div id="membershipUserCardsMobile" class="admin-mobile-card-list">
-                            <div class="empty-state">No approved membership records yet.</div>
-                        </div>
-                    </div>
-                </section>
-
-                <section id="pageMembershipConfig" class="admin-page hidden">
-                    <div class="card">
-                        <div class="card-header card-header-split">
-                            <div>
-                                <h2>GATEWAY_CATALOG_CONFIGURATIONS</h2>
-                                <p class="section-copy">Manage WhatsApp approval routing, default membership terms,
-                                    payment link behavior, and the public membership catalog from one configuration
-                                    surface.</p>
-                            </div>
-                            <button id="btnEditMembershipConfig" class="btn btn-ghost btn-sm">EDIT_GATEWAY</button>
-                        </div>
-                        <div id="membershipConfigOverview" class="membership-config-overview"></div>
-                        <div id="membershipPlanGrid" class="membership-plan-grid"></div>
                     </div>
                 </section>
 
                 <!-- Requests Page -->
                 <section id="pageRequests" class="admin-page hidden">
-                    <div class="metrics-grid requests-summary-grid">
-                        <div class="metric-card summary-card">
-                            <div class="metric-label">TOTAL_REQUESTS</div>
-                            <div class="summary-value" id="statRequestTotal">0</div>
-                            <div class="metric-footer">Latest 200 records retained in this view</div>
+                    <div class="page-toolbar">
+                        <div class="toolbar-left">
+                            <h2>REQUEST_MANAGEMENT</h2>
+                            <span class="record-count"><span id="requestCount">0</span> requests</span>
                         </div>
-                        <div class="metric-card summary-card">
-                            <div class="metric-label">LIVE_STREAM</div>
-                            <div class="summary-value" id="statRequestLive">0</div>
-                            <div class="metric-footer">Requests still attached to live memory</div>
-                        </div>
-                        <div class="metric-card summary-card">
-                            <div class="metric-label">ACTIVE_PIPELINE</div>
-                            <div class="summary-value" id="statRequestActive">0</div>
-                            <div class="metric-footer">Queued or processing workloads</div>
-                        </div>
-                        <div class="metric-card summary-card">
-                            <div class="metric-label">FAILED_OR_STOPPED</div>
-                            <div class="summary-value" id="statRequestFailed">0</div>
-                            <div class="metric-footer">Interrupted, failed, or cancelled jobs</div>
-                        </div>
-                    </div>
-
-                    <div class="card">
-                        <div class="card-header card-header-split">
-                            <div>
-                                <h2>REQUEST_AUDIT_STREAM</h2>
-                                <p class="section-copy">Search, filter, inspect, and operate on any recent request from
-                                    one admin control surface.</p>
-                            </div>
-                            <div class="header-actions header-actions-wrap request-filter-row">
-                                <input type="text" id="requestSearch" class="tui-input input-compact"
-                                    placeholder="Search request, file, user...">
-                                <select id="requestStatusFilter" class="tui-input input-compact">
-                                    <option value="">ALL_STATUS</option>
-                                    <option value="queued">QUEUED</option>
-                                    <option value="uploaded">UPLOADED</option>
-                                    <option value="peeked">PEEKED</option>
-                                    <option value="peeking">PEEKING</option>
-                                    <option value="converting">CONVERTING</option>
-                                    <option value="done">DONE</option>
-                                    <option value="failed">FAILED</option>
-                                    <option value="error">ERROR</option>
-                                    <option value="interrupted">INTERRUPTED</option>
-                                    <option value="cancelled">CANCELLED</option>
+                        <div class="toolbar-actions toolbar-actions-stacked">
+                            <div class="toolbar-row">
+                                <div class="search-input">
+                                    <i class="fa-solid fa-search"></i>
+                                    <input type="text" id="requestSearch" placeholder="Search requests...">
+                                </div>
+                                <select id="requestStatusFilter" class="tui-input">
+                                    <option value="">All Status</option>
+                                    <option value="queued">Queued</option>
+                                    <option value="uploaded">Uploaded</option>
+                                    <option value="peeked">Peeked</option>
+                                    <option value="peeking">Peeking</option>
+                                    <option value="converting">Converting</option>
+                                    <option value="done">Done</option>
+                                    <option value="failed">Failed</option>
+                                    <option value="error">Error</option>
                                 </select>
-                                <select id="requestTypeFilter" class="tui-input input-compact">
-                                    <option value="">ALL_TYPES</option>
-                                    <option value="conversion">CONVERSION</option>
-                                    <option value="correction">CORRECTION</option>
+                                <select id="requestTypeFilter" class="tui-input">
+                                    <option value="">All Types</option>
+                                    <option value="conversion">Conversion</option>
+                                    <option value="correction">Correction</option>
                                 </select>
                                 <label class="filter-chip">
                                     <input type="checkbox" id="requestLiveOnly">
-                                    LIVE_ONLY
+                                    Live Only
                                 </label>
                             </div>
                         </div>
-                        <div class="table-wrap">
-                            <table id="requestTable">
-                                <thead>
-                                    <tr>
-                                        <th>JOB_ID</th>
-                                        <th>USER</th>
-                                        <th>FILE</th>
-                                        <th>TYPE</th>
-                                        <th>STATUS</th>
-                                        <th>PROGRESS</th>
-                                        <th>UPDATED_AT</th>
-                                        <th>ACTIONS</th>
-                                    </tr>
-                                </thead>
-                                <tbody id="requestBody"></tbody>
-                            </table>
+                    </div>
+
+                    <div class="requests-layout">
+                        <div class="card requests-table-card">
+                            <div class="table-wrap">
+                                <table id="requestTable">
+                                    <thead>
+                                        <tr>
+                                            <th>JOB_ID</th>
+                                            <th>USER</th>
+                                            <th>FILE</th>
+                                            <th>TYPE</th>
+                                            <th>STATUS</th>
+                                            <th>PROGRESS</th>
+                                            <th>UPDATED</th>
+                                            <th>ACTIONS</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody id="requestBody"></tbody>
+                                </table>
+                            </div>
+                        </div>
+                        
+                        <div class="card request-detail-panel hidden" id="requestDetailPanel">
+                            <div class="card-header">
+                                <h2>REQUEST_DETAILS</h2>
+                                <button class="btn btn-ghost btn-sm" id="btnCloseRequestDetail">
+                                    <i class="fa-solid fa-xmark"></i>
+                                </button>
+                            </div>
+                            <div id="requestDetailContent" class="request-detail-content"></div>
                         </div>
                     </div>
                 </section>
 
-                <!-- System Health Page -->
-                <section id="pageSystem" class="admin-page hidden">
-                    <div class="health-strip">
-                        <div class="health-pill">
-                            <span>CPU_LOAD</span>
-                            <strong id="systemCpuValue">0%</strong>
-                        </div>
-                        <div class="health-pill">
-                            <span>RAM_WINDOW</span>
-                            <strong id="systemRamValue">0GB / 0GB</strong>
-                        </div>
-                        <div class="health-pill">
-                            <span>LIVE_WORKERS</span>
-                            <strong id="systemWorkerValue">0</strong>
-                        </div>
-                        <div class="health-pill">
-                            <span>STORAGE_USED</span>
-                            <strong id="systemStorageValue">0GB</strong>
-                        </div>
+                <!-- Memberships Page -->
+                <section id="pageMemberships" class="admin-page hidden">
+                    <div class="membership-tabs">
+                        <button class="membership-tab active" data-tab="pending">
+                            <i class="fa-solid fa-clock"></i>
+                            PENDING_APPROVALS
+                            <span class="tab-badge" id="membershipPendingBadge">0</span>
+                        </button>
+                        <button class="membership-tab" data-tab="active">
+                            <i class="fa-solid fa-check-circle"></i>
+                            ACTIVE_MEMBERS
+                        </button>
+                        <button class="membership-tab" data-tab="expired">
+                            <i class="fa-solid fa-calendar-xmark"></i>
+                            EXPIRED
+                        </button>
+                        <button class="membership-tab" data-tab="plans">
+                            <i class="fa-solid fa-tags"></i>
+                            PLANS
+                        </button>
                     </div>
 
-                    <div class="system-grid">
-                        <div class="card">
-                            <div class="card-header">
-                                <h2>CPU_UTILIZATION</h2>
-                                <p class="section-copy">Live operating load mapped into a compact admin telemetry card.
-                                </p>
-                            </div>
-                            <div class="chart-container" id="cpuChart">
-                                CPU_LOAD: 0% / 0 CORES
-                            </div>
-                        </div>
-                        <div class="card">
-                            <div class="card-header">
-                                <h2>STORAGE_CLEANUP_JOB</h2>
-                                <p class="section-copy">Manual purge keeps retained job history under the configured
-                                    storage window.</p>
-                            </div>
-                            <div class="cleanup-card">
-                                <p>Retention Policy: 30 Days (Default)</p>
-                                <div class="prog-bar-bg cleanup-progress-wrap">
-                                    <div class="prog-bar-fill" id="cleanupProgress" style="width: 0%;"></div>
+                    <div class="membership-tab-content active" id="membershipTabPending">
+                        <div class="membership-approval-wizard">
+                            <div class="card">
+                                <div class="card-header card-header-split">
+                                    <div>
+                                        <h2>APPROVAL_QUEUE</h2>
+                                        <p class="section-copy">Review membership requests one at a time</p>
+                                    </div>
+                                    <div class="pagination-controls">
+                                        <button id="btnPrevMembershipApproval" class="btn btn-ghost btn-sm" disabled><i class="fa-solid fa-chevron-left"></i></button>
+                                        <span id="membershipApprovalPageInfo" class="page-note">&lt; 0/0 &gt;</span>
+                                        <button id="btnNextMembershipApproval" class="btn btn-ghost btn-sm" disabled><i class="fa-solid fa-chevron-right"></i></button>
+                                    </div>
                                 </div>
-                                <div id="cleanupStatusText" class="cleanup-status">0% of current allowance used</div>
-                                <button id="btnRunCleanup" class="btn btn-primary">TRIGGER_MANUAL_PURGE</button>
+                                <div id="membershipApprovalList" class="membership-approval-detail">
+                                    <div class="empty-state">No pending approvals</div>
+                                </div>
                             </div>
                         </div>
                     </div>
 
-                    <div class="system-grid system-grid-secondary">
+                    <div class="membership-tab-content hidden" id="membershipTabActive">
+                        <div class="membership-users-layout">
+                            <div class="card">
+                                <div class="card-header card-header-split">
+                                    <div>
+                                        <h2>ACTIVE_MEMBERS</h2>
+                                        <p class="section-copy">Currently active membership holders</p>
+                                    </div>
+                                    <select id="membershipExpiryFilter" class="tui-input input-compact">
+                                        <option value="">All Members</option>
+                                        <option value="EXPIRING_5">Expiring Soon</option>
+                                        <option value="ACTIVE">Active Only</option>
+                                    </select>
+                                </div>
+                                <div id="membershipUserList" class="membership-users-table">
+                                    <div class="empty-state">No active members</div>
+                                </div>
+                            </div>
+                            <div id="membershipUserCardsMobile" class="admin-mobile-card-list"></div>
+                        </div>
+                    </div>
+
+                    <div class="membership-tab-content hidden" id="membershipTabExpired">
+                        <div class="card">
+                            <div class="card-header">
+                                <h2>EXPIRED_MEMBERS</h2>
+                                <p class="section-copy">Members whose subscription has expired</p>
+                            </div>
+                            <div id="membershipExpiredList" class="membership-users-table">
+                                <div class="empty-state">No expired members</div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="membership-tab-content hidden" id="membershipTabPlans">
+                        <div class="card">
+                            <div class="card-header card-header-split">
+                                <div>
+                                    <h2>MEMBERSHIP_PLANS</h2>
+                                    <p class="section-copy">Configure available membership tiers</p>
+                                </div>
+                                <button id="btnEditMembershipConfig" class="btn btn-primary btn-sm">
+                                    <i class="fa-solid fa-plus"></i> ADD_PLAN
+                                </button>
+                            </div>
+                            <div id="membershipConfigOverview" class="membership-plans-grid"></div>
+                            <div id="membershipPlanGrid" class="membership-plans-list"></div>
+                        </div>
+                    </div>
+                </section>
+
+                <!-- Analytics Page -->
+                <section id="pageAnalytics" class="admin-page hidden">
+                    <div class="analytics-grid">
+                        <div class="card">
+                            <div class="card-header">
+                                <h2>USAGE_OVERVIEW</h2>
+                                <select id="analyticsPeriod" class="tui-input input-compact">
+                                    <option value="7">Last 7 days</option>
+                                    <option value="30">Last 30 days</option>
+                                    <option value="90">Last 90 days</option>
+                                </select>
+                            </div>
+                            <div class="analytics-stats">
+                                <div class="stat-block">
+                                    <span class="stat-label">Total Requests</span>
+                                    <span class="stat-value" id="analyticsTotalRequests">0</span>
+                                </div>
+                                <div class="stat-block">
+                                    <span class="stat-label">Avg/Day</span>
+                                    <span class="stat-value" id="analyticsAvgPerDay">0</span>
+                                </div>
+                                <div class="stat-block">
+                                    <span class="stat-label">Success Rate</span>
+                                    <span class="stat-value success" id="analyticsSuccessRate">0%</span>
+                                </div>
+                                <div class="stat-block">
+                                    <span class="stat-label">Avg Duration</span>
+                                    <span class="stat-value" id="analyticsAvgDuration">0s</span>
+                                </div>
+                            </div>
+                        </div>
+
+                        <div class="card">
+                            <div class="card-header">
+                                <h2>USER_DISTRIBUTION</h2>
+                            </div>
+                            <div class="distribution-chart" id="userDistributionChart">
+                                <div class="chart-placeholder">
+                                    <i class="fa-solid fa-users"></i>
+                                    <span>User activity distribution</span>
+                                </div>
+                            </div>
+                            <div class="distribution-legend" id="userDistributionLegend">
+                                <div class="legend-item">
+                                    <span class="legend-color" style="background: var(--admin-pink)"></span>
+                                    <span>Active (0)</span>
+                                </div>
+                                <div class="legend-item">
+                                    <span class="legend-color" style="background: var(--admin-yellow)"></span>
+                                    <span>Inactive (0)</span>
+                                </div>
+                                <div class="legend-item">
+                                    <span class="legend-color" style="background: var(--admin-green)"></span>
+                                    <span>New (0)</span>
+                                </div>
+                            </div>
+                        </div>
+
+                        <div class="card wide">
+                            <div class="card-header">
+                                <h2>REQUEST_TRENDS</h2>
+                            </div>
+                            <div class="trend-chart" id="requestTrendChart">
+                                <div class="chart-placeholder">
+                                    <i class="fa-solid fa-chart-line"></i>
+                                    <span>Request volume over time</span>
+                                </div>
+                            </div>
+                        </div>
+
+                        <div class="card">
+                            <div class="card-header">
+                                <h2>TOP_USERS</h2>
+                            </div>
+                            <div class="top-users-list" id="topUsersList">
+                                <div class="empty-state small">No data available</div>
+                            </div>
+                        </div>
+                    </div>
+                </section>
+
+                <!-- Activity Log Page -->
+                <section id="pageActivity" class="admin-page hidden">
+                    <div class="page-toolbar">
+                        <div class="toolbar-left">
+                            <h2>ACTIVITY_LOG</h2>
+                            <span class="record-count"><span id="activityCount">0</span> events</span>
+                        </div>
+                        <div class="toolbar-actions">
+                            <div class="search-input">
+                                <i class="fa-solid fa-search"></i>
+                                <input type="text" id="activitySearch" placeholder="Search activities...">
+                            </div>
+                            <select id="activityTypeFilter" class="tui-input">
+                                <option value="">All Types</option>
+                                <option value="user">User Events</option>
+                                <option value="request">Request Events</option>
+                                <option value="system">System Events</option>
+                                <option value="admin">Admin Events</option>
+                            </select>
+                            <select id="activityLevelFilter" class="tui-input">
+                                <option value="">All Levels</option>
+                                <option value="info">Info</option>
+                                <option value="warning">Warning</option>
+                                <option value="error">Error</option>
+                            </select>
+                            <button class="btn btn-ghost" id="btnExportActivity">
+                                <i class="fa-solid fa-download"></i> EXPORT
+                            </button>
+                        </div>
+                    </div>
+
+                    <div class="activity-layout">
+                        <div class="card activity-filters-card">
+                            <div class="activity-filter-group">
+                                <div class="activity-filter-item">
+                                    <label>Event Type</label>
+                                    <select id="activityTypeFilter" class="tui-input">
+                                        <option value="">All Types</option>
+                                        <option value="user">User Events</option>
+                                        <option value="request">Request Events</option>
+                                        <option value="system">System Events</option>
+                                        <option value="admin">Admin Events</option>
+                                    </select>
+                                </div>
+                                <div class="activity-filter-item">
+                                    <label>Level</label>
+                                    <select id="activityLevelFilter" class="tui-input">
+                                        <option value="">All Levels</option>
+                                        <option value="info">Info</option>
+                                        <option value="warning">Warning</option>
+                                        <option value="error">Error</option>
+                                    </select>
+                                </div>
+                                <div class="activity-filter-item">
+                                    <label>Time Range</label>
+                                    <select id="activityTimeFilter" class="tui-input">
+                                        <option value="all">All Time</option>
+                                        <option value="1h">Last Hour</option>
+                                        <option value="24h">Last 24 Hours</option>
+                                        <option value="7d">Last 7 Days</option>
+                                    </select>
+                                </div>
+                            </div>
+                        </div>
+                        
+                        <div class="card activity-list-card">
+                            <div class="activity-stats-bar">
+                                <span class="record-count"><span id="activityCount">0</span> events</span>
+                                <button class="btn btn-ghost btn-sm" id="btnExportActivity">
+                                    <i class="fa-solid fa-download"></i> EXPORT
+                                </button>
+                            </div>
+                            <div class="activity-timeline" id="activityTimeline">
+                                <div class="empty-state">No activity recorded</div>
+                            </div>
+                        </div>
+                        
+                        <div class="card activity-detail-panel hidden" id="activityDetailPanel">
+                            <div class="card-header">
+                                <h2>EVENT_DETAILS</h2>
+                                <button class="btn btn-ghost btn-sm" id="btnCloseActivityDetail">
+                                    <i class="fa-solid fa-xmark"></i>
+                                </button>
+                            </div>
+                            <div id="activityDetailContent" class="activity-detail-content"></div>
+                        </div>
+                    </div>
+                </section>
+
+                <!-- System Page -->
+                <section id="pageSystem" class="admin-page hidden">
+                    <div class="system-overview">
+                        <div class="health-card">
+                            <div class="health-header">
+                                <span class="health-title">SYSTEM_HEALTH</span>
+                                <span class="health-status" id="systemHealthStatus">HEALTHY</span>
+                            </div>
+                            <div class="health-metrics">
+                                <div class="health-metric">
+                                    <span class="metric-name">CPU</span>
+                                    <div class="health-bar">
+                                        <div class="health-fill" id="systemCpuFill" style="width: 0%"></div>
+                                    </div>
+                                    <span class="metric-value" id="systemCpuValue">0%</span>
+                                </div>
+                                <div class="health-metric">
+                                    <span class="metric-name">RAM</span>
+                                    <div class="health-bar">
+                                        <div class="health-fill" id="systemRamFill" style="width: 0%"></div>
+                                    </div>
+                                    <span class="metric-value" id="systemRamValue">0/0 GB</span>
+                                </div>
+                                <div class="health-metric">
+                                    <span class="metric-name">DISK</span>
+                                    <div class="health-bar">
+                                        <div class="health-fill" id="systemDiskFill" style="width: 0%"></div>
+                                    </div>
+                                    <span class="metric-value" id="systemDiskValue">0 GB</span>
+                                </div>
+                            </div>
+                        </div>
+
+                        <div class="system-actions-card">
+                            <div class="card-header">
+                                <h2>SYSTEM_OPERATIONS</h2>
+                            </div>
+                            <div class="system-ops-grid">
+                                <button class="system-op" id="btnRunCleanup">
+                                    <i class="fa-solid fa-broom"></i>
+                                    <span>Cleanup</span>
+                                </button>
+                                <button class="system-op" id="btnRestartWorkers">
+                                    <i class="fa-solid fa-rotate-right"></i>
+                                    <span>Restart Workers</span>
+                                </button>
+                                <button class="system-op" id="btnClearLogs">
+                                    <i class="fa-solid fa-trash"></i>
+                                    <span>Clear Logs</span>
+                                </button>
+                                <button class="system-op" id="btnBootstrapModules">
+                                    <i class="fa-solid fa-box"></i>
+                                    <span>Bootstrap Modules</span>
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="system-details-grid">
                         <div class="card">
                             <div class="card-header">
                                 <h2>REQUEST_STATUS_MAP</h2>
-                                <p class="section-copy">Fast breakdown of live, completed, failed, and flagged workload
-                                    states.</p>
                             </div>
-                            <div id="systemRequestStatusMap" class="policy-list">
-                                <div class="policy-row"><span>ACTIVE_PIPELINE</span><strong>0</strong></div>
+                            <div id="systemRequestStatusMap" class="status-map">
+                                <div class="empty-state">No active requests</div>
                             </div>
                         </div>
+
                         <div class="card">
                             <div class="card-header">
-                                <h2>OPS_SNAPSHOT</h2>
-                                <p class="section-copy">Visibility into admin refresh cadence, account flags, and
-                                    platform distribution.</p>
+                                <h2>OPERATIONS_SUMMARY</h2>
                             </div>
-                            <div class="policy-list">
-                                <div class="policy-row">
-                                    <span>LAST_REFRESH</span>
+                            <div class="ops-summary">
+                                <div class="summary-row">
+                                    <span>Last Refresh</span>
                                     <strong id="systemRefreshValue">NEVER</strong>
                                 </div>
-                                <div class="policy-row">
-                                    <span>SUSPENDED_USERS</span>
+                                <div class="summary-row">
+                                    <span>Suspended Users</span>
                                     <strong id="systemSuspendedValue">0</strong>
                                 </div>
-                                <div class="policy-row">
-                                    <span>ADMIN_ACCOUNTS</span>
+                                <div class="summary-row">
+                                    <span>Admin Accounts</span>
                                     <strong id="systemAdminUsersValue">0</strong>
                                 </div>
-                                <div class="policy-row">
-                                    <span>SUBSCRIPTION_MIX</span>
-                                    <strong id="systemSubscriptionMixValue">FREE:0 / PRO:0 / ENT:0</strong>
+                                <div class="summary-row">
+                                    <span>Subscription Mix</span>
+                                    <strong id="systemSubscriptionMixValue">-</strong>
                                 </div>
                             </div>
                         </div>
                     </div>
                 </section>
 
-                <!-- Settings Page -->
-                <section id="pageSettings" class="admin-page hidden">
-                    <div class="settings-grid">
+                <!-- Configs Page -->
+                <section id="pageConfigs" class="admin-page hidden">
+                    <div class="configs-grid">
+                        <div class="card config-card">
+                            <div class="card-header card-header-split">
+                                <div>
+                                    <h2>GATEWAY_CONFIG</h2>
+                                    <p class="section-copy">Membership system configuration</p>
+                                </div>
+                                <button id="btnEditMembershipConfig" class="btn btn-ghost btn-sm">EDIT</button>
+                            </div>
+                            <div id="membershipConfigOverview" class="config-overview"></div>
+                            <div id="membershipPlanGrid" class="membership-plan-grid"></div>
+                        </div>
+
+                        <div class="card config-card">
+                            <div class="card-header card-header-split">
+                                <div>
+                                    <h2>SERVER_CONFIG</h2>
+                                    <p class="section-copy">Server-side configuration</p>
+                                </div>
+                                <button id="btnEditServerConfig" class="btn btn-ghost btn-sm">EDIT</button>
+                            </div>
+                            <div id="serverConfigOverview" class="config-overview">
+                                <div class="config-item">
+                                    <span class="config-label">PORT</span>
+                                    <span class="config-value">3000</span>
+                                </div>
+                                <div class="config-item">
+                                    <span class="config-label">ENV</span>
+                                    <span class="config-value">DEVELOPMENT</span>
+                                </div>
+                                <div class="config-item">
+                                    <span class="config-label">LOG_LEVEL</span>
+                                    <span class="config-value">INFO</span>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </section>
+
+                <!-- Policies Page -->
+                <section id="pagePolicies" class="admin-page hidden">
+                    <div class="policies-grid">
                         <div class="card policy-card">
                             <div class="card-header">
                                 <h2>ACCESS_POLICY</h2>
-                                <p class="section-copy">Current access posture for the admin workspace and the protected
-                                    user application.</p>
                             </div>
                             <div class="policy-list">
                                 <div class="policy-row">
                                     <span>ROLE_GATE</span>
-                                    <strong id="policyRoleGateValue">ADMIN_ROLE_OR_PRIMARY_EMAIL</strong>
+                                    <strong id="policyRoleGateValue">ADMIN_OR_EMAIL</strong>
                                 </div>
                                 <div class="policy-row">
-                                    <span>SUSPENSION_ENFORCEMENT</span>
-                                    <strong id="policySuspensionValue">ACTIVE_ON_API</strong>
+                                    <span>SUSPENSION</span>
+                                    <strong id="policySuspensionValue">ACTIVE</strong>
                                 </div>
                                 <div class="policy-row">
                                     <span>VERIFY_ENDPOINT</span>
-                                    <strong>/api/admin/verify</strong>
+                                    <code>/api/admin/verify</code>
                                 </div>
                                 <div class="policy-row">
-                                    <span>ADMIN_ACCOUNTS</span>
+                                    <span>ADMINS</span>
                                     <strong id="policyAdminUsersValue">0</strong>
                                 </div>
                                 <div class="policy-row">
-                                    <span>SUSPENDED_USERS</span>
+                                    <span>SUSPENDED</span>
                                     <strong id="policySuspendedUsersValue">0</strong>
                                 </div>
                             </div>
@@ -481,52 +883,48 @@
 
                         <div class="card policy-card">
                             <div class="card-header">
-                                <h2>QUOTA_PROFILE</h2>
-                                <p class="section-copy">Default limits, active quota overrides, and subscription spread
-                                    now surface from the real admin data model.</p>
+                                <h2>QUOTA_POLICY</h2>
                             </div>
                             <div class="policy-list">
                                 <div class="policy-row">
-                                    <span>DEFAULT_STORAGE_LIMIT</span>
-                                    <strong id="policyQuotaDefaultValue">10.0GB</strong>
+                                    <span>DEFAULT_STORAGE</span>
+                                    <strong id="policyQuotaDefaultValue">10.0 GB</strong>
                                 </div>
                                 <div class="policy-row">
-                                    <span>USERS_WITH_OVERRIDES</span>
+                                    <span>QUOTA_OVERRIDES</span>
                                     <strong id="policyQuotaOverridesValue">0</strong>
                                 </div>
                                 <div class="policy-row">
-                                    <span>THREAD_BASELINE</span>
+                                    <span>THREAD_COUNT</span>
                                     <strong id="policyThreadBaselineValue">4</strong>
                                 </div>
                                 <div class="policy-row">
                                     <span>SUBSCRIPTION_MIX</span>
-                                    <strong id="policySubscriptionMixValue">FREE:0 / PRO:0 / ENT:0</strong>
+                                    <strong id="policySubscriptionMixValue">-</strong>
                                 </div>
                             </div>
                         </div>
 
                         <div class="card policy-card">
                             <div class="card-header">
-                                <h2>ADMIN_TOOLSET</h2>
-                                <p class="section-copy">What the admin console can do right now across request
-                                    operations, cleanup, and theming.</p>
+                                <h2>TOOLSET</h2>
                             </div>
                             <div class="policy-list">
                                 <div class="policy-row">
                                     <span>AUTO_REFRESH</span>
-                                    <strong id="policyRefreshValue">EVERY_5_SECONDS</strong>
+                                    <strong id="policyRefreshValue">5 SEC</strong>
                                 </div>
                                 <div class="policy-row">
                                     <span>REQUEST_ACTIONS</span>
-                                    <strong id="policyRequestActionsValue">VIEW / CANCEL / RESTART / DELETE</strong>
+                                    <strong>VIEW/CANCEL/RESTART/DELETE</strong>
                                 </div>
                                 <div class="policy-row">
-                                    <span>CLEANUP_ACTION</span>
-                                    <strong id="policyCleanupValue">MANUAL_PURGE_AVAILABLE</strong>
+                                    <span>CLEANUP</span>
+                                    <strong>MANUAL_PURGE</strong>
                                 </div>
                                 <div class="policy-row">
-                                    <span>ACTIVE_THEME</span>
-                                    <strong id="themeProfileValue">DARK_MODE</strong>
+                                    <span>THEME</span>
+                                    <strong id="themeProfileValue">DARK</strong>
                                 </div>
                             </div>
                         </div>
@@ -536,28 +934,27 @@
         </main>
     </div>
 
-    <!-- Auth Guard / Login -->
+    <!-- Auth Overlay -->
     <div id="adminAuthOverlay" class="admin-overlay">
         <div class="admin-auth-card card">
             <div class="card-header">
-                <h1>ADMIN_ACCESS_REQUIRED</h1>
+                <h1>ADMIN_ACCESS</h1>
             </div>
-            <p>Please authenticate with Super Admin credentials to proceed.</p>
-            <div id="adminAuthUI">
-                <!-- Firebase UI or custom auth will be injected here -->
-            </div>
+            <p>Authenticate with Super Admin credentials</p>
+            <div id="adminAuthUI"></div>
             <button id="btnAdminBack" class="btn btn-ghost auth-back-btn">BACK_TO_APP</button>
         </div>
     </div>
 
+    <!-- Dialog Layer -->
     <div id="adminDialogLayer" class="admin-dialog-layer hidden">
-        <div class="admin-dialog card" role="dialog" aria-modal="true" aria-labelledby="adminDialogTitle">
+        <div class="admin-dialog card" role="dialog" aria-modal="true">
             <div class="admin-dialog-header">
                 <div>
-                    <div id="adminDialogEyebrow" class="dialog-eyebrow">ADMIN_PANEL</div>
+                    <div id="adminDialogEyebrow" class="dialog-eyebrow">ADMIN</div>
                     <h2 id="adminDialogTitle">DETAILS</h2>
                 </div>
-                <button id="btnCloseAdminDialog" class="btn-icon" type="button" aria-label="Close dialog">
+                <button id="btnCloseAdminDialog" class="btn-icon" aria-label="Close">
                     <i class="fa-solid fa-xmark"></i>
                 </button>
             </div>
@@ -565,10 +962,11 @@
         </div>
     </div>
 
+    <!-- Toast Container -->
     <div id="toastWrap" class="toast-wrap"></div>
 
     <script src="../js/firebase-config.js?v=20260504-03"></script>
-    <script type="module" src="js/admin.js?v=20260505-10"></script>
+    <script type="module" src="js/admin.js?v=20260510-13"></script>
 </body>
 
 </html>

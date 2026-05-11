@@ -93,23 +93,88 @@ const btnEditMembershipConfig = document.getElementById("btnEditMembershipConfig
 
 adminAuthUI.innerHTML = `
   <div style="text-align: left; margin-top: 20px;">
-    <div style="margin-bottom: 12px;">
-      <label style="font-size:0.6rem; font-weight:800; color:var(--fg-dark); letter-spacing:1px; display:block; margin-bottom:4px;">ADMIN_EMAIL</label>
-      <input type="email" id="adminEmailInput" class="tui-input" placeholder="Enter admin email..." style="width:100%; box-sizing:border-box; padding:10px;">
+    <div id="firebaseLoginSection">
+      <div style="margin-bottom: 12px;">
+        <label style="font-size:0.6rem; font-weight:800; color:var(--fg-dark); letter-spacing:1px; display:block; margin-bottom:4px;">ADMIN_EMAIL</label>
+        <input type="email" id="adminEmailInput" class="tui-input" placeholder="Enter admin email..." style="width:100%; box-sizing:border-box; padding:10px;">
+      </div>
+      <div style="margin-bottom: 20px;">
+        <label style="font-size:0.6rem; font-weight:800; color:var(--fg-dark); letter-spacing:1px; display:block; margin-bottom:4px;">ADMIN_PASSWORD</label>
+        <input type="password" id="adminPassInput" class="tui-input" placeholder="••••••••" style="width:100%; box-sizing:border-box; padding:10px;">
+      </div>
+      <button id="btnAdminLogin" class="btn btn-primary" style="width:100%;">
+        <i class="fa-solid fa-key"></i> AUTHENTICATE_SYSTEM
+      </button>
     </div>
-    <div style="margin-bottom: 20px;">
-      <label style="font-size:0.6rem; font-weight:800; color:var(--fg-dark); letter-spacing:1px; display:block; margin-bottom:4px;">ADMIN_PASSWORD</label>
-      <input type="password" id="adminPassInput" class="tui-input" placeholder="••••••••" style="width:100%; box-sizing:border-box; padding:10px;">
+    <div style="margin-top: 16px; padding-top: 16px; border-top: 1px solid var(--border);">
+      <div style="display:flex; align-items:center; gap:8px; margin-bottom:12px;">
+        <span style="font-size:0.6rem; font-weight:800; color:var(--fg-dark); letter-spacing:1px;">OFFLINE_MODE</span>
+        <button id="btnToggleOfflineLogin" class="btn btn-ghost" style="font-size:0.65rem; padding:4px 10px;">SHOW</button>
+      </div>
+      <div id="offlineLoginSection" style="display:none;">
+        <label style="font-size:0.6rem; font-weight:800; color:var(--fg-dark); letter-spacing:1px; display:block; margin-bottom:4px;">ADMIN_UID</label>
+        <input type="text" id="adminUidInput" class="tui-input" placeholder="e.g. imdaa-admin" style="width:100%; box-sizing:border-box; padding:10px; margin-bottom:12px;">
+        <div style="font-size:0.55rem; color:var(--fg-dark); margin-bottom:12px; line-height:1.5;">
+          For offline/dev mode only. Set the same UID as your <code>ADMIN_UID</code> env var on the server.<br>
+          Example: <code>ADMIN_UID=imdaa-admin</code> when starting the server.
+        </div>
+        <button id="btnOfflineLogin" class="btn btn-primary" style="width:100%;">
+          <i class="fa-solid fa-server"></i> OFFLINE_LOGIN
+        </button>
+      </div>
     </div>
-    <button id="btnAdminLogin" class="btn btn-primary" style="width:100%;">
-      <i class="fa-solid fa-key"></i> AUTHENTICATE_SYSTEM
-    </button>
   </div>
 `;
 
 const btnAdminLogin = document.getElementById("btnAdminLogin");
 const adminEmailInput = document.getElementById("adminEmailInput");
 const adminPassInput = document.getElementById("adminPassInput");
+const btnToggleOfflineLogin = document.getElementById("btnToggleOfflineLogin");
+const offlineLoginSection = document.getElementById("offlineLoginSection");
+const adminUidInput = document.getElementById("adminUidInput");
+const btnOfflineLogin = document.getElementById("btnOfflineLogin");
+
+// Offline admin auth state
+let offlineAdminUid = localStorage.getItem("imdaa_admin_uid") || "";
+
+// Toggle offline login section
+btnToggleOfflineLogin?.addEventListener("click", () => {
+  const isHidden = offlineLoginSection?.style.display === "none";
+  if (offlineLoginSection) offlineLoginSection.style.display = isHidden ? "" : "none";
+  if (btnToggleOfflineLogin) btnToggleOfflineLogin.textContent = isHidden ? "HIDE" : "SHOW";
+});
+
+// Offline login handler
+btnOfflineLogin?.addEventListener("click", async () => {
+  const uid = adminUidInput?.value?.trim();
+  if (!uid) { window.toast("Admin UID is required.", "error"); return; }
+  try {
+    btnOfflineLogin.disabled = true;
+    btnOfflineLogin.textContent = "VERIFYING...";
+    const res = await fetch(`${CONFIG.API_BASE}/api/admin/verify`, {
+      headers: { "x-uid": uid, "x-device": "admin-console" }
+    });
+    if (!res.ok) {
+      const err = await res.json().catch(() => ({}));
+      throw new Error(err.error || `Verification failed (${res.status}).`);
+    }
+    offlineAdminUid = uid;
+    localStorage.setItem("imdaa_admin_uid", uid);
+    currentAdmin = { uid, email: `${uid}@offline`, displayName: "OFFLINE_ADMIN", authType: "offline" };
+    showAdminPanel();
+    await Promise.all([loadOverviewData(), ensureUsersLoaded(true)]);
+    startRefreshLoop();
+    window.toast("Offline admin login successful!", "success");
+  } catch (err) {
+    window.toast(`Offline Login Failed: ${err.message}`, "error");
+  } finally {
+    btnOfflineLogin.disabled = false;
+    btnOfflineLogin.innerHTML = '<i class="fa-solid fa-server"></i> OFFLINE_LOGIN';
+  }
+});
+
+// Auto-fill saved offline UID
+if (offlineAdminUid && adminUidInput) adminUidInput.value = offlineAdminUid;
 
 let currentAdmin = null;
 let currentStats = null;
@@ -428,6 +493,31 @@ function askConfirm({
 }
 
 async function fetchAdminJSON(path, options = {}) {
+  // Offline mode: use x-uid header
+  if (offlineAdminUid && !auth.currentUser) {
+    const headers = {
+      ...(options.headers || {}),
+      "x-uid": offlineAdminUid,
+      "x-device": "admin-console",
+    };
+    let body = options.body;
+    if (body && !(body instanceof FormData) && typeof body !== "string") {
+      body = JSON.stringify(body);
+      headers["Content-Type"] = "application/json";
+    }
+    const res = await fetch(`${CONFIG.API_BASE}${path}`, {
+      ...options,
+      headers,
+      body,
+    });
+    if (!res.ok) {
+      let message = `Request failed with status ${res.status}.`;
+      try { const errData = await res.json(); if (errData?.error) message = errData.error; } catch (_err) {}
+      throw new Error(message);
+    }
+    return res.json();
+  }
+
   const user = auth.currentUser;
   if (!user) {
     throw new Error("Unauthorized.");
@@ -468,18 +558,29 @@ async function fetchAdminJSON(path, options = {}) {
 }
 
 function getActivePageId() {
-  return document.querySelector(".admin-page:not(.hidden)")?.id || "pageOverview";
+  return document.querySelector(".admin-page:not(.hidden)")?.id || "pageDashboard";
 }
 
 function updateOverviewStats(stats) {
-  document.getElementById("statActiveUsers").textContent = formatNumber(stats.activeUsers ?? 0);
-  document.getElementById("statTotalUsers").textContent = formatNumber(stats.totalUsers ?? 0);
-  document.getElementById("statQueuedRequests").textContent = formatNumber(stats.queuedJobs ?? 0);
-  document.getElementById("statProcessingRequests").textContent = formatNumber(stats.processingJobs ?? 0);
-  document.getElementById("statServerLoad").textContent = stats.serverLoad ?? "0.0%";
-  document.getElementById("statCpuCount").textContent = formatNumber(stats.cpuCount ?? 0);
-  document.getElementById("statRamUsage").textContent = stats.ramUsage ?? "0GB";
-  document.getElementById("statRamTotal").textContent = stats.ramTotal ?? "0GB";
+  const safeSetText = (id, val) => {
+    const el = document.getElementById(id);
+    if (el) el.textContent = val;
+  };
+  
+  safeSetText("statActiveUsers", formatNumber(stats.activeUsers ?? 0));
+  safeSetText("statTotalUsers", formatNumber(stats.totalUsers ?? 0));
+  safeSetText("statQueuedRequests", formatNumber(stats.queuedJobs ?? 0));
+  safeSetText("statProcessingRequests", formatNumber(stats.processingJobs ?? 0));
+  safeSetText("statServerLoad", stats.serverLoad ?? "0.0%");
+  safeSetText("statCpuCount", formatNumber(stats.cpuCount ?? 0));
+  safeSetText("statRamUsage", stats.ramUsage ?? "0GB");
+  safeSetText("statRamTotal", stats.ramTotal ?? "0GB");
+  safeSetText("statRequestTotal", formatNumber(allRequests.length));
+  safeSetText("statRequestLive", formatNumber(allRequests.filter(r => r._isLive).length));
+  safeSetText("statRequestActive", formatNumber(allRequests.filter(r => ACTIVE_REQUEST_STATUSES.has(normalizeStatus(r.status))).length));
+  safeSetText("statRequestFailed", formatNumber(allRequests.filter(r => FAILED_REQUEST_STATUSES.has(normalizeStatus(r.status))).length));
+  safeSetText("statCompleted24h", formatNumber(stats.completedRequests ?? 0));
+  safeSetText("statFailed24h", formatNumber(stats.failedRequests ?? 0));
 }
 
 function buildProgressMarkup(request) {
@@ -556,7 +657,7 @@ function renderAttentionQueue() {
     <div class="approval-item">
       <div>
         <div class="approval-title">MEMBERSHIP / ${escapeHtml(request.requestedPlanId || "PLAN")} / ${escapeHtml(request.fullName || request.email || request.uid || "User")}</div>
-        <div class="approval-meta">${escapeHtml(request.authCode || "NO_CODE")} / ${escapeHtml(request.phone || "NO_PHONE")} / ${escapeHtml(formatRequestDate(request.updatedAt || request.createdAt))}</div>
+        <div class="approval-meta">${escapeHtml(request.phone || "NO_PHONE")} / ${escapeHtml(formatRequestDate(request.updatedAt || request.createdAt))}</div>
       </div>
       <span class="badge ${getMembershipStateBadgeClass(request.status)}">${escapeHtml(String(request.status || "PENDING").toUpperCase())}</span>
     </div>
@@ -576,10 +677,243 @@ function renderAttentionQueue() {
 }
 
 function renderRequestSummary() {
-  document.getElementById("statRequestTotal").textContent = formatNumber(allRequests.length);
-  document.getElementById("statRequestLive").textContent = formatNumber(allRequests.filter(request => Boolean(request._isLive)).length);
-  document.getElementById("statRequestActive").textContent = formatNumber(allRequests.filter(request => ACTIVE_REQUEST_STATUSES.has(normalizeStatus(request.status))).length);
-  document.getElementById("statRequestFailed").textContent = formatNumber(allRequests.filter(request => FAILED_REQUEST_STATUSES.has(normalizeStatus(request.status))).length);
+  const safeSetText = (id, val) => {
+    const el = document.getElementById(id);
+    if (el) el.textContent = val;
+  };
+  
+  safeSetText("statRequestTotal", formatNumber(allRequests.length));
+  safeSetText("statRequestLive", formatNumber(allRequests.filter(request => Boolean(request._isLive)).length));
+  safeSetText("statRequestActive", formatNumber(allRequests.filter(request => ACTIVE_REQUEST_STATUSES.has(normalizeStatus(request.status))).length));
+  safeSetText("statRequestFailed", formatNumber(allRequests.filter(request => FAILED_REQUEST_STATUSES.has(normalizeStatus(request.status))).length));
+  safeSetText("requestCount", formatNumber(allRequests.length));
+}
+
+function renderDashboard() {
+  if (!currentStats) return;
+  
+  const safeSetText = (id, val) => { const el = document.getElementById(id); if (el) el.textContent = val; };
+  const safeSetStyle = (id, prop, val) => { const el = document.getElementById(id); if (el) el.style[prop] = val; };
+  
+  const activeUsers = currentStats.activeUsers || 0;
+  const totalUsers = currentStats.totalUsers || 0;
+  const queued = currentStats.queuedJobs || 0;
+  const processing = currentStats.processingJobs || 0;
+  const completed = currentStats.completedRequests || 0;
+  const failed = currentStats.failedRequests || 0;
+  
+  safeSetText("statActiveUsers", formatNumber(activeUsers));
+  safeSetText("statTotalUsers", formatNumber(totalUsers));
+  safeSetText("statQueuedRequests", formatNumber(queued));
+  safeSetText("statProcessingRequests", formatNumber(processing));
+  safeSetText("statCompleted24h", formatNumber(completed));
+  safeSetText("statFailed24h", formatNumber(failed));
+  safeSetText("statActiveUsersTrend", "+0%");
+  safeSetText("statCompletedTrend", "+0%");
+  safeSetText("statFailedTrend", "-0%");
+  
+  safeSetText("footerActiveUsers", activeUsers);
+  safeSetText("footerActiveJobs", processing);
+  
+  const pendingApprovals = currentStats.pendingApprovals || 0;
+  safeSetText("footerPendingApprovals", pendingApprovals);
+  safeSetText("alertCount", pendingApprovals);
+  
+  const cpu = currentStats.cpuUsage || 0;
+  safeSetText("opsCpuValue", `${cpu.toFixed(1)}%`);
+  safeSetStyle("opsCpuBar", "width", `${Math.min(cpu, 100)}%`);
+  
+  const ramUsed = currentStats.ramUsedBytes || 0;
+  const ramTotal = currentStats.ramTotalBytes || 1;
+  const ramPercent = (ramUsed / ramTotal) * 100;
+  safeSetText("opsRamValue", `${formatBytes(ramUsed)} / ${formatBytes(ramTotal)}`);
+  safeSetStyle("opsRamBar", "width", `${Math.min(ramPercent, 100)}%`);
+  
+  const storage = currentStats.storageUsedBytes || 0;
+  safeSetText("opsStorageValue", formatBytes(storage));
+  safeSetStyle("opsStorageBar", "width", "0%");
+  
+  const workers = currentStats.activeWorkers || 0;
+  safeSetText("opsWorkersValue", workers);
+  safeSetStyle("opsWorkersBar", "width", "0%");
+  
+  renderAlertsList(pendingApprovals);
+  renderQueue();
+}
+
+function renderAlertsList(count) {
+  const list = document.getElementById("alertsList");
+  if (!list) return;
+  
+  if (count === 0) {
+    list.innerHTML = '<div class="empty-state small">No actions needed</div>';
+    return;
+  }
+  
+  let html = "";
+  if (count > 0) {
+    html += `
+      <div class="alert-item">
+        <div class="alert-icon"><i class="fa-solid fa-clock"></i></div>
+        <div class="alert-content">
+          <div class="alert-title">${count} Pending Membership Approval${count > 1 ? "s" : ""}</div>
+          <div class="alert-meta">Review and process requests</div>
+        </div>
+      </div>
+    `;
+  }
+  
+  const failedCount = currentStats?.failedRequests || 0;
+  if (failedCount > 0) {
+    html += `
+      <div class="alert-item critical">
+        <div class="alert-icon"><i class="fa-solid fa-circle-exclamation"></i></div>
+        <div class="alert-content">
+          <div class="alert-title">${failedCount} Failed Request${failedCount > 1 ? "s" : ""}</div>
+          <div class="alert-meta">Investigate and retry failed jobs</div>
+        </div>
+      </div>
+    `;
+  }
+  
+  const suspended = currentStats?.suspendedUsers || 0;
+  if (suspended > 0) {
+    html += `
+      <div class="alert-item info">
+        <div class="alert-icon"><i class="fa-solid fa-user-slash"></i></div>
+        <div class="alert-content">
+          <div class="alert-title">${suspended} Suspended User${suspended > 1 ? "s" : ""}</div>
+          <div class="alert-meta">Review suspended accounts</div>
+        </div>
+      </div>
+    `;
+  }
+  
+  list.innerHTML = html;
+}
+
+function renderAnalytics() {
+  document.getElementById("analyticsTotalRequests").textContent = formatNumber(allRequests.length);
+  document.getElementById("analyticsAvgPerDay").textContent = "0";
+  
+  const successCount = allRequests.filter(r => normalizeStatus(r.status) === "done").length;
+  const total = allRequests.length || 1;
+  const rate = ((successCount / total) * 100).toFixed(1);
+  document.getElementById("analyticsSuccessRate").textContent = `${rate}%`;
+  document.getElementById("analyticsAvgDuration").textContent = "0s";
+  
+  renderUserDistribution();
+  renderTopUsers();
+}
+
+function renderUserDistribution() {
+  const active = allUsers.filter(u => u.lastActiveAt).length;
+  const inactive = allUsers.length - active;
+  const newUsers = allUsers.filter(u => {
+    const joined = new Date(u.createdAt);
+    const now = new Date();
+    return (now - joined) < 7 * 24 * 60 * 60 * 1000;
+  }).length;
+  
+  const legend = document.getElementById("userDistributionLegend");
+  if (legend) {
+    legend.innerHTML = `
+      <div class="legend-item">
+        <span class="legend-color" style="background: var(--admin-pink)"></span>
+        <span>Active (${active})</span>
+      </div>
+      <div class="legend-item">
+        <span class="legend-color" style="background: var(--admin-yellow)"></span>
+        <span>Inactive (${inactive})</span>
+      </div>
+      <div class="legend-item">
+        <span class="legend-color" style="background: var(--admin-green)"></span>
+        <span>New (${newUsers})</span>
+      </div>
+    `;
+  }
+}
+
+function renderTopUsers() {
+  const list = document.getElementById("topUsersList");
+  if (!list) return;
+  
+  const userRequests = {};
+  allRequests.forEach(r => {
+    if (r.uid) {
+      userRequests[r.uid] = (userRequests[r.uid] || 0) + 1;
+    }
+  });
+  
+  const sorted = Object.entries(userRequests)
+    .sort((a, b) => b[1] - a[1])
+    .slice(0, 5);
+  
+  if (sorted.length === 0) {
+    list.innerHTML = '<div class="empty-state small">No data available</div>';
+    return;
+  }
+  
+  let html = "";
+  sorted.forEach(([uid, count], i) => {
+    const user = allUsers.find(u => u.uid === uid);
+    const name = user?.profile?.fullName || user?.email || uid.slice(0, 8);
+    const email = user?.email || "";
+    
+    html += `
+      <div class="top-user-item">
+        <div class="top-user-rank">${i + 1}</div>
+        <div class="top-user-info">
+          <div class="top-user-name">${escapeHtml(name)}</div>
+          <div class="top-user-email">${escapeHtml(email)}</div>
+        </div>
+        <div class="top-user-stats">
+          <div class="top-user-count">${count}</div>
+          <div class="top-user-label">requests</div>
+        </div>
+      </div>
+    `;
+  });
+  
+  list.innerHTML = html;
+}
+
+function renderActivityLog() {
+  const timeline = document.getElementById("activityTimeline");
+  if (!timeline) return;
+  
+  const activities = [];
+  
+  allRequests.slice(0, 50).forEach(r => {
+    activities.push({
+      type: "request",
+      icon: "fa-folder-open",
+      title: `Request ${r.status}: ${escapeHtml(r.filename || "Unknown")}`,
+      meta: `Job ID: ${r.id?.slice(0, 8)}...`,
+      time: r.updatedAt || r.createdAt
+    });
+  });
+  
+  if (activities.length === 0) {
+    timeline.innerHTML = '<div class="empty-state">No activity recorded</div>';
+    return;
+  }
+  
+  let html = "";
+  activities.slice(0, 30).forEach(a => {
+    html += `
+      <div class="activity-item">
+        <div class="activity-icon ${a.type}"><i class="fa-solid ${a.icon}"></i></div>
+        <div class="activity-content">
+          <div class="activity-title">${a.title}</div>
+          <div class="activity-meta">${a.meta}</div>
+        </div>
+        <div class="activity-time">${formatRelativeTime(a.time)}</div>
+      </div>
+    `;
+  });
+  
+  timeline.innerHTML = html;
 }
 
 function getFilteredRequests() {
@@ -977,15 +1311,12 @@ function buildMembershipUserMobileCard(user) {
 function renderMembershipConfigurations() {
   const plans = Array.isArray(membershipOverview?.plans) ? membershipOverview.plans : [];
   const config = membershipOverview?.config || {};
-  const whatsappNumber = String(config.adminWhatsappNumber || "").trim();
-  const hasAutomation = Boolean(config.whatsappAccessToken && config.whatsappPhoneNumberId);
 
   if (membershipConfigOverview) {
     membershipConfigOverview.innerHTML = `
       <div class="membership-meta-grid membership-config-grid">
         <div class="membership-meta-card">
           <span>GATEWAY_ROUTE</span>
-          <strong>${escapeHtml(hasAutomation ? "AUTOMATED_WHATSAPP" : whatsappNumber ? `+${whatsappNumber}` : "NOT_SET")}</strong>
         </div>
         <div class="membership-meta-card">
           <span>DEFAULT_TERM</span>
@@ -1043,8 +1374,7 @@ function renderMembershipAdmin() {
   const summary = membershipOverview?.summary || {};
   const activeUsers = Array.isArray(membershipOverview?.activeUsers) ? membershipOverview.activeUsers : [];
   const expiredUsers = Array.isArray(membershipOverview?.expiredUsers) ? membershipOverview.expiredUsers : [];
-  const whatsappNumber = String(membershipOverview?.config?.adminWhatsappNumber || "").trim();
-  const hasAutomation = Boolean(membershipOverview?.config?.whatsappAccessToken && membershipOverview?.config?.whatsappPhoneNumberId);
+  const hasAutomation = false;
 
   const setText = (id, value) => {
     const el = document.getElementById(id);
@@ -1054,11 +1384,12 @@ function renderMembershipAdmin() {
   setText("statMembershipPending", formatNumber(summary.pending ?? 0));
   setText("statMembershipActive", formatNumber(summary.active ?? activeUsers.length));
   setText("statMembershipExpired", formatNumber(summary.expired ?? expiredUsers.length));
+  const totalMembers = (summary.active ?? activeUsers.length) + (summary.expired ?? expiredUsers.length);
+  setText("statMembershipTotal", formatNumber(totalMembers));
   
   let waStatus = "NOT_SET";
   if (hasAutomation) waStatus = "AUTOMATED";
-  else if (whatsappNumber) waStatus = `+${whatsappNumber}`;
-  setText("statMembershipWhatsapp", waStatus);
+  
 
   const pendingRequests = requests
     .filter(request => String(request.status || "").toUpperCase() === "PENDING")
@@ -1093,7 +1424,7 @@ function renderMembershipAdmin() {
             <span class="badge ${getMembershipStateBadgeClass(activeApproval.status)}">${escapeHtml(String(activeApproval.status || "PENDING").toUpperCase())}</span>
           </div>
           <div class="membership-request-copy">
-            ${escapeHtml(activeApproval.authCode || "NO_CODE")} / ${escapeHtml(activeApproval.phone || "NO_PHONE")} / ${escapeHtml(activeApproval.priceLabel || "PRICE_PENDING")}
+            ${escapeHtml(activeApproval.phone || "NO_PHONE")} / ${escapeHtml(activeApproval.priceLabel || "PRICE_PENDING")}
           </div>
           <div class="membership-meta-grid">
             <div class="membership-meta-card">
@@ -1117,9 +1448,6 @@ function renderMembershipAdmin() {
           <div class="membership-inline-actions">
             <button class="btn btn-primary" type="button" data-membership-action="approve-request" data-request-id="${escapeHtml(activeApproval.id)}">APPROVE</button>
             <button class="btn btn-danger-soft" type="button" data-membership-action="decline-request" data-request-id="${escapeHtml(activeApproval.id)}">DECLINE</button>
-            ${activeApproval.whatsappUrl
-              ? `<a class="btn btn-ghost" href="${escapeHtml(activeApproval.whatsappUrl)}" target="_blank" rel="noopener">OPEN_WHATSAPP</a>`
-              : '<button class="btn btn-ghost" type="button" disabled>WHATSAPP_NOT_SET</button>'}
           </div>
         </article>
       `
@@ -1147,10 +1475,6 @@ function renderMembershipAdmin() {
             <div class="membership-meta-card">
               <span>ALLOWANCE</span>
               <strong>${escapeHtml(`${formatStorageLimit(user.storageLimit)} / ${user.threadLimit || 0}T`)}</strong>
-            </div>
-            <div class="membership-meta-card">
-              <span>APPROVAL_CODE</span>
-              <strong>${escapeHtml(user.membershipApprovalCode || "—")}</strong>
             </div>
             <div class="membership-meta-card">
               <span>PHONE</span>
@@ -1186,10 +1510,25 @@ function renderSystemHealth() {
     return Math.max(0, Math.min((used / total) * 100, 100));
   })();
 
-  document.getElementById("systemCpuValue").textContent = stats.serverLoad || "0.0%";
-  document.getElementById("systemRamValue").textContent = `${stats.ramUsage || "0GB"} / ${stats.ramTotal || "0GB"}`;
-  document.getElementById("systemWorkerValue").textContent = formatNumber(stats.processingJobs ?? 0);
-  document.getElementById("systemStorageValue").textContent = stats.storageUsed || "0GB";
+  const cpuVal = stats.serverLoad || "0.0%";
+  const ramVal = `${stats.ramUsage || "0GB"} / ${stats.ramTotal || "0GB"}`;
+  
+  document.getElementById("systemCpuValue")?.setAttribute("textContent", cpuVal);
+  document.getElementById("opsCpuValue") && (document.getElementById("opsCpuValue").textContent = cpuVal);
+  document.getElementById("systemRamValue")?.setAttribute("textContent", ramVal);
+  document.getElementById("opsRamValue") && (document.getElementById("opsRamValue").textContent = ramVal);
+  document.getElementById("systemWorkerValue")?.setAttribute("textContent", formatNumber(stats.processingJobs ?? 0));
+  document.getElementById("opsWorkersValue") && (document.getElementById("opsWorkersValue").textContent = formatNumber(stats.activeWorkers ?? 0));
+  document.getElementById("systemStorageValue")?.setAttribute("textContent", stats.storageUsed || "0GB");
+  document.getElementById("opsStorageValue") && (document.getElementById("opsStorageValue").textContent = stats.storageUsed || "0GB");
+
+  document.getElementById("systemCpuFill") && (document.getElementById("systemCpuFill").style.width = `${cpuPct}%`);
+  document.getElementById("opsCpuBar") && (document.getElementById("opsCpuBar").style.width = `${cpuPct}%`);
+  document.getElementById("systemRamFill") && (document.getElementById("systemRamFill").style.width = `${ramPct}%`);
+  document.getElementById("opsRamBar") && (document.getElementById("opsRamBar").style.width = `${ramPct}%`);
+
+  document.getElementById("systemDiskValue")?.setAttribute("textContent", stats.storageUsed || "0GB");
+  document.getElementById("systemDiskFill") && (document.getElementById("systemDiskFill").style.width = `${storagePct}%`);
 
   const cpuChart = document.getElementById("cpuChart");
   if (cpuChart) {
@@ -1211,15 +1550,6 @@ function renderSystemHealth() {
     `;
   }
 
-  const cleanupProgress = document.getElementById("cleanupProgress");
-  if (cleanupProgress) {
-    cleanupProgress.style.width = `${storagePct}%`;
-  }
-  const cleanupStatusText = document.getElementById("cleanupStatusText");
-  if (cleanupStatusText) {
-    cleanupStatusText.textContent = `${storagePct}% of current allowance used`;
-  }
-
   const statusMap = document.getElementById("systemRequestStatusMap");
   if (statusMap) {
     statusMap.innerHTML = [
@@ -1228,7 +1558,7 @@ function renderSystemHealth() {
       ["COMPLETED_STREAM", stats.completedRequests ?? 0],
       ["LIVE_QUEUE", stats.queuedJobs ?? 0],
     ].map(([label, value]) => `
-      <div class="policy-row">
+      <div class="status-row">
         <span>${escapeHtml(label)}</span>
         <strong>${escapeHtml(formatNumber(value))}</strong>
       </div>
@@ -1251,6 +1581,25 @@ function renderSystemHealth() {
   if (systemSubscriptionMixValue) {
     systemSubscriptionMixValue.textContent = `NONE:${formatNumber(stats.noMembershipUsers ?? 0)} / PRO:${formatNumber(stats.proUsers ?? 0)} / MAX:${formatNumber(stats.maxUsers ?? 0)} / ENT:${formatNumber(stats.enterpriseUsers ?? 0)}`;
   }
+}
+
+async function bootstrapModules() {
+  if (!confirm("Re-scan the correction/ directory and register all scientific modules?")) return;
+  try {
+    const result = await fetchAdminJSON("/api/admin/bootstrap-modules", { method: "POST" });
+    if (result.message) {
+      window.toast("Modules bootstrapped: " + (result.registered?.length || 0), "success");
+    } else {
+      window.toast(result.error || "Bootstrap failed.", "error");
+    }
+  } catch (err) {
+    window.toast("Bootstrap request failed.", "error");
+  }
+}
+
+const btnBootstrap = document.getElementById("btnBootstrapModules");
+if (btnBootstrap) {
+  btnBootstrap.onclick = bootstrapModules;
 }
 
 function renderSettingsOverview() {
@@ -1284,6 +1633,7 @@ function renderSettingsOverview() {
 
 async function refreshAdminDataBundle() {
   await Promise.all([loadOverviewData(), loadUsers(true)]);
+  renderDashboard();
 }
 
 async function openMembershipPlanEditor(planId) {
@@ -1396,8 +1746,6 @@ async function openMembershipConfigEditor() {
       <form id="membershipConfigForm" class="dialog-form">
         <div class="dialog-grid">
           <div class="dialog-field">
-            <label for="membershipWhatsappInput">ADMIN_WHATSAPP_NUMBER</label>
-            <input id="membershipWhatsappInput" class="tui-input" type="text" value="${escapeHtml(String(config.adminWhatsappNumber || ""))}" placeholder="9198XXXXXXXX">
           </div>
           <div class="dialog-field">
             <label for="membershipTermInput">DEFAULT_TERM_DAYS</label>
@@ -1420,9 +1768,6 @@ async function openMembershipConfigEditor() {
 
       root.querySelector("#btnMembershipConfigTest")?.addEventListener("click", async () => {
         const testBtn = root.querySelector("#btnMembershipConfigTest");
-        const phoneId = root.querySelector("#whatsappPhoneIdInput")?.value.trim();
-        const token = root.querySelector("#whatsappTokenInput")?.value.trim();
-        const adminPhone = root.querySelector("#membershipWhatsappInput")?.value.trim();
 
         if (!phoneId || !token || !adminPhone) {
           window.toast("Please fill all fields to test.", "error");
@@ -1431,17 +1776,13 @@ async function openMembershipConfigEditor() {
 
         try {
           setActionBusy(testBtn, true);
-          const result = await fetchAdminJSON("/api/admin/membership/test-whatsapp", {
+          const result = await fetch("/api/admin/membership/config/test", {
             method: "POST",
-            body: {
-              whatsappPhoneNumberId: phoneId,
-              whatsappAccessToken: token,
-              adminWhatsappNumber: adminPhone,
-            },
+            body: JSON.stringify({ phoneId, token, adminPhone }),
           });
 
           if (result.ok) {
-            window.toast("Test message sent! Check your WhatsApp.", "success");
+            window.toast("Test successful!", "success");
           }
         } catch (err) {
           window.toast(`Test Failed: ${err.message}`, "error");
@@ -1459,11 +1800,7 @@ async function openMembershipConfigEditor() {
           await fetchAdminJSON("/api/admin/membership/config", {
             method: "PUT",
             body: {
-              adminWhatsappNumber: root.querySelector("#membershipWhatsappInput")?.value.trim() || "",
               defaultTermDays: Number(root.querySelector("#membershipTermInput")?.value || 30),
-              whatsappPhoneNumberId: root.querySelector("#whatsappPhoneIdInput")?.value.trim() || "",
-              whatsappAccessToken: root.querySelector("#whatsappTokenInput")?.value.trim() || "",
-              whatsappAutomationEnabled: Boolean(root.querySelector("#whatsappAutomationToggle")?.checked),
               paymentLink: root.querySelector("#paymentLinkInput")?.value.trim() || "",
             },
           });
@@ -1497,7 +1834,7 @@ async function openMembershipApprovalDialog(requestId) {
     content: `
       <form id="membershipApproveForm" class="dialog-form">
         <div class="dialog-note">
-          ${escapeHtml(request.fullName || request.email || request.uid || "User")} / ${escapeHtml(request.authCode || "NO_CODE")} / ${escapeHtml(request.phone || "NO_PHONE")}
+          ${escapeHtml(request.fullName || request.email || request.uid || "User")} / ${escapeHtml(request.phone || "NO_PHONE")}
         </div>
         <div class="dialog-grid">
           <div class="dialog-field">
@@ -1626,15 +1963,16 @@ async function loadOverviewData() {
     lastRefreshAt = Date.now();
     queuePage = Math.min(queuePage, Math.max(Math.ceil(getQueueRequests().length / QUEUE_PAGE_SIZE), 1));
 
-    updateOverviewStats(stats);
-    renderQueue();
-    renderAttentionQueue();
-    renderRequestSummary();
-    renderRequests();
-    renderSystemHealth();
-    renderSettingsOverview();
-    renderMembershipConfigurations();
-    renderMembershipAdmin();
+    try { updateOverviewStats(stats); } catch (e) { console.warn("updateOverviewStats failed", e); }
+    try { renderQueue(); } catch (e) { console.warn("renderQueue failed", e); }
+    try { renderAttentionQueue(); } catch (e) { console.warn("renderAttentionQueue failed", e); }
+    try { renderRequestSummary(); } catch (e) { console.warn("renderRequestSummary failed", e); }
+    try { renderRequests(); } catch (e) { console.warn("renderRequests failed", e); }
+    try { renderSystemHealth(); } catch (e) { console.warn("renderSystemHealth failed", e); }
+    try { renderSettingsOverview(); } catch (e) { console.warn("renderSettingsOverview failed", e); }
+    try { renderMembershipConfigurations(); } catch (e) { console.warn("renderMembershipConfigurations failed", e); }
+    try { renderMembershipAdmin(); } catch (e) { console.warn("renderMembershipAdmin failed", e); }
+    try { renderDashboard(); } catch (e) { console.warn("renderDashboard failed", e); }
   } catch (err) {
     console.error("Failed to refresh admin overview.", err);
     if (!currentStats) {
@@ -2018,11 +2356,43 @@ function showAdminPanel() {
     currentAdmin?.photoURL ||
     ADMIN_BRAND_MARK;
 
-  const activeNav = document.querySelector(".nav-item.active") || navItems[0];
-  if (activeNav) {
-    switchPage(activeNav.dataset.page, activeNav.dataset.title);
+  const pathParts = window.location.pathname.split("/").filter(Boolean);
+  const view = pathParts[1] || "dashboard";
+  const pageId = `page${view.charAt(0).toUpperCase() + view.slice(1)}`;
+  const targetPage = document.getElementById(pageId);
+  
+  if (targetPage) {
+    const navBtn = document.querySelector(`[data-page="${pageId}"]`);
+    if (navBtn) {
+      switchPage(pageId, navBtn.dataset.title, false);
+    } else {
+      switchPage(pageId, pageId.replace("page", ""), false);
+    }
+  } else {
+    const activeNav = document.querySelector(".nav-item.active") || navItems[0];
+    if (activeNav) {
+      switchPage(activeNav.dataset.page, activeNav.dataset.title, false);
+    }
   }
 }
+
+window.addEventListener("popstate", () => {
+  if (!adminApp || adminApp.classList.contains("hidden")) return;
+  
+  const pathParts = window.location.pathname.split("/").filter(Boolean);
+  const view = pathParts[1] || "dashboard";
+  const pageId = `page${view.charAt(0).toUpperCase() + view.slice(1)}`;
+  const targetPage = document.getElementById(pageId);
+  
+  if (targetPage) {
+    const navBtn = document.querySelector(`[data-page="${pageId}"]`);
+    if (navBtn) {
+      switchPage(pageId, navBtn.dataset.title, false);
+    } else {
+      switchPage(pageId, pageId.replace("page", ""), false);
+    }
+  }
+});
 
 function showAuthOverlay() {
   adminApp?.classList.add("hidden");
@@ -2032,7 +2402,10 @@ function showAuthOverlay() {
 
 function handleAuthError(message) {
   window.toast(message, "error");
-  signOut(auth).catch(() => undefined);
+  // Only sign out of Firebase if we're using Firebase auth (not offline)
+  if (!offlineAdminUid && auth.currentUser) {
+    signOut(auth).catch(() => undefined);
+  }
 }
 
 function startRefreshLoop() {
@@ -2052,7 +2425,7 @@ function stopRefreshLoop() {
   }
 }
 
-function switchPage(pageId, title) {
+function switchPage(pageId, title, updateUrl = true) {
   const targetPage = document.getElementById(pageId);
   if (!targetPage) {
     window.toast(`View "${title || pageId}" is not available in this build.`, "error");
@@ -2072,18 +2445,29 @@ function switchPage(pageId, title) {
     currentPageTitle.textContent = title || pageId;
   }
 
-  if (pageId === "pageUsers") {
+  if (updateUrl) {
+    const pageName = pageId.replace("page", "").toLowerCase();
+    window.history.replaceState({}, "", `/admin/${pageName}`);
+  }
+
+  if (pageId === "pageDashboard") {
+    renderDashboard();
+  } else if (pageId === "pageUsers") {
     void ensureUsersLoaded();
-  } else if (pageId === "pageMemberships") {
-    renderMembershipAdmin();
-  } else if (pageId === "pageMembershipConfig") {
-    renderMembershipConfigurations();
   } else if (pageId === "pageRequests") {
     renderRequestSummary();
     renderRequests();
+  } else if (pageId === "pageMemberships") {
+    renderMembershipAdmin();
+  } else if (pageId === "pageAnalytics") {
+    renderAnalytics();
+  } else if (pageId === "pageActivity") {
+    renderActivityLog();
   } else if (pageId === "pageSystem") {
     renderSystemHealth();
-  } else if (pageId === "pageSettings") {
+  } else if (pageId === "pageConfigs") {
+    renderMembershipConfigurations();
+  } else if (pageId === "pagePolicies") {
     void ensureUsersLoaded().then(() => renderSettingsOverview()).catch(() => undefined);
   }
 }
@@ -2150,6 +2534,29 @@ btnNextMembershipApproval?.addEventListener("click", () => {
 
 membershipExpiryFilter?.addEventListener("input", () => renderMembershipAdmin());
 membershipExpiryFilter?.addEventListener("change", () => renderMembershipAdmin());
+
+document.querySelectorAll(".membership-tab").forEach(tab => {
+  tab.addEventListener("click", () => {
+    document.querySelectorAll(".membership-tab").forEach(t => t.classList.remove("active"));
+    document.querySelectorAll(".membership-tab-content").forEach(c => c.classList.add("hidden"));
+    tab.classList.add("active");
+    const tabId = tab.dataset.tab;
+    const content = document.getElementById(`membershipTab${tabId.charAt(0).toUpperCase() + tabId.slice(1)}`);
+    if (content) content.classList.remove("hidden");
+  });
+});
+
+document.getElementById("btnCloseUserDetail")?.addEventListener("click", () => {
+  document.getElementById("userDetailPanel")?.classList.add("hidden");
+});
+
+document.getElementById("btnCloseRequestDetail")?.addEventListener("click", () => {
+  document.getElementById("requestDetailPanel")?.classList.add("hidden");
+});
+
+document.getElementById("btnCloseActivityDetail")?.addEventListener("click", () => {
+  document.getElementById("activityDetailPanel")?.classList.add("hidden");
+});
 
 requestBody?.addEventListener("click", async event => {
   const button = event.target.closest("[data-request-action]");
@@ -2277,12 +2684,30 @@ btnAdminLogin?.addEventListener("click", async () => {
 });
 
 onAuthStateChanged(auth, async user => {
-  if (!user) {
+  // Hide loading overlay immediately
+  const loadingOverlay = document.getElementById("adminLoadingOverlay");
+  if (loadingOverlay) loadingOverlay.classList.add("hidden");
+
+  // If offline admin is already logged in, don't interfere
+  if (offlineAdminUid && !user) {
+    showAdminPanel();
+    await Promise.all([loadOverviewData(), ensureUsersLoaded(true)]);
+    startRefreshLoop();
+    return;
+  }
+
+  if (!user && !offlineAdminUid) {
     currentAdmin = null;
     stopRefreshLoop();
     showAuthOverlay();
     return;
   }
+
+  if (!user) return;
+
+  // Show loading state while verifying
+  adminAuthOverlay?.classList.add("hidden");
+  adminApp?.classList.remove("hidden");
 
   try {
     const verify = await fetchAdminJSON("/api/admin/verify");
@@ -2291,6 +2716,8 @@ onAuthStateChanged(auth, async user => {
     }
 
     currentAdmin = user;
+    offlineAdminUid = "";
+    localStorage.removeItem("imdaa_admin_uid");
     showAdminPanel();
     await Promise.all([loadOverviewData(), ensureUsersLoaded(true)]);
     startRefreshLoop();
@@ -2331,7 +2758,11 @@ if (btnRunCleanup) {
 
 btnExitAdmin?.addEventListener("click", async () => {
   try {
-    await signOut(auth);
+    // Clear offline admin state
+    offlineAdminUid = "";
+    localStorage.removeItem("imdaa_admin_uid");
+    // Also sign out of Firebase if logged in
+    if (auth.currentUser) await signOut(auth);
   } catch (err) {
     console.warn("Admin sign-out failed:", err);
   } finally {
@@ -2341,6 +2772,231 @@ btnExitAdmin?.addEventListener("click", async () => {
 
 btnAdminBack?.addEventListener("click", () => {
   window.location.href = "../";
+});
+
+document.getElementById("qaRefreshAll")?.addEventListener("click", async () => {
+  window.toast("Refreshing all data...", "info");
+  currentStats = null;
+  await refreshAdminDataBundle();
+  window.toast("Data refreshed.", "success");
+});
+
+document.getElementById("qaClearCache")?.addEventListener("click", async () => {
+  const confirmed = await askConfirm({
+    eyebrow: "CACHE_CLEAR",
+    title: "CLEAR_CACHE",
+    message: "This will clear cached data. Continue?",
+    confirmLabel: "CLEAR",
+  });
+  if (confirmed) {
+    caches?.keys?.().then(keys => keys.forEach(key => caches.delete(key)));
+    window.toast("Cache cleared.", "success");
+  }
+});
+
+document.getElementById("qaExportUsers")?.addEventListener("click", () => {
+  const csv = "uid,email,role,status,createdAt\n" + allUsers.map(u => 
+    `${u.uid},${u.email || ""},${u.role || ""},${u.status || ""},${u.createdAt || ""}`
+  ).join("\n");
+  const blob = new Blob([csv], { type: "text/csv" });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = `users_${new Date().toISOString().split("T")[0]}.csv`;
+  a.click();
+  URL.revokeObjectURL(url);
+  window.toast("Users exported.", "success");
+});
+
+document.getElementById("qaExportJobs")?.addEventListener("click", () => {
+  const csv = "id,uid,filename,status,jobType,createdAt,updatedAt\n" + allRequests.map(r => 
+    `${r.id},${r.uid},${r.filename || ""},${r.status || ""},${r.jobType || ""},${r.createdAt || ""},${r.updatedAt || ""}`
+  ).join("\n");
+  const blob = new Blob([csv], { type: "text/csv" });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = `jobs_${new Date().toISOString().split("T")[0]}.csv`;
+  a.click();
+  URL.revokeObjectURL(url);
+  window.toast("Jobs exported.", "success");
+});
+
+document.getElementById("qaBulkNotify")?.addEventListener("click", () => {
+  window.toast("Bulk notification feature coming soon.", "info");
+});
+
+document.getElementById("qaSystemHealth")?.addEventListener("click", async () => {
+  window.toast("Running health check...", "info");
+  await refreshAdminDataBundle();
+  const health = currentStats;
+  if (health) {
+    const cpu = health.cpuUsage || 0;
+    const ram = ((health.ramUsedBytes || 0) / (health.ramTotalBytes || 1) * 100).toFixed(1);
+    window.toast(`Health: CPU ${cpu.toFixed(1)}% | RAM ${ram}%`, "success");
+  }
+});
+
+document.getElementById("btnRefreshData")?.addEventListener("click", async () => {
+  window.toast("Refreshing...", "info");
+  await refreshAdminDataBundle();
+  window.toast("Data refreshed.", "success");
+});
+
+document.getElementById("btnNotifications")?.addEventListener("click", () => {
+  window.toast("No new notifications.", "info");
+});
+
+const globalSearch = document.getElementById("globalSearch");
+let searchDropdown = null;
+let searchTimeout = null;
+
+function createSearchDropdown() {
+  if (searchDropdown) return searchDropdown;
+  searchDropdown = document.createElement("div");
+  searchDropdown.className = "search-dropdown hidden";
+  searchDropdown.id = "globalSearchDropdown";
+  return searchDropdown;
+}
+
+function showSearchResults(results) {
+  let dropdown = document.getElementById("globalSearchDropdown");
+  if (!dropdown) {
+    dropdown = createSearchDropdown();
+    const searchBox = globalSearch?.parentElement;
+    if (searchBox) {
+      searchBox.appendChild(dropdown);
+    }
+  }
+  
+  if (results.users.length === 0 && results.jobs.length === 0 && results.requests.length === 0) {
+    dropdown.innerHTML = '<div class="search-no-results">No results found</div>';
+  } else {
+    let html = "";
+    
+    if (results.users.length > 0) {
+      html += `<div class="search-section"><div class="search-section-title">USERS</div>`;
+      results.users.slice(0, 5).forEach(user => {
+        html += `
+          <div class="search-result-item" data-action="user" data-id="${user.uid}">
+            <div class="search-result-icon user"><i class="fa-solid fa-user"></i></div>
+            <div class="search-result-info">
+              <strong>${escapeHtml(user.profile?.fullName || user.email || user.uid)}</strong>
+              <span>${escapeHtml(user.email || user.uid)}</span>
+            </div>
+          </div>
+        `;
+      });
+      html += `</div>`;
+    }
+    
+    if (results.jobs.length > 0) {
+      html += `<div class="search-section"><div class="search-section-title">JOBS</div>`;
+      results.jobs.slice(0, 5).forEach(job => {
+        html += `
+          <div class="search-result-item" data-action="job" data-id="${job.id}">
+            <div class="search-result-icon job"><i class="fa-solid fa-gear"></i></div>
+            <div class="search-result-info">
+              <strong>${escapeHtml(job.id?.slice(0, 12))}...</strong>
+              <span>${escapeHtml(job.filename || "Unknown")} - ${job.status}</span>
+            </div>
+          </div>
+        `;
+      });
+      html += `</div>`;
+    }
+    
+    dropdown.innerHTML = html;
+    
+    dropdown.querySelectorAll(".search-result-item").forEach(item => {
+      item.addEventListener("click", () => {
+        const action = item.dataset.action;
+        const id = item.dataset.id;
+        dropdown.classList.add("hidden");
+        globalSearch.value = "";
+        
+        if (action === "user") {
+          switchPage("pageUsers", "USERS");
+          document.getElementById("userSearch").value = id;
+          ensureUsersLoaded();
+        } else if (action === "job") {
+          switchPage("pageRequests", "REQUESTS");
+          openRequestDetails(id);
+        }
+      });
+    });
+  }
+  
+  dropdown.classList.remove("hidden");
+}
+
+function performSearch(query) {
+  if (!query || query.length < 2) {
+    const dropdown = document.getElementById("globalSearchDropdown");
+    if (dropdown) dropdown.classList.add("hidden");
+    return;
+  }
+  
+  const q = query.toLowerCase();
+  
+  const userResults = allUsers.filter(user => {
+    const name = (user.profile?.fullName || "").toLowerCase();
+    const email = (user.email || "").toLowerCase();
+    const uid = (user.uid || "").toLowerCase();
+    return name.includes(q) || email.includes(q) || uid.includes(q);
+  });
+  
+  const jobResults = allRequests.filter(req => {
+    const filename = (req.filename || "").toLowerCase();
+    const id = (req.id || "").toLowerCase();
+    const uid = (req.uid || "").toLowerCase();
+    return filename.includes(q) || id.includes(q) || uid.includes(q);
+  });
+  
+  showSearchResults({ users: userResults, jobs: jobResults, requests: [] });
+}
+
+globalSearch?.addEventListener("input", (e) => {
+  clearTimeout(searchTimeout);
+  const query = e.target.value.trim();
+  
+  if (query.length < 2) {
+    const dropdown = document.getElementById("globalSearchDropdown");
+    if (dropdown) dropdown.classList.add("hidden");
+    return;
+  }
+  
+  searchTimeout = setTimeout(() => {
+    performSearch(query);
+  }, 300);
+});
+
+globalSearch?.addEventListener("keypress", async (e) => {
+  if (e.key === "Enter") {
+    const query = e.target.value.trim();
+    if (query) {
+      const dropdown = document.getElementById("globalSearchDropdown");
+      if (dropdown) dropdown.classList.add("hidden");
+      
+      switchPage("pageUsers", "USERS");
+      document.getElementById("userSearch").value = query;
+      await ensureUsersLoaded();
+    }
+  }
+});
+
+globalSearch?.addEventListener("blur", () => {
+  setTimeout(() => {
+    const dropdown = document.getElementById("globalSearchDropdown");
+    if (dropdown) dropdown.classList.add("hidden");
+  }, 200);
+});
+
+globalSearch?.addEventListener("focus", () => {
+  const query = globalSearch.value.trim();
+  if (query.length >= 2) {
+    performSearch(query);
+  }
 });
 
 function toggleMobileSidebar(show) {

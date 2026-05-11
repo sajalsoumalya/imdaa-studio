@@ -59,10 +59,9 @@ python3 -m pip install -q xarray pandas netCDF4 scipy numpy
 echo "  📋  Creating Desktop Shortcut…"
 cat <<EOF > IMDAA_Engine.command
 #!/usr/bin/env bash
+# Double-click to start the IMDAA Local Engine
 cd "\$(dirname "\$0")"
-export MODE=offline
-export PYTHON_BIN=python3
-bash start.sh offline
+bash launch.sh
 EOF
 chmod +x IMDAA_Engine.command
 
@@ -71,4 +70,4 @@ echo "  ✅  Setup Complete!"
 echo "  🚀  Starting engine now…"
 echo ""
 
-bash start.sh offline
+bash launch.sh

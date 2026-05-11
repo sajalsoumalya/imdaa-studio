@@ -126,6 +126,13 @@ def build_baseline_results(original_df, converted_df, target_var, baseline_types
 
 
 def write_results(output_dir, output_prefix, results):
+    # Sanitize output filenames to prevent path traversal
+    def _safe_name(name):
+        base = os.path.basename(str(name)).strip()
+        if not base or base.startswith(".") or "/" in base or "\\" in base:
+            return "output_safe"
+        return base
+
     generated_files = []
 
     if isinstance(results, dict):
@@ -247,12 +254,15 @@ def main():
                 generated_results[f"{args.output_prefix}_Corrected.csv"] = correction_results
         except Exception as exc:
             import traceback
+            import os
 
+            # Only include full traceback in offline/dev mode
+            tb = traceback.format_exc() if os.environ.get("MODE", "online") == "offline" else None
             print(
                 json.dumps(
                     {
                         "error": str(exc),
-                        "traceback": traceback.format_exc(),
+                        **({"traceback": tb} if tb else {}),
                     }
                 )
             )

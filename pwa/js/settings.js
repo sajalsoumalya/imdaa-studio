@@ -128,6 +128,17 @@
     const btnUploadModule = $("btnUploadModule");
     const listCorrections = $("listCorrections");
 
+  // Documentation link
+  const docsLink = document.createElement("a");
+  docsLink.href = "/docs.html";
+  docsLink.target = "_blank";
+  docsLink.rel = "noopener";
+  docsLink.className = "btn btn-ghost";
+  docsLink.style.cssText = "margin-bottom:16px; display:inline-flex; align-items:center; gap:6px; font-size:0.8rem;";
+  docsLink.innerHTML = '<i class="fa-solid fa-book"></i> VIEW_DOCUMENTATION';
+  const modulesTab = $("setTabModules");
+  if (modulesTab) modulesTab.prepend(docsLink);
+
     function renderModules(modules) {
         const myUid = getCurrentUid();
         listCorrections.innerHTML = modules.map(m => {

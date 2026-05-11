@@ -1,4 +1,11 @@
-const PUBLIC_ASSET_VERSION = "20260504-03";
+// HTML escaping utility
+function escHtml(str) {
+  const el = document.createElement("span");
+  el.textContent = String(str || "");
+  return el.innerHTML;
+}
+
+const PUBLIC_ASSET_VERSION = "20260510-01";
 const MEMBERSHIP_ROUTE = "/membership";
 const DEFAULT_DASHBOARD_NEXT = "/dashboard";
 
@@ -201,7 +208,7 @@ function renderMembershipPlanCards() {
         </div>
         <div class="public-membership-copy">${plan.description || "Plan details will appear here."}</div>
         <div class="public-btn-row" style="margin-top:auto;">
-          <button class="btn ${selectedMembershipPlanId === plan.id ? "btn-primary" : "btn-ghost"}" type="button" data-membership-plan="${plan.id}">${selectedMembershipPlanId === plan.id ? "SELECTED_PLAN" : "SELECT_PLAN"}</button>
+          <button class="btn ${selectedMembershipPlanId === plan.id ? "btn-primary" : "btn-ghost"}" type="button" data-membership-plan="${escHtml(plan.id)}">${selectedMembershipPlanId === plan.id ? "SELECTED_PLAN" : "SELECT_PLAN"}</button>
         </div>
       </article>
     `;
@@ -222,15 +229,13 @@ function renderMembershipPendingCard(membership) {
 
   if (!request && !membership) {
     membershipPendingCard.classList.add("hidden");
-    membershipPendingCard.innerHTML = "";
+membershipPendingCard.innerHTML = "";
     return;
   }
 
-  const requestCode = membership?.authCode || request?.authCode || "—";
   const expiryCopy = membership?.expiresAt
     ? new Date(membership.expiresAt).toLocaleDateString()
     : "Pending approval";
-  const whatsappUrl = request?.whatsappUrl || "";
 
   membershipPendingCard.classList.remove("hidden");
   membershipPendingCard.innerHTML = `
@@ -239,13 +244,22 @@ function renderMembershipPendingCard(membership) {
       ${membership?.canProcess
         ? `${membership.label || "Membership"} is active. Server allowance is visible in your protected profile and dashboard.`
         : membership?.isPending
-          ? `Your request is waiting for admin approval. Keep the auth code and WhatsApp request handy so the admin can tally your payment and activate the plan.`
+          ? `Your request is waiting for admin approval. The admin will review and activate your plan.`
           : `Your previous membership is not active. Submit a fresh request to continue.`}
     </div>
     <div class="public-membership-feature-grid" style="margin-top: 14px;">
       <div class="public-membership-feature">
+        <span>STATUS</span>
+        <strong>${membership?.state || request?.status || "NONE"}</strong>
+      </div>
+      <div class="public-membership-feature">
+        <span>PLAN</span>
+        <strong>${membership?.plan?.label || membership?.planId || "—"}</strong>
+      </div>
+    <div class="public-membership-feature-grid" style="margin-top: 14px;">
+      <div class="public-membership-feature">
         <span>AUTH_CODE</span>
-        <strong>${requestCode}</strong>
+        <strong>${escHtml(requestCode)}</strong>
       </div>
       <div class="public-membership-feature">
         <span>STATUS</span>
@@ -261,9 +275,7 @@ function renderMembershipPendingCard(membership) {
       </div>
     </div>
     <div class="public-btn-row" style="margin-top: 16px;">
-      ${whatsappUrl
-        ? `<a href="${whatsappUrl}" target="_blank" rel="noopener" class="btn btn-primary">OPEN_WHATSAPP_REQUEST</a>`
-        : '<button type="button" class="btn btn-ghost" disabled>WHATSAPP_NOT_SET</button>'}
+      <button type="button" class="btn btn-primary" disabled>PENDING_ADMIN_APPROVAL</button>
       <a href="${getDashboardCtaState().href}" class="btn btn-ghost">${membership?.canProcess ? "ENTER_DASHBOARD" : "RETURN_LATER"}</a>
     </div>
   `;
@@ -324,7 +336,7 @@ function renderMembershipWorkspace() {
   if (String(membership?.state || "").toUpperCase() === "EXPIRED") {
     membershipWorkspaceState.textContent = "This membership expired. Choose a new plan and submit a renewal request to restore access.";
   } else {
-    membershipWorkspaceState.textContent = "Choose a membership plan below, confirm your contact details, and generate the WhatsApp approval request.";
+    membershipWorkspaceState.textContent = "Choose a membership plan below, confirm your contact details, and submit for admin approval.";
   }
 
   membershipForm.classList.remove("hidden");
@@ -346,7 +358,7 @@ function renderMembershipStatus() {
   }
 
   if (membership?.isPending) {
-    membershipStatusEl.textContent = `Approval pending for ${membership.requestedPlanLabel || membership.label || "your selected plan"}. Use auth code ${membership.authCode || "—"} in the WhatsApp request and wait for admin activation.`;
+    membershipStatusEl.textContent = `Approval pending for ${membership.requestedPlanLabel || membership.label || "your selected plan"}. Your request is pending admin approval.`;
     return;
   }
 
@@ -431,9 +443,6 @@ membershipForm?.addEventListener("submit", async event => {
     toast(payload.message || "Membership request submitted.", "success", 5000);
     await refreshPublicMembershipExperience({ quiet: true });
 
-    const whatsappUrl = payload?.request?.whatsappUrl || publicMembershipStatus?.activeRequest?.whatsappUrl || "";
-    if (whatsappUrl) {
-      window.open(whatsappUrl, "_blank", "noopener");
     }
   } catch (err) {
     toast(err.message || "Failed to submit membership request.", "error");
@@ -515,7 +524,8 @@ function detectDevice() {
 let deferredInstallPrompt = null;
 
 window.addEventListener("beforeinstallprompt", e => {
-  e.preventDefault();
+  // Don't prevent default - let the browser show the mini banner if it wants to
+  // Just save the event for when user clicks your custom install button
   deferredInstallPrompt = e;
   updateInstallUI();
 });

@@ -8,6 +8,12 @@
  */
 
 // ── API Base URL ─────────────────────────────────────────────────────────
+function escHtml(str) {
+  const el = document.createElement("span");
+  el.textContent = String(str || "");
+  return el.innerHTML;
+}
+
 const CLOUD_API = "";           // empty = same origin
 const LOCAL_API = "http://localhost:3000";
 const APP_VERSION = "20260504-03";
@@ -46,7 +52,6 @@ let userPolicy = {
     planId: "",
     label: "No active membership",
     requestId: "",
-    authCode: "",
     requestedAt: 0,
     approvedAt: 0,
     expiresAt: 0,
@@ -361,7 +366,11 @@ function initDesigner() {
                 
                 const theoryContainer = $("designerTheory");
                 if (window.marked && typeof window.marked.parse === "function") {
-                    theoryContainer.innerHTML = window.marked.parse(designerGeneratedTheory);
+                    const rawHtml = window.marked.parse(designerGeneratedTheory);
+  const safeDiv = document.createElement("div"); safeDiv.innerHTML = rawHtml;
+  theoryContainer.innerHTML = "";
+  while (safeDiv.firstChild) theoryContainer.appendChild(safeDiv.firstChild);
+  theoryContainer.querySelectorAll("script,iframe,object,embed,form").forEach(el => el.remove());
                     if (window.renderMathInElement) {
                         window.renderMathInElement(theoryContainer, {
                             delimiters: [
@@ -405,17 +414,17 @@ function initDesigner() {
                 terminal.innerHTML += `<div>[RUN] Executing apply_correction()...</div>`;
                 if (resp.logs) {
                     resp.logs.forEach(log => {
-                        terminal.innerHTML += `<div style="color:#aaa">> ${log}</div>`;
+                        terminal.innerHTML += `<div style="color:#aaa">> ${escHtml(log)}</div>`;
                     });
                 }
                 
                 if (resp.success) {
                     terminal.innerHTML += `<div style="color:var(--green)">[SUCCESS] Logic verified against IMDAA dummy data.</div>`;
                 } else {
-                    terminal.innerHTML += `<div style="color:var(--error)">[FAILED] ${resp.error}</div>`;
+                    terminal.innerHTML += `<div style="color:var(--error)">[FAILED] ${escHtml(resp.error)}</div>`;
                 }
             } catch (e) {
-                terminal.innerHTML += `<div style="color:var(--error)">[FATAL] ${e.message}</div>`;
+                terminal.innerHTML += `<div style="color:var(--error)">[FATAL] ${escHtml(e.message)}</div>`;
             }
         };
     }
@@ -611,7 +620,6 @@ function normalizeMembershipPolicy(membership = {}) {
     planId: String(membership.planId || userPolicy.membership?.planId || "").toUpperCase(),
     label: String(membership.label || userPolicy.membership?.label || "No active membership").trim() || "No active membership",
     requestId: String(membership.requestId || userPolicy.membership?.requestId || "").trim(),
-    authCode: String(membership.authCode || userPolicy.membership?.authCode || "").trim(),
     requestedAt: Number(membership.requestedAt || userPolicy.membership?.requestedAt || 0),
     approvedAt: Number(membership.approvedAt || userPolicy.membership?.approvedAt || 0),
     expiresAt: Number(membership.expiresAt || userPolicy.membership?.expiresAt || 0),
@@ -745,7 +753,7 @@ function renderUserPolicy() {
       : "Pending";
   }
   if (accMembershipCodeValue) {
-    accMembershipCodeValue.textContent = membership.authCode || "—";
+    accMembershipCodeValue.parentElement?.classList.add("hidden");
   }
   if (accMembershipNote) {
     if (membership.isActive) {
@@ -753,9 +761,7 @@ function renderUserPolicy() {
         ? `Membership active. Billing profile: ${membership.priceLabel}. Renew before expiry to avoid a processing lock.`
         : "Membership active. Renew before expiry to avoid a processing lock.";
     } else if (membership.isPending) {
-      accMembershipNote.textContent = membership.authCode
-        ? `Approval pending. Share auth code ${membership.authCode} through the membership gateway WhatsApp request so the admin can activate this account.`
-        : "Approval pending. Finish the membership gateway flow so the admin can activate this account.";
+      accMembershipNote.textContent = "Approval pending. Your request is pending admin approval. The admin will review and activate your account.";
     } else if (String(membership.state || "").toUpperCase() === "EXPIRED") {
       accMembershipNote.textContent = "This membership expired. Open the membership gateway to renew access and restore server processing.";
     } else {
@@ -1818,7 +1824,6 @@ window.addEventListener("user-logout", () => {
       planId: "",
       label: "No active membership",
       requestId: "",
-      authCode: "",
       requestedAt: 0,
       approvedAt: 0,
       expiresAt: 0,

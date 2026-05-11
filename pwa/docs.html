@@ -1,0 +1,182 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Documentation | IMDAA Studio</title>
+  <meta name="description"
+    content="IMDAA Studio Documentation — Scientific Correction Engine and Unit Conversion reference.">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link
+    href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Outfit:wght@400;500;600;700;800&family=JetBrains+Mono&display=swap"
+    rel="stylesheet">
+  <script>
+    (() => {
+      try {
+        const savedTheme = localStorage.getItem("atmonexus_theme");
+        document.documentElement.dataset.theme = savedTheme === "dark" ? "dark" : "light";
+      } catch (_err) {
+        document.documentElement.dataset.theme = "light";
+      }
+    })();
+  </script>
+  <link rel="icon" type="image/svg+xml" href="icons/imdaa-studio-mark.svg">
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+  <link rel="stylesheet" href="css/style.css?v=20260509-01">
+  <script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.js"></script>
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.css">
+  <meta name="theme-color" content="#f6f3ec">
+  <style>
+    .docs-shell {
+      max-width: 860px;
+      margin: 0 auto;
+      padding: 40px 24px 80px;
+    }
+    .docs-shell h1 { font-size: 1.8rem; margin-bottom: 8px; }
+    .docs-shell h2 { font-size: 1.3rem; margin-top: 40px; margin-bottom: 12px; border-bottom: 1px solid var(--border); padding-bottom: 8px; }
+    .docs-shell h3 { font-size: 1.05rem; margin-top: 28px; margin-bottom: 8px; }
+    .docs-shell p { line-height: 1.7; margin-bottom: 14px; }
+    .docs-shell ul, .docs-shell ol { margin-left: 20px; margin-bottom: 14px; }
+    .docs-shell li { margin-bottom: 6px; line-height: 1.6; }
+    .docs-shell code {
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 0.85em;
+      background: var(--surface);
+      padding: 2px 6px;
+      border-radius: 4px;
+      border: 1px solid var(--border);
+    }
+    .docs-shell pre {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 16px;
+      overflow-x: auto;
+      margin-bottom: 16px;
+    }
+    .docs-shell pre code {
+      background: none;
+      border: none;
+      padding: 0;
+    }
+    .docs-shell blockquote {
+      border-left: 3px solid var(--cyan);
+      padding: 8px 16px;
+      margin: 16px 0;
+      background: var(--surface);
+      border-radius: 0 6px 6px 0;
+    }
+    .docs-shell table {
+      width: 100%;
+      border-collapse: collapse;
+      margin-bottom: 16px;
+    }
+    .docs-shell th, .docs-shell td {
+      border: 1px solid var(--border);
+      padding: 8px 12px;
+      text-align: left;
+      font-size: 0.85rem;
+    }
+    .docs-shell th { background: var(--surface); font-weight: 600; }
+    .docs-nav {
+      display: flex;
+      gap: 8px;
+      margin-bottom: 32px;
+      flex-wrap: wrap;
+    }
+    .docs-nav button {
+      padding: 8px 16px;
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      background: transparent;
+      color: var(--fg);
+      cursor: pointer;
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 0.8rem;
+    }
+    .docs-nav button.active {
+      background: var(--cyan);
+      color: var(--bg);
+      border-color: var(--cyan);
+    }
+    .docs-nav button:hover { background: var(--surface); }
+    .docs-nav button.active:hover { background: var(--cyan); }
+    .unit-table { margin-top: 16px; }
+    .unit-table .formula { font-family: 'JetBrains Mono', monospace; font-size: 0.82rem; }
+    .docs-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 24px;
+    }
+    .docs-back {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 0.78rem;
+      color: var(--fg-dim);
+      text-decoration: none;
+      padding: 6px 12px;
+      border: 1px solid var(--border);
+      border-radius: 6px;
+    }
+    .docs-back:hover { background: var(--surface); color: var(--fg); }
+  </style>
+</head>
+
+<body>
+  <div class="docs-shell">
+    <div class="docs-header">
+      <a href="/" class="docs-back"><i class="fa-solid fa-arrow-left"></i> IMDAA_STUDIO</a>
+      <span style="font-size:0.7rem; color:var(--fg-dim);">DOCUMENTATION</span>
+    </div>
+
+    <h1>IMDAA Studio Documentation</h1>
+    <p style="color:var(--fg-dim);">Reference guides for the scientific correction engine and unit conversion system.</p>
+
+    <div class="docs-nav">
+      <button class="active" onclick="showSection('correction')">Correction Engine</button>
+      <button onclick="showSection('units')">Unit Conversion</button>
+    </div>
+
+    <div id="sectionCorrection">
+      <div id="correctionDocsContent">
+        <p style="color:var(--fg-dim);">Loading correction engine documentation...</p>
+      </div>
+    </div>
+
+    <div id="sectionUnits" style="display:none;">
+      <h2>Unit Conversion Registry</h2>
+      <p>IMDAA Studio includes a built-in unit conversion system used during the scientific correction pipeline.
+        Conversions are applied <strong>before</strong> the correction module runs, ensuring all data is in the
+        target unit the module expects.</p>
+
+      <h3>How It Works</h3>
+      <p>Each conversion is defined by a mathematical formula using <code>x</code> as the placeholder for the
+        input value. For example, converting Kelvin to Celsius uses <code>x - 273.15</code>.</p>
+
+      <h3>Built-in Conversions</h3>
+      <div id="unitsTableContainer">
+        <p style="color:var(--fg-dim);">Loading unit conversion data...</p>
+      </div>
+
+      <h3>Custom Units</h3>
+      <p>Authenticated users can create custom unit conversions from the <strong>Settings &rarr; Units</strong> tab
+        in the dashboard. Custom units can be shared with all users or kept private.</p>
+
+      <h3>Usage in Corrections</h3>
+      <p>When running a correction module, each required variable can have a source and target unit selected.
+        The engine automatically applies the conversion formula before passing data to the scientific module.
+        For instance, if a Temperature module expects Celsius but your data is in Kelvin, selecting the
+        <code>K &rarr; Celsius</code> conversion ensures correct processing.</p>
+    </div>
+  </div>
+
+  <script src="js/docs.js"></script>
+</body>
+
+</html>

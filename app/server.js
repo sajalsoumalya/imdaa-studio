@@ -12,6 +12,8 @@
 
 import express from "express";
 import cors from "cors";
+import rateLimit from "express-rate-limit";
+import helmet from "helmet";
 import * as multerPkg from "multer";
 import { createServer } from "http";
 import { Server } from "socket.io";
@@ -21,19 +23,23 @@ import fs from "fs";
 import os from "os";
 import readline from "readline";
 import { fileURLToPath } from "url";
-import AdmZip from "adm-zip";
 import admin from "firebase-admin";
 import { spawn, spawnSync } from "child_process";
 import { EventEmitter } from "events";
-import { createVerify, createHmac, randomBytes } from "crypto";
+import { createVerify, createHmac, randomBytes, timingSafeEqual } from "crypto";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.join(__dirname, "..");
 
-// ── Global Server Secret for Secure Tokens ────────────────────────────────
+// ── Mode & Global Server Secret ────────────────────────────────────────────
+const MODE = process.env.MODE || "online";
 const SERVER_SECRET = process.env.SERVER_SECRET || randomBytes(32).toString("hex");
 if (!process.env.SERVER_SECRET) {
-  console.warn("⚠️  SERVER_SECRET not set. Generated an ephemeral secret for this server process.");
+  if (MODE === "online") {
+    console.error("FATAL: SERVER_SECRET env var is required in online mode. Refusing to start with an ephemeral secret.");
+    process.exit(1);
+  }
+  console.warn("\u26a0\ufe0f SERVER_SECRET not set. Using ephemeral secret (offline/dev only). Download tokens will not survive restarts.");
 }
 
 // ── Persistent Storage Config (The Ideal Way) ──────────────────────────────
@@ -98,32 +104,45 @@ const PYTHON_BIN = process.env.PYTHON_BIN || "python3";
 const WORKER_PY = path.join(ROOT, "python", "worker_entry.py");
 const MODULE_EXEC_PY = path.join(ROOT, "python", "execute_module.py");
 const INSPECT_MODULE_PY = path.join(ROOT, "python", "inspect_module.py");
-const MODE = process.env.MODE || "online";
-const MAX_FILE_SIZE = null; // No software limit
 const USER_STORAGE_LIMIT = 10 * 1024 * 1024 * 1024; // 10 GB
 const DEFAULT_THREAD_LIMIT = 4;
 const DEFAULT_MEMBERSHIP_TERM_DAYS = 30;
-const WHATSAPP_PHONE_NUMBER_ID = process.env.WHATSAPP_PHONE_NUMBER_ID || "";
-const WHATSAPP_ACCESS_TOKEN = process.env.WHATSAPP_ACCESS_TOKEN || "";
 const ALLOW_INSECURE_LOCAL_AUTH = process.env.ALLOW_INSECURE_LOCAL_AUTH === "true";
+const ADMIN_UID = process.env.ADMIN_UID || "";
 const ALLOW_CUSTOM_MODULE_UPLOADS = process.env.ALLOW_CUSTOM_MODULE_UPLOADS === "true";
 const FIREBASE_CERTS_URL =
   "https://www.googleapis.com/robot/v1/metadata/x509/securetoken@system.gserviceaccount.com";
 
 const engineBus = new EventEmitter();
 const moduleSchemaCache = new Map();
+const MODULE_SCHEMA_CACHE_MAX = 50;
 const activeCorrectionRuns = new Set();
 
 // ── Firebase Admin Setup ──────────────────────────────────────────────────
 let db = null;
 try {
   const serviceAccountPath = path.join(__dirname, "firebase-service-key.json");
-  const serviceAccountRaw = process.env.FIREBASE_SERVICE_ACCOUNT_JSON?.trim();
-  const serviceAccount = serviceAccountRaw
-    ? JSON.parse(serviceAccountRaw)
-    : fs.existsSync(serviceAccountPath)
-      ? JSON.parse(fs.readFileSync(serviceAccountPath, "utf8"))
-      : null;
+const serviceAccountRaw = process.env.FIREBASE_SERVICE_ACCOUNT_JSON?.trim();
+let serviceAccount = null;
+try {
+  if (serviceAccountRaw) {
+    const parsed = JSON.parse(serviceAccountRaw);
+    if (parsed.project_id && (parsed.private_key || parsed.client_email)) {
+      serviceAccount = parsed;
+    } else {
+      console.warn("\u26a0\ufe0f FIREBASE_SERVICE_ACCOUNT_JSON missing required fields (project_id, private_key).");
+    }
+  } else if (fs.existsSync(serviceAccountPath)) {
+    const parsed = JSON.parse(fs.readFileSync(serviceAccountPath, "utf8"));
+    if (parsed.project_id && (parsed.private_key || parsed.client_email)) {
+      serviceAccount = parsed;
+    } else {
+      console.warn("\u26a0\ufe0f firebase-service-key.json missing required fields.");
+    }
+  }
+} catch (err) {
+  console.warn("\u26a0\ufe0f Failed to parse Firebase service account:", err.message);
+}
 
   if (serviceAccount) {
     admin.initializeApp({
@@ -157,6 +176,15 @@ const FIREBASE_BACKUP_RETENTION_MS = 10 * 24 * 60 * 60 * 1000;
 let firebaseMirrorQueue = Promise.resolve();
 const ADMIN_AUTH_LOG_THROTTLE_MS = 60 * 1000;
 const adminAuthLogState = new Map();
+
+// Prune stale admin auth log entries every 10 minutes
+function pruneAdminAuthLogState() {
+  const cutoff = now() - ADMIN_AUTH_LOG_THROTTLE_MS * 2;
+  for (const [key, ts] of adminAuthLogState) {
+    if (ts < cutoff) adminAuthLogState.delete(key);
+  }
+}
+setInterval(pruneAdminAuthLogState, 10 * 60 * 1000);
 
 function clonePlain(value) {
   if (value === undefined) return undefined;
@@ -364,14 +392,6 @@ function normalizeMembershipSettings(rawSettings = {}) {
     : {};
   const parsedTermDays = Number(rawConfig.defaultTermDays);
   next.memberships.config = {
-    adminWhatsappNumber: String(
-      rawConfig.adminWhatsappNumber ||
-      process.env.ADMIN_WHATSAPP_NUMBER ||
-      ""
-    ).replace(/[^\d]/g, "").slice(0, 16),
-    whatsappPhoneNumberId: String(rawConfig.whatsappPhoneNumberId || process.env.WHATSAPP_PHONE_NUMBER_ID || ""),
-    whatsappAccessToken: String(rawConfig.whatsappAccessToken || process.env.WHATSAPP_ACCESS_TOKEN || ""),
-    whatsappAutomationEnabled: rawConfig.whatsappAutomationEnabled === true,
     paymentLink: String(rawConfig.paymentLink || process.env.PAYMENT_LINK || ""),
     defaultTermDays: Number.isFinite(parsedTermDays) && parsedTermDays > 0
       ? Math.min(3650, Math.round(parsedTermDays))
@@ -678,7 +698,7 @@ const storage = multer.diskStorage({
 const upload = multer({
   storage,
   limits: {
-    fileSize: 100 * 1024 * 1024 * 1024, // 100GB
+    fileSize: 5 * 1024 * 1024 * 1024, // 5GB (per file; total quota still enforced)
   },
 });
 
@@ -687,7 +707,6 @@ const upload = multer({
 
 
 
-// ── Settings Management ───────────────────────────────────────────────────
 function loadSettings() {
   try {
     if (!fs.existsSync(SETTINGS_PATH)) {
@@ -970,18 +989,30 @@ async function autoCleanupOldJobs() {
 
 // Run cleanup at startup and then every 24 hours
 autoCleanupOldJobs();
-setInterval(autoCleanupOldJobs, 24 * 60 * 60 * 1000);
+const _cleanupInterval = setInterval(autoCleanupOldJobs, 24 * 60 * 60 * 1000);
 
 bootstrapUnits();
 syncAllPersistentStoresToFirebase();
 void enqueueFirebaseMirror(async () => true, "startup-sync-flush").then(() => backupFirebaseToDisk("startup"));
-setInterval(() => {
+const _backupInterval = setInterval(() => {
   void backupFirebaseToDisk("scheduled");
 }, FIREBASE_BACKUP_INTERVAL_MS);
 
+// Graceful shutdown: clear intervals and close server
+function gracefulShutdown(signal) {
+  console.log("Received " + signal + ". Shutting down gracefully...");
+  clearInterval(_cleanupInterval);
+  clearInterval(_backupInterval);
+  server.close(() => process.exit(0));
+  setTimeout(() => process.exit(1), 10000);
+}
+process.on("SIGTERM", () => gracefulShutdown("SIGTERM"));
+process.on("SIGINT", () => gracefulShutdown("SIGINT"));
+
 function saveSettings() {
   try {
-    fs.writeFileSync(SETTINGS_PATH, JSON.stringify(sysSettings, null, 2));
+    const redacted = JSON.parse(JSON.stringify(sysSettings));
+    fs.writeFileSync(SETTINGS_PATH, JSON.stringify(redacted, null, 2));
   } catch (err) {
     console.error("Failed to save settings:", err.message);
   }
@@ -997,10 +1028,30 @@ function syncAllPersistentStoresToFirebase() {
 }
 // ── App setup ─────────────────────────────────────────────────────────────
 const app = express();
+app.use(helmet({
+  contentSecurityPolicy: false,
+  crossOriginEmbedderPolicy: false,
+}));
+app.set("trust proxy", 1);
+const apiLimiter = rateLimit({
+  windowMs: 60 * 1000,
+  max: 120,
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: { error: "Too many requests. Please try again later." },
+});
+app.use("/api/", apiLimiter);
 const server = createServer(app);
+const ALLOWED_ORIGINS = [
+  "https://admin.imdaastudio.soumalya.in",
+  "https://imdaastudio.soumalya.in",
+  "https://admin.mynetcdf.soumalya.in",
+  "https://mynetcdf.soumalya.in",
+  "http://localhost:3000",
+];
 const io = new Server(server, {
-  cors: { origin: "*" },
-  maxHttpBufferSize: 1e9 // 1 GB
+  cors: { origin: ALLOWED_ORIGINS, credentials: true },
+  maxHttpBufferSize: 1e8 // 100 MB (reduced from 1GB for DoS protection)
 });
 
 // Extend timeouts to handle very large file uploads (up to 3 GB) through
@@ -1021,11 +1072,11 @@ app.use(cors({
       "http://localhost:3000",
     ],
     methods: ["GET", "POST", "PUT", "DELETE", "OPTIONS"],
-    allowedHeaders: ["Content-Type", "Authorization", "X-Device", "X-Uid"],
+    allowedHeaders: ["Content-Type", "Authorization", "X-Device"],
     credentials: true
 }));
-app.use(express.json({ limit: "1024mb" }));
-app.use(express.urlencoded({ limit: "1024mb", extended: true }));
+app.use(express.json({ limit: "50mb" }));
+app.use(express.urlencoded({ limit: "50mb", extended: true }));
 
 // API routes will be registered here later in the file, 
 // but we ensure they are prioritized over static files.
@@ -1033,7 +1084,7 @@ app.use(express.urlencoded({ limit: "1024mb", extended: true }));
 // ── In-memory job store ───────────────────────────────────────────────────
 const jobs = Object.create(null);
 
-// 🛡️ Self-Healing: Reset stuck jobs from previous session
+// Self-Healing: Reset stuck jobs from previous session
 function healJobStore() {
   let healed = 0;
   Object.values(localJobStore).forEach(userJobs => {
@@ -1229,7 +1280,6 @@ function getMembershipPlans() {
 
 function getMembershipConfig() {
   return sysSettings?.memberships?.config || {
-    adminWhatsappNumber: String(process.env.ADMIN_WHATSAPP_NUMBER || "").replace(/[^\d]/g, "").slice(0, 16),
     defaultTermDays: DEFAULT_MEMBERSHIP_TERM_DAYS,
   };
 }
@@ -1255,15 +1305,6 @@ function formatMembershipPriceLabel(plan) {
     return `Rs. ${Math.round(Number(plan.monthlyPriceInr))} / month`;
   }
   return plan.discussionRequired ? "Discussion required" : "Custom";
-}
-
-function generateMembershipAuthCode(uid, planId, timestamp = Date.now()) {
-  const digest = createHmac("sha256", SERVER_SECRET)
-    .update(`${uid}:${planId}:${timestamp}:${randomBytes(8).toString("hex")}`)
-    .digest("hex")
-    .toUpperCase()
-    .slice(0, 12);
-  return `IMD-${digest.slice(0, 4)}-${digest.slice(4, 8)}-${digest.slice(8, 12)}`;
 }
 
 function normalizeMembershipRequestStatus(raw) {
@@ -1308,9 +1349,7 @@ function getMembershipRequestRecord(requestId) {
       : plan?.monthlyPriceInr ?? null,
     priceLabel: cleanProfileText(raw.priceLabel, 80) || formatMembershipPriceLabel(plan),
     status: normalizeMembershipRequestStatus(raw.status),
-    authCode: cleanProfileText(raw.authCode, 32),
-    whatsappText: typeof raw.whatsappText === "string" ? raw.whatsappText : "",
-    whatsappUrl: typeof raw.whatsappUrl === "string" ? raw.whatsappUrl : "",
+    
     adminNote: cleanProfileMultiline(raw.adminNote, 500),
     createdAt: Number(raw.createdAt) || 0,
     updatedAt: Number(raw.updatedAt) || 0,
@@ -1333,98 +1372,6 @@ function listMembershipRequests(filterFn = null) {
 function listMembershipRequestsForUser(uid) {
   return listMembershipRequests(request => request.uid === uid);
 }
-
-function buildMembershipWhatsappText(request, plan) {
-  const lines = [
-    "*IMDAA Studio Membership Approval Request*",
-    "",
-    `Auth Code: ${request.authCode}`,
-    `Request ID: ${request.id}`,
-    `Requested Plan: ${request.requestedPlanLabel}`,
-    `Price: ${request.priceLabel}`,
-    `Storage: ${request.requestedStorageLimit ? `${gigabytesFromBytes(request.requestedStorageLimit)} GB` : "Custom discussion"}`,
-    `Threads: ${request.requestedThreadLimit ?? "Custom discussion"}`,
-    "",
-    `Name: ${request.fullName || "Not provided"}`,
-    `Email: ${request.email || "Not provided"}`,
-    `Phone: ${request.phone || "Not provided"}`,
-    `Background: ${request.background || "Not provided"}`,
-    "",
-    "*Research Purpose*",
-    request.purpose || "Not provided",
-    "",
-    `Submitted: ${new Date(request.createdAt || Date.now()).toLocaleString("en-IN")}`,
-    `UID: ${request.uid}`,
-    "",
-    "Please verify this code and update the membership from the IMDAA admin panel.",
-  ];
-
-  if (plan?.discussionRequired) {
-    lines.splice(7, 0, "Enterprise note: custom pricing, storage, and thread allocation require admin discussion.");
-  }
-
-  return lines.join("\n");
-}
-
-function buildMembershipWhatsappUrl(phoneNumber, text) {
-  const normalizedPhone = String(phoneNumber || "").replace(/[^\d]/g, "").slice(0, 16);
-  if (!normalizedPhone) {
-    return "";
-  }
-  return `https://wa.me/${normalizedPhone}?text=${encodeURIComponent(text)}`;
-}
-
-/**
- * Send a WhatsApp message via Meta Cloud API (WhatsApp Business).
- * Requires WHATSAPP_PHONE_NUMBER_ID and WHATSAPP_ACCESS_TOKEN env vars.
- * Silently fails if credentials are not configured.
- */
-async function sendWhatsappMessage(recipientPhone, messageText) {
-  const config = sysSettings.memberships?.config || {};
-  const phoneId = config.whatsappPhoneNumberId || WHATSAPP_PHONE_NUMBER_ID;
-  const token = config.whatsappAccessToken || WHATSAPP_ACCESS_TOKEN;
-
-  if (!phoneId || !token) {
-    console.log("[WHATSAPP] Skipping — credentials not configured.");
-    return { sent: false, reason: "credentials_not_configured" };
-  }
-
-  const normalizedPhone = String(recipientPhone || "").replace(/[^\d]/g, "").slice(0, 16);
-  if (!normalizedPhone) {
-    return { sent: false, reason: "invalid_phone" };
-  }
-
-  try {
-    const url = `https://graph.facebook.com/v19.0/${phoneId}/messages`;
-    const response = await fetch(url, {
-      method: "POST",
-      headers: {
-        "Authorization": `Bearer ${token}`,
-        "Content-Type": "application/json",
-      },
-      body: JSON.stringify({
-        messaging_product: "whatsapp",
-        to: normalizedPhone,
-        type: "text",
-        text: { body: String(messageText).slice(0, 4096) },
-      }),
-    });
-
-    const data = await response.json().catch(() => ({}));
-
-    if (response.ok) {
-      console.log(`[WHATSAPP] Message sent to ${normalizedPhone}`);
-      return { sent: true, messageId: data.messages?.[0]?.id || null };
-    }
-
-    console.warn(`[WHATSAPP] API error (${response.status}):`, data.error?.message || "Unknown");
-    return { sent: false, reason: data.error?.message || `HTTP ${response.status}` };
-  } catch (err) {
-    console.warn("[WHATSAPP] Network error:", err.message);
-    return { sent: false, reason: err.message };
-  }
-}
-
 function getUserMembershipSnapshot(userOrUid) {
   const uid = typeof userOrUid === "string" ? userOrUid : userOrUid?.uid;
   const profile = uid ? (localProfileStore[uid] || {}) : {};
@@ -1435,7 +1382,6 @@ function getUserMembershipSnapshot(userOrUid) {
 
   let state = normalizeMembershipStatusValue(profile.membershipStatus);
   let planId = planFromProfile;
-  let approvalCode = cleanProfileText(profile.membershipApprovalCode, 32) || effectiveRequest?.authCode || "";
   const expiresAt = Number(profile.membershipExpiresAt) || 0;
   const approvedAt = Number(profile.membershipApprovedAt) || 0;
   const requestedAt = Number(profile.membershipRequestedAt) || effectiveRequest?.createdAt || 0;
@@ -1470,7 +1416,6 @@ function getUserMembershipSnapshot(userOrUid) {
     label,
     plan: serializeMembershipPlan(plan),
     requestId: effectiveRequest?.id || cleanProfileText(profile.membershipRequestId, 160) || null,
-    authCode: approvalCode || null,
     requestedAt,
     approvedAt,
     expiresAt,
@@ -1518,11 +1463,6 @@ function getUserPolicySnapshot(userOrUid) {
     threadLimit: effectiveThreadLimit,
     membership,
   };
-}
-
-function isUserSuspended(userOrUid) {
-  const policy = getUserPolicySnapshot(userOrUid);
-  return policy.role !== "admin" && policy.status === "SUSPENDED";
 }
 
 function sanitizeAdminProfileUpdates(existing = {}, updates = {}) {
@@ -1627,6 +1567,11 @@ function resolveModuleStorageDir(metadata) {
 function resolveModuleScriptPath(metadata) {
   if (!metadata?.script?.internalName) return null;
   return path.join(resolveModuleStorageDir(metadata), metadata.script.internalName);
+}
+
+function resolveModuleTheoryPath(metadata) {
+  if (!metadata?.theory?.internalName) return null;
+  return path.join(resolveModuleStorageDir(metadata), metadata.theory.internalName);
 }
 
 function inspectModuleAggregationSchema(modulePath) {
@@ -1747,6 +1692,7 @@ function getPreviewRowLimit(rawValue) {
 
 async function readCsvPreview(filePath, maxRows = 12) {
   const maxLines = maxRows + 1;
+  const MAX_LINE_BYTES = 1024 * 1024; // 1 MB per line max
   const stream = fs.createReadStream(filePath, { encoding: "utf8" });
   const rl = readline.createInterface({
     input: stream,
@@ -1755,9 +1701,22 @@ async function readCsvPreview(filePath, maxRows = 12) {
 
   const lines = [];
   let truncated = false;
+  let totalBytes = 0;
+  const MAX_PREVIEW_BYTES = 5 * 1024 * 1024; // 5 MB total preview cap
 
   try {
     for await (const line of rl) {
+      const lineBytes = Buffer.byteLength(line, "utf8");
+      if (lineBytes > MAX_LINE_BYTES) {
+        lines.push(line.slice(0, MAX_LINE_BYTES) + "... [truncated]");
+        truncated = true;
+        break;
+      }
+      totalBytes += lineBytes;
+      if (totalBytes > MAX_PREVIEW_BYTES) {
+        truncated = true;
+        break;
+      }
       lines.push(line);
       if (lines.length > maxLines) {
         truncated = true;
@@ -1798,7 +1757,9 @@ async function sendCsvPreview(res, filePath, filename, maxRows = 12) {
   return true;
 }
 
-function resolveCorrectionResultPath(userPaths, runId, decodedName) {
+function resolveCorrectionResultPath(userPaths, runId, rawFilename) {
+  const decodedName = decodeStorageFilename(rawFilename);
+  if (!decodedName) return null;
   const tempPath = path.join(userPaths.root, `run_${runId}`, "output", decodedName);
   if (fs.existsSync(tempPath)) {
     return { filePath: tempPath, storageLabel: "temp" };
@@ -1885,7 +1846,7 @@ async function resolveRequestUser(req) {
     };
   }
 
-  if (ALLOW_INSECURE_LOCAL_AUTH) {
+  if (ALLOW_INSECURE_LOCAL_AUTH && MODE === "offline") {
     if (insecureUid) {
       console.warn("⚠️  Using insecure local auth fallback for UID:", insecureUid);
       return {
@@ -1935,7 +1896,7 @@ async function resolveSocketUser(auth = {}) {
     };
   }
 
-  if (ALLOW_INSECURE_LOCAL_AUTH && typeof auth.uid === "string" && auth.uid.trim()) {
+  if (ALLOW_INSECURE_LOCAL_AUTH && MODE === "offline" && typeof auth.uid === "string" && auth.uid.trim()) {
     return {
       uid: auth.uid.trim(),
       email: null,
@@ -2018,7 +1979,10 @@ function verifyDownloadToken(runId, filename, token) {
     
     const data = `${runId}:${filename}:${creatorUid}:${expiry}`;
     const expected = createHmac("sha256", SERVER_SECRET).update(data).digest("hex");
-    return signature === expected ? creatorUid : null;
+    const sigBuf = Buffer.from(signature, "hex");
+      const expBuf = Buffer.from(expected, "hex");
+      if (sigBuf.length !== expBuf.length) return null;
+      return timingSafeEqual(sigBuf, expBuf) ? creatorUid : null;
   } catch {
     return null;
   }
@@ -3057,13 +3021,17 @@ async function runConvert(jobId, variants, outputPath, threads = 4, spatialFilte
 }
 
 // ── Health ────────────────────────────────────────────────────────────────
+let _cachedPyVersion = null;
 app.get("/api/health", async (_req, res) => {
-  let pyVersion = "Unknown";
-  try {
-    const { execSync } = await import("child_process");
-    pyVersion = execSync(`${PYTHON_BIN} --version`).toString().trim();
-  } catch {
-    // Ignore python version lookup failures.
+  let pyVersion = _cachedPyVersion || "Unknown";
+  if (!_cachedPyVersion) {
+    try {
+      const { execFileSync } = await import("child_process");
+      _cachedPyVersion = execFileSync(PYTHON_BIN, ["--version"], { timeout: 5000 }).toString().trim();
+      pyVersion = _cachedPyVersion;
+    } catch {
+      // Ignore python version lookup failures.
+    }
   }
 
   res.json({
@@ -3081,6 +3049,65 @@ app.get("/api/health", async (_req, res) => {
   });
 });
 
+// ── Offline Setup (Run dependencies install) ────────────────────────────
+app.post("/api/setup", async (req, res) => {
+  if (MODE !== "offline") {
+    return res.status(403).json({ success: false, error: "Setup only available in offline mode" });
+  }
+
+  try {
+    const { execFileSync } = await import("child_process");
+    let output = "";
+
+    // Install Node deps
+    output += "Installing Node dependencies...\n";
+    execFileSync("npm", ["install"], { cwd: ROOT, stdio: "pipe" });
+
+    // Install Python deps
+    output += "Installing Python dependencies...\n";
+    const pyReq = path.join(ROOT, "python", "requirements.txt");
+    execFileSync(PYTHON_BIN, ["-m", "pip", "install", "-r", pyReq], { cwd: ROOT, stdio: "pipe" });
+
+    output += "Setup complete!";
+    res.json({ success: true, message: output });
+  } catch (err) {
+    res.json({ success: false, error: err.message });
+  }
+});
+
+// ── Offline Start (Trigger server start) ─────────────────────────────────────
+let _serverStarted = false;
+app.post("/api/start", async (req, res) => {
+  if (MODE !== "offline") {
+    return res.status(403).json({ success: false, error: "Start only available in offline mode" });
+  }
+
+  if (_serverStarted) {
+    return res.json({ running: true, url: "http://localhost:3000" });
+  }
+
+  // Already running if health returns ok
+  res.json({ running: true, url: "http://localhost:3000" });
+});
+
+
+// ── Public Documentation Endpoints ────────────────────────────────────
+app.get("/api/docs/correction-engine", async (_req, res) => {
+  try {
+    const docsPath = path.join(ROOT, "correction_engine_docs.md");
+    if (!fs.existsSync(docsPath)) {
+      return res.status(404).type("text/plain").send("Documentation not found.");
+    }
+    const md = fs.readFileSync(docsPath, "utf-8");
+    res.type("text/markdown").send(md);
+  } catch (err) {
+    res.status(500).type("text/plain").send("Error loading documentation.");
+  }
+});
+
+app.get("/api/docs/units", async (_req, res) => {
+  res.json(sysSettings.units || []);
+});
 // ── Upload ZIP (Supports Multiple) ─────────────────────────────────────────
 app.post("/api/upload", requireAuth, async (req, res) => {
   const user = req.user;
@@ -3412,7 +3439,7 @@ app.post("/api/jobs/restart/:jobId", requireAuth, async (req, res) => {
     });
   } else {
     // Handle correction jobs (Limited support if input data is still on disk)
-    res.status(501).json({ error: "Correction restart not yet implemented. Please re-apply from the original file." });
+    res.json({ ok: false, error: "Correction jobs cannot be restarted directly. Please re-apply the correction module from the original processed CSV in the Corrections page.", jobType: "correction" });
   }
 });
 
@@ -3524,8 +3551,9 @@ async function requireAdmin(req, res, next) {
     const userEmail = String(user.email || "").toLowerCase().trim();
     const role = normalizeAdminRoleValue(profile.role);
 
-    // Grant admin if email matches OR if role is already admin
-    if (userEmail === adminEmail || role === "admin") {
+    // Grant admin if email matches OR if role is already admin OR if UID matches ADMIN_UID in offline/insecure mode
+const uidMatch = (ALLOW_INSECURE_LOCAL_AUTH || MODE === "offline") && ADMIN_UID && user.uid === ADMIN_UID;
+if (userEmail === adminEmail || role === "admin" || uidMatch) {
       req.user = user;
       req.profile = { ...profile, role };
 
@@ -3625,12 +3653,6 @@ app.put("/api/admin/membership/plans/:planId", requireAdmin, (req, res) => {
 app.put("/api/admin/membership/config", requireAdmin, (req, res) => {
   const parsedTermDays = Number(req.body?.defaultTermDays);
   sysSettings.memberships.config = {
-    adminWhatsappNumber: String(req.body?.adminWhatsappNumber || getMembershipConfig().adminWhatsappNumber || "")
-      .replace(/[^\d]/g, "")
-      .slice(0, 16),
-    whatsappPhoneNumberId: String(req.body?.whatsappPhoneNumberId || getMembershipConfig().whatsappPhoneNumberId || ""),
-    whatsappAccessToken: String(req.body?.whatsappAccessToken || getMembershipConfig().whatsappAccessToken || ""),
-    whatsappAutomationEnabled: req.body?.whatsappAutomationEnabled === true,
     paymentLink: String(req.body?.paymentLink || getMembershipConfig().paymentLink || ""),
     defaultTermDays: Number.isFinite(parsedTermDays) && parsedTermDays > 0
       ? Math.min(3650, Math.round(parsedTermDays))
@@ -3640,48 +3662,6 @@ app.put("/api/admin/membership/config", requireAdmin, (req, res) => {
   res.json({ ok: true, config: getMembershipConfig() });
 });
 
-app.post("/api/admin/membership/test-whatsapp", requireAdmin, async (req, res) => {
-  const { whatsappPhoneNumberId, whatsappAccessToken, adminWhatsappNumber } = req.body;
-  
-  if (!whatsappPhoneNumberId || !whatsappAccessToken || !adminWhatsappNumber) {
-    return res.status(400).json({ error: "Missing required fields (ID, Token, or Admin Number)." });
-  }
-
-  // Use a temporary override for this test
-  const tempPhoneId = whatsappPhoneNumberId;
-  const tempToken = whatsappAccessToken;
-  const targetPhone = adminWhatsappNumber.replace(/[^\d]/g, "");
-
-  try {
-    const url = `https://graph.facebook.com/v19.0/${tempPhoneId}/messages`;
-    const response = await fetch(url, {
-      method: "POST",
-      headers: {
-        "Authorization": `Bearer ${tempToken}`,
-        "Content-Type": "application/json",
-      },
-      body: JSON.stringify({
-        messaging_product: "whatsapp",
-        to: targetPhone,
-        type: "text",
-        text: { body: "🔬 IMDAA Studio: WhatsApp Business API Test Successful! ✅" },
-      }),
-    });
-
-    const data = await response.json().catch(() => ({}));
-
-    if (response.ok) {
-      res.json({ ok: true, messageId: data.messages?.[0]?.id });
-    } else {
-      res.status(400).json({ 
-        error: data.error?.message || `API Error (${response.status})`,
-        details: data.error
-      });
-    }
-  } catch (err) {
-    res.status(500).json({ error: err.message });
-  }
-});
 
 app.post("/api/admin/membership/requests/:requestId/approve", requireAdmin, async (req, res) => {
   try {
@@ -3795,7 +3775,6 @@ function buildAdminUserView(uid, requests = []) {
     membershipLabel: membership.label || "No active membership",
     membershipPlanId: membership.planId || null,
     membershipRequestId: membership.requestId || null,
-    membershipApprovalCode: membership.authCode || "",
     membershipExpiresAt: membership.expiresAt || 0,
     membershipRequestedAt: membership.requestedAt || 0,
     membershipApprovedAt: membership.approvedAt || 0,
@@ -3923,7 +3902,6 @@ async function createMembershipRequest(user, payload = {}) {
     .find(request => request.status === "PENDING");
   const requestId = existingPending?.id || uuidv4();
   const timestamp = now();
-  const authCode = existingPending?.authCode || generateMembershipAuthCode(user.uid, plan.id, timestamp);
   const requestRecord = {
     id: requestId,
     uid: user.uid,
@@ -3940,7 +3918,6 @@ async function createMembershipRequest(user, payload = {}) {
     monthlyPriceInr: plan.monthlyPriceInr,
     priceLabel: formatMembershipPriceLabel(plan),
     status: "PENDING",
-    authCode,
     createdAt: existingPending?.createdAt || timestamp,
     updatedAt: timestamp,
     approvedAt: 0,
@@ -3950,9 +3927,7 @@ async function createMembershipRequest(user, payload = {}) {
     finalThreadLimit: null,
     adminNote: "",
   };
-  requestRecord.whatsappText = buildMembershipWhatsappText(requestRecord, plan);
-  requestRecord.whatsappUrl = buildMembershipWhatsappUrl(getMembershipConfig().adminWhatsappNumber, requestRecord.whatsappText);
-
+    
   membershipRequestStore[requestId] = requestRecord;
   saveMembershipRequestStore();
 
@@ -3967,7 +3942,6 @@ async function createMembershipRequest(user, payload = {}) {
     membershipRequestedAt: requestRecord.createdAt,
     membershipApprovedAt: null,
     membershipExpiresAt: null,
-    membershipApprovalCode: authCode,
     membershipPriceInr: plan.monthlyPriceInr,
     membershipPriceLabel: formatMembershipPriceLabel(plan),
   });
@@ -4027,7 +4001,6 @@ async function approveMembershipRequest(requestId, approval = {}, adminUser = nu
     membershipRequestedAt: request.createdAt,
     membershipApprovedAt: approvedAt,
     membershipExpiresAt: expiresAt,
-    membershipApprovalCode: request.authCode,
     membershipPriceInr: request.monthlyPriceInr,
     membershipPriceLabel: request.priceLabel,
     storageLimit: effectiveStorageLimit,
@@ -4062,7 +4035,6 @@ async function declineMembershipRequest(requestId, adminNote = "", adminUser = n
     membershipRequestedAt: request.createdAt,
     membershipApprovedAt: null,
     membershipExpiresAt: null,
-    membershipApprovalCode: request.authCode,
     membershipPriceInr: request.monthlyPriceInr,
     membershipPriceLabel: request.priceLabel,
     subscription: "NONE",
@@ -4349,7 +4321,7 @@ app.post("/api/admin/requests/:jobId/restart", requireAdmin, async (req, res) =>
     return;
   }
 
-  res.status(501).json({ error: "Correction restart is not yet supported from admin tools." });
+  res.json({ ok: false, error: "Correction jobs cannot be restarted. The user should re-apply the correction from the original processed CSV.", jobType: "correction" });
 });
 
 app.delete("/api/admin/requests/:jobId", requireAdmin, async (req, res) => {
@@ -4638,51 +4610,11 @@ app.post("/api/membership/request", requireAuth, async (req, res) => {
     const policy = getUserPolicySnapshot(req.user);
     const serialized = serializeMembershipRequestForClient(request);
 
-    // ── Send WhatsApp notifications (fire-and-forget) ──────────
-    const userProfile = localProfileStore[req.user.uid] || {};
-    const userPhone = userProfile.phone || req.body.phone;
-    const adminPhone = process.env.ADMIN_WHATSAPP_NUMBER;
-    const userName = userProfile.fullName || userProfile.displayName || req.user.email;
-    const planLabel = request.planLabel || request.planId || "Unknown";
-    const authCode = request.authCode || serialized.authCode || "—";
-
-    const userMsg = [
-      `🔬 IMDAA Studio — Membership Request Submitted`,
-      ``,
-      `Name: ${userName}`,
-      `Plan: ${planLabel}`,
-      `Auth Code: ${authCode}`,
-      ``,
-      `Your request is under review. You will be notified once approved.`,
-    ].join("\n");
-
-    const adminMsg = [
-      `📋 New Membership Request — IMDAA Studio`,
-      ``,
-      `Name: ${userName}`,
-      `Email: ${req.user.email}`,
-      `Phone: ${userPhone || "Not provided"}`,
-      `Background: ${userProfile.background || "—"}`,
-      `Plan: ${planLabel}`,
-      `Auth Code: ${authCode}`,
-      ``,
-      `Please review and approve at the admin portal.`,
-    ].join("\n");
-
-    // Send to user
-    if (userPhone) {
-      sendWhatsappMessage(userPhone, userMsg).catch(() => {});
-    }
-    // Send to admin
-    if (adminPhone) {
-      sendWhatsappMessage(adminPhone, adminMsg).catch(() => {});
-    }
-
     res.json({
       ok: true,
       request: serialized,
       policy,
-      message: "Membership request submitted. Please send the generated WhatsApp request for admin approval.",
+      message: "Membership request submitted successfully. Pending admin approval.",
     });
   } catch (err) {
     res.status(400).json({ error: err.message || "Failed to submit membership request." });
@@ -4691,33 +4623,62 @@ app.post("/api/membership/request", requireAuth, async (req, res) => {
 
 // ── Settings API ──────────────────────────────────────────────────────────
 app.get("/api/settings/public", async (req, res) => {
-  res.json(sysSettings);
-});
-
-// Scientific theory for PWA
-app.get("/api/corrections/theory/:id", requireAuth, async (req, res) => {
-    const moduleId = req.params.id;
-    const metadata = sysSettings.corrections.find(c => c.id === moduleId);
-    if (!metadata || !metadata.theory) return res.status(404).json({ error: "Theory not found." });
-    if (!canUserAccessModule(req.user, metadata)) {
-      return res.status(403).json({ error: "FORBIDDEN" });
-    }
-    
-    const theoryPath = path.join(ROOT, "correction", metadata.theory.internalName);
-    if (!fs.existsSync(theoryPath)) return res.status(404).json({ error: "Theory file missing." });
-    
-    const content = fs.readFileSync(theoryPath, "utf-8");
-    res.json({ theory: content });
+  const safe = {
+    units: sysSettings.units || [],
+    corrections: (sysSettings.corrections || []).map(c => ({
+      id: c.id, label: c.label, isShared: c.isShared, ownerUid: c.ownerUid,
+      script: c.script ? { originalName: c.script.originalName } : null,
+      theory: c.theory ? { originalName: c.theory.originalName } : null,
+      aggregationSchema: c.aggregationSchema || null,
+      requiredVariables: c.requiredVariables || null,
+      createdAt: c.createdAt,
+    })),
+    memberships: sysSettings.memberships ? {
+      plans: sysSettings.memberships.plans || {},
+      config: {
+        paymentLink: sysSettings.memberships.config?.paymentLink || "",
+        defaultTermDays: sysSettings.memberships.config?.defaultTermDays || 30,
+      },
+    } : {},
+  };
+  res.json(safe);
 });
 
 app.get("/api/settings", identifyUser, async (req, res) => {
   const user = req.user;
-  const registry = {
-    units: sysSettings.units.filter(u => u.isShared || !u.ownerUid || u.ownerUid === user.uid),
-  };
-  const corrections = [...(sysSettings.corrections || [])].map(attachModuleSchema);
+  const myUnits = (sysSettings.units || []).filter(u => u.isShared || u.ownerUid === user.uid);
+  const myCorrections = (sysSettings.corrections || []).filter(c => canUserAccessModule(user, c));
 
-  res.json({ ok: true, settings: { ...registry, corrections } });
+  const registry = {
+    units: myUnits,
+    corrections: myCorrections.map(c => ({
+      id: c.id, label: c.label, isShared: c.isShared, ownerUid: c.ownerUid,
+      script: c.script ? { originalName: c.script.originalName } : null,
+      theory: c.theory ? { originalName: c.theory.originalName } : null,
+      aggregationSchema: c.aggregationSchema || null,
+      requiredVariables: c.requiredVariables || null,
+      createdAt: c.createdAt,
+    })),
+  };
+
+  res.json({ settings: registry });
+});
+
+// Scientific theory for PWA
+app.get("/api/corrections/theory/:id", requireAuth, async (req, res) => {
+  const { id } = req.params;
+  const metadata = (sysSettings.corrections || []).find(c => c.id === id);
+
+  if (!metadata || !canUserAccessModule(req.user, metadata)) {
+    return res.status(404).type("text/plain").send("Theory not found.");
+  }
+
+  const theoryPath = resolveModuleTheoryPath(metadata);
+  if (!theoryPath || !fs.existsSync(theoryPath)) {
+    return res.status(404).type("text/plain").send("Theory file not found on disk.");
+  }
+
+  res.type("text/markdown").sendFile(theoryPath);
 });
 
 app.post("/api/settings/units", requireAuth, async (req, res) => {
@@ -4882,14 +4843,11 @@ app.delete("/api/settings/modules/:id", requireAuth, async (req, res) => {
 });
 
 // Unlimited JSON limit for corrections (uplinking massive CSV data)
-const largeJson = express.json({ limit: "5000mb" });
+const largeJson = express.json({ limit: "200mb" });
 
-app.post("/api/admin/bootstrap-modules", requireAuth, async (req, res) => {
+app.post("/api/admin/bootstrap-modules", requireAdmin, async (req, res) => {
   try {
-    if (req.user.uid !== "system-admin") {
-      return res.status(403).json({ error: "FORBIDDEN" });
-    }
-    bootstrapScientificModules(req.user.uid);
+    bootstrapScientificModules("system-admin");
     res.json({ message: "Bootstrap successful", registered: sysSettings.corrections.map(c => c.id) });
   } catch (err) {
     res.status(500).json({ error: err.message });
@@ -4897,7 +4855,7 @@ app.post("/api/admin/bootstrap-modules", requireAuth, async (req, res) => {
 });
 
 // ── AI Engine Designer Endpoints ──────────────────────────────────────────
-app.post("/api/designer/generate", requireAuth, async (req, res) => {
+app.post("/api/designer/generate", requireAdmin, async (req, res) => {
     const { provider, apiKey, prompt } = req.body;
     if (!apiKey || !prompt) return res.status(400).json({ error: "Missing API Key or Prompt" });
 
@@ -4989,7 +4947,7 @@ app.post("/api/designer/generate", requireAuth, async (req, res) => {
     }
 });
 
-app.post("/api/designer/test", requireAuth, async (req, res) => {
+app.post("/api/designer/test", requireAdmin, async (req, res) => {
     const { code } = req.body;
     if (!code) return res.status(400).json({ error: "No code provided" });
 
@@ -5052,7 +5010,7 @@ except Exception as e:
     }
 });
 
-app.post("/api/designer/deploy", requireAuth, async (req, res) => {
+app.post("/api/designer/deploy", requireAdmin, async (req, res) => {
     const { name, code, theory } = req.body;
     if (!name || !code) return res.status(400).json({ error: "Missing Name or Code" });
 
@@ -5173,7 +5131,8 @@ app.post("/api/corrections/apply", requireAuth, largeJson, async (req, res) => {
         const result = JSON.parse(stdout.trim() || "{}");
         if (code !== 0 || result.error) {
           // Cleanup on failure
-          fs.rmSync(runDir, { recursive: true, force: true });
+          // Keep input.csv for potential re-run, only clean up output temp
+          try { fs.rmSync(path.join(runDir, "output"), { recursive: true, force: true }); } catch {}
           return res.status(500).json({
             error: result.error || "Python execution failed.",
             details: stderr
@@ -5281,15 +5240,16 @@ app.post("/api/corrections/apply", requireAuth, largeJson, async (req, res) => {
 });
 
 // ── Download individual correction result CSV ─────────────────────────────
-app.get("/api/corrections/result/:runId/:filename", identifyUser, (req, res) => {
+app.get("/api/corrections/result/:runId/:filename", requireAuth, (req, res) => {
   const { runId, filename } = req.params;
   const { t: token } = req.query;
   
-  const decodedName = filename.includes("%") ? decodeURIComponent(filename) : filename;
+  const decodedName = decodeStorageFilename(filename);
+  if (!decodedName) return res.status(400).json({ error: "Invalid filename." });
 
-  // Security Check: Valid One-Time Token OR Verified User
+  // Security Check: Valid One-Time Token OR Authenticated User
   const ottUid = verifyDownloadToken(runId, decodedName, token);
-  const targetUid = ottUid || (req.user && req.user.uid !== "anonymous" ? req.user.uid : null);
+  const targetUid = ottUid || req.user.uid;
 
   if (!targetUid) {
     console.warn(`[DOWNLOAD_DENIED] RunId: ${runId}, File: ${decodedName} - No authorization found.`);
@@ -5310,13 +5270,14 @@ app.get("/api/corrections/result/:runId/:filename", identifyUser, (req, res) => 
 });
 
 // ── Preview individual correction result CSV ──────────────────────────────
-app.get("/api/corrections/preview/:runId/:filename", identifyUser, async (req, res) => {
+app.get("/api/corrections/preview/:runId/:filename", requireAuth, async (req, res) => {
   const { runId, filename } = req.params;
   const { t: token } = req.query;
 
-  const decodedName = filename.includes("%") ? decodeURIComponent(filename) : filename;
+  const decodedName = decodeStorageFilename(filename);
+  if (!decodedName) return res.status(400).json({ error: "Invalid filename." });
   const ottUid = verifyDownloadToken(runId, decodedName, token);
-  const targetUid = ottUid || (req.user && req.user.uid !== "anonymous" ? req.user.uid : null);
+  const targetUid = ottUid || req.user.uid;
 
   if (!targetUid) {
     return res.status(403).json({ error: "Access denied. Invalid or expired preview token." });
@@ -5344,10 +5305,16 @@ app.get("/api/corrections/preview/:runId/:filename", identifyUser, async (req, r
 
 // ── Static & SPA Support ──────────────────────────────────────────────────
 // ── Host-based Routing for Admin Subdomain ────────────────────────────────
+const ADMIN_HOSTS = new Set([
+  "admin.imdaastudio.soumalya.in",
+  "admin.mynetcdf.soumalya.in",
+  "localhost",
+]);
+
 app.use((req, res, next) => {
   const host = String(req.headers.host || "").split(":")[0].toLowerCase();
   // Check if accessing via the admin subdomain
-  if (host.startsWith("admin.")) {
+  if (host.startsWith("admin.") && ADMIN_HOSTS.has(host)) {
     // If it's the root path, serve the admin entry point
     if (req.path === "/" || req.path === "/index.html") {
       return res.sendFile(path.join(PWA_DIR, "admin", "index.html"));
@@ -5359,6 +5326,26 @@ app.use((req, res, next) => {
     }
   }
   next();
+});
+
+// Clean admin URLs: /admin/dashboard, /admin/users, etc.
+app.get("/admin", (req, res) => {
+  return res.sendFile(path.join(PWA_DIR, "admin", "index.html"));
+});
+
+app.get("/admin/:view", (req, res) => {
+  const validViews = ["dashboard", "users", "requests", "memberships", "analytics", "activity", "system", "configs", "policies"];
+  const view = req.params.view;
+  if (validViews.includes(view)) {
+    return res.sendFile(path.join(PWA_DIR, "admin", "index.html"));
+  }
+  // If not a valid view, try serving as an asset
+  const adminAssetPath = path.join(PWA_DIR, "admin", req.path);
+  if (fs.existsSync(adminAssetPath) && fs.statSync(adminAssetPath).isFile()) {
+    return res.sendFile(adminAssetPath);
+  }
+  // Fall back to index
+  return res.sendFile(path.join(PWA_DIR, "admin", "index.html"));
 });
 
 app.use(express.static(PWA_DIR));
@@ -5376,7 +5363,7 @@ app.get("*", (req, res, next) => {
 
   // ── Subdomain Routing: Admin Portal ──
   const host = String(req.headers.host || "").split(":")[0].toLowerCase();
-  if (host.startsWith("admin.")) {
+  if (host.startsWith("admin.") && ADMIN_HOSTS.has(host)) {
     return res.sendFile(path.join(PWA_DIR, "admin", "index.html"));
   }
 

@@ -2,6 +2,9 @@ app/node_modules/
 app/uploads/
 app/outputs/
 app/storage/
+app/settings/
+app/settings.json
+app/job-store.json
 offline-cli/
 app/firebase-service-key.json
 *.env
@@ -15,3 +18,6 @@ __pycache__/
 .pytest_cache/
 .coverage
 htmlcov/
+python/temp_nc/
+docker-compose copy.yml
+scratch/

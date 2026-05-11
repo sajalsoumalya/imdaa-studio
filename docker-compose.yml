@@ -24,10 +24,6 @@ services:
       PYTHON_BIN: python3
       MAX_UPLOAD_SIZE: 107374182400   # 100GB in bytes — read this in your app
       UPLOAD_TIMEOUT: 7200000         # 2hrs in ms — read this in your app
-      # WhatsApp Business API (Meta Cloud API)
-      WHATSAPP_PHONE_NUMBER_ID: ${WHATSAPP_PHONE_NUMBER_ID:-}
-      WHATSAPP_ACCESS_TOKEN: ${WHATSAPP_ACCESS_TOKEN:-}
-      ADMIN_WHATSAPP_NUMBER: ${ADMIN_WHATSAPP_NUMBER:-}
     volumes:
       - /mnt/imdaa-storage:/app/app/storage
     depends_on:

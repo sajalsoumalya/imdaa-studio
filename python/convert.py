@@ -28,6 +28,13 @@ APP_ROOT = Path(__file__).parent.parent
 TEMP_DIR = APP_ROOT / "python" / "temp_nc"
 TEMP_DIR.mkdir(exist_ok=True)
 
+# Clean up stale temp .nc files from previous crashed runs
+for _stale in TEMP_DIR.glob("tmp*.nc"):
+    try:
+        _stale.unlink()
+    except OSError:
+        pass
+
 # ── Constants ────────────────────────────────────────────────────────────────
 AUX_NAME_KW = [
     "lat", "lon", "time", "bnds", "bounds",
