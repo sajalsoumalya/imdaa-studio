@@ -24,6 +24,7 @@ services:
       PYTHON_BIN: python3
       MAX_UPLOAD_SIZE: 107374182400   # 100GB in bytes — read this in your app
       UPLOAD_TIMEOUT: 7200000         # 2hrs in ms — read this in your app
+      SERVER_SECRET: ${SERVER_SECRET:-}
     volumes:
       - /mnt/imdaa-storage:/app/app/storage
     depends_on:
