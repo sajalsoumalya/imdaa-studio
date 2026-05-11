@@ -1810,21 +1810,17 @@ function offlineSetupStatus(state) {
     }
   } else {
     icon.textContent = "⚠️";
-    text.textContent = "Local server not detected. Complete the steps below, then click RE-CHECK.";
+    text.textContent = "Local server not detected. Follow all steps below, then click RE-CHECK.";
     text.style.color = "var(--orange, orange)";
     bar.style.background = "rgba(255,165,0,0.05)";
-    // Step 1 active, rest locked
+    // All steps visible — browser cannot detect individual step status
     for (let i = 1; i <= 4; i++) {
       const step = $("offStep" + i);
       if (!step) continue;
+      step.style.opacity = "1";
+      step.style.borderColor = "var(--border)";
       const num = step.querySelector(".offline-step-num");
-      if (i === 1) {
-        step.style.opacity = "1"; step.style.borderColor = "var(--cyan)";
-        if (num) { num.style.borderColor = "var(--cyan)"; num.style.color = "var(--cyan)"; num.style.background = "transparent"; num.textContent = "1"; }
-      } else {
-        step.style.opacity = "0.35"; step.style.borderColor = "var(--border)";
-        if (num) { num.style.borderColor = "var(--border)"; num.style.color = "var(--fg-dim)"; num.style.background = "transparent"; num.textContent = String(i); }
-      }
+      if (num) { num.style.borderColor = "var(--border)"; num.style.color = "var(--fg-dim)"; num.style.background = "transparent"; num.textContent = String(i); }
     }
   }
 }
