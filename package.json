@@ -1,0 +1,40 @@
+{
+  "name": "imdaa-studio",
+  "version": "0.2.0",
+  "description": "IMDAA Studio — Convert IMDAA reanalysis archives into research-ready CSV with scientific correction pipelines",
+  "type": "module",
+  "bin": {
+    "imdaa-studio": "./offline-cli/bin/imdaa-offline.js"
+  },
+  "files": [
+    "app/server.js",
+    "app/package.json",
+    "correction/",
+    "python/convert.py",
+    "python/execute_module.py",
+    "python/inspect_module.py",
+    "python/worker_entry.py",
+    "python/requirements.txt",
+    "pwa/",
+    "offline-cli/",
+    "units.json",
+    "correction_engine_docs.md"
+  ],
+  "keywords": [
+    "imdaa",
+    "climate",
+    "reanalysis",
+    "netcdf",
+    "csv",
+    "offline",
+    "scientific-correction"
+  ],
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/sajalsoumalya/imdaa-converter.git"
+  },
+  "engines": {
+    "node": ">=18"
+  },
+  "license": "UNLICENSED"
+}
