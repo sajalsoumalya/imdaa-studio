@@ -373,6 +373,12 @@
         <p>Estimates the R-factor (erosive potential) from sub-daily rainfall intensity.</p>
         <div class="doc-formula"><div class="label">R-FACTOR</div>R = Σ(EI₃₀) where EI₃₀ = kinetic energy × max 30-min intensity</div>
         <p><strong>Products:</strong> Daily precipitation (mm), Erosivity index.</p>
+
+        <h2>🌱 Soil Moisture</h2>
+        <p>Processes 4-layer Noah LSM soil moisture data (m³/m³) to compute layer-wise daily means, total soil water storage, and root zone averages.</p>
+        <div class="doc-formula"><div class="label">SOIL WATER STORAGE</div>SWS = Σ(θᵢ × Zᵢ)  →  mm of water<br>Layers: L1 (0–10cm, 100mm) · L2 (10–35cm, 250mm) · L3 (35–100cm, 650mm) · L4 (100–300cm, 2000mm)</div>
+        <div class="doc-formula"><div class="label">ROOT ZONE MOISTURE</div>θ_root = (θ₁×Z₁ + θ₂×Z₂ + θ₃×Z₃) / (Z₁ + Z₂ + Z₃)  →  m³/m³</div>
+        <p><strong>Products:</strong> Layer-wise daily mean, Total SWS (mm), Root Zone moisture (0–1 m), Surface layer (0–10 cm), Monthly summaries.</p>
       </div>
 
       <!-- Build Custom Engines -->
@@ -413,23 +419,23 @@
         <h3>1. Metadata Constants</h3>
         <p>These tell the UI what your module needs and what it produces:</p>
         <div class="doc-code"><span class="comment"># Variables the user must map from their CSV</span>
-REQUIRED_VARIABLES = ["Temperature", "Dewpoint"]
+REQUIRED_VARIABLES = [<span class="str">"Temperature"</span>, <span class="str">"Dewpoint"</span>]
 
 <span class="comment"># Output schema — what the module produces</span>
 AGGREGATION_SCHEMA = {
-    "baseline": {
-        "options": [
-            {"id": "original", "label": "Original Values", "default": True}
+    <span class="str">"baseline"</span>: {
+        <span class="str">"options"</span>: [
+            {<span class="str">"id"</span>: <span class="str">"original"</span>, <span class="str">"label"</span>: <span class="str">"Original Values"</span>, <span class="str">"default"</span>: <span class="kw">True</span>}
         ]
     },
-    "correctionOutputs": {
-        "aggregations": [
+    <span class="str">"correctionOutputs"</span>: {
+        <span class="str">"aggregations"</span>: [
             {
-                "temporal": "daily",
-                "label": "Daily",
-                "types": [
-                    {"id": "mean", "label": "Daily Mean", "default": True},
-                    {"id": "max",  "label": "Daily Max",  "default": False}
+                <span class="str">"temporal"</span>: <span class="str">"daily"</span>,
+                <span class="str">"label"</span>: <span class="str">"Daily"</span>,
+                <span class="str">"types"</span>: [
+                    {<span class="str">"id"</span>: <span class="str">"mean"</span>, <span class="str">"label"</span>: <span class="str">"Daily Mean"</span>, <span class="str">"default"</span>: <span class="kw">True</span>},
+                    {<span class="str">"id"</span>: <span class="str">"max"</span>,  <span class="str">"label"</span>: <span class="str">"Daily Max"</span>,  <span class="str">"default"</span>: <span class="kw">False</span>}
                 ]
             }
         ]
@@ -439,22 +445,22 @@ AGGREGATION_SCHEMA = {
         <h3>2. The apply_correction Function</h3>
         <p>This is the entry point the engine calls with the user's mapped data:</p>
         <div class="doc-code"><span class="comment"># This function is called by the engine</span>
-def apply_correction(df, frequency="hourly", aggregations=None, **kwargs):
-    """
-    df:           Pandas DataFrame with metadata + mapped columns
-    frequency:    Data frequency ("hourly", "3hourly", etc.)
-    aggregations: List of user-selected outputs
-    """
+<span class="kw">def</span> <span class="fn">apply_correction</span>(df, frequency=<span class="str">"hourly"</span>, aggregations=<span class="kw">None</span>, **kwargs):
+    <span class="str">"""</span>
+    <span class="str">df:           Pandas DataFrame with metadata + mapped columns</span>
+    <span class="str">frequency:    Data frequency ("hourly", "3hourly", etc.)</span>
+    <span class="str">aggregations: List of user-selected outputs</span>
+    <span class="str">"""</span>
     <span class="comment"># 1. Get variable columns (everything except metadata)</span>
-    _META = {"lat", "lon", "time", "station", "loc_id", "date"}
-    var_cols = [c for c in df.columns if c.lower() not in _META]
+    _META = {<span class="str">"lat"</span>, <span class="str">"lon"</span>, <span class="str">"time"</span>, <span class="str">"station"</span>, <span class="str">"loc_id"</span>, <span class="str">"date"</span>}
+    var_cols = [c <span class="kw">for</span> c <span class="kw">in</span> df.columns <span class="kw">if</span> c.lower() <span class="kw">not in</span> _META]
 
     <span class="comment"># 2. Your scientific computation here</span>
     result = df[var_cols].mean()  <span class="comment"># Example</span>
 
     <span class="comment"># 3. Return a dict of filename → DataFrame</span>
-    return {
-        "Daily_Mean_Output.csv": result_df
+    <span class="kw">return</span> {
+        <span class="str">"Daily_Mean_Output.csv"</span>: result_df
     }</div>
 
         <h2>Output Schema</h2>
@@ -492,40 +498,40 @@ def apply_correction(df, frequency="hourly", aggregations=None, **kwargs):
         <h2>Getting Started Template</h2>
         <p>Copy this starter template and modify it for your use case:</p>
         <div class="doc-code"><span class="comment"># my_custom_module/logic.py</span>
-import pandas as pd
-import numpy as np
+<span class="kw">import</span> pandas <span class="kw">as</span> pd
+<span class="kw">import</span> numpy <span class="kw">as</span> np
 
-REQUIRED_VARIABLES = ["MyVariable"]
+REQUIRED_VARIABLES = [<span class="str">"MyVariable"</span>]
 
 AGGREGATION_SCHEMA = {
-    "baseline": {
-        "options": [
-            {"id": "original", "label": "Original Data", "default": True}
+    <span class="str">"baseline"</span>: {
+        <span class="str">"options"</span>: [
+            {<span class="str">"id"</span>: <span class="str">"original"</span>, <span class="str">"label"</span>: <span class="str">"Original Data"</span>, <span class="str">"default"</span>: <span class="kw">True</span>}
         ]
     },
-    "correctionOutputs": {
-        "aggregations": [
+    <span class="str">"correctionOutputs"</span>: {
+        <span class="str">"aggregations"</span>: [
             {
-                "temporal": "daily",
-                "label": "Daily Products",
-                "types": [
-                    {"id": "daily_mean", "label": "Daily Mean", "default": True}
+                <span class="str">"temporal"</span>: <span class="str">"daily"</span>,
+                <span class="str">"label"</span>: <span class="str">"Daily Products"</span>,
+                <span class="str">"types"</span>: [
+                    {<span class="str">"id"</span>: <span class="str">"daily_mean"</span>, <span class="str">"label"</span>: <span class="str">"Daily Mean"</span>, <span class="str">"default"</span>: <span class="kw">True</span>}
                 ]
             }
         ]
     }
 }
 
-def apply_correction(df, frequency="hourly", aggregations=None, **kwargs):
-    _META = {"lat", "lon", "time", "station", "loc_id", "date"}
-    var_cols = [c for c in df.columns if c.lower() not in _META]
+<span class="kw">def</span> <span class="fn">apply_correction</span>(df, frequency=<span class="str">"hourly"</span>, aggregations=<span class="kw">None</span>, **kwargs):
+    _META = {<span class="str">"lat"</span>, <span class="str">"lon"</span>, <span class="str">"time"</span>, <span class="str">"station"</span>, <span class="str">"loc_id"</span>, <span class="str">"date"</span>}
+    var_cols = [c <span class="kw">for</span> c <span class="kw">in</span> df.columns <span class="kw">if</span> c.lower() <span class="kw">not in</span> _META]
 
     <span class="comment"># Group by location and date, compute daily mean</span>
-    df["date"] = pd.to_datetime(df["time"]).dt.date
-    daily = df.groupby(["lat", "lon", "date"])[var_cols].mean().reset_index()
-    daily.columns = ["lat", "lon", "date"] + [f"{c}_daily_mean" for c in var_cols]
+    df[<span class="str">"date"</span>] = pd.to_datetime(df[<span class="str">"time"</span>]).dt.date
+    daily = df.groupby([<span class="str">"lat"</span>, <span class="str">"lon"</span>, <span class="str">"date"</span>])[var_cols].mean().reset_index()
+    daily.columns = [<span class="str">"lat"</span>, <span class="str">"lon"</span>, <span class="str">"date"</span>] + [<span class="str">f"{c}_daily_mean"</span> <span class="kw">for</span> c <span class="kw">in</span> var_cols]
 
-    return {"Daily_Mean.csv": daily}</div>
+    <span class="kw">return</span> {<span class="str">"Daily_Mean.csv"</span>: daily}</div>
 
         <h2>How to Upload</h2>
         <div class="doc-step">
@@ -705,6 +711,21 @@ def apply_correction(df, frequency="hourly", aggregations=None, **kwargs):
     });
 
     buildPageExtras();
+
+    // ── Copy-to-clipboard for code blocks ──
+    document.querySelectorAll('.doc-code').forEach(block => {
+      const btn = document.createElement('button');
+      btn.className = 'doc-code-copy';
+      btn.textContent = 'COPY';
+      btn.addEventListener('click', () => {
+        const code = block.textContent.replace(/^COPY/, '').trim();
+        navigator.clipboard.writeText(code).then(() => {
+          btn.textContent = 'COPIED ✓';
+          setTimeout(() => btn.textContent = 'COPY', 2000);
+        });
+      });
+      block.appendChild(btn);
+    });
   </script>
 </body>
 </html>
