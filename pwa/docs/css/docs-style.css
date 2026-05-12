@@ -94,6 +94,17 @@
 .doc-page li { margin-bottom: 4px; }
 .doc-subtitle { font-size: 0.82rem; color: var(--fg-dim, #888); margin-bottom: 12px; }
 
+/* ── Studio Action Link ───────────────────────────────────────────────── */
+.doc-studio-link {
+  display: inline-flex; align-items: center; gap: 6px;
+  font-family: var(--font-mono, monospace); font-size: 0.7rem; font-weight: 700;
+  color: var(--doc-accent); text-decoration: none;
+  padding: 6px 14px; border: 1px solid rgba(0, 188, 212, 0.3);
+  border-radius: 6px; background: var(--doc-accent-dim);
+  margin-bottom: 18px; transition: all 0.2s;
+}
+.doc-studio-link:hover { background: rgba(0, 188, 212, 0.15); border-color: var(--doc-accent); }
+
 /* ── On-Page TOC ──────────────────────────────────────────────────────── */
 .doc-toc {
   border: 1px solid var(--border, #ddd); border-radius: 8px;

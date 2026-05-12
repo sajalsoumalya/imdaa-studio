@@ -405,17 +405,17 @@
   </div>
 
   <script>
-    // Ordered page list for prev/next navigation
+    // Ordered page list for prev/next navigation + contextual studio links
     const PAGE_ORDER = [
-      { id: 'pageWelcome',     label: 'Welcome' },
-      { id: 'pageUpload',      label: 'Uploading Archives' },
-      { id: 'pageTracking',    label: 'Tracking Requests' },
-      { id: 'pageOffline',     label: 'Offline Mode' },
-      { id: 'pageCorrections', label: 'Correction Engines' },
-      { id: 'pageUnits',       label: 'Unit Conversion' },
-      { id: 'pageFiles',       label: 'File Management' },
-      { id: 'pageModules',     label: 'Scientific Modules' },
-      { id: 'pageFaq',         label: 'FAQ' },
+      { id: 'pageWelcome',     label: 'Welcome',             studioUrl: '/dashboard',    studioLabel: 'Open Dashboard' },
+      { id: 'pageUpload',      label: 'Uploading Archives',  studioUrl: '/dashboard',    studioLabel: 'Go to Upload' },
+      { id: 'pageTracking',    label: 'Tracking Requests',   studioUrl: '/requests',     studioLabel: 'View My Requests' },
+      { id: 'pageOffline',     label: 'Offline Mode',        studioUrl: '/dashboard',    studioLabel: 'Open Dashboard' },
+      { id: 'pageCorrections', label: 'Correction Engines',  studioUrl: '/corrections',  studioLabel: 'Open Corrections' },
+      { id: 'pageUnits',       label: 'Unit Conversion',     studioUrl: '/dashboard',    studioLabel: 'Open Unit Converter' },
+      { id: 'pageFiles',       label: 'File Management',     studioUrl: '/files',        studioLabel: 'View My Files' },
+      { id: 'pageModules',     label: 'Scientific Modules',  studioUrl: '/corrections',  studioLabel: 'Open Corrections' },
+      { id: 'pageFaq',         label: 'FAQ',                 studioUrl: null,            studioLabel: null },
     ];
 
     // Build on-page TOC and prev/next nav for each page
@@ -423,6 +423,19 @@
       PAGE_ORDER.forEach((entry, idx) => {
         const page = document.getElementById(entry.id);
         if (!page) return;
+
+        // ── Studio action link (contextual link to relevant app section) ──
+        if (entry.studioUrl) {
+          const actionLink = document.createElement('a');
+          actionLink.href = entry.studioUrl;
+          actionLink.className = 'doc-studio-link';
+          actionLink.innerHTML = `<i class="fa-solid fa-arrow-up-right-from-square"></i> ${entry.studioLabel} →`;
+          const subtitle = page.querySelector('.doc-subtitle');
+          const insertRef = subtitle || page.querySelector('h1');
+          if (insertRef && insertRef.nextSibling) {
+            insertRef.parentNode.insertBefore(actionLink, insertRef.nextSibling);
+          }
+        }
 
         // ── On-page TOC from h2 and h3 ──
         const headings = page.querySelectorAll('h2, h3');

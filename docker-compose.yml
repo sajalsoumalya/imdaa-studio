@@ -36,8 +36,8 @@ services:
       - "traefik.enable=true"
       - "traefik.docker.network=coolify"
 
-      # ── HTTP router (redirect both public and admin domains to HTTPS) ──
-      - "traefik.http.routers.imdaa-web-http.rule=Host(`${APP_DOMAIN:-imdaastudio.soumalya.in}`) || Host(`${ADMIN_DOMAIN:-admin.imdaastudio.soumalya.in}`)"
+      # ── HTTP router (redirect public, admin, and docs domains to HTTPS) ──
+      - "traefik.http.routers.imdaa-web-http.rule=Host(`${APP_DOMAIN:-imdaastudio.soumalya.in}`) || Host(`${ADMIN_DOMAIN:-admin.imdaastudio.soumalya.in}`) || Host(`${DOC_DOMAIN:-doc.imdaastudio.soumalya.in}`)"
       - "traefik.http.routers.imdaa-web-http.service=imdaa-api"
       - "traefik.http.routers.imdaa-web-http.priority=100"
       - "traefik.http.routers.imdaa-web-http.tls=false"
@@ -46,13 +46,13 @@ services:
       - "traefik.http.middlewares.redirect-to-https.redirectscheme.scheme=https"
       - "traefik.http.middlewares.redirect-to-https.redirectscheme.permanent=true"
 
-      # ── HTTPS router (single SAN certificate for app + admin) ──
-      - "traefik.http.routers.imdaa-web.rule=Host(`${APP_DOMAIN:-imdaastudio.soumalya.in}`) || Host(`${ADMIN_DOMAIN:-admin.imdaastudio.soumalya.in}`)"
+      # ── HTTPS router (single SAN certificate for app + admin + docs) ──
+      - "traefik.http.routers.imdaa-web.rule=Host(`${APP_DOMAIN:-imdaastudio.soumalya.in}`) || Host(`${ADMIN_DOMAIN:-admin.imdaastudio.soumalya.in}`) || Host(`${DOC_DOMAIN:-doc.imdaastudio.soumalya.in}`)"
       - "traefik.http.routers.imdaa-web.entrypoints=https"
       - "traefik.http.routers.imdaa-web.tls=true"
       - "traefik.http.routers.imdaa-web.tls.certresolver=${TRAEFIK_CERTRESOLVER:-letsencrypt}"
       - "traefik.http.routers.imdaa-web.tls.domains[0].main=${APP_DOMAIN:-imdaastudio.soumalya.in}"
-      - "traefik.http.routers.imdaa-web.tls.domains[0].sans=${ADMIN_DOMAIN:-admin.imdaastudio.soumalya.in}"
+      - "traefik.http.routers.imdaa-web.tls.domains[0].sans=${ADMIN_DOMAIN:-admin.imdaastudio.soumalya.in},${DOC_DOMAIN:-doc.imdaastudio.soumalya.in}"
       - "traefik.http.routers.imdaa-web.service=imdaa-api"
       - "traefik.http.routers.imdaa-web.priority=110"
 

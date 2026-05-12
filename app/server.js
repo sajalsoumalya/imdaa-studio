@@ -5353,13 +5353,26 @@ app.get("/admin/:view", (req, res) => {
   if (validViews.includes(view)) {
     return res.sendFile(path.join(PWA_DIR, "admin", "index.html"));
   }
-  // If not a valid view, try serving as an asset
   const adminAssetPath = path.join(PWA_DIR, "admin", req.path);
   if (fs.existsSync(adminAssetPath) && fs.statSync(adminAssetPath).isFile()) {
     return res.sendFile(adminAssetPath);
   }
-  // Fall back to index
   return res.sendFile(path.join(PWA_DIR, "admin", "index.html"));
+});
+
+// Clean docs URLs: /docs, /docs/offline-mode, etc.
+app.get("/docs", (req, res) => {
+  return res.sendFile(path.join(PWA_DIR, "docs", "index.html"));
+});
+
+app.get("/docs/*", (req, res) => {
+  // Try serving as an asset first (css, js, images)
+  const docAssetPath = path.join(PWA_DIR, "docs", req.path.replace("/docs", ""));
+  if (fs.existsSync(docAssetPath) && fs.statSync(docAssetPath).isFile()) {
+    return res.sendFile(docAssetPath);
+  }
+  // SPA fallback
+  return res.sendFile(path.join(PWA_DIR, "docs", "index.html"));
 });
 
 app.use(express.static(PWA_DIR));
