@@ -2076,6 +2076,11 @@ html[data-theme="dark"] .public-membership-panel {
 
 .card + .card { margin-top: 12px; }
 
+/* Don't add top margin to sibling cards inside grid layouts */
+.public-proof-grid > .card + .card,
+.public-section-grid > .card + .card,
+.public-membership-plan-grid > .card + .card { margin-top: 0; }
+
 /* Header Card */
 .card.header {
   border-color: var(--green-dim);
