@@ -45,6 +45,7 @@
         <div class="doc-nav-group">
           <div class="doc-nav-group-title">REFERENCE</div>
           <button class="doc-nav-item" data-page="pageModules"><i class="fa-solid fa-microscope"></i> Scientific Modules</button>
+          <button class="doc-nav-item" data-page="pageBuild"><i class="fa-solid fa-hammer"></i> Build Custom Engines</button>
           <button class="doc-nav-item" data-page="pageFaq"><i class="fa-solid fa-circle-question"></i> FAQ</button>
         </div>
       </nav>
@@ -374,6 +375,194 @@
         <p><strong>Products:</strong> Daily precipitation (mm), Erosivity index.</p>
       </div>
 
+      <!-- Build Custom Engines -->
+      <div class="doc-page" id="pageBuild">
+        <h1>Build Custom Correction Engines</h1>
+        <p class="doc-subtitle">Create your own scientific correction modules and share them with the research community.</p>
+
+        <div class="doc-alert info">
+          <span class="doc-alert-icon">🔧</span>
+          <div>Custom engines let you define your own scientific pipeline — input variables, formulas, output schema, and documentation — all uploadable from the <strong>Corrections</strong> page in the dashboard.</div>
+        </div>
+
+        <h2>What You Need</h2>
+        <p>Every custom correction module requires two files:</p>
+        <table class="doc-table">
+          <thead><tr><th>File</th><th>Format</th><th>Purpose</th></tr></thead>
+          <tbody>
+            <tr><td><strong>logic.py</strong></td><td>Python (.py)</td><td>The processing script with your scientific logic</td></tr>
+            <tr><td><strong>theory.md</strong></td><td>Markdown (.md)</td><td>Scientific documentation shown to users in the wizard</td></tr>
+          </tbody>
+        </table>
+
+        <h2>Input File Requirements</h2>
+        <p>Your module will receive a <strong>processed IMDAA CSV</strong> file. These CSVs always contain:</p>
+        <table class="doc-table">
+          <thead><tr><th>Column</th><th>Type</th><th>Description</th></tr></thead>
+          <tbody>
+            <tr><td><code class="doc-inline">lat</code></td><td>Float</td><td>Latitude coordinate</td></tr>
+            <tr><td><code class="doc-inline">lon</code></td><td>Float</td><td>Longitude coordinate</td></tr>
+            <tr><td><code class="doc-inline">time</code></td><td>Datetime</td><td>Timestamp of the observation</td></tr>
+            <tr><td><em>Variable columns</em></td><td>Float</td><td>The actual data values (e.g., temperature, wind speed)</td></tr>
+          </tbody>
+        </table>
+
+        <h2>Python Script Structure</h2>
+        <p>Your <code class="doc-inline">logic.py</code> must define two things:</p>
+
+        <h3>1. Metadata Constants</h3>
+        <p>These tell the UI what your module needs and what it produces:</p>
+        <div class="doc-code"><span class="comment"># Variables the user must map from their CSV</span>
+REQUIRED_VARIABLES = ["Temperature", "Dewpoint"]
+
+<span class="comment"># Output schema — what the module produces</span>
+AGGREGATION_SCHEMA = {
+    "baseline": {
+        "options": [
+            {"id": "original", "label": "Original Values", "default": True}
+        ]
+    },
+    "correctionOutputs": {
+        "aggregations": [
+            {
+                "temporal": "daily",
+                "label": "Daily",
+                "types": [
+                    {"id": "mean", "label": "Daily Mean", "default": True},
+                    {"id": "max",  "label": "Daily Max",  "default": False}
+                ]
+            }
+        ]
+    }
+}</div>
+
+        <h3>2. The apply_correction Function</h3>
+        <p>This is the entry point the engine calls with the user's mapped data:</p>
+        <div class="doc-code"><span class="comment"># This function is called by the engine</span>
+def apply_correction(df, frequency="hourly", aggregations=None, **kwargs):
+    """
+    df:           Pandas DataFrame with metadata + mapped columns
+    frequency:    Data frequency ("hourly", "3hourly", etc.)
+    aggregations: List of user-selected outputs
+    """
+    <span class="comment"># 1. Get variable columns (everything except metadata)</span>
+    _META = {"lat", "lon", "time", "station", "loc_id", "date"}
+    var_cols = [c for c in df.columns if c.lower() not in _META]
+
+    <span class="comment"># 2. Your scientific computation here</span>
+    result = df[var_cols].mean()  <span class="comment"># Example</span>
+
+    <span class="comment"># 3. Return a dict of filename → DataFrame</span>
+    return {
+        "Daily_Mean_Output.csv": result_df
+    }</div>
+
+        <h2>Output Schema</h2>
+        <p>Your function must return a <strong>dictionary</strong> where:</p>
+        <ul>
+          <li><strong>Keys</strong> = output filenames (e.g., <code class="doc-inline">"Daily_Mean.csv"</code>)</li>
+          <li><strong>Values</strong> = Pandas DataFrames with the computed results</li>
+        </ul>
+        <p>Each DataFrame should include <code class="doc-inline">lat</code>, <code class="doc-inline">lon</code>, <code class="doc-inline">date</code> columns plus your computed values. The engine handles storage and download links automatically.</p>
+
+        <h2>Writing Theory Documentation</h2>
+        <p>The <code class="doc-inline">theory.md</code> file is shown to users in the correction wizard. It should include:</p>
+        <div class="doc-step">
+          <div class="doc-step-num">1</div>
+          <div class="doc-step-content">
+            <div class="doc-step-title">Overview</div>
+            <div class="doc-step-body">What the module does, which variables it processes, and what scientific products it generates.</div>
+          </div>
+        </div>
+        <div class="doc-step">
+          <div class="doc-step-num">2</div>
+          <div class="doc-step-content">
+            <div class="doc-step-title">Calculation Logic</div>
+            <div class="doc-step-body">The formulas used. Use LaTeX notation: <code class="doc-inline">$$ T(°C) = T(K) - 273.15 $$</code></div>
+          </div>
+        </div>
+        <div class="doc-step">
+          <div class="doc-step-num">3</div>
+          <div class="doc-step-content">
+            <div class="doc-step-title">Expected Outputs</div>
+            <div class="doc-step-body">List every output file the module can generate, with column names and units.</div>
+          </div>
+        </div>
+
+        <h2>Getting Started Template</h2>
+        <p>Copy this starter template and modify it for your use case:</p>
+        <div class="doc-code"><span class="comment"># my_custom_module/logic.py</span>
+import pandas as pd
+import numpy as np
+
+REQUIRED_VARIABLES = ["MyVariable"]
+
+AGGREGATION_SCHEMA = {
+    "baseline": {
+        "options": [
+            {"id": "original", "label": "Original Data", "default": True}
+        ]
+    },
+    "correctionOutputs": {
+        "aggregations": [
+            {
+                "temporal": "daily",
+                "label": "Daily Products",
+                "types": [
+                    {"id": "daily_mean", "label": "Daily Mean", "default": True}
+                ]
+            }
+        ]
+    }
+}
+
+def apply_correction(df, frequency="hourly", aggregations=None, **kwargs):
+    _META = {"lat", "lon", "time", "station", "loc_id", "date"}
+    var_cols = [c for c in df.columns if c.lower() not in _META]
+
+    <span class="comment"># Group by location and date, compute daily mean</span>
+    df["date"] = pd.to_datetime(df["time"]).dt.date
+    daily = df.groupby(["lat", "lon", "date"])[var_cols].mean().reset_index()
+    daily.columns = ["lat", "lon", "date"] + [f"{c}_daily_mean" for c in var_cols]
+
+    return {"Daily_Mean.csv": daily}</div>
+
+        <h2>How to Upload</h2>
+        <div class="doc-step">
+          <div class="doc-step-num">1</div>
+          <div class="doc-step-content">
+            <div class="doc-step-title">Go to Corrections Page</div>
+            <div class="doc-step-body">Navigate to <strong>Corrections</strong> in the dashboard sidebar.</div>
+          </div>
+        </div>
+        <div class="doc-step">
+          <div class="doc-step-num">2</div>
+          <div class="doc-step-content">
+            <div class="doc-step-title">Fill in Module Details</div>
+            <div class="doc-step-body">Enter a label (e.g., "Bias Correction v2"), upload your <code class="doc-inline">logic.py</code> and <code class="doc-inline">theory.md</code> files.</div>
+          </div>
+        </div>
+        <div class="doc-step">
+          <div class="doc-step-num">3</div>
+          <div class="doc-step-content">
+            <div class="doc-step-title">Share (Optional)</div>
+            <div class="doc-step-body">Check "Share with Community" to make your module available in the global research library for other users.</div>
+          </div>
+        </div>
+        <div class="doc-step">
+          <div class="doc-step-num">4</div>
+          <div class="doc-step-content">
+            <div class="doc-step-title">Upload</div>
+            <div class="doc-step-body">Click <strong>UPLOAD_SCIENTIFIC_MODULE</strong>. Your module will appear in the correction engine dropdown immediately.</div>
+          </div>
+        </div>
+
+        <div class="doc-alert warning">
+          <span class="doc-alert-icon">⚠️</span>
+          <div>Your Python script runs in a sandboxed environment. Only <code class="doc-inline">pandas</code>, <code class="doc-inline">numpy</code>, and <code class="doc-inline">scipy</code> are available. If you need additional packages, contact the admin.</div>
+        </div>
+      </div>
+
       <!-- FAQ -->
       <div class="doc-page" id="pageFaq">
         <h1>Frequently Asked Questions</h1>
@@ -407,15 +596,16 @@
   <script>
     // Ordered page list for prev/next navigation + contextual studio links
     const PAGE_ORDER = [
-      { id: 'pageWelcome',     label: 'Welcome',             studioUrl: '/dashboard',    studioLabel: 'Open Dashboard' },
-      { id: 'pageUpload',      label: 'Uploading Archives',  studioUrl: '/dashboard',    studioLabel: 'Go to Upload' },
-      { id: 'pageTracking',    label: 'Tracking Requests',   studioUrl: '/requests',     studioLabel: 'View My Requests' },
-      { id: 'pageOffline',     label: 'Offline Mode',        studioUrl: '/dashboard',    studioLabel: 'Open Dashboard' },
-      { id: 'pageCorrections', label: 'Correction Engines',  studioUrl: '/corrections',  studioLabel: 'Open Corrections' },
-      { id: 'pageUnits',       label: 'Unit Conversion',     studioUrl: '/dashboard',    studioLabel: 'Open Unit Converter' },
-      { id: 'pageFiles',       label: 'File Management',     studioUrl: '/files',        studioLabel: 'View My Files' },
-      { id: 'pageModules',     label: 'Scientific Modules',  studioUrl: '/corrections',  studioLabel: 'Open Corrections' },
-      { id: 'pageFaq',         label: 'FAQ',                 studioUrl: null,            studioLabel: null },
+      { id: 'pageWelcome',     label: 'Welcome',               studioUrl: '/dashboard',    studioLabel: 'Open Dashboard' },
+      { id: 'pageUpload',      label: 'Uploading Archives',    studioUrl: '/dashboard',    studioLabel: 'Go to Upload' },
+      { id: 'pageTracking',    label: 'Tracking Requests',     studioUrl: '/requests',     studioLabel: 'View My Requests' },
+      { id: 'pageOffline',     label: 'Offline Mode',          studioUrl: '/dashboard',    studioLabel: 'Open Dashboard' },
+      { id: 'pageCorrections', label: 'Correction Engines',    studioUrl: '/corrections',  studioLabel: 'Open Corrections' },
+      { id: 'pageUnits',       label: 'Unit Conversion',       studioUrl: '/dashboard',    studioLabel: 'Open Unit Converter' },
+      { id: 'pageFiles',       label: 'File Management',       studioUrl: '/files',        studioLabel: 'View My Files' },
+      { id: 'pageModules',     label: 'Scientific Modules',    studioUrl: '/corrections',  studioLabel: 'Open Corrections' },
+      { id: 'pageBuild',       label: 'Build Custom Engines',  studioUrl: '/corrections',  studioLabel: 'Upload Module' },
+      { id: 'pageFaq',         label: 'FAQ',                   studioUrl: null,            studioLabel: null },
     ];
 
     // Build on-page TOC and prev/next nav for each page
