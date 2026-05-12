@@ -138,19 +138,52 @@ function getDashboardCtaState() {
 
 function syncPublicCtas() {
   const ctaState = getDashboardCtaState();
+  const isLoggedIn = !!currentPublicUser;
 
+  // ── Nav CTA (SIGN_IN → GO_TO_DASHBOARD) ──
   const navCta = document.querySelector("[data-public-nav-cta]");
   if (navCta) {
     navCta.setAttribute("href", ctaState.href);
     navCta.textContent = ctaState.label;
   }
 
+  // ── Dashboard link buttons ──
   const dashboardCtas = document.querySelectorAll("[data-dashboard-link]");
   dashboardCtas.forEach(cta => {
     if (!cta) return;
     cta.setAttribute("href", ctaState.href);
-    cta.textContent = currentPublicUser ? "GO_TO_DASHBOARD" : "ENTER_DASHBOARD";
+    cta.textContent = isLoggedIn ? "GO_TO_DASHBOARD" : "ENTER_DASHBOARD";
   });
+
+  // ── Hide guest-only elements for logged-in users ──
+  // Memberships section
+  const membershipSection = document.getElementById("memberships");
+  if (membershipSection) membershipSection.style.display = isLoggedIn ? "none" : "";
+
+  // "Memberships" nav link
+  const membershipNavLink = document.querySelector('a[href="#memberships"]');
+  if (membershipNavLink) membershipNavLink.style.display = isLoggedIn ? "none" : "";
+
+  // All CREATE_ACCOUNT buttons
+  document.querySelectorAll('a[href="/signup"]').forEach(el => {
+    el.style.display = isLoggedIn ? "none" : "";
+  });
+
+  // Login footer link
+  document.querySelectorAll('a[href="/login"]').forEach(el => {
+    el.style.display = isLoggedIn ? "none" : "";
+  });
+
+  // Final CTA section — change copy for logged-in users
+  const finalCtaSection = document.querySelector(".public-final-cta");
+  if (finalCtaSection && isLoggedIn) {
+    const h2 = finalCtaSection.querySelector("h2");
+    const p = finalCtaSection.querySelector("p");
+    const kicker = finalCtaSection.querySelector(".hero-kicker");
+    if (kicker) kicker.textContent = "Welcome back";
+    if (h2) h2.textContent = "Your workspace is ready.";
+    if (p) p.textContent = "Jump into your dashboard to upload archives, apply corrections, and download research-ready CSV datasets.";
+  }
 }
 
 function findPlan(planId) {
