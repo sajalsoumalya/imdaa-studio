@@ -1,0 +1,507 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Documentation | IMDAA Studio</title>
+  <meta name="description" content="IMDAA Studio user guides — offline mode setup, scientific correction engines, unit conversion, and platform usage.">
+  <link rel="icon" type="image/svg+xml" href="../icons/imdaa-studio-mark.svg">
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+  <link rel="stylesheet" href="../css/style.css?v=20260512-01">
+  <link rel="stylesheet" href="css/docs-style.css?v=20260512-01">
+  <script>
+    try { document.documentElement.dataset.theme = localStorage.getItem("atmonexus_theme") === "dark" ? "dark" : "light"; } catch(_){}
+  </script>
+</head>
+<body class="tui-body">
+
+  <button class="doc-mobile-toggle" onclick="document.querySelector('.doc-sidebar').classList.toggle('open')">
+    <i class="fa-solid fa-bars"></i> DOCS
+  </button>
+
+  <div class="doc-layout">
+    <aside class="doc-sidebar">
+      <div class="doc-sidebar-header">
+        <a href="/" class="doc-sidebar-brand">
+          <div class="doc-sidebar-brand-icon"><i class="fa-solid fa-book"></i></div>
+          <span class="doc-sidebar-brand-text">IMDAA_DOCS</span>
+        </a>
+        <div class="doc-sidebar-version">User Guide · v0.2.0</div>
+      </div>
+      <nav class="doc-nav">
+        <div class="doc-nav-group">
+          <div class="doc-nav-group-title">GETTING STARTED</div>
+          <button class="doc-nav-item active" data-page="pageWelcome"><i class="fa-solid fa-house"></i> Welcome</button>
+          <button class="doc-nav-item" data-page="pageUpload"><i class="fa-solid fa-cloud-arrow-up"></i> Uploading Archives</button>
+          <button class="doc-nav-item" data-page="pageTracking"><i class="fa-solid fa-chart-line"></i> Tracking Requests</button>
+        </div>
+        <div class="doc-nav-group">
+          <div class="doc-nav-group-title">FEATURES</div>
+          <button class="doc-nav-item" data-page="pageOffline"><i class="fa-solid fa-plug-circle-bolt"></i> Offline Mode</button>
+          <button class="doc-nav-item" data-page="pageCorrections"><i class="fa-solid fa-flask"></i> Correction Engines</button>
+          <button class="doc-nav-item" data-page="pageUnits"><i class="fa-solid fa-arrows-rotate"></i> Unit Conversion</button>
+          <button class="doc-nav-item" data-page="pageFiles"><i class="fa-solid fa-folder-open"></i> File Management</button>
+        </div>
+        <div class="doc-nav-group">
+          <div class="doc-nav-group-title">REFERENCE</div>
+          <button class="doc-nav-item" data-page="pageModules"><i class="fa-solid fa-microscope"></i> Scientific Modules</button>
+          <button class="doc-nav-item" data-page="pageFaq"><i class="fa-solid fa-circle-question"></i> FAQ</button>
+        </div>
+      </nav>
+      <div class="doc-sidebar-footer">
+        <a href="/"><i class="fa-solid fa-arrow-left"></i> Back to IMDAA Studio</a>
+      </div>
+    </aside>
+
+    <main class="doc-main" id="docMain">
+
+      <!-- Welcome -->
+      <div class="doc-page active" id="pageWelcome">
+        <h1>Welcome to IMDAA Studio</h1>
+        <p class="doc-subtitle">Your guide to converting IMDAA reanalysis archives into research-ready CSV datasets.</p>
+
+        <h2>What Can You Do?</h2>
+        <div class="doc-module-grid">
+          <div class="doc-card" onclick="navTo('pageUpload')" style="cursor:pointer">
+            <div class="doc-card-title"><i class="fa-solid fa-cloud-arrow-up" style="color:var(--doc-accent)"></i> Upload & Convert</div>
+            <div class="doc-card-body">Upload raw IMDAA ZIP archives and convert them into structured CSV files with live progress tracking.</div>
+          </div>
+          <div class="doc-card" onclick="navTo('pageCorrections')" style="cursor:pointer">
+            <div class="doc-card-title"><i class="fa-solid fa-flask" style="color:var(--doc-accent)"></i> Apply Corrections</div>
+            <div class="doc-card-body">Run scientific correction engines on your CSV data — temperature, radiation, humidity, wind speed, and more.</div>
+          </div>
+          <div class="doc-card" onclick="navTo('pageUnits')" style="cursor:pointer">
+            <div class="doc-card-title"><i class="fa-solid fa-arrows-rotate" style="color:var(--doc-accent)"></i> Convert Units</div>
+            <div class="doc-card-body">Transform units across your datasets — Kelvin to Celsius, W/m² to MJ/m², and other scientific conversions.</div>
+          </div>
+          <div class="doc-card" onclick="navTo('pageOffline')" style="cursor:pointer">
+            <div class="doc-card-title"><i class="fa-solid fa-plug-circle-bolt" style="color:var(--doc-accent)"></i> Go Offline</div>
+            <div class="doc-card-body">Install the PWA app and process unlimited files locally without any upload size limits.</div>
+          </div>
+        </div>
+
+        <h2>Online vs Offline Mode</h2>
+        <table class="doc-table">
+          <thead><tr><th>Feature</th><th>Online (Cloud)</th><th>Offline (Local)</th></tr></thead>
+          <tbody>
+            <tr><td>Upload Limit</td><td>3 GB per file</td><td>Unlimited</td></tr>
+            <tr><td>Processing</td><td>Cloud server</td><td>Your machine</td></tr>
+            <tr><td>Requires Login</td><td>Yes</td><td>Optional</td></tr>
+            <tr><td>Requires Install</td><td>No</td><td>Yes (PWA + Node.js)</td></tr>
+            <tr><td>Internet Required</td><td>Yes</td><td>No</td></tr>
+          </tbody>
+        </table>
+      </div>
+
+      <!-- Uploading Archives -->
+      <div class="doc-page" id="pageUpload">
+        <h1>Uploading Archives</h1>
+        <p class="doc-subtitle">How to upload IMDAA reanalysis ZIP files for conversion.</p>
+
+        <h2>Step-by-Step</h2>
+        <div class="doc-step">
+          <div class="doc-step-num">1</div>
+          <div class="doc-step-content">
+            <div class="doc-step-title">Go to the Dashboard</div>
+            <div class="doc-step-body">Sign in to your account and navigate to the Home page. You'll see the upload area at the center of the screen.</div>
+          </div>
+        </div>
+        <div class="doc-step">
+          <div class="doc-step-num">2</div>
+          <div class="doc-step-content">
+            <div class="doc-step-title">Select Your Archive</div>
+            <div class="doc-step-body">Drag and drop your IMDAA <code class="doc-inline">.zip</code> archive onto the upload zone, or click to browse. The file must contain NetCDF (<code class="doc-inline">.nc</code>) files from IMDAA reanalysis datasets.</div>
+          </div>
+        </div>
+        <div class="doc-step">
+          <div class="doc-step-num">3</div>
+          <div class="doc-step-content">
+            <div class="doc-step-title">Configure & Submit</div>
+            <div class="doc-step-body">After the archive is inspected, you can choose your output format and variable selections. Click <strong>Submit</strong> to begin processing.</div>
+          </div>
+        </div>
+        <div class="doc-step">
+          <div class="doc-step-num">4</div>
+          <div class="doc-step-content">
+            <div class="doc-step-title">Download Results</div>
+            <div class="doc-step-body">Track progress in the <strong>My Requests</strong> page. Once complete, download your CSV files directly from the dashboard.</div>
+          </div>
+        </div>
+
+        <div class="doc-alert info">
+          <span class="doc-alert-icon">💡</span>
+          <div>You can re-use previously uploaded archives. Go to the upload step and select from your existing archive list instead of uploading again.</div>
+        </div>
+      </div>
+
+      <!-- Tracking Requests -->
+      <div class="doc-page" id="pageTracking">
+        <h1>Tracking Requests</h1>
+        <p class="doc-subtitle">Monitor your conversion jobs in real time.</p>
+
+        <h2>Request Statuses</h2>
+        <table class="doc-table">
+          <thead><tr><th>Status</th><th>Meaning</th></tr></thead>
+          <tbody>
+            <tr><td><strong>Queued</strong></td><td>Your request is waiting to be processed.</td></tr>
+            <tr><td><strong>Processing</strong></td><td>The server is actively converting your archive. You'll see a live progress bar.</td></tr>
+            <tr><td><strong>Completed</strong></td><td>All CSV files are ready for download.</td></tr>
+            <tr><td><strong>Failed</strong></td><td>Something went wrong. Check the error message and try again.</td></tr>
+          </tbody>
+        </table>
+
+        <h2>What You Can Do</h2>
+        <ul>
+          <li><strong>View Progress</strong> — Live percentage and ETA updates as your job runs.</li>
+          <li><strong>Download Files</strong> — Once complete, download individual CSVs or all at once.</li>
+          <li><strong>Delete Requests</strong> — Remove completed or failed requests from your history.</li>
+          <li><strong>Re-run</strong> — Use the same archive to create new CSV variants with different settings.</li>
+        </ul>
+      </div>
+
+      <!-- Offline Mode -->
+      <div class="doc-page" id="pageOffline">
+        <h1>Offline Mode</h1>
+        <p class="doc-subtitle">Process unlimited files locally on your own computer — no internet required.</p>
+
+        <div class="doc-alert info">
+          <span class="doc-alert-icon">📱</span>
+          <div>Offline mode is only available when you <strong>install IMDAA Studio as a PWA app</strong>. Visit the site in Chrome or Edge, then click "Install" in the browser's address bar.</div>
+        </div>
+
+        <h2>How It Works</h2>
+        <p>When you switch to Offline mode in the dashboard, IMDAA Studio connects to a local server running on your machine instead of the cloud. This removes the 3GB upload limit and processes everything locally.</p>
+
+        <h2>Setting Up Offline Mode</h2>
+        <div class="doc-step">
+          <div class="doc-step-num">1</div>
+          <div class="doc-step-content">
+            <div class="doc-step-title">Install the PWA App</div>
+            <div class="doc-step-body">Open IMDAA Studio in Chrome or Edge. Click the install icon in the address bar (or the "Install App" prompt). This adds the app to your desktop.</div>
+          </div>
+        </div>
+        <div class="doc-step">
+          <div class="doc-step-num">2</div>
+          <div class="doc-step-content">
+            <div class="doc-step-title">Install Node.js</div>
+            <div class="doc-step-body">
+              <p>Download and install Node.js (v18 or later) from <a href="https://nodejs.org" target="_blank" style="color:var(--doc-accent)">nodejs.org</a>.</p>
+            </div>
+          </div>
+        </div>
+        <div class="doc-step">
+          <div class="doc-step-num">3</div>
+          <div class="doc-step-content">
+            <div class="doc-step-title">Install IMDAA Studio Package</div>
+            <div class="doc-step-body">
+              <p>Open a terminal and run:</p>
+              <div class="doc-code"><span class="pfx">$ </span>npm i -g imdaa-studio</div>
+            </div>
+          </div>
+        </div>
+        <div class="doc-step">
+          <div class="doc-step-num">4</div>
+          <div class="doc-step-content">
+            <div class="doc-step-title">Start the Local Server</div>
+            <div class="doc-step-body">
+              <div class="doc-code"><span class="pfx">$ </span>imdaa-studio start</div>
+              <p>This starts the local server. Open the IMDAA Studio PWA app and switch to <strong>Offline</strong> mode using the toggle in the header.</p>
+            </div>
+          </div>
+        </div>
+
+        <div class="doc-alert warning">
+          <span class="doc-alert-icon">⚠️</span>
+          <div>Keep the terminal window open while using offline mode. Closing it will stop the local server. To restart, run <code class="doc-inline">imdaa-studio start</code> again.</div>
+        </div>
+      </div>
+
+      <!-- Correction Engines -->
+      <div class="doc-page" id="pageCorrections">
+        <h1>Correction Engines</h1>
+        <p class="doc-subtitle">Apply scientific correction pipelines to your processed CSV data.</p>
+
+        <h2>What Are Correction Engines?</h2>
+        <p>IMDAA provides raw 3-hourly reanalysis data. Correction engines transform this raw data into daily, scientifically standardized products that are ready for research — converting units, aggregating timesteps, and applying domain-specific formulas.</p>
+
+        <h2>How to Apply Corrections</h2>
+        <div class="doc-step">
+          <div class="doc-step-num">1</div>
+          <div class="doc-step-content">
+            <div class="doc-step-title">Navigate to Corrections</div>
+            <div class="doc-step-body">Go to the <strong>Corrections</strong> page from the sidebar menu.</div>
+          </div>
+        </div>
+        <div class="doc-step">
+          <div class="doc-step-num">2</div>
+          <div class="doc-step-content">
+            <div class="doc-step-title">Select a Source File</div>
+            <div class="doc-step-body">Choose a processed CSV from your completed requests. The system will show which correction modules are compatible with your data.</div>
+          </div>
+        </div>
+        <div class="doc-step">
+          <div class="doc-step-num">3</div>
+          <div class="doc-step-content">
+            <div class="doc-step-title">Choose a Module</div>
+            <div class="doc-step-body">Select the correction engine to apply. Each module shows what it does and what outputs you'll receive.</div>
+          </div>
+        </div>
+        <div class="doc-step">
+          <div class="doc-step-num">4</div>
+          <div class="doc-step-content">
+            <div class="doc-step-title">Review & Download</div>
+            <div class="doc-step-body">Once processing completes, preview the results and download the corrected CSV files.</div>
+          </div>
+        </div>
+
+        <h2>Available Modules</h2>
+        <table class="doc-table">
+          <thead><tr><th>Module</th><th>What It Does</th><th>Output</th></tr></thead>
+          <tbody>
+            <tr><td>🌡️ Temperature</td><td>Converts 3-hourly Kelvin data to daily °C products</td><td>Tmean, Tmax, Tmin</td></tr>
+            <tr><td>☀️ Radiation</td><td>Integrates W/m² flux into daily energy totals</td><td>SW, LW, Net Radiation (MJ/m²/day)</td></tr>
+            <tr><td>💧 Relative Humidity</td><td>Converts fractional RH to daily percentage stats</td><td>RH mean, max, min (%)</td></tr>
+            <tr><td>☁️ Vapor Pressure</td><td>Derives actual vapor pressure from dewpoint</td><td>ea (kPa)</td></tr>
+            <tr><td>🌬️ Wind Speed</td><td>Computes magnitude from U/V components at 2m height</td><td>Daily mean wind speed (m/s)</td></tr>
+            <tr><td>🌧️ Rainfall Erosivity</td><td>Estimates R-factor from sub-daily rainfall</td><td>Erosivity index (MJ·mm/ha/hr)</td></tr>
+          </tbody>
+        </table>
+      </div>
+
+      <!-- Unit Conversion -->
+      <div class="doc-page" id="pageUnits">
+        <h1>Unit Conversion</h1>
+        <p class="doc-subtitle">Transform units across your CSV datasets with built-in scientific formulas.</p>
+
+        <h2>How to Use</h2>
+        <div class="doc-step">
+          <div class="doc-step-num">1</div>
+          <div class="doc-step-content">
+            <div class="doc-step-title">Open the Unit Converter</div>
+            <div class="doc-step-body">Navigate to the <strong>Unit Conversion</strong> page from the sidebar. You'll see the converter interface.</div>
+          </div>
+        </div>
+        <div class="doc-step">
+          <div class="doc-step-num">2</div>
+          <div class="doc-step-content">
+            <div class="doc-step-title">Upload Your CSV</div>
+            <div class="doc-step-body">Upload a processed CSV file. The system reads the columns and lets you select which ones to convert.</div>
+          </div>
+        </div>
+        <div class="doc-step">
+          <div class="doc-step-num">3</div>
+          <div class="doc-step-content">
+            <div class="doc-step-title">Choose Conversions</div>
+            <div class="doc-step-body">Select the source unit and target unit for each column. The formula used is shown transparently so you can verify the transformation.</div>
+          </div>
+        </div>
+        <div class="doc-step">
+          <div class="doc-step-num">4</div>
+          <div class="doc-step-content">
+            <div class="doc-step-title">Download Converted CSV</div>
+            <div class="doc-step-body">Click <strong>Download</strong> to get your unit-converted CSV with standardized column names and clear unit labels.</div>
+          </div>
+        </div>
+
+        <h2>Common Conversions</h2>
+        <table class="doc-table">
+          <thead><tr><th>From</th><th>To</th><th>Formula</th></tr></thead>
+          <tbody>
+            <tr><td>Kelvin (K)</td><td>Celsius (°C)</td><td>T(°C) = T(K) − 273.15</td></tr>
+            <tr><td>W/m²</td><td>MJ/m²/day</td><td>E = flux × 0.0864</td></tr>
+            <tr><td>Pa</td><td>kPa</td><td>P(kPa) = P(Pa) / 1000</td></tr>
+            <tr><td>m/s</td><td>km/h</td><td>v(km/h) = v(m/s) × 3.6</td></tr>
+            <tr><td>kg/m²/s</td><td>mm/day</td><td>P(mm) = P(kg/m²/s) × 86400</td></tr>
+          </tbody>
+        </table>
+      </div>
+
+      <!-- File Management -->
+      <div class="doc-page" id="pageFiles">
+        <h1>File Management</h1>
+        <p class="doc-subtitle">Organize, download, and manage your processed archives and CSV outputs.</p>
+
+        <h2>Your Workspace</h2>
+        <p>The <strong>Files</strong> page shows all your archives and their associated outputs organized by upload. Each archive can have multiple CSV variants from different processing runs.</p>
+
+        <h2>What You Can Do</h2>
+        <ul>
+          <li><strong>Download</strong> — Download individual CSV files or all outputs from an archive at once.</li>
+          <li><strong>Preview</strong> — Quick-view the first rows of any CSV to verify the data before downloading.</li>
+          <li><strong>Re-process</strong> — Select an existing archive and run it again with different settings.</li>
+          <li><strong>Delete</strong> — Remove files you no longer need to free up storage.</li>
+        </ul>
+
+        <div class="doc-alert info">
+          <span class="doc-alert-icon">💡</span>
+          <div>Your storage quota depends on your membership plan. Check your <strong>Account</strong> page to see how much storage you have remaining.</div>
+        </div>
+      </div>
+
+      <!-- Scientific Modules -->
+      <div class="doc-page" id="pageModules">
+        <h1>Scientific Modules Reference</h1>
+        <p class="doc-subtitle">How each correction module transforms your IMDAA data.</p>
+
+        <h2>🌡️ Temperature</h2>
+        <p>Converts 3-hourly temperatures from Kelvin to Celsius, then produces daily aggregates.</p>
+        <div class="doc-formula"><div class="label">UNIT CONVERSION</div>T(°C) = T(K) − 273.15</div>
+        <p><strong>Products:</strong> Tmean (daily mean), Tmax (daily maximum), Tmin (daily minimum).</p>
+
+        <h2>☀️ Radiation</h2>
+        <p>Integrates instantaneous flux values (W/m²) into daily energy totals (MJ/m²/day).</p>
+        <div class="doc-formula"><div class="label">FLUX INTEGRATION</div>R_daily = Σ(i=1 to 8) [ R_i × 0.03888 ]<br>where 0.03888 = 10800 seconds / 10⁶ (J → MJ)</div>
+        <p><strong>Products:</strong> Net Shortwave, Net Longwave, Net Radiation.</p>
+
+        <h2>💧 Relative Humidity</h2>
+        <p>Converts fractional RH (0–1) to percentage and computes daily statistics.</p>
+        <div class="doc-formula"><div class="label">CONVERSION</div>RH(%) = RH(fraction) × 100</div>
+        <p><strong>Products:</strong> RH mean, RH max, RH min.</p>
+
+        <h2>☁️ Vapor Pressure</h2>
+        <p>Derives actual vapor pressure from dewpoint temperature using the Magnus formula.</p>
+        <div class="doc-formula"><div class="label">MAGNUS FORMULA</div>ea = 0.6108 × exp[ (17.27 × Td) / (Td + 237.3) ]</div>
+        <p><strong>Products:</strong> Daily mean actual vapor pressure (kPa).</p>
+
+        <h2>🌬️ Wind Speed</h2>
+        <p>Computes wind speed from U and V vector components with FAO-56 height adjustment.</p>
+        <div class="doc-formula"><div class="label">VECTOR MAGNITUDE + HEIGHT ADJ.</div>WS = √(U² + V²)<br>WS_2m = WS_z × [ 4.87 / ln(67.8z − 5.42) ]</div>
+        <p><strong>Products:</strong> Daily mean wind speed at 2m (m/s).</p>
+
+        <h2>🌧️ Rainfall Erosivity</h2>
+        <p>Estimates the R-factor (erosive potential) from sub-daily rainfall intensity.</p>
+        <div class="doc-formula"><div class="label">R-FACTOR</div>R = Σ(EI₃₀) where EI₃₀ = kinetic energy × max 30-min intensity</div>
+        <p><strong>Products:</strong> Daily precipitation (mm), Erosivity index.</p>
+      </div>
+
+      <!-- FAQ -->
+      <div class="doc-page" id="pageFaq">
+        <h1>Frequently Asked Questions</h1>
+        <p class="doc-subtitle">Common questions about using IMDAA Studio.</p>
+
+        <h2>What file formats can I upload?</h2>
+        <p>IMDAA Studio accepts <code class="doc-inline">.zip</code> archives containing NetCDF (<code class="doc-inline">.nc</code>) files from the IMDAA reanalysis dataset.</p>
+
+        <h2>What is the maximum upload size?</h2>
+        <p>In <strong>Online mode</strong>, the limit is 3 GB per file. In <strong>Offline mode</strong>, there is no limit — processing happens locally on your machine.</p>
+
+        <h2>Do I need Python installed?</h2>
+        <p>Only if you use <strong>Offline mode</strong>. The local server uses Python for scientific data processing. Python 3.9 or later is required. Online mode handles everything on the cloud.</p>
+
+        <h2>Can I re-use uploaded archives?</h2>
+        <p>Yes. Previously uploaded archives are saved in your workspace. You can select them again during the upload step to create new CSV variants without re-uploading.</p>
+
+        <h2>What happens to my data?</h2>
+        <p>In Online mode, your data is stored securely on our servers during processing and is only accessible from your authenticated account. In Offline mode, all data stays on your local machine.</p>
+
+        <h2>How do I switch between Online and Offline mode?</h2>
+        <p>Use the mode toggle in the dashboard header. Offline mode only appears if you've installed the IMDAA Studio PWA app.</p>
+
+        <h2>What if the offline server won't start?</h2>
+        <p>Run <code class="doc-inline">imdaa-studio doctor</code> in your terminal to diagnose common issues. Make sure Node.js v18+ and Python 3.9+ are installed.</p>
+      </div>
+
+    </main>
+  </div>
+
+  <script>
+    // Ordered page list for prev/next navigation
+    const PAGE_ORDER = [
+      { id: 'pageWelcome',     label: 'Welcome' },
+      { id: 'pageUpload',      label: 'Uploading Archives' },
+      { id: 'pageTracking',    label: 'Tracking Requests' },
+      { id: 'pageOffline',     label: 'Offline Mode' },
+      { id: 'pageCorrections', label: 'Correction Engines' },
+      { id: 'pageUnits',       label: 'Unit Conversion' },
+      { id: 'pageFiles',       label: 'File Management' },
+      { id: 'pageModules',     label: 'Scientific Modules' },
+      { id: 'pageFaq',         label: 'FAQ' },
+    ];
+
+    // Build on-page TOC and prev/next nav for each page
+    function buildPageExtras() {
+      PAGE_ORDER.forEach((entry, idx) => {
+        const page = document.getElementById(entry.id);
+        if (!page) return;
+
+        // ── On-page TOC from h2 and h3 ──
+        const headings = page.querySelectorAll('h2, h3');
+        if (headings.length > 1) {
+          const toc = document.createElement('div');
+          toc.className = 'doc-toc';
+          toc.innerHTML = '<div class="doc-toc-label">ON THIS PAGE</div>';
+          const list = document.createElement('ul');
+          list.className = 'doc-toc-list';
+          headings.forEach((h, i) => {
+            const anchorId = entry.id + '-s' + i;
+            h.id = anchorId;
+            const li = document.createElement('li');
+            const a = document.createElement('a');
+            a.href = '#' + anchorId;
+            a.textContent = h.textContent;
+            if (h.tagName === 'H3') a.className = 'sub';
+            a.addEventListener('click', (e) => {
+              e.preventDefault();
+              h.scrollIntoView({ behavior: 'smooth', block: 'start' });
+            });
+            li.appendChild(a);
+            list.appendChild(li);
+          });
+          toc.appendChild(list);
+          // Insert after subtitle or after h1
+          const subtitle = page.querySelector('.doc-subtitle');
+          const insertAfter = subtitle || page.querySelector('h1');
+          if (insertAfter && insertAfter.nextSibling) {
+            insertAfter.parentNode.insertBefore(toc, insertAfter.nextSibling);
+          } else {
+            page.appendChild(toc);
+          }
+        }
+
+        // ── Prev / Next buttons ──
+        const nav = document.createElement('div');
+        nav.className = 'doc-page-nav';
+        const prev = idx > 0 ? PAGE_ORDER[idx - 1] : null;
+        const next = idx < PAGE_ORDER.length - 1 ? PAGE_ORDER[idx + 1] : null;
+
+        if (prev) {
+          nav.innerHTML += `<button class="doc-page-nav-btn prev" onclick="navTo('${prev.id}')">
+            <span class="nav-dir">← PREVIOUS</span>
+            <span class="nav-label">${prev.label}</span>
+          </button>`;
+        } else {
+          nav.innerHTML += '<div class="doc-page-nav-btn placeholder"></div>';
+        }
+
+        if (next) {
+          nav.innerHTML += `<button class="doc-page-nav-btn next" onclick="navTo('${next.id}')">
+            <span class="nav-dir">NEXT →</span>
+            <span class="nav-label">${next.label}</span>
+          </button>`;
+        } else {
+          nav.innerHTML += '<div class="doc-page-nav-btn placeholder"></div>';
+        }
+
+        page.appendChild(nav);
+      });
+    }
+
+    function navTo(pageId) {
+      document.querySelectorAll('.doc-page').forEach(p => p.classList.remove('active'));
+      document.querySelectorAll('.doc-nav-item').forEach(n => n.classList.remove('active'));
+      const page = document.getElementById(pageId);
+      if (page) page.classList.add('active');
+      const nav = document.querySelector(`[data-page="${pageId}"]`);
+      if (nav) nav.classList.add('active');
+      document.querySelector('.doc-sidebar').classList.remove('open');
+      window.scrollTo(0, 0);
+    }
+
+    document.querySelectorAll('.doc-nav-item').forEach(btn => {
+      btn.addEventListener('click', () => navTo(btn.dataset.page));
+    });
+
+    buildPageExtras();
+  </script>
+</body>
+</html>

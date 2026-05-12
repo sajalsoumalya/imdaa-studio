@@ -1044,6 +1044,7 @@ app.use("/api/", apiLimiter);
 const server = createServer(app);
 const ALLOWED_ORIGINS = [
   "https://admin.imdaastudio.soumalya.in",
+  "https://doc.imdaastudio.soumalya.in",
   "https://imdaastudio.soumalya.in",
   "https://admin.mynetcdf.soumalya.in",
   "https://mynetcdf.soumalya.in",
@@ -1066,6 +1067,7 @@ server.headersTimeout = UPLOAD_TIMEOUT_MS + 5000; // must be > keepAliveTimeout
 app.use(cors({
     origin: [
       "https://admin.imdaastudio.soumalya.in",
+      "https://doc.imdaastudio.soumalya.in",
       "https://imdaastudio.soumalya.in",
       "https://admin.mynetcdf.soumalya.in",
       "https://mynetcdf.soumalya.in",
@@ -5311,18 +5313,30 @@ const ADMIN_HOSTS = new Set([
   "localhost",
 ]);
 
+const DOC_HOSTS = new Set([
+  "doc.imdaastudio.soumalya.in",
+]);
+
 app.use((req, res, next) => {
   const host = String(req.headers.host || "").split(":")[0].toLowerCase();
   // Check if accessing via the admin subdomain
   if (host.startsWith("admin.") && ADMIN_HOSTS.has(host)) {
-    // If it's the root path, serve the admin entry point
     if (req.path === "/" || req.path === "/index.html") {
       return res.sendFile(path.join(PWA_DIR, "admin", "index.html"));
     }
-    // For other assets, try serving from pwa/admin first
     const adminAssetPath = path.join(PWA_DIR, "admin", req.path);
     if (fs.existsSync(adminAssetPath) && fs.statSync(adminAssetPath).isFile()) {
       return res.sendFile(adminAssetPath);
+    }
+  }
+  // Check if accessing via the docs subdomain
+  if (host.startsWith("doc.") && DOC_HOSTS.has(host)) {
+    if (req.path === "/" || req.path === "/index.html") {
+      return res.sendFile(path.join(PWA_DIR, "docs", "index.html"));
+    }
+    const docAssetPath = path.join(PWA_DIR, "docs", req.path);
+    if (fs.existsSync(docAssetPath) && fs.statSync(docAssetPath).isFile()) {
+      return res.sendFile(docAssetPath);
     }
   }
   next();
@@ -5365,6 +5379,10 @@ app.get("*", (req, res, next) => {
   const host = String(req.headers.host || "").split(":")[0].toLowerCase();
   if (host.startsWith("admin.") && ADMIN_HOSTS.has(host)) {
     return res.sendFile(path.join(PWA_DIR, "admin", "index.html"));
+  }
+  // ── Subdomain Routing: Docs Portal ──
+  if (host.startsWith("doc.") && DOC_HOSTS.has(host)) {
+    return res.sendFile(path.join(PWA_DIR, "docs", "index.html"));
   }
 
   const publicRoutes = new Set(["/", "/login", "/signup", "/membership"]);
