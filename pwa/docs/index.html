@@ -409,6 +409,10 @@
             <tr><td><code class="doc-inline">lat</code></td><td>Float</td><td>Latitude coordinate</td></tr>
             <tr><td><code class="doc-inline">lon</code></td><td>Float</td><td>Longitude coordinate</td></tr>
             <tr><td><code class="doc-inline">time</code></td><td>Datetime</td><td>Timestamp of the observation</td></tr>
+            <tr><td><code class="doc-inline">station</code></td><td>String</td><td>Station name or ID</td></tr>
+            <tr><td><code class="doc-inline">height</code></td><td>Float</td><td>Station elevation (m)</td></tr>
+            <tr><td><code class="doc-inline">grid</code></td><td>String</td><td>Grid cell identifier</td></tr>
+            <tr><td><code class="doc-inline">loc_id</code></td><td>String</td><td>Location identifier (lat_lon)</td></tr>
             <tr><td><em>Variable columns</em></td><td>Float</td><td>The actual data values (e.g., temperature, wind speed)</td></tr>
           </tbody>
         </table>
@@ -429,13 +433,32 @@ AGGREGATION_SCHEMA = {
         ]
     },
     <span class="str">"correctionOutputs"</span>: {
+        <span class="str">"note"</span>: <span class="str">"Optional description shown in the wizard"</span>,
         <span class="str">"aggregations"</span>: [
+            {
+                <span class="str">"temporal"</span>: <span class="str">"sub-daily"</span>,
+                <span class="str">"label"</span>: <span class="str">"Sub-Daily"</span>,
+                <span class="str">"defaultEnabled"</span>: <span class="kw">False</span>,
+                <span class="str">"types"</span>: [
+                    {<span class="str">"id"</span>: <span class="str">"instant"</span>, <span class="str">"label"</span>: <span class="str">"Instantaneous Value"</span>, <span class="str">"default"</span>: <span class="kw">True</span>}
+                ]
+            },
             {
                 <span class="str">"temporal"</span>: <span class="str">"daily"</span>,
                 <span class="str">"label"</span>: <span class="str">"Daily"</span>,
+                <span class="str">"defaultEnabled"</span>: <span class="kw">True</span>,
                 <span class="str">"types"</span>: [
                     {<span class="str">"id"</span>: <span class="str">"mean"</span>, <span class="str">"label"</span>: <span class="str">"Daily Mean"</span>, <span class="str">"default"</span>: <span class="kw">True</span>},
-                    {<span class="str">"id"</span>: <span class="str">"max"</span>,  <span class="str">"label"</span>: <span class="str">"Daily Max"</span>,  <span class="str">"default"</span>: <span class="kw">False</span>}
+                    {<span class="str">"id"</span>: <span class="str">"max"</span>,  <span class="str">"label"</span>: <span class="str">"Daily Max"</span>,  <span class="str">"default"</span>: <span class="kw">False</span>},
+                    {<span class="str">"id"</span>: <span class="str">"min"</span>,  <span class="str">"label"</span>: <span class="str">"Daily Min"</span>,  <span class="str">"default"</span>: <span class="kw">False</span>}
+                ]
+            },
+            {
+                <span class="str">"temporal"</span>: <span class="str">"monthly"</span>,
+                <span class="str">"label"</span>: <span class="str">"Monthly"</span>,
+                <span class="str">"defaultEnabled"</span>: <span class="kw">False</span>,
+                <span class="str">"types"</span>: [
+                    {<span class="str">"id"</span>: <span class="str">"mean"</span>, <span class="str">"label"</span>: <span class="str">"Monthly Mean"</span>, <span class="str">"default"</span>: <span class="kw">True</span>}
                 ]
             }
         ]
@@ -445,22 +468,28 @@ AGGREGATION_SCHEMA = {
         <h3>2. The apply_correction Function</h3>
         <p>This is the entry point the engine calls with the user's mapped data:</p>
         <div class="doc-code"><span class="comment"># This function is called by the engine</span>
-<span class="kw">def</span> <span class="fn">apply_correction</span>(df, frequency=<span class="str">"hourly"</span>, aggregations=<span class="kw">None</span>, **kwargs):
+<span class="kw">def</span> <span class="fn">apply_correction</span>(df, frequency=<span class="str">"hourly"</span>, aggregations=<span class="kw">None</span>, output_prefix=<span class="str">"Output"</span>, transpose=<span class="kw">True</span>, **kwargs):
     <span class="str">"""</span>
-    <span class="str">df:           Pandas DataFrame with metadata + mapped columns</span>
-    <span class="str">frequency:    Data frequency ("hourly", "3hourly", etc.)</span>
-    <span class="str">aggregations: List of user-selected outputs</span>
+    <span class="str">df:            Pandas DataFrame with metadata + mapped columns</span>
+    <span class="str">frequency:     Data frequency ("hourly", "3hourly", "daily")</span>
+    <span class="str">aggregations: List of user-selected outputs from AGGREGATION_SCHEMA</span>
+    <span class="str">output_prefix: Prefix for output filenames (default: "Output")</span>
+    <span class="str">transpose:    If True, pivots output to station-per-column format</span>
     <span class="str">"""</span>
     <span class="comment"># 1. Get variable columns (everything except metadata)</span>
-    _META = {<span class="str">"lat"</span>, <span class="str">"lon"</span>, <span class="str">"time"</span>, <span class="str">"station"</span>, <span class="str">"loc_id"</span>, <span class="str">"date"</span>}
+    _META = {<span class="str">"lat"</span>, <span class="str">"lon"</span>, <span class="str">"time"</span>, <span class="str">"station"</span>, <span class="str">"height"</span>, <span class="str">"grid"</span>, <span class="str">"loc_id"</span>, <span class="str">"date"</span>}
     var_cols = [c <span class="kw">for</span> c <span class="kw">in</span> df.columns <span class="kw">if</span> c.lower() <span class="kw">not in</span> _META]
 
-    <span class="comment"># 2. Your scientific computation here</span>
+    <span class="comment"># 2. Validate required variables exist</span>
+    <span class="kw">if</span> len(var_cols) &lt; <span class="num">1</span>:
+        <span class="kw">return</span> {<span class="str">"error"</span>: <span class="str">"No variable columns found"</span>}
+
+    <span class="comment"># 3. Your scientific computation here</span>
     result = df[var_cols].mean()  <span class="comment"># Example</span>
 
-    <span class="comment"># 3. Return a dict of filename → DataFrame</span>
+    <span class="comment"># 4. Return a dict of filename → DataFrame</span>
     <span class="kw">return</span> {
-        <span class="str">"Daily_Mean_Output.csv"</span>: result_df
+        <span class="str">f"{output_prefix}_Daily_Mean.csv"</span>: result_df
     }</div>
 
         <h2>Output Schema</h2>
@@ -470,6 +499,23 @@ AGGREGATION_SCHEMA = {
           <li><strong>Values</strong> = Pandas DataFrames with the computed results</li>
         </ul>
         <p>Each DataFrame should include <code class="doc-inline">lat</code>, <code class="doc-inline">lon</code>, <code class="doc-inline">date</code> columns plus your computed values. The engine handles storage and download links automatically.</p>
+
+        <h2>Transpose Output Format</h2>
+        <p>The <code class="doc-inline">transpose</code> parameter controls the output format:</p>
+        <ul>
+          <li><code class="doc-inline">transpose=True</code> (default): Output is pivoted — rows are timestamps, columns are station/location IDs. Best for time-series analysis.</li>
+          <li><code class="doc-inline">transpose=False</code>: Output is in long format — each row is a single observation with <code class="doc-inline">lat</code>, <code class="doc-inline">lon</code>, <code class="doc-inline">time</code>, and value columns.</li>
+        </ul>
+        <div class="doc-alert info">
+          <span class="doc-alert-icon">ℹ️</span>
+          <div>The engine automatically handles the <code class="doc-inline">loc_id</code> column creation from lat/lon coordinates when needed for grouping.</div>
+        </div>
+
+        <h2>Error Handling</h2>
+        <p>To signal errors, return a dictionary with an <code class="doc-inline">"error"</code> key:</p>
+        <div class="doc-code"><span class="kw">if</span> len(var_cols) &lt; <span class="num">2</span>:
+    <span class="kw">return</span> {<span class="str">"error"</span>: <span class="str">"Wind Speed module requires both U and V components."</span>}</div>
+        <p>The engine will catch this and display the error message to the user instead of generating output files.</p>
 
         <h2>Writing Theory Documentation</h2>
         <p>The <code class="doc-inline">theory.md</code> file is shown to users in the correction wizard. It should include:</p>
@@ -514,6 +560,7 @@ AGGREGATION_SCHEMA = {
             {
                 <span class="str">"temporal"</span>: <span class="str">"daily"</span>,
                 <span class="str">"label"</span>: <span class="str">"Daily Products"</span>,
+                <span class="str">"defaultEnabled"</span>: <span class="kw">True</span>,
                 <span class="str">"types"</span>: [
                     {<span class="str">"id"</span>: <span class="str">"daily_mean"</span>, <span class="str">"label"</span>: <span class="str">"Daily Mean"</span>, <span class="str">"default"</span>: <span class="kw">True</span>}
                 ]
@@ -522,16 +569,33 @@ AGGREGATION_SCHEMA = {
     }
 }
 
-<span class="kw">def</span> <span class="fn">apply_correction</span>(df, frequency=<span class="str">"hourly"</span>, aggregations=<span class="kw">None</span>, **kwargs):
-    _META = {<span class="str">"lat"</span>, <span class="str">"lon"</span>, <span class="str">"time"</span>, <span class="str">"station"</span>, <span class="str">"loc_id"</span>, <span class="str">"date"</span>}
+<span class="kw">def</span> <span class="fn">apply_correction</span>(df, frequency=<span class="str">"hourly"</span>, aggregations=<span class="kw">None</span>, output_prefix=<span class="str">"Output"</span>, transpose=<span class="kw">True</span>, **kwargs):
+    <span class="comment"># Extended metadata columns</span>
+    _META = {<span class="str">"lat"</span>, <span class="str">"lon"</span>, <span class="str">"time"</span>, <span class="str">"station"</span>, <span class="str">"height"</span>, <span class="str">"grid"</span>, <span class="str">"loc_id"</span>, <span class="str">"date"</span>}
     var_cols = [c <span class="kw">for</span> c <span class="kw">in</span> df.columns <span class="kw">if</span> c.lower() <span class="kw">not in</span> _META]
 
-    <span class="comment"># Group by location and date, compute daily mean</span>
-    df[<span class="str">"date"</span>] = pd.to_datetime(df[<span class="str">"time"</span>]).dt.date
-    daily = df.groupby([<span class="str">"lat"</span>, <span class="str">"lon"</span>, <span class="str">"date"</span>])[var_cols].mean().reset_index()
-    daily.columns = [<span class="str">"lat"</span>, <span class="str">"lon"</span>, <span class="str">"date"</span>] + [<span class="str">f"{c}_daily_mean"</span> <span class="kw">for</span> c <span class="kw">in</span> var_cols]
+    <span class="comment"># Validate required variables</span>
+    <span class="kw">if</span> not var_cols:
+        <span class="kw">return</span> {<span class="str">"error"</span>: <span class="str">"No variable columns found"</span>}
 
-    <span class="kw">return</span> {<span class="str">"Daily_Mean.csv"</span>: daily}</div>
+    <span class="comment"># Parse time and create location ID</span>
+    df = df.copy()
+    df[<span class="str">"time"</span>] = pd.to_datetime(df[<span class="str">"time"</span>])
+    df[<span class="str">"loc_id"</span>] = df[<span class="str">"lat"</span>].round(<span class="num">4</span>).astype(<span class="str">str</span>) + <span class="str">"_"</span> + df[<span class="str">"lon"</span>].round(<span class="num">4</span>).astype(<span class="str">str</span>)
+
+    <span class="comment"># Pivot for time-series operations</span>
+    ts_pivot = df.pivot_table(index=<span class="str">"time"</span>, columns=<span class="str">"loc_id"</span>, values=var_cols[<span class="num">0</span>])
+
+    <span class="comment"># Compute daily mean</span>
+    daily = ts_pivot.resample(<span class="str">"D"</span>).mean()
+
+    <span class="comment"># Format output based on transpose flag</span>
+    <span class="kw">if</span> not transpose:
+        daily = daily.reset_index().melt(id_vars=<span class="str">"time"</span>, var_name=<span class="str">"loc_id"</span>, value_name=<span class="str">"MyVariable_daily_mean"</span>)
+        daily[[<span class="str">"lat"</span>, <span class="str">"lon"</span>]] = daily[<span class="str">"loc_id"</span>].str.split(<span class="str">"_"</span>, expand=<span class="kw">True</span>).astype(float)
+        daily = daily.drop(columns=[<span class="str">"loc_id"</span>])
+
+    <span class="kw">return</span> {<span class="str">f"{output_prefix}_Daily_Mean.csv"</span>: daily}</div>
 
         <h2>How to Upload</h2>
         <div class="doc-step">

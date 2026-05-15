@@ -259,9 +259,8 @@
         <a href="#" class="nav-link active" data-page="pageHome"><span>[H]</span> Home</a>
         <a href="#" class="nav-link" data-page="pageRequests"><span>[R]</span> Requests</a>
         <a href="#" class="nav-link" data-page="pageFiles"><span>[F]</span> Files</a>
-        <a href="#" class="nav-link" data-page="pageCorrections"><span>[C]</span> Corrections</a>
-        <a href="#" class="nav-link" data-page="pageSettings"><span>[S]</span> Settings</a>
-        <a href="#" class="nav-link" data-page="pageAccount"><span>[P]</span> Profile</a>
+        <a href="#" class="nav-link" data-page="pageCorrections"><span>[C]</span> Outputs</a>
+        <a href="#" class="nav-link" data-page="pageSettings"><span>[S]</span> Account</a>
       </div>
     </div>
   </nav>
@@ -998,11 +997,92 @@
 
       <div class="card" style="padding: 0; overflow: hidden; margin-top: 24px;">
         <div class="fm-tabs">
-          <button class="fm-tab active" data-set-tab="units">[ UNIT_REGISTRY ]</button>
+          <button class="fm-tab active" data-set-tab="account">[ ACCOUNT_PROFILE ]</button>
+          <button class="fm-tab" data-set-tab="units">[ UNIT_REGISTRY ]</button>
           <button class="fm-tab" data-set-tab="corrections">[ CORRECTION_ENGINE ]</button>
+          <button class="fm-tab" data-set-tab="users">[ USERS ]</button>
+          <button class="fm-tab" data-set-tab="activity">[ ACTIVITY ]</button>
         </div>
 
-        <div id="setTabUnits" class="set-tab-content" style="padding: 24px;">
+        <!-- Account/Profile Tab -->
+        <div id="setTabAccount" class="set-tab-content" style="padding: 24px;">
+          <div class="workspace-hero-main" style="margin-bottom: 20px;">
+            <div class="brand-emblem" style="width:48px;height:48px;" aria-hidden="true">
+              <span></span><span></span><span></span>
+            </div>
+            <div>
+              <div class="hero-kicker">Research Profile</div>
+              <h2 id="accName" style="font-size: 1.2rem;">Your Scientific Identity</h2>
+              <p id="accSummary" class="workspace-summary" style="font-size: 0.8rem;">Manage your profile and workspace configuration.</p>
+            </div>
+          </div>
+          <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px; margin-bottom: 24px;">
+            <div class="workspace-stat">
+              <span class="workspace-stat-label">EMAIL</span>
+              <span class="workspace-stat-value" id="accEmail">user@example.com</span>
+            </div>
+            <div class="workspace-stat">
+              <span class="workspace-stat-label">BACKGROUND</span>
+              <span class="workspace-stat-value" id="accBackgroundBadge">Pending</span>
+            </div>
+            <div class="workspace-stat">
+              <span class="workspace-stat-label">STATUS</span>
+              <span class="workspace-stat-value" id="accModeBadge" style="color: var(--cyan);">[ ONLINE ]</span>
+            </div>
+            <div class="workspace-stat">
+              <span class="workspace-stat-label">PLAN</span>
+              <span class="workspace-stat-value" id="accSubscriptionBadge">FREE</span>
+            </div>
+          </div>
+
+          <form id="accProfileForm" class="profile-form">
+            <div class="profile-form-grid">
+              <div>
+                <label class="input-label" for="accFirstName">FIRST NAME</label>
+                <input type="text" id="accFirstName" class="tui-input" autocomplete="given-name">
+              </div>
+              <div>
+                <label class="input-label" for="accLastName">LAST NAME</label>
+                <input type="text" id="accLastName" class="tui-input" autocomplete="family-name">
+              </div>
+              <div>
+                <label class="input-label" for="accProfileEmail">EMAIL ID</label>
+                <input type="email" id="accProfileEmail" class="tui-input" autocomplete="email" disabled>
+              </div>
+              <div>
+                <label class="input-label" for="accPhone">PHONE NUMBER</label>
+                <input type="tel" id="accPhone" class="tui-input" autocomplete="tel">
+              </div>
+              <div>
+                <label class="input-label" for="accBackground">USER BACKGROUND</label>
+                <select id="accBackground" class="tui-input">
+                  <option value="">Select your background</option>
+                  <option value="Meteorology">Meteorology</option>
+                  <option value="Climate Research">Climate Research</option>
+                  <option value="Hydrology">Hydrology</option>
+                  <option value="Agriculture">Agriculture</option>
+                  <option value="Energy Analytics">Energy Analytics</option>
+                  <option value="Disaster Risk Planning">Disaster Risk Planning</option>
+                  <option value="Student or Academic">Student or Academic</option>
+                  <option value="Policy or Government">Policy or Government</option>
+                  <option value="Independent Research">Independent Research</option>
+                  <option value="Other">Other</option>
+                </select>
+              </div>
+              <div class="profile-wide">
+                <label class="input-label" for="accPurpose">PURPOSE OF DATA PROCESSING</label>
+                <textarea id="accPurpose" class="tui-input" rows="3" placeholder="Describe your research goal..."></textarea>
+              </div>
+            </div>
+            <div id="accSaveStatus" class="profile-save-note">Profile updates are synced to your cloud workspace.</div>
+            <div class="profile-actions" style="margin-top: 15px;">
+              <button class="btn btn-primary" id="btnSaveProfile" type="submit">SAVE_CHANGES</button>
+              <button class="btn btn-ghost" id="btnResetPassAlt" type="button" style="font-size: 0.65rem;">RESET_PASSWORD</button>
+            </div>
+          </form>
+        </div>
+
+        <div id="setTabUnits" class="set-tab-content hidden" style="padding: 24px;">
           <div style="margin-bottom: 24px;">
             <h3 style="color: var(--fg); margin-bottom: 8px;">Manage Unit Conversions</h3>
             <p style="color: var(--fg-dark); font-size: 0.75rem;">Add new mathematical transformations for IMDAA
@@ -1116,11 +1196,156 @@
             <!-- Populated by JS -->
           </div>
         </div>
+
+        <!-- Users Tab (Admin) -->
+        <div id="setTabUsers" class="set-tab-content hidden" style="padding: 24px;">
+          <div class="admin-section-header">
+            <div class="admin-section-icon"><i class="fa-solid fa-users-gear"></i></div>
+            <div class="admin-section-title">
+              <h3>USER_MANAGEMENT</h3>
+              <p>Research workspace access control and permissions</p>
+            </div>
+            <div class="admin-section-badge">ADMIN_VIEW</div>
+          </div>
+
+          <!-- User Stats Row -->
+          <div class="admin-stats-row">
+            <div class="admin-stat-card">
+              <div class="admin-stat-value" id="userTotalCount">—</div>
+              <div class="admin-stat-label">TOTAL_USERS</div>
+              <div class="admin-stat-trend" data-trend="up"><i class="fa-solid fa-arrow-up"></i></div>
+            </div>
+            <div class="admin-stat-card">
+              <div class="admin-stat-value" id="userActiveCount">—</div>
+              <div class="admin-stat-label">ACTIVE_NOW</div>
+              <div class="admin-stat-pulse"></div>
+            </div>
+            <div class="admin-stat-card">
+              <div class="admin-stat-value" id="userPendingCount">—</div>
+              <div class="admin-stat-label">PENDING_APPROVAL</div>
+              <div class="admin-stat-trend" data-trend="alert"><i class="fa-solid fa-circle-exclamation"></i></div>
+            </div>
+            <div class="admin-stat-card">
+              <div class="admin-stat-value" id="userAdminCount">—</div>
+              <div class="admin-stat-label">ADMIN_ACCESS</div>
+            </div>
+          </div>
+
+          <!-- Search & Filter -->
+          <div class="admin-toolbar">
+            <div class="admin-search-wrap">
+              <i class="fa-solid fa-magnifying-glass"></i>
+              <input type="text" id="userSearchInput" class="tui-input" placeholder="Search users by email, name...">
+            </div>
+            <div class="admin-filter-group">
+              <select id="userFilterStatus" class="tui-input">
+                <option value="all">ALL_STATUS</option>
+                <option value="active">ACTIVE</option>
+                <option value="pending">PENDING</option>
+                <option value="suspended">SUSPENDED</option>
+              </select>
+            </div>
+          </div>
+
+          <!-- User Table -->
+          <div class="admin-table-wrap">
+            <table class="admin-data-table">
+              <thead>
+                <tr>
+                  <th><input type="checkbox" id="userSelectAll"></th>
+                  <th>USER</th>
+                  <th>STATUS</th>
+                  <th>PLAN</th>
+                  <th>STORAGE</th>
+                  <th>LAST_ACTIVE</th>
+                  <th>ACTIONS</th>
+                </tr>
+              </thead>
+              <tbody id="userTableBody">
+                <!-- Populated by JS -->
+              </tbody>
+            </table>
+          </div>
+
+          <!-- User Empty State -->
+          <div id="userEmptyState" class="admin-empty-state hidden">
+            <div class="admin-empty-icon"><i class="fa-solid fa-user-slash"></i></div>
+            <h4>NO_USERS_FOUND</h4>
+            <p>No users match your search criteria</p>
+          </div>
+        </div>
+
+        <!-- Activity Tab -->
+        <div id="setTabActivity" class="set-tab-content hidden" style="padding: 24px;">
+          <div class="admin-section-header">
+            <div class="admin-section-icon activity-icon"><i class="fa-solid fa-wave-square"></i></div>
+            <div class="admin-section-title">
+              <h3>ACTIVITY_LOG</h3>
+              <p>System events, user actions, and connection telemetry</p>
+            </div>
+            <div class="admin-section-badge" style="background: var(--yellow); color: #000;">LIVE_FEED</div>
+          </div>
+
+          <!-- Activity Stats -->
+          <div class="activity-stats-bar">
+            <div class="activity-stat-pill">
+              <span class="activity-pill-dot active"></span>
+              <span id="activityTodayCount">0</span> events today
+            </div>
+            <div class="activity-stat-pill">
+              <i class="fa-solid fa-database"></i>
+              <span id="activityTotalLog">0</span> total entries
+            </div>
+            <div class="activity-stat-pill">
+              <i class="fa-solid fa-server"></i>
+              <span id="activityApiCalls">0</span> API calls
+            </div>
+          </div>
+
+          <!-- Activity Controls -->
+          <div class="activity-controls">
+            <div class="activity-filter-chips">
+              <button class="activity-chip active" data-filter="all">ALL</button>
+              <button class="activity-chip" data-filter="auth">AUTH</button>
+              <button class="activity-chip" data-filter="upload">UPLOAD</button>
+              <button class="activity-chip" data-filter="process">PROCESS</button>
+              <button class="activity-chip" data-filter="error">ERRORS</button>
+            </div>
+            <div class="activity-time-range">
+              <select id="activityTimeRange" class="tui-input">
+                <option value="1h">LAST_HOUR</option>
+                <option value="24h" selected>LAST_24_HOURS</option>
+                <option value="7d">LAST_7_DAYS</option>
+                <option value="30d">LAST_30_DAYS</option>
+              </select>
+            </div>
+          </div>
+
+          <!-- Activity Feed (Terminal Style) -->
+          <div class="activity-terminal">
+            <div class="activity-terminal-header">
+              <span><i class="fa-solid fa-terminal"></i> SYSTEM_TELEMETRY</span>
+              <span class="terminal-status">
+                <span class="terminal-dot"></span> LIVE
+              </span>
+            </div>
+            <div class="activity-terminal-body" id="activityFeed">
+              <!-- Populated by JS -->
+            </div>
+          </div>
+
+          <!-- Activity Empty -->
+          <div id="activityEmptyState" class="admin-empty-state hidden">
+            <div class="admin-empty-icon"><i class="fa-solid fa-clock"></i></div>
+            <h4>NO_ACTIVITY</h4>
+            <p>No activity recorded in this time range</p>
+          </div>
+        </div>
       </div>
     </div>
 
-    <!-- ── Page: Account ────────────────────────────────────────────────── -->
-    <div id="pageAccount" class="page-content">
+    <!-- ── Page: Account (merged into Settings) ──────────────────────────────────── -->
+    <div id="pageAccount" class="page-content hidden">
       <div class="card workspace-hero-card" style="position: relative;">
         <!-- Header Actions -->
         <div style="position: absolute; top: 16px; right: 16px; display: flex; gap: 10px;">

@@ -234,4 +234,216 @@
     if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", fetchSettings);
     else fetchSettings();
 
+    // ── User Management Tab ──────────────────────────────────────────────────
+    const userSearchInput = document.getElementById("userSearchInput");
+    const userFilterStatus = document.getElementById("userFilterStatus");
+    const userTableBody = document.getElementById("userTableBody");
+    const userSelectAll = document.getElementById("userSelectAll");
+
+    let usersData = [];
+
+    async function fetchUsers() {
+        try {
+            const res = await window.apiFetch("/api/admin/users");
+            if (res.ok) {
+                const data = await res.json();
+                usersData = data.users || [];
+                renderUsers(usersData);
+                updateUserStats(usersData);
+            }
+        } catch (err) { console.warn("Fetch users failed:", err); }
+    }
+
+    function updateUserStats(users) {
+        const total = users.length;
+        const active = users.filter(u => u.status === "active").length;
+        const pending = users.filter(u => u.status === "pending").length;
+        const admins = users.filter(u => u.role === "admin").length;
+
+        const totalEl = document.getElementById("userTotalCount");
+        const activeEl = document.getElementById("userActiveCount");
+        const pendingEl = document.getElementById("userPendingCount");
+        const adminEl = document.getElementById("userAdminCount");
+
+        if (totalEl) totalEl.textContent = total;
+        if (activeEl) activeEl.textContent = active;
+        if (pendingEl) pendingEl.textContent = pending;
+        if (adminEl) adminEl.textContent = admins;
+    }
+
+    function renderUsers(users) {
+        if (!userTableBody) return;
+
+        if (users.length === 0) {
+            userTableBody.innerHTML = "";
+            document.getElementById("userEmptyState")?.classList.remove("hidden");
+            return;
+        }
+
+        document.getElementById("userEmptyState")?.classList.add("hidden");
+
+        userTableBody.innerHTML = users.map(u => {
+            const initials = (u.email || "?").substring(0, 2).toUpperCase();
+            const statusClass = u.status || "pending";
+            const storagePercent = Math.min((u.storageUsed / u.storageLimit) * 100, 100);
+            const storageClass = storagePercent > 90 ? "danger" : storagePercent > 70 ? "warning" : "";
+
+            return `
+            <tr>
+                <td><input type="checkbox" data-user-id="${u.id}"></td>
+                <td>
+                    <div class="admin-user-cell">
+                        <div class="admin-user-avatar">${initials}</div>
+                        <div class="admin-user-info">
+                            <span class="admin-user-email">${u.email || "Unknown"}</span>
+                            <span class="admin-user-name">${u.displayName || "No name"}</span>
+                        </div>
+                    </div>
+                </td>
+                <td><span class="admin-status-badge ${statusClass}">${u.status || "pending"}</span></td>
+                <td><span class="admin-plan-badge">${u.plan || "FREE"}</span></td>
+                <td>
+                    <div style="font-size:0.7rem;">${formatBytes(u.storageUsed || 0)} / ${formatBytes(u.storageLimit || 0)}</div>
+                    <div class="admin-storage-bar">
+                        <div class="admin-storage-fill ${storageClass}" style="width:${storagePercent}%"></div>
+                    </div>
+                </td>
+                <td style="color:var(--fg-dim); font-size:0.7rem;">${u.lastActive ? new Date(u.lastActive).toLocaleString() : "Never"}</td>
+                <td>
+                    <div class="admin-action-btns">
+                        <button class="admin-action-btn" onclick="viewUserDetails('${u.id}')">VIEW</button>
+                        <button class="admin-action-btn danger" onclick="suspendUser('${u.id}')">SUSPEND</button>
+                    </div>
+                </td>
+            </tr>`;
+        }).join("");
+    }
+
+    function formatBytes(bytes) {
+        if (!bytes) return "0 B";
+        const k = 1024;
+        const sizes = ["B", "KB", "MB", "GB"];
+        const i = Math.floor(Math.log(bytes) / Math.log(k));
+        return parseFloat((bytes / Math.pow(k, i)).toFixed(1)) + " " + sizes[i];
+    }
+
+    function filterUsers() {
+        const search = (userSearchInput?.value || "").toLowerCase();
+        const status = userFilterStatus?.value || "all";
+
+        const filtered = usersData.filter(u => {
+            const matchSearch = !search || (u.email || "").toLowerCase().includes(search) || (u.displayName || "").toLowerCase().includes(search);
+            const matchStatus = status === "all" || u.status === status;
+            return matchSearch && matchStatus;
+        });
+
+        renderUsers(filtered);
+    }
+
+    if (userSearchInput) userSearchInput.addEventListener("input", filterUsers);
+    if (userFilterStatus) userFilterStatus.addEventListener("change", filterUsers);
+
+    // Load users when tab is clicked
+    document.querySelector('[data-set-tab="users"]')?.addEventListener("click", () => {
+        setTimeout(fetchUsers, 100);
+    });
+
+    window.viewUserDetails = (id) => {
+        console.log("View user:", id);
+    };
+
+    window.suspendUser = async (id) => {
+        if (!confirm("Suspend this user's access?")) return;
+        try {
+            const res = await window.apiFetch(`/api/admin/users/${id}/suspend`, { method: "POST" });
+            if (res.ok) {
+                window.toast?.("User suspended", "success");
+                fetchUsers();
+            }
+        } catch (err) { alert(err.message); }
+    };
+
+    // ── Activity Log Tab ──────────────────────────────────────────────────────
+    const activityFeed = document.getElementById("activityFeed");
+    const activityTimeRange = document.getElementById("activityTimeRange");
+    const activityChips = document.querySelectorAll(".activity-chip");
+    let activityData = [];
+    let currentActivityFilter = "all";
+
+    async function fetchActivity() {
+        try {
+            const timeRange = activityTimeRange?.value || "24h";
+            const res = await window.apiFetch(`/api/admin/activity?range=${timeRange}`);
+            if (res.ok) {
+                const data = await res.json();
+                activityData = data.activities || [];
+                renderActivity(activityData);
+                updateActivityStats();
+            }
+        } catch (err) { console.warn("Fetch activity failed:", err); }
+    }
+
+    function updateActivityStats() {
+        const today = new Date().toDateString();
+        const todayCount = activityData.filter(a => new Date(a.timestamp).toDateString() === today).length;
+        const totalCount = activityData.length;
+        const apiCount = activityData.filter(a => a.type === "api").length;
+
+        const todayEl = document.getElementById("activityTodayCount");
+        const totalEl = document.getElementById("activityTotalLog");
+        const apiEl = document.getElementById("activityApiCalls");
+
+        if (todayEl) todayEl.textContent = todayCount;
+        if (totalEl) totalEl.textContent = totalCount;
+        if (apiEl) apiEl.textContent = apiCount;
+    }
+
+    function renderActivity(activities) {
+        if (!activityFeed) return;
+
+        if (activities.length === 0) {
+            activityFeed.innerHTML = '<div style="color:#6e7681; text-align:center; padding:20px;">No activity recorded</div>';
+            return;
+        }
+
+        activityFeed.innerHTML = activities.map(a => {
+            const time = new Date(a.timestamp).toLocaleTimeString();
+            const typeClass = a.type || "info";
+
+            return `
+            <div class="activity-entry">
+                <span class="activity-timestamp">${time}</span>
+                <span class="activity-type ${typeClass}">${a.type?.toUpperCase() || "INFO"}</span>
+                <span class="activity-message">
+                    ${a.message}
+                    ${a.user ? `<span class="activity-user">${a.user}</span>` : ""}
+                    ${a.meta ? `<span class="activity-meta">${a.meta}</span>` : ""}
+                </span>
+            </div>`;
+        }).join("");
+    }
+
+    function filterActivity() {
+        const filtered = currentActivityFilter === "all"
+            ? activityData
+            : activityData.filter(a => (a.type || "").toLowerCase().includes(currentActivityFilter));
+        renderActivity(filtered);
+    }
+
+    activityChips.forEach(chip => {
+        chip.addEventListener("click", () => {
+            activityChips.forEach(c => c.classList.remove("active"));
+            chip.classList.add("active");
+            currentActivityFilter = chip.dataset.filter || "all";
+            filterActivity();
+        });
+    });
+
+    if (activityTimeRange) activityTimeRange.addEventListener("change", fetchActivity);
+
+    // Load activity when tab is clicked
+    document.querySelector('[data-set-tab="activity"]')?.addEventListener("click", () => {
+        setTimeout(fetchActivity, 100);
+    });
+
 })();

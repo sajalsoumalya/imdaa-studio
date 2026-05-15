@@ -70,13 +70,31 @@ AGGREGATION_SCHEMA = {
         ]
     },
     "correctionOutputs": {
+        "note": "Optional description shown in the wizard",
         "aggregations": [
+            {
+                "temporal": "sub-daily",
+                "label": "Sub-Daily",
+                "defaultEnabled": False,
+                "types": [
+                    {"id": "ws_10m", "label": "Wind Speed (10m)", "default": True}
+                ]
+            },
             {
                 "temporal": "daily",
                 "label": "Daily",
+                "defaultEnabled": True,
                 "types": [
                     {"id": "ws_daily", "label": "Mean Wind Speed (Daily)", "default": True},
                     {"id": "u2", "label": "Wind Speed at 2m (u2)", "default": False}
+                ]
+            },
+            {
+                "temporal": "monthly",
+                "label": "Monthly",
+                "defaultEnabled": False,
+                "types": [
+                    {"id": "monthly_mean", "label": "Monthly Mean", "default": True}
                 ]
             }
         ]
@@ -84,27 +102,60 @@ AGGREGATION_SCHEMA = {
 }
 ```
 
+**Supported temporal values:**
+- `sub-daily`: Instantaneous or same-resolution outputs (e.g., 10m wind speed from hourly U/V)
+- `daily`: Daily aggregations (mean, max, min)
+- `monthly`: Monthly summaries
+
 ### The `apply_correction` Entry Point
 The engine calls this function with the mapped data.
 
 ```python
-def apply_correction(df, frequency="hourly", aggregations=None, **kwargs):
+def apply_correction(df, frequency="hourly", aggregations=None, output_prefix="Output", transpose=True, **kwargs):
     """
-    df: Pandas DataFrame containing metadata + mapped columns
-    aggregations: List of user-selected outputs (e.g. [{"temporal": "daily", "types": ["u2"]}])
+    df:            Pandas DataFrame containing metadata + mapped columns
+    frequency:     Data frequency ("hourly", "3hourly", "daily")
+    aggregations:  List of user-selected outputs (e.g. [{"temporal": "daily", "types": ["u2"]}])
+    output_prefix: Prefix for output filenames (default: "Output")
+    transpose:     If True, pivots output to station-per-column format (rows=time, cols=locations)
     """
     # 1. Access columns (var_cols are the user-mapped variables in order)
-    _META = {"lat", "lon", "time", "station", "loc_id", "date"}
+    # Note: includes extended metadata columns
+    _META = {"lat", "lon", "time", "station", "height", "grid", "loc_id", "date"}
     var_cols = [c for c in df.columns if c.lower() not in _META]
-    
+
+    # Validate required variables exist
+    if not var_cols:
+        return {"error": "No variable columns found"}
+
     # 2. Implementation Logic
     # ... computation ...
-    
+
     # 3. Return a dictionary of DataFrames
+    # Keys = output filenames, Values = Pandas DataFrames
     return {
         "Corrected_Output.csv": result_df
     }
 ```
+
+### Error Handling
+To signal errors, return a dictionary with an `"error"` key:
+
+```python
+if len(var_cols) < 2:
+    return {"error": "Wind Speed module requires both U and V components."}
+```
+
+The engine will catch this and display the error message to the user.
+
+### Transpose Output Format
+
+The `transpose` parameter controls the output format:
+
+- `transpose=True` (default): Output is pivoted — rows are timestamps, columns are station/location IDs (lat_lon). Best for time-series analysis in tools like Excel or Python.
+- `transpose=False`: Output is in long format — each row is a single observation with `lat`, `lon`, `time`, and value columns. Best for database storage or GIS import.
+
+The engine automatically handles the `loc_id` column creation from lat/lon coordinates when needed for grouping. Use the transpose flag to match your downstream analysis workflow.
 
 ---
 

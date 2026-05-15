@@ -21,3 +21,5 @@ htmlcov/
 python/temp_nc/
 docker-compose copy.yml
 scratch/
+.claude
+/remember/
