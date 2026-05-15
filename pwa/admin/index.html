@@ -484,36 +484,108 @@
                         </div>
                     </div>
 
-                    <div class="requests-layout">
-                        <div class="card requests-table-card">
-                            <div class="table-wrap">
-                                <table id="requestTable">
-                                    <thead>
-                                        <tr>
-                                            <th>JOB_ID</th>
-                                            <th>USER</th>
-                                            <th>FILE</th>
-                                            <th>TYPE</th>
-                                            <th>STATUS</th>
-                                            <th>PROGRESS</th>
-                                            <th>UPDATED</th>
-                                            <th>ACTIONS</th>
-                                        </tr>
-                                    </thead>
-                                    <tbody id="requestBody"></tbody>
-                                </table>
-                            </div>
+                    <!-- Requests Page - Modern Table Design -->
+                <section id="pageRequests" class="admin-page hidden">
+                    <div class="users-toolbar">
+                        <div class="toolbar-left">
+                            <h2>Request Management</h2>
+                            <span class="user-count-badge"><span id="requestCount">0</span> requests</span>
                         </div>
-                        
-                        <div class="card request-detail-panel hidden" id="requestDetailPanel">
-                            <div class="card-header">
-                                <h2>REQUEST_DETAILS</h2>
-                                <button class="btn btn-ghost btn-sm" id="btnCloseRequestDetail">
-                                    <i class="fa-solid fa-xmark"></i>
-                                </button>
+                        <div class="toolbar-right">
+                            <div class="search-wrapper">
+                                <i class="fa-solid fa-magnifying-glass"></i>
+                                <input type="text" id="requestSearch" placeholder="Search requests...">
                             </div>
-                            <div id="requestDetailContent" class="request-detail-content"></div>
+                            <select id="requestStatusFilter" class="filter-select">
+                                <option value="">All Status</option>
+                                <option value="queued">Queued</option>
+                                <option value="uploaded">Uploaded</option>
+                                <option value="converting">Converting</option>
+                                <option value="done">Done</option>
+                                <option value="failed">Failed</option>
+                            </select>
+                            <select id="requestTypeFilter" class="filter-select">
+                                <option value="">All Types</option>
+                                <option value="conversion">Conversion</option>
+                                <option value="correction">Correction</option>
+                            </select>
                         </div>
+                    </div>
+
+                    <div class="requests-card">
+                        <div class="table-container">
+                            <table class="users-table" id="requestTable">
+                                <thead>
+                                    <tr>
+                                        <th>JOB</th>
+                                        <th>USER</th>
+                                        <th>FILE</th>
+                                        <th>TYPE</th>
+                                        <th>STATUS</th>
+                                        <th>PROGRESS</th>
+                                        <th>UPDATED</th>
+                                        <th></th>
+                                    </tr>
+                                </thead>
+                                <tbody id="requestBody">
+                                    <!-- Sample Request Row -->
+                                    <tr class="user-row">
+                                        <td><span class="job-id">4d8f2a1b</span></td>
+                                        <td>
+                                            <div class="user-cell">
+                                                <div class="avatar" style="background: var(--admin-blue-soft); color: var(--admin-blue);">SC</div>
+                                                <div class="user-info">
+                                                    <span class="user-name">Soumalya C.</span>
+                                                </div>
+                                            </div>
+                                        </td>
+                                        <td><span class="file-name">IMDAA_2010.nc</span></td>
+                                        <td><span class="type-badge">Conversion</span></td>
+                                        <td><span class="status-badge done">Done</span></td>
+                                        <td><span class="progress-text">100%</span></td>
+                                        <td><span class="updated-time">2 min ago</span></td>
+                                        <td>
+                                            <div class="action-buttons">
+                                                <button class="action-btn" title="View"><i class="fa-regular fa-eye"></i></button>
+                                                <button class="action-btn" title="Cancel"><i class="fa-solid fa-xmark"></i></button>
+                                            </div>
+                                        </td>
+                                    </tr>
+                                    <tr class="user-row">
+                                        <td><span class="job-id">7a3e9c2d</span></td>
+                                        <td>
+                                            <div class="user-cell">
+                                                <div class="avatar" style="background: var(--admin-pink-soft); color: var(--admin-pink);">SH</div>
+                                                <div class="user-info">
+                                                    <span class="user-name">Sudipto H.</span>
+                                                </div>
+                                            </div>
+                                        </td>
+                                        <td><span class="file-name">Archive_2020.zip</span></td>
+                                        <td><span class="type-badge correction">Correction</span></td>
+                                        <td><span class="status-badge converting">Converting</span></td>
+                                        <td><div class="progress-cell"><div class="quota-bar"><div class="quota-fill" style="width: 67%"></div></div></div></td>
+                                        <td><span class="updated-time">Just now</span></td>
+                                        <td>
+                                            <div class="action-buttons">
+                                                <button class="action-btn" title="View"><i class="fa-regular fa-eye"></i></button>
+                                                <button class="action-btn" title="Cancel"><i class="fa-solid fa-xmark"></i></button>
+                                            </div>
+                                        </td>
+                                    </tr>
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+
+                    <div class="card request-detail-panel hidden" id="requestDetailPanel">
+                        <div class="card-header">
+                            <h3>Request Details</h3>
+                            <button class="btn btn-ghost btn-sm" id="btnCloseRequestDetail">
+                                <i class="fa-solid fa-xmark"></i>
+                            </button>
+                        </div>
+                        <div id="requestDetailContent" class="request-detail-content"></div>
                     </div>
                 </section>
 
@@ -694,32 +766,28 @@
 
                 <!-- Activity Log Page -->
                 <section id="pageActivity" class="admin-page hidden">
-                    <div class="page-toolbar">
+                    <div class="users-toolbar">
                         <div class="toolbar-left">
-                            <h2>ACTIVITY_LOG</h2>
-                            <span class="record-count"><span id="activityCount">0</span> events</span>
+                            <h2>Activity Log</h2>
+                            <span class="user-count-badge"><span id="activityCount">0</span> events</span>
                         </div>
-                        <div class="toolbar-actions">
-                            <div class="search-input">
-                                <i class="fa-solid fa-search"></i>
+                        <div class="toolbar-right">
+                            <div class="search-wrapper">
+                                <i class="fa-solid fa-magnifying-glass"></i>
                                 <input type="text" id="activitySearch" placeholder="Search activities...">
                             </div>
-                            <select id="activityTypeFilter" class="tui-input">
+                            <select id="activityTypeFilter" class="filter-select">
                                 <option value="">All Types</option>
                                 <option value="user">User Events</option>
                                 <option value="request">Request Events</option>
                                 <option value="system">System Events</option>
-                                <option value="admin">Admin Events</option>
                             </select>
-                            <select id="activityLevelFilter" class="tui-input">
+                            <select id="activityLevelFilter" class="filter-select">
                                 <option value="">All Levels</option>
                                 <option value="info">Info</option>
                                 <option value="warning">Warning</option>
                                 <option value="error">Error</option>
                             </select>
-                            <button class="btn btn-ghost" id="btnExportActivity">
-                                <i class="fa-solid fa-download"></i> EXPORT
-                            </button>
                         </div>
                     </div>
 

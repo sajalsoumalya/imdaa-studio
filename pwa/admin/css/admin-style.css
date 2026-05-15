@@ -3899,6 +3899,71 @@ body.tui-body::before {
     color: var(--admin-red);
 }
 
+/* Request Table Additional Styles */
+.job-id {
+    font-family: monospace;
+    font-size: 0.75rem;
+    color: var(--admin-text-faint);
+    background: var(--admin-code-bg);
+    padding: 3px 8px;
+    border-radius: 4px;
+}
+
+.file-name {
+    font-size: 0.8rem;
+    color: var(--admin-text-soft);
+    max-width: 150px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    display: inline-block;
+}
+
+.type-badge {
+    display: inline-flex;
+    padding: 4px 8px;
+    border-radius: 6px;
+    font-size: 0.7rem;
+    font-weight: 500;
+    background: var(--admin-blue-soft);
+    color: var(--admin-blue);
+}
+
+.type-badge.correction {
+    background: var(--admin-pink-soft);
+    color: var(--admin-pink-deep);
+}
+
+.status-badge.done {
+    background: var(--admin-green-soft);
+    color: var(--admin-green-deep);
+}
+
+.status-badge.converting {
+    background: rgba(59, 130, 246, 0.15);
+    color: var(--admin-blue);
+}
+
+.status-badge.failed, .status-badge.error {
+    background: var(--admin-red-soft);
+    color: var(--admin-red-deep);
+}
+
+.progress-text {
+    font-size: 0.8rem;
+    color: var(--admin-green);
+    font-weight: 600;
+}
+
+.progress-cell .quota-bar {
+    width: 80px;
+}
+
+.updated-time {
+    font-size: 0.75rem;
+    color: var(--admin-text-faint);
+}
+
 .plan-info {
     flex: 1;
 }
