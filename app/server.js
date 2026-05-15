@@ -6083,6 +6083,27 @@ app.use((req, res, next) => {
   next();
 });
 
+// Explicit route for manifest.json (PWA)
+app.get("/manifest.json", (req, res) => {
+  const host = String(req.headers.host || "").split(":")[0].toLowerCase();
+  if (host.startsWith("admin.") && ADMIN_HOSTS.has(host)) {
+    return res.sendFile(path.join(PWA_DIR, "admin", "manifest.json"));
+  }
+  if (DOC_HOSTS.has(host)) {
+    return res.sendFile(path.join(PWA_DIR, "docs", "manifest.json"));
+  }
+  return res.sendFile(path.join(PWA_DIR, "manifest.json"));
+});
+
+// Serve admin icons explicitly
+app.get("/admin/icons/:file", (req, res) => {
+  const iconPath = path.join(PWA_DIR, "admin", "icons", req.params.file);
+  if (fs.existsSync(iconPath)) {
+    return res.sendFile(iconPath);
+  }
+  res.status(404).json({ error: "Icon not found" });
+});
+
 // Clean admin URLs: /admin/dashboard, /admin/users, etc.
 app.get("/admin", (req, res) => {
   return res.sendFile(path.join(PWA_DIR, "admin", "index.html"));
