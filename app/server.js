@@ -14,10 +14,12 @@ import express from "express";
 import cors from "cors";
 import rateLimit from "express-rate-limit";
 import helmet from "helmet";
+import compression from "compression";
 import * as multerPkg from "multer";
 import { createServer } from "http";
 import { Server } from "socket.io";
 import { v4 as uuidv4 } from "uuid";
+import pino from "pino";
 import path from "path";
 import fs from "fs";
 import os from "os";
@@ -51,7 +53,7 @@ const MODULES_DIR = path.join(GLOBAL_DIR, "modules");
 
 /**
  * Generates and ensures the existence of user-specific storage directories.
- * Structure: storage/users/<UID>/{uploads,outputs,corrected}
+ * Legacy structure: storage/users/<UID>/{uploads,outputs,corrected}
  */
 function getStoragePaths(uid) {
   if (!uid) return null;
@@ -61,6 +63,7 @@ function getStoragePaths(uid) {
     uploads: path.join(userRoot, "uploads"),
     processed: path.join(userRoot, "outputs"),
     corrected: path.join(userRoot, "corrected"),
+    datasets: path.join(userRoot, "datasets"),
   };
 
   // Ensure directories exist
@@ -69,6 +72,256 @@ function getStoragePaths(uid) {
   });
 
   return paths;
+}
+
+// ── Dataset-Based Storage System ───────────────────────────────────────────
+/**
+ * New storage structure: storage/users/<UID>/datasets/<dataset-id>/
+ *   meta.json        - relationships & metadata
+ *   source/          - original uploads
+ *   processed/      - converted outputs
+ *   corrections/     - correction module outputs
+ */
+
+function getDatasetPaths(uid, datasetId) {
+  if (!uid || !datasetId) return null;
+  const userRoot = path.join(STORAGE_ROOT, "users", uid);
+  const datasetRoot = path.join(userRoot, "datasets", datasetId);
+  return {
+    root: datasetRoot,
+    meta: path.join(datasetRoot, "meta.json"),
+    source: path.join(datasetRoot, "source"),
+    processed: path.join(datasetRoot, "processed"),
+    corrections: path.join(datasetRoot, "corrections"),
+  };
+}
+
+/**
+ * Create a new dataset for an uploaded file
+ */
+function createDataset(uid, uploadFilename, metadata = {}) {
+  const datasetId = uuidv4();
+  const paths = getDatasetPaths(uid, datasetId);
+
+  // Create directory structure
+  [paths.source, paths.processed, paths.corrections].forEach(dir => {
+    if (!fs.existsSync(dir)) fs.mkdirSync(dir, { recursive: true });
+  });
+
+  // Create meta.json
+  const meta = {
+    id: datasetId,
+    name: uploadFilename.replace(/\.\w+$/, ""),
+    createdAt: Date.now(),
+    updatedAt: Date.now(),
+    sourceFile: uploadFilename,
+    files: { source: [uploadFilename], processed: [], corrections: [] },
+    relationships: { sourceToProcessed: [], sourceToCorrections: [] },
+    ...metadata
+  };
+
+  fs.writeFileSync(paths.meta, JSON.stringify(meta, null, 2));
+  return { datasetId, paths, meta };
+}
+
+/**
+ * Update dataset metadata (e.g., after processing or correction)
+ */
+function updateDatasetMeta(uid, datasetId, updates) {
+  const paths = getDatasetPaths(uid, datasetId);
+  if (!fs.existsSync(paths.meta)) return null;
+
+  const meta = JSON.parse(fs.readFileSync(paths.meta, "utf8"));
+  const updated = { ...meta, ...updates, updatedAt: Date.now() };
+  fs.writeFileSync(paths.meta, JSON.stringify(updated, null, 2));
+  return updated;
+}
+
+/**
+ * Add file to dataset and update relationships
+ */
+function addFileToDataset(uid, datasetId, fileType, filename) {
+  const paths = getDatasetPaths(uid, datasetId);
+  if (!fs.existsSync(paths.meta)) return null;
+
+  const meta = JSON.parse(fs.readFileSync(paths.meta, "utf8"));
+  if (!meta.files[fileType]) meta.files[fileType] = [];
+  if (!meta.files[fileType].includes(filename)) {
+    meta.files[fileType].push(filename);
+  }
+  meta.updatedAt = Date.now();
+
+  // Update relationships
+  if (fileType === "processed" && meta.sourceFile) {
+    meta.relationships.sourceToProcessed.push({
+      source: meta.sourceFile,
+      output: filename,
+      type: "conversion"
+    });
+  } else if (fileType === "corrections" && meta.sourceFile) {
+    meta.relationships.sourceToCorrections.push({
+      source: meta.sourceFile,
+      correction: filename,
+      type: "correction"
+    });
+  }
+
+  fs.writeFileSync(paths.meta, JSON.stringify(meta, null, 2));
+  return meta;
+}
+
+/**
+ * Delete entire dataset (cascade delete - source + all derived files)
+ */
+function deleteDataset(uid, datasetId) {
+  const paths = getDatasetPaths(uid, datasetId);
+  if (!fs.existsSync(paths.root)) return false;
+
+  // Delete all files in dataset
+  const dirs = [paths.source, paths.processed, paths.corrections];
+  for (const dir of dirs) {
+    if (fs.existsSync(dir)) {
+      const files = fs.readdirSync(dir);
+      for (const file of files) {
+        const filePath = path.join(dir, file);
+        if (fs.statSync(filePath).isFile()) {
+          fs.unlinkSync(filePath);
+        }
+      }
+    }
+  }
+
+  // Delete meta.json
+  if (fs.existsSync(paths.meta)) {
+    fs.unlinkSync(paths.meta);
+  }
+
+  // Delete empty subdirectories
+  for (const dir of dirs) {
+    if (fs.existsSync(dir)) {
+      try { fs.rmdirSync(dir); } catch { /* ignore if not empty */ }
+    }
+  }
+
+  // Delete dataset root
+  try { fs.rmdirSync(paths.root); } catch { /* ignore */ }
+
+  return true;
+}
+
+/**
+ * Delete source file from dataset - triggers cascade delete of all derived files
+ */
+function deleteSourceFromDataset(uid, datasetId) {
+  const paths = getDatasetPaths(uid, datasetId);
+  if (!fs.existsSync(paths.meta)) return { success: false, error: "Dataset not found" };
+
+  const meta = JSON.parse(fs.readFileSync(paths.meta, "utf8"));
+  const deletedFiles = [];
+
+  // Delete source file
+  if (meta.sourceFile) {
+    const sourcePath = path.join(paths.source, meta.sourceFile);
+    if (fs.existsSync(sourcePath)) {
+      fs.unlinkSync(sourcePath);
+      deletedFiles.push(meta.sourceFile);
+    }
+  }
+
+  // Cascade delete: remove ALL processed files
+  for (const processedFile of meta.files.processed) {
+    const filePath = path.join(paths.processed, processedFile);
+    if (fs.existsSync(filePath)) {
+      fs.unlinkSync(filePath);
+      deletedFiles.push(processedFile);
+    }
+  }
+
+  // Cascade delete: remove ALL correction files
+  for (const corrFile of meta.files.corrections) {
+    const filePath = path.join(paths.corrections, corrFile);
+    if (fs.existsSync(filePath)) {
+      fs.unlinkSync(filePath);
+      deletedFiles.push(corrFile);
+    }
+  }
+
+  // Update meta to reflect deletion
+  meta.files.source = [];
+  meta.files.processed = [];
+  meta.files.corrections = [];
+  meta.relationships = { sourceToProcessed: [], sourceToCorrections: [] };
+  meta.updatedAt = Date.now();
+  fs.writeFileSync(paths.meta, JSON.stringify(meta, null, 2));
+
+  return { success: true, deletedFiles };
+}
+
+/**
+ * List all datasets for a user with their file counts
+ */
+function listDatasets(uid) {
+  const userPaths = getStoragePaths(uid);
+  if (!userPaths.datasets || !fs.existsSync(userPaths.datasets)) return [];
+
+  const datasetIds = fs.readdirSync(userPaths.datasets).filter(d => {
+    try {
+      return fs.statSync(path.join(userPaths.datasets, d)).isDirectory();
+    } catch { return false; }
+  });
+
+  return datasetIds.map(id => {
+    const metaPath = path.join(userPaths.datasets, id, "meta.json");
+    if (!fs.existsSync(metaPath)) return { id, name: "Unknown", fileCount: 0 };
+
+    try {
+      const meta = JSON.parse(fs.readFileSync(metaPath, "utf8"));
+      return {
+        id: meta.id,
+        name: meta.name,
+        createdAt: meta.createdAt,
+        updatedAt: meta.updatedAt,
+        sourceFile: meta.sourceFile,
+        fileCount: (meta.files.source?.length || 0) +
+                   (meta.files.processed?.length || 0) +
+                   (meta.files.corrections?.length || 0),
+        hasSource: (meta.files.source?.length || 0) > 0,
+        hasProcessed: (meta.files.processed?.length || 0) > 0,
+        hasCorrections: (meta.files.corrections?.length || 0) > 0
+      };
+    } catch {
+      return { id, name: "Corrupted", fileCount: 0 };
+    }
+  });
+}
+
+/**
+ * Generate deterministic filename for correction files
+ * Same parameters = same filename = overwrites previous
+ * Different parameters = different hash = new file (preserved)
+ */
+function generateCorrectionFilename(sourceName, moduleId, frequency, outputPrefix, inputIndices = []) {
+  // Create hash from all parameters
+  const params = [
+    sourceName || "",
+    moduleId || "",
+    frequency || "hourly",
+    outputPrefix || "Output",
+    inputIndices.sort().join(",")
+  ].join("|");
+
+  const hash = crypto.createHash("md5").update(params).digest("hex").substring(0, 6);
+
+  // Clean source name
+  const baseName = (sourceName || "Output")
+    .replace(/\.[^/.]+$/, "") // remove extension
+    .replace(/[^a-zA-Z0-9]/g, "_"); // replace special chars
+
+  // Clean module ID
+  const cleanModule = (moduleId || "correction")
+    .replace(/[^a-zA-Z0-9]/g, "");
+
+  return `${baseName}_${cleanModule}_${frequency}_${hash}.csv`;
 }
 
 // Ensure base directories exist
@@ -1064,6 +1317,17 @@ server.requestTimeout = UPLOAD_TIMEOUT_MS; // Explicitly set for newer Node vers
 server.keepAliveTimeout = UPLOAD_TIMEOUT_MS;
 server.headersTimeout = UPLOAD_TIMEOUT_MS + 5000; // must be > keepAliveTimeout
 
+// ── Compression for faster API responses ────────────────────────────────────
+app.use(compression({
+  threshold: 1024, // Only compress responses > 1KB
+  level: 6, // Good balance of speed/compression
+  filter: (req, res) => {
+    // Don't compress if client doesn't accept it
+    if (req.headers["x-no-compression"]) return false;
+    return compression.filter(req, res);
+  }
+}));
+
 app.use(cors({
     origin: [
       "https://admin.imdaastudio.soumalya.in",
@@ -2014,6 +2278,20 @@ function getOutputPath(jobId, jobLike = {}) {
 
   const paths = getStoragePaths(jobLike.uid);
   if (!paths) return null;
+
+  // NEW: Check for dataset-based output path first
+  if (jobLike.datasetId) {
+    const datasetPaths = getDatasetPaths(jobLike.uid, jobLike.datasetId);
+    if (datasetPaths) {
+      const finalName = jobLike.outputFilename || `${jobId}_wide.csv`;
+      const datasetOutputPath = path.join(datasetPaths.processed, finalName);
+      // Ensure processed dir exists
+      if (!fs.existsSync(datasetPaths.processed)) {
+        fs.mkdirSync(datasetPaths.processed, { recursive: true });
+      }
+      return datasetOutputPath;
+    }
+  }
 
   if (jobLike.runId && jobLike.outputFilename) {
     const correctionResult = resolveCorrectionResultPath(paths, jobLike.runId, jobLike.outputFilename);
@@ -2999,6 +3277,16 @@ async function runConvert(jobId, variants, outputPath, threads = 4, spatialFilte
       currentJob.status = "done";
       currentJob.percent = 100;
       currentJob.done = currentJob.total || currentJob.done;
+
+      // NEW: Update dataset with output file info
+      if (currentJob.datasetId && currentJob.outputFilename) {
+        try {
+          addFileToDataset(currentJob.uid, currentJob.datasetId, "processed", currentJob.outputFilename);
+          console.log(`[DATASET] Added output ${currentJob.outputFilename} to dataset ${currentJob.datasetId}`);
+        } catch (e) {
+          console.error(`[DATASET] Failed to update dataset:`, e.message);
+        }
+      }
     }
 
     currentJob.updatedAt = now();
@@ -3043,11 +3331,24 @@ app.get("/api/health", async (_req, res) => {
     node: process.version,
     python: pyVersion,
     cores: os.cpus().length,
+    uptime: Math.floor(process.uptime()),
+    memory: {
+      used: Math.round(process.memoryUsage().heapUsed / 1024 / 1024),
+      total: Math.round(process.memoryUsage().heapTotal / 1024 / 1024),
+      rss: Math.round(process.memoryUsage().rss / 1024 / 1024)
+    },
+    storage: {
+      root: STORAGE_ROOT,
+      available: fs.existsSync(STORAGE_ROOT)
+    },
     authConfigured:
       MODE === "offline" ||
       FIREBASE_ADMIN_READY ||
       FIREBASE_TOKEN_VERIFICATION_READY ||
       ALLOW_INSECURE_LOCAL_AUTH,
+    firebase: FIREBASE_ADMIN_READY ? "connected" : "disconnected",
+    activeJobs: Object.keys(jobs).length,
+    activeCorrectionRuns: activeCorrectionRuns.size
   });
 });
 
@@ -3147,6 +3448,33 @@ app.post("/api/upload", requireAuth, async (req, res) => {
       const createdAt = now();
       const totalSize = files.reduce((sum, f) => sum + (f.size || 0), 0);
 
+      // Create dataset for the uploaded file (new storage system)
+      const datasetId = uuidv4();
+      const datasetPaths = getDatasetPaths(user.uid, datasetId);
+      [datasetPaths.source, datasetPaths.processed, datasetPaths.corrections].forEach(dir => {
+        if (!fs.existsSync(dir)) fs.mkdirSync(dir, { recursive: true });
+      });
+
+      // Move uploaded file to dataset source folder
+      const uploadFilename = path.basename(firstFile.path);
+      const sourceDestPath = path.join(datasetPaths.source, uploadFilename);
+      if (fs.existsSync(firstFile.path)) {
+        fs.renameSync(firstFile.path, sourceDestPath);
+      }
+
+      // Create dataset metadata
+      const datasetMeta = {
+        id: datasetId,
+        name: originalName.replace(/\.\w+$/, ""),
+        createdAt: createdAt,
+        updatedAt: createdAt,
+        sourceFile: uploadFilename,
+        jobId: jobId,  // Link to conversion job
+        files: { source: [uploadFilename], processed: [], corrections: [] },
+        relationships: { sourceToProcessed: [], sourceToCorrections: [] }
+      };
+      fs.writeFileSync(datasetPaths.meta, JSON.stringify(datasetMeta, null, 2));
+
       jobs[jobId] = {
         id: jobId,
         uid: user.uid,
@@ -3159,15 +3487,16 @@ app.post("/api/upload", requireAuth, async (req, res) => {
         timestamp: createdAt,
         updatedAt: createdAt,
         zipFiles: files.map(f => ({
-          path: f.path,
+          path: sourceDestPath,  // Point to new dataset location
           name: f.originalname,
           size: f.size
         })),
-        uploadName: path.basename(firstFile.path),
-        allZips: files.map(f => ({ name: f.originalname, storage: path.basename(f.path) })),
+        uploadName: uploadFilename,
+        allZips: files.map(f => ({ name: f.originalname, storage: uploadFilename })),
         uploadExt: path.extname(firstFile.originalname) || ".zip",
         uploadSize: totalSize,
         outputPath: getOutputPath(jobId),
+        datasetId: datasetId,  // Store dataset ID in job
         percent: 0,
         done: 0,
         total: 0,
@@ -4191,6 +4520,154 @@ async function handleAdminUserUpdate(req, res) {
 app.post("/api/admin/users/:uid/update", requireAdmin, handleAdminUserUpdate);
 app.put("/api/admin/users/:uid", requireAdmin, handleAdminUserUpdate);
 
+// ── User Resource Management ─────────────────────────────────────────────────
+// Admin can view and adjust per-user resource limits
+
+// Get user resource limits
+app.get("/api/admin/users/:uid/resources", requireAdmin, async (req, res) => {
+  const { uid } = req.params;
+  const profile = loadProfileFromStore(uid);
+  const membership = getMembershipForProfile(profile);
+
+  if (!profile) {
+    res.status(404).json({ error: "User not found." });
+    return;
+  }
+
+  // Get current storage usage
+  const storageUsed = await getUserStorageUsage({ uid });
+
+  res.json({
+    ok: true,
+    user: {
+      uid: profile.uid,
+      email: profile.email,
+      displayName: profile.displayName
+    },
+    resources: {
+      storage: {
+        limit: membership.plan?.storageLimit || null,
+        used: storageUsed,
+        usedGb: Math.round(storageUsed / 1024 / 1024 / 1024 * 10) / 10,
+        limitGb: membership.plan?.storageLimit ? Math.round(membership.plan.storageLimit / 1024 / 1024 / 1024 * 10) / 10 : null,
+        percent: membership.plan?.storageLimit ? Math.round((storageUsed / membership.plan.storageLimit) * 100) : null
+      },
+      threads: {
+        limit: membership.plan?.threadLimit || null,
+        current: membership.plan?.threadLimit || 1
+      }
+    },
+    plan: membership.plan?.id || "NONE",
+    membershipEndsAt: membership.expiresAt
+  });
+});
+
+// Update user resource limits (admin override)
+app.put("/api/admin/users/:uid/resources", requireAdmin, async (req, res) => {
+  const { uid } = req.params;
+  const { storageLimitGb, threadLimit, planId, extendDays } = req.body;
+
+  const profile = loadProfileFromStore(uid);
+  if (!profile) {
+    res.status(404).json({ error: "User not found." });
+    return;
+  }
+
+  const existingMembership = getMembershipForProfile(profile);
+  let updates = {};
+
+  // Update plan if specified
+  if (planId && DEFAULT_MEMBERSHIP_CATALOG[planId]) {
+    updates.plan = {
+      ...DEFAULT_MEMBERSHIP_CATALOG[planId],
+      storageLimit: bytesFromGigabytes(DEFAULT_MEMBERSHIP_CATALOG[planId].storageLimit / (1024 * 1024 * 1024)),
+      effectiveFrom: now(),
+    };
+  }
+
+  // Override specific limits if provided
+  if (typeof storageLimitGb === "number" && storageLimitGb > 0) {
+    if (!updates.plan) updates.plan = { ...existingMembership.plan };
+    updates.plan.storageLimit = bytesFromGigabytes(storageLimitGb);
+  }
+
+  if (typeof threadLimit === "number" && threadLimit > 0) {
+    if (!updates.plan) updates.plan = { ...existingMembership.plan };
+    updates.plan.threadLimit = threadLimit;
+  }
+
+  // Extend membership if specified
+  if (typeof extendDays === "number" && extendDays > 0) {
+    const currentEnd = existingMembership.expiresAt || now();
+    updates.expiresAt = currentEnd + (extendDays * 24 * 60 * 60 * 1000);
+  }
+
+  // Apply updates to profile
+  if (Object.keys(updates).length > 0) {
+    const rawMembership = profile.membership || {};
+    profile.membership = {
+      ...rawMembership,
+      ...updates
+    };
+
+    saveProfileToStore(profile);
+    await syncProfileToFirebase(profile);
+  }
+
+  const updatedMembership = getMembershipForProfile(profile);
+  res.json({
+    ok: true,
+    message: "User resources updated.",
+    resources: {
+      storageLimit: updatedMembership.plan?.storageLimit || null,
+      threadLimit: updatedMembership.plan?.threadLimit || null,
+      plan: updatedMembership.plan?.id || "CUSTOM"
+    }
+  });
+});
+
+// List all user resource usage
+app.get("/api/admin/resources/overview", requireAdmin, async (req, res) => {
+  const allProfiles = loadAllProfiles();
+  const usersWithUsage = [];
+
+  for (const profile of allProfiles) {
+    const storageUsed = await getUserStorageUsage({ uid: profile.uid });
+    const membership = getMembershipForProfile(profile);
+
+    usersWithUsage.push({
+      uid: profile.uid,
+      email: profile.email,
+      displayName: profile.displayName,
+      storageUsed: storageUsed,
+      storageUsedGb: Math.round(storageUsed / 1024 / 1024 / 1024 * 10) / 10,
+      storageLimitGb: membership.plan?.storageLimit ? Math.round(membership.plan.storageLimit / 1024 / 1024 / 1024 * 10) / 10 : null,
+      threadLimit: membership.plan?.threadLimit || 1,
+      plan: membership.plan?.id || "NONE",
+      membershipActive: membership.active,
+      membershipEndsAt: membership.expiresAt
+    });
+  }
+
+  // Sort by storage usage descending
+  usersWithUsage.sort((a, b) => b.storageUsed - a.storageUsed);
+
+  // Summary stats
+  const totalStorage = usersWithUsage.reduce((sum, u) => sum + u.storageUsed, 0);
+  const activeUsers = usersWithUsage.filter(u => u.membershipActive).length;
+
+  res.json({
+    ok: true,
+    users: usersWithUsage,
+    summary: {
+      totalUsers: usersWithUsage.length,
+      activeUsers,
+      totalStorageUsedGb: Math.round(totalStorage / 1024 / 1024 / 1024 * 10) / 10,
+      avgStoragePerUser: activeUsers > 0 ? Math.round(totalStorage / activeUsers / 1024 / 1024 / 1024 * 10) / 10 : 0
+    }
+  });
+});
+
 app.get("/api/admin/requests", requireAdmin, (req, res) => {
   const requestedLimit = Math.max(1, Math.min(Number(req.query.limit) || 200, 500));
   const query = String(req.query.query || "").trim().toLowerCase();
@@ -4487,6 +4964,132 @@ app.delete("/api/storage/:bucket/:filename", requireAuth, async (req, res) => {
       filename: sanitizeAttachmentFilename(req.query.name, resolved.filename),
     },
   });
+});
+
+// ── Dataset Management API ─────────────────────────────────────────────────
+// New file management system with relationship tracking and cascade delete
+
+// List all datasets for user
+app.get("/api/datasets", requireAuth, async (req, res) => {
+  try {
+    const datasets = listDatasets(req.user.uid);
+    res.json({ ok: true, datasets });
+  } catch (err) {
+    console.error("Failed to list datasets:", err.message);
+    res.status(500).json({ error: "Failed to list datasets." });
+  }
+});
+
+// Get dataset details with file relationships
+app.get("/api/datasets/:datasetId", requireAuth, async (req, res) => {
+  const { datasetId } = req.params;
+  const userPaths = getStoragePaths(req.user.uid);
+  const metaPath = path.join(userPaths.datasets, datasetId, "meta.json");
+
+  if (!fs.existsSync(metaPath)) {
+    res.status(404).json({ error: "Dataset not found." });
+    return;
+  }
+
+  try {
+    const meta = JSON.parse(fs.readFileSync(metaPath, "utf8"));
+
+    // Get file details with sizes
+    const getFileDetails = (dir, files) => {
+      if (!files || !fs.existsSync(dir)) return [];
+      return files.map(f => {
+        const filePath = path.join(dir, f);
+        const stat = fs.statSync(filePath);
+        return { name: f, size: stat.size, modified: stat.mtimeMs };
+      });
+    };
+
+    res.json({
+      ok: true,
+      dataset: {
+        id: meta.id,
+        name: meta.name,
+        createdAt: meta.createdAt,
+        updatedAt: meta.updatedAt,
+        sourceFile: meta.sourceFile,
+        sourceFiles: getFileDetails(path.join(userPaths.datasets, datasetId, "source"), meta.files.source),
+        processedFiles: getFileDetails(path.join(userPaths.datasets, datasetId, "processed"), meta.files.processed),
+        correctionFiles: getFileDetails(path.join(userPaths.datasets, datasetId, "corrections"), meta.files.corrections),
+        relationships: meta.relationships
+      }
+    });
+  } catch (err) {
+    console.error("Failed to get dataset:", err.message);
+    res.status(500).json({ error: "Failed to get dataset details." });
+  }
+});
+
+// Delete entire dataset (cascade delete - removes source + all derived files)
+app.delete("/api/datasets/:datasetId", requireAuth, async (req, res) => {
+  const { datasetId } = req.params;
+
+  const success = deleteDataset(req.user.uid, datasetId);
+  if (!success) {
+    res.status(404).json({ error: "Dataset not found or already deleted." });
+    return;
+  }
+
+  res.json({ ok: true, message: "Dataset deleted (all files removed)." });
+});
+
+// Delete source file from dataset (cascade deletes all corrections)
+app.delete("/api/datasets/:datasetId/source", requireAuth, async (req, res) => {
+  const { datasetId } = req.params;
+
+  const result = deleteSourceFromDataset(req.user.uid, datasetId);
+  if (!result.success) {
+    res.status(404).json({ error: result.error || "Dataset not found." });
+    return;
+  }
+
+  res.json({
+    ok: true,
+    message: "Source file deleted. All derived files also removed.",
+    deletedFiles: result.deletedFiles
+  });
+});
+
+// Add processed file to dataset
+app.post("/api/datasets/:datasetId/processed", requireAuth, async (req, res) => {
+  const { datasetId } = req.params;
+  const { filename } = req.body;
+
+  if (!filename) {
+    res.status(400).json({ error: "Filename required." });
+    return;
+  }
+
+  const meta = addFileToDataset(req.user.uid, datasetId, "processed", filename);
+  if (!meta) {
+    res.status(404).json({ error: "Dataset not found." });
+    return;
+  }
+
+  res.json({ ok: true, message: "File added to dataset.", meta });
+});
+
+// Add correction file to dataset
+app.post("/api/datasets/:datasetId/corrections", requireAuth, async (req, res) => {
+  const { datasetId } = req.params;
+  const { filename } = req.body;
+
+  if (!filename) {
+    res.status(400).json({ error: "Filename required." });
+    return;
+  }
+
+  const meta = addFileToDataset(req.user.uid, datasetId, "corrections", filename);
+  if (!meta) {
+    res.status(404).json({ error: "Dataset not found." });
+    return;
+  }
+
+  res.json({ ok: true, message: "Correction file added to dataset.", meta });
 });
 
 // ── Delete one job ────────────────────────────────────────────────────────
@@ -5141,40 +5744,101 @@ app.post("/api/corrections/apply", requireAuth, largeJson, async (req, res) => {
           });
         }
 
-        // Copy results to user's corrected/ directory for permanent storage
-        const correctedDir = userPaths.corrected;
-        fs.mkdirSync(correctedDir, { recursive: true });
+        // ── Dataset-based storage with deterministic filenames ─────────────────
+        // Find source dataset from sourceContext or create new one
+        let targetDatasetId = null;
+        let targetDatasetPaths = null;
 
-        const files = (result.files || []).map(f => {
+        // Try to find dataset from sourceJobId or sourceArchiveStorageName
+        if (sourceContext?.sourceJobId && jobs[sourceContext.sourceJobId]) {
+          targetDatasetId = jobs[sourceContext.sourceJobId].datasetId;
+        } else if (sourceContext?.sourceArchiveStorageName) {
+          // Find dataset by source filename
+          const datasets = listDatasets(user.uid);
+          const found = datasets.find(d => d.sourceFile === sourceContext.sourceArchiveStorageName);
+          if (found) targetDatasetId = found.id;
+        }
+
+        // If no dataset found, create a new one for this correction
+        if (!targetDatasetId) {
+          const sourceName = sourceContext?.sourceDisplayName || sourceContext?.sourceArchiveName || "Correction";
+          const newDatasetId = uuidv4();
+          targetDatasetPaths = getDatasetPaths(user.uid, newDatasetId);
+          [targetDatasetPaths.source, targetDatasetPaths.processed, targetDatasetPaths.corrections].forEach(dir => {
+            if (!fs.existsSync(dir)) fs.mkdirSync(dir, { recursive: true });
+          });
+
+          const datasetMeta = {
+            id: newDatasetId,
+            name: sourceName.replace(/\.\w+$/, ""),
+            createdAt: now(),
+            updatedAt: now(),
+            sourceFile: sourceContext?.sourceArchiveStorageName || null,
+            jobId: sourceContext?.sourceJobId || null,
+            files: { source: [], processed: [], corrections: [] },
+            relationships: { sourceToProcessed: [], sourceToCorrections: [] }
+          };
+          fs.writeFileSync(targetDatasetPaths.meta, JSON.stringify(datasetMeta, null, 2));
+          targetDatasetId = newDatasetId;
+          console.log(`[DATASET] Created new dataset for correction: ${newDatasetId}`);
+        } else {
+          targetDatasetPaths = getDatasetPaths(user.uid, targetDatasetId);
+        }
+
+        const correctionsDir = targetDatasetPaths.corrections;
+        fs.mkdirSync(correctionsDir, { recursive: true });
+
+        // Generate deterministic filenames - same params = same file (overwrites)
+        const sourceName = sourceContext?.sourceDisplayName || "Output";
+        const freq = frequency || "hourly";
+
+        const files = (result.files || []).map((f, idx) => {
+          // Generate deterministic name: {source}_{module}_{frequency}_{hash}.csv
+          const deterministicName = generateCorrectionFilename(
+            sourceName,
+            moduleId,
+            freq,
+            outputPrefix || "Output",
+            inputIndices
+          );
+
+          // If multiple files, add suffix to deterministic name
+          const finalName = result.files.length > 1
+            ? deterministicName.replace(".csv", `_${idx + 1}.csv`)
+            : deterministicName;
+
           const srcPath = path.join(outDir, f.name);
-          const destPath = path.join(correctedDir, f.name);
+          const destPath = path.join(correctionsDir, finalName);
 
-          console.log(`[PIPELINE_FILE_GEN] RunId: ${runId}, File: ${f.name}`);
+          console.log(`[PIPELINE_FILE_GEN] RunId: ${runId}, File: ${finalName}`);
           console.log(`[PIPELINE_FILE_GEN] Source: ${srcPath} (Exists: ${fs.existsSync(srcPath)})`);
 
-          // Copy to permanent storage and replace any older file with the same name.
+          // Copy to permanent storage - will OVERWRITE if same params used before
           if (fs.existsSync(srcPath)) {
             fs.copyFileSync(srcPath, destPath);
-            console.log(`[PIPELINE_FILE_GEN] Copied to Perm: ${destPath}`);
+            console.log(`[PIPELINE_FILE_GEN] Copied to Dataset: ${destPath}`);
           } else {
             console.error(`[PIPELINE_FILE_GEN] ERROR: Source file NOT FOUND on disk!`);
           }
 
-          const token = generateDownloadToken(runId, f.name, req.user.uid);
+          // Track file in dataset
+          addFileToDataset(user.uid, targetDatasetId, "corrections", finalName);
+
+          const token = generateDownloadToken(runId, finalName, req.user.uid);
 
           return {
-            name: f.name,
+            name: finalName,
             rows: f.rows || 0,
             columns: f.columns || 0,
-            downloadUrl: `/api/corrections/result/${runId}/${encodeURIComponent(f.name)}?t=${token}`,
-            previewUrl: `/api/corrections/preview/${runId}/${encodeURIComponent(f.name)}?t=${token}`
+            downloadUrl: `/api/corrections/result/${runId}/${encodeURIComponent(finalName)}?t=${token}`,
+            previewUrl: `/api/corrections/preview/${runId}/${encodeURIComponent(finalName)}?t=${token}`
           };
         });
 
         // ── PERSIST AS JOB (FOR REQUESTS TAB) ──────────────────────────────
         const jobId = `correction-${runId}`;
         const primaryOutput = files[0]?.name || `IMDAA_Studio_Result_${runId.substring(0, 8)}.csv`;
-        const primaryOutputPath = path.join(correctedDir, primaryOutput);
+        const primaryOutputPath = path.join(correctionsDir, primaryOutput);
         const primaryStat = statIfExists(primaryOutputPath);
         const createdAt = now();
 
@@ -5194,6 +5858,7 @@ app.post("/api/corrections/apply", requireAuth, largeJson, async (req, res) => {
           uploadExt: null,
           uploadSize: 0,
           outputPath: primaryOutputPath,
+          datasetId: targetDatasetId,  // Store dataset ID for tracking
           percent: 100,
           done: files.length,
           total: files.length,

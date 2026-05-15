@@ -6,7 +6,8 @@
   "type": "module",
   "scripts": {
     "start": "node server.js",
-    "dev": "node --watch server.js"
+    "dev": "node --watch server.js",
+    "prod": "NODE_ENV=production node server.js"
   },
   "dependencies": {
     "cors": "^2.8.5",
@@ -16,6 +17,9 @@
     "helmet": "^8.1.0",
     "multer": "^2.1.1",
     "socket.io": "^4.7.4",
-    "uuid": "^9.0.1"
+    "uuid": "^9.0.1",
+    "compression": "^1.7.4",
+    "pino": "^9.0.0",
+    "pino-pretty": "^11.0.0"
   }
 }
