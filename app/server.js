@@ -66,9 +66,18 @@ function getStoragePaths(uid) {
     datasets: path.join(userRoot, "datasets"),
   };
 
-  // Ensure directories exist
+  // Ensure directories exist (with error handling for permission issues)
   Object.values(paths).forEach(p => {
-    if (!fs.existsSync(p)) fs.mkdirSync(p, { recursive: true });
+    if (!fs.existsSync(p)) {
+      try {
+        fs.mkdirSync(p, { recursive: true });
+      } catch (err) {
+        // Log but don't crash - storage might be read-only or permission restricted
+        if (err.code !== "EACCES") {
+          console.error(`[STORAGE] Failed to create directory ${p}:`, err.message);
+        }
+      }
+    }
   });
 
   return paths;
