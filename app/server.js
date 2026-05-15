@@ -6063,7 +6063,8 @@ app.use((req, res, next) => {
     if (req.path === "/" || req.path === "/index.html") {
       return res.sendFile(path.join(PWA_DIR, "admin", "index.html"));
     }
-    const adminAssetPath = path.join(PWA_DIR, "admin", req.path);
+    const reqPath = req.path.replace(/^\//, ""); // Remove leading slash
+    const adminAssetPath = path.join(PWA_DIR, "admin", reqPath);
     if (fs.existsSync(adminAssetPath) && fs.statSync(adminAssetPath).isFile()) {
       return res.sendFile(adminAssetPath);
     }
@@ -6073,7 +6074,8 @@ app.use((req, res, next) => {
     if (req.path === "/" || req.path === "/index.html") {
       return res.sendFile(path.join(PWA_DIR, "docs", "index.html"));
     }
-    const docAssetPath = path.join(PWA_DIR, "docs", req.path);
+    const reqPath = req.path.replace(/^\//, "");
+    const docAssetPath = path.join(PWA_DIR, "docs", reqPath);
     if (fs.existsSync(docAssetPath) && fs.statSync(docAssetPath).isFile()) {
       return res.sendFile(docAssetPath);
     }
