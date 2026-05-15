@@ -1513,18 +1513,18 @@ function renderSystemHealth() {
   const cpuVal = stats.serverLoad || "0.0%";
   const ramVal = `${stats.ramUsage || "0GB"} / ${stats.ramTotal || "0GB"}`;
   
-  document.getElementById("systemCpuValue")?.setAttribute("textContent", cpuVal);
+  document.getElementById("systemCpuValue") && (document.getElementById("systemCpuValue").textContent = cpuVal);
   document.getElementById("opsCpuValue") && (document.getElementById("opsCpuValue").textContent = cpuVal);
-  document.getElementById("systemRamValue")?.setAttribute("textContent", ramVal);
+  document.getElementById("systemRamValue") && (document.getElementById("systemRamValue").textContent = ramVal);
   document.getElementById("opsRamValue") && (document.getElementById("opsRamValue").textContent = ramVal);
-  document.getElementById("systemWorkerValue")?.setAttribute("textContent", formatNumber(stats.processingJobs ?? 0));
+  document.getElementById("systemWorkerValue") && (document.getElementById("systemWorkerValue").textContent = formatNumber(stats.processingJobs ?? 0));
   document.getElementById("opsWorkersValue") && (document.getElementById("opsWorkersValue").textContent = formatNumber(stats.activeWorkers ?? 0));
   // Storage - handle both old string format and new numeric format
   const storageGb = typeof stats.storageUsedGb === "number" ? stats.storageUsedGb :
                     Number.parseFloat(String(stats.storageUsed || "0").replace(/[^\d.]+/g, "")) || 0;
   const storageVal = `${storageGb.toFixed(2)} GB`;
 
-  document.getElementById("systemStorageValue")?.setAttribute("textContent", storageVal);
+  document.getElementById("systemStorageValue") && (document.getElementById("systemStorageValue").textContent = storageVal);
   document.getElementById("opsStorageValue") && (document.getElementById("opsStorageValue").textContent = storageVal);
 
   document.getElementById("systemCpuFill") && (document.getElementById("systemCpuFill").style.width = `${cpuPct}%`);
@@ -1532,7 +1532,7 @@ function renderSystemHealth() {
   document.getElementById("systemRamFill") && (document.getElementById("systemRamFill").style.width = `${ramPct}%`);
   document.getElementById("opsRamBar") && (document.getElementById("opsRamBar").style.width = `${ramPct}%`);
 
-  document.getElementById("systemDiskValue")?.setAttribute("textContent", storageVal);
+  document.getElementById("systemDiskValue") && (document.getElementById("systemDiskValue").textContent = storageVal);
   document.getElementById("systemDiskFill") && (document.getElementById("systemDiskFill").style.width = `${storagePct}%`);
 
   const cpuChart = document.getElementById("cpuChart");
