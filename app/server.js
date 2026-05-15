@@ -3936,6 +3936,39 @@ function buildAdminStatsSnapshot() {
   const users = userIds.map(uid => buildAdminUserView(uid, requests.filter(request => request.uid === uid)));
   const userCount = users.length;
 
+  // Calculate total storage used
+  let totalStorageUsed = 0;
+  const storageRoot = STORAGE_ROOT;
+
+  if (fs.existsSync(storageRoot)) {
+    const calculateDirSize = (dirPath) => {
+      let size = 0;
+      try {
+        const files = fs.readdirSync(dirPath);
+        for (const file of files) {
+          const filePath = path.join(dirPath, file);
+          try {
+            const stat = fs.statSync(filePath);
+            if (stat.isFile()) {
+              size += stat.size;
+            } else if (stat.isDirectory()) {
+              size += calculateDirSize(filePath);
+            }
+          } catch { /* skip */ }
+        }
+      } catch { /* skip */ }
+      return size;
+    };
+
+    // Only count user storage (exclude settings, backups, etc.)
+    const usersDir = path.join(storageRoot, "users");
+    if (fs.existsSync(usersDir)) {
+      totalStorageUsed = calculateDirSize(usersDir);
+    }
+  }
+
+  const storageUsedGb = (totalStorageUsed / (1024 ** 3)).toFixed(2);
+
   return {
     activeUsers: new Set(liveJobs.map(j => j.uid)).size,
     totalUsers: userCount,
@@ -3958,8 +3991,9 @@ function buildAdminStatsSnapshot() {
     ramUsage: `${((os.totalmem() - os.freemem()) / (1024 ** 3)).toFixed(1)}GB`,
     ramTotal: `${(os.totalmem() / (1024 ** 3)).toFixed(1)}GB`,
     cpuCount: os.cpus().length,
-    storagePct: 15,
-    storageUsed: "124GB"
+    storageUsed: totalStorageUsed,
+    storageUsedGb: parseFloat(storageUsedGb),
+    storageUnit: "GB"
   };
 }
 
@@ -4085,7 +4119,6 @@ function buildAdminUserView(uid, requests = []) {
   const membership = policy.membership || {};
   const activeStatuses = new Set(["queued", "uploaded", "peeked", "peeking", "converting"]);
   const failedStatuses = new Set(["failed", "error", "interrupted", "cancelled"]);
-  const storageUsed = requests.reduce((sum, request) => sum + (Number(request.totalSize) || 0), 0);
   const lastActivityAt = requests.reduce((latest, request) => {
     const candidate = Number(request.updatedAt || request.timestamp || 0);
     return candidate > latest ? candidate : latest;
@@ -4095,6 +4128,35 @@ function buildAdminUserView(uid, requests = []) {
     profile.fullName ||
     [profile.firstName, profile.lastName].filter(Boolean).join(" ") ||
     "User";
+
+  // Calculate actual storage used by scanning user's directory
+  const calculateUserStorage = () => {
+    const userRoot = path.join(STORAGE_ROOT, "users", uid);
+    let totalSize = 0;
+
+    const scanDir = (dirPath) => {
+      try {
+        if (!fs.existsSync(dirPath)) return;
+        const items = fs.readdirSync(dirPath);
+        for (const item of items) {
+          const itemPath = path.join(dirPath, item);
+          try {
+            const stat = fs.statSync(itemPath);
+            if (stat.isFile()) {
+              totalSize += stat.size;
+            } else if (stat.isDirectory()) {
+              scanDir(itemPath);
+            }
+          } catch { /* skip */ }
+        }
+      } catch { /* skip */ }
+    };
+
+    scanDir(userRoot);
+    return totalSize;
+  };
+
+  const storageUsed = calculateUserStorage();
 
   return {
     uid,
@@ -4120,8 +4182,11 @@ function buildAdminUserView(uid, requests = []) {
     membershipApprovedAt: membership.approvedAt || 0,
     membershipPriceLabel: membership.priceLabel || "",
     storageLimit: policy.storageLimit,
-    threadLimit: policy.threadLimit,
+    storageLimitGb: policy.storageLimit ? Math.round(policy.storageLimit / (1024 ** 3) * 10) / 10 : null,
     storageUsed,
+    storageUsedGb: Math.round(storageUsed / (1024 ** 3) * 100) / 100,
+    storagePercent: policy.storageLimit ? Math.round((storageUsed / policy.storageLimit) * 100) : null,
+    threadLimit: policy.threadLimit,
     requestCount: requests.length,
     activeRequests: requests.filter(request => activeStatuses.has(String(request.status || "").toLowerCase())).length,
     failedRequests: requests.filter(request => failedStatuses.has(String(request.status || "").toLowerCase())).length,
