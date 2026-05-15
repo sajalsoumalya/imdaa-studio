@@ -206,100 +206,126 @@
     </section>
 
     <!-- ═══ PIPELINE STEPS ═══ -->
-    <section class="public-proof-grid" id="pipeline">
-      <article class="card public-proof-card">
-        <div class="public-proof-kicker"><i class="fa-solid fa-upload"></i> Step 01</div>
-        <h2>Upload Archive</h2>
-        <p>Upload your raw IMDAA reanalysis ZIP file containing sub-daily (3-hourly) gridded data.
-          The engine automatically detects variables, time steps, and spatial grids.</p>
-      </article>
-      <article class="card public-proof-card">
-        <div class="public-proof-kicker"><i class="fa-solid fa-gears"></i> Step 02</div>
-        <h2>Process & Correct</h2>
-        <p>Select your target variables and apply scientific correction modules —
-          Temperature aggregation, Vapor Pressure (FAO-56), Radiation integration, Humidity means, and more.</p>
-      </article>
-      <article class="card public-proof-card">
-        <div class="public-proof-kicker"><i class="fa-solid fa-download"></i> Step 03</div>
-        <h2>Download CSV</h2>
-        <p>Receive structured, human-readable CSV files with standardized headers — ready for
-          import into Python, R, MATLAB, GIS tools, or any analysis workflow.</p>
-      </article>
+    <section class="pipeline-section" id="pipeline">
+      <div class="section-header">
+        <h2>How It Works</h2>
+        <p>Three simple steps to transform your IMDAA data</p>
+      </div>
+      <div class="pipeline-flow">
+        <article class="pipeline-step">
+          <div class="step-number">01</div>
+          <div class="step-icon"><i class="fa-solid fa-upload"></i></div>
+          <h3>Upload Archive</h3>
+          <p>Upload your raw IMDAA reanalysis ZIP file containing sub-daily (3-hourly) gridded data.</p>
+          <div class="step-connector"></div>
+        </article>
+        <article class="pipeline-step">
+          <div class="step-number">02</div>
+          <div class="step-icon"><i class="fa-solid fa-gears"></i></div>
+          <h3>Process & Correct</h3>
+          <p>Select variables and apply scientific correction modules — Temperature, Radiation, Humidity & more.</p>
+          <div class="step-connector"></div>
+        </article>
+        <article class="pipeline-step">
+          <div class="step-number">03</div>
+          <div class="step-icon"><i class="fa-solid fa-download"></i></div>
+          <h3>Download CSV</h3>
+          <p>Receive structured CSV files with standardized headers — ready for Python, R, GIS & more.</p>
+        </article>
+      </div>
     </section>
 
     <!-- ═══ SCIENTIFIC MODULES ═══ -->
-    <section class="public-section-grid" id="modules">
-      <article class="card public-feature-card">
-        <div class="public-feature-icon"><i class="fa-solid fa-temperature-half"></i></div>
-        <h2>Temperature Correction</h2>
-        <p>Aggregate sub-daily temperature data into Daily Tmax, Tmin, and Tmean products with
-          automatic Kelvin → Celsius conversion.</p>
-        <ul class="public-feature-list">
-          <li>Daily maximum, minimum, and mean</li>
-          <li>Automatic K → °C unit conversion</li>
-          <li>Multi-location grid processing</li>
-        </ul>
-      </article>
+    <section class="modules-section" id="modules">
+      <div class="section-header">
+        <h2>Correction Modules</h2>
+        <p>Scientifically accurate data transformations</p>
+      </div>
+      <div class="modules-grid">
+        <article class="module-card">
+          <div class="module-icon temp"><i class="fa-solid fa-temperature-half"></i></div>
+          <div class="module-content">
+            <h3>Temperature Correction</h3>
+            <p>Aggregate sub-daily temperature into Daily Tmax, Tmin, and Tmean with automatic K → °C conversion.</p>
+          </div>
+          <div class="module-tags">
+            <span>Daily Max/Min/Mean</span>
+            <span>K → °C</span>
+          </div>
+        </article>
 
-      <article class="card public-feature-card">
-        <div class="public-feature-icon"><i class="fa-solid fa-sun"></i></div>
-        <h2>Radiation Integration</h2>
-        <p>Convert 3-hourly instantaneous flux (W/m²) into daily integrated energy (MJ/m²/day)
-          for PET and energy balance studies.</p>
-        <ul class="public-feature-list">
-          <li>Net SW and LW daily totals</li>
-          <li>Net Radiation (Rn) computation</li>
-          <li>Integration factor: 0.03888 MJ/m²</li>
-        </ul>
-      </article>
+        <article class="module-card">
+          <div class="module-icon radiation"><i class="fa-solid fa-sun"></i></div>
+          <div class="module-content">
+            <h3>Radiation Integration</h3>
+            <p>Convert 3-hourly flux (W/m²) into daily integrated energy (MJ/m²/day) for PET studies.</p>
+          </div>
+          <div class="module-tags">
+            <span>Daily Totals</span>
+            <span>Rn Computation</span>
+          </div>
+        </article>
 
-      <article class="card public-feature-card">
-        <div class="public-feature-icon"><i class="fa-solid fa-droplet"></i></div>
-        <h2>Vapor Pressure (FAO-56)</h2>
-        <p>Compute Saturation (ES) and Actual (EA) vapor pressure using the FAO-56 Penman-Monteith
-          recommended methodology from Temperature and RH inputs.</p>
-        <ul class="public-feature-list">
-          <li>ES and EA daily products</li>
-          <li>Vapor Pressure Deficit (VPD)</li>
-          <li>Mandatory K → °C pre-processing</li>
-        </ul>
-      </article>
+        <article class="module-card">
+          <div class="module-icon vapor"><i class="fa-solid fa-droplet"></i></div>
+          <div class="module-content">
+            <h3>Vapor Pressure (FAO-56)</h3>
+            <p>Compute Saturation (ES) and Actual (EA) vapor pressure using FAO-56 Penman-Monteith methodology.</p>
+          </div>
+          <div class="module-tags">
+            <span>ES & EA</span>
+            <span>VPD</span>
+          </div>
+        </article>
 
-      <article class="card public-feature-card">
-        <div class="public-feature-icon"><i class="fa-solid fa-water"></i></div>
-        <h2>Relative Humidity</h2>
-        <p>Calculate daily, monthly, and annual mean humidity using arithmetic mean aggregation
-          with automatic fraction-to-percentage normalization.</p>
-        <ul class="public-feature-list">
-          <li>Daily, Monthly, Annual means</li>
-          <li>Auto-scaling (0–1 → 0–100%)</li>
-          <li>Standardized RHmean labeling</li>
-        </ul>
-      </article>
+        <article class="module-card">
+          <div class="module-icon humidity"><i class="fa-solid fa-water"></i></div>
+          <div class="module-content">
+            <h3>Relative Humidity</h3>
+            <p>Calculate daily, monthly, and annual mean humidity with automatic fraction-to-percentage normalization.</p>
+          </div>
+          <div class="module-tags">
+            <span>Daily/Monthly</span>
+            <span>Auto-scaling</span>
+          </div>
+        </article>
 
-      <article class="card public-feature-card">
-        <div class="public-feature-icon"><i class="fa-solid fa-wind"></i></div>
-        <h2>Wind Speed</h2>
-        <p>Process vector wind components (U/V) into scalar wind speed with daily aggregation
-          and standard meteorological conventions.</p>
-        <ul class="public-feature-list">
-          <li>U/V component resolution</li>
-          <li>Daily mean wind speed</li>
-          <li>Height-adjusted outputs</li>
-        </ul>
-      </article>
+        <article class="module-card">
+          <div class="module-icon wind"><i class="fa-solid fa-wind"></i></div>
+          <div class="module-content">
+            <h3>Wind Speed</h3>
+            <p>Process vector wind components (U/V) into scalar wind speed with daily aggregation.</p>
+          </div>
+          <div class="module-tags">
+            <span>U/V Components</span>
+            <span>Daily Mean</span>
+          </div>
+        </article>
 
-      <article class="card public-feature-card">
-        <div class="public-feature-icon"><i class="fa-solid fa-cloud-rain"></i></div>
-        <h2>Rainfall Erosivity</h2>
-        <p>Derive erosivity indices from sub-daily precipitation data for soil conservation
-          planning and USLE/RUSLE modelling frameworks.</p>
-        <ul class="public-feature-list">
-          <li>Sub-daily intensity analysis</li>
-          <li>R-factor computation</li>
-          <li>Erosion risk assessment</li>
-        </ul>
-      </article>
+        <article class="module-card">
+          <div class="module-icon rainfall"><i class="fa-solid fa-cloud-rain"></i></div>
+          <div class="module-content">
+            <h3>Rainfall Erosivity</h3>
+            <p>Derive erosivity indices from sub-daily precipitation for USLE/RUSLE soil conservation planning.</p>
+          </div>
+          <div class="module-tags">
+            <span>R-factor</span>
+            <span>Erosion Risk</span>
+          </div>
+        </article>
+
+        <article class="module-card">
+          <div class="module-icon soil"><i class="fa-solid fa-layer-group"></i></div>
+          <div class="module-content">
+            <h3>Soil Moisture</h3>
+            <p>Analyze soil moisture content from ERA5 reanalysis with depth-integrated calculations.</p>
+          </div>
+          <div class="module-tags">
+            <span>ERA5</span>
+            <span>Depth Integration</span>
+          </div>
+        </article>
+      </div>
     </section>
 
     <!-- ═══ MEMBERSHIPS ═══ -->
