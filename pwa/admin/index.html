@@ -317,67 +317,133 @@
                     </div>
                 </section>
 
-                <!-- Users Page -->
+                <!-- Users Page - Refined Enterprise Glass Design -->
                 <section id="pageUsers" class="admin-page hidden">
-                    <div class="page-toolbar">
+                    <!-- Modern Toolbar -->
+                    <div class="users-toolbar">
                         <div class="toolbar-left">
-                            <h2>USER_MANAGEMENT</h2>
-                            <span class="record-count"><span id="userCount">0</span> users</span>
+                            <h2>User Management</h2>
+                            <span class="user-count-badge"><span id="userCount">0</span> users</span>
                         </div>
-                        <div class="toolbar-actions toolbar-actions-stacked">
-                            <div class="toolbar-row">
-                                <div class="search-input">
-                                    <i class="fa-solid fa-search"></i>
-                                    <input type="text" id="userSearch" placeholder="Search users...">
-                                </div>
-                                <select id="userStatusFilter" class="tui-input">
-                                    <option value="">All Status</option>
-                                    <option value="ACTIVE">Active</option>
-                                    <option value="SUSPENDED">Suspended</option>
-                                    <option value="REVIEW">Review</option>
-                                </select>
-                                <select id="userRoleFilter" class="tui-input">
-                                    <option value="">All Roles</option>
-                                    <option value="ADMIN">Admin</option>
-                                    <option value="USER">User</option>
-                                </select>
-                                <button class="btn btn-primary" id="btnAddUser">
-                                    <i class="fa-solid fa-plus"></i> ADD_USER
-                                </button>
+                        <div class="toolbar-right">
+                            <div class="search-wrapper">
+                                <i class="fa-solid fa-magnifying-glass"></i>
+                                <input type="text" id="userSearch" placeholder="Search users by name or email...">
                             </div>
+                            <select id="userStatusFilter" class="filter-select">
+                                <option value="">All Status</option>
+                                <option value="ACTIVE">Active</option>
+                                <option value="SUSPENDED">Suspended</option>
+                                <option value="REVIEW">Review</option>
+                            </select>
+                            <select id="userRoleFilter" class="filter-select">
+                                <option value="">All Roles</option>
+                                <option value="ADMIN">Admin</option>
+                                <option value="USER">User</option>
+                            </select>
+                            <button class="add-user-btn" id="btnAddUser">
+                                <i class="fa-solid fa-plus"></i> Add User
+                            </button>
                         </div>
                     </div>
-                    
-                    <div class="users-layout">
-                        <div class="card users-table-card">
-                            <div class="table-wrap user-table-wrap">
-                                <table id="userTable">
-                                    <thead>
-                                        <tr>
-                                            <th>USER</th>
-                                            <th>ROLE</th>
-                                            <th>STATUS</th>
-                                            <th>QUOTA</th>
-                                            <th>ACTIVITY</th>
-                                            <th>JOINED</th>
-                                            <th>ACTIONS</th>
-                                        </tr>
-                                    </thead>
-                                    <tbody id="userBody"></tbody>
-                                </table>
-                            </div>
-                            <div id="userCardsMobile" class="admin-mobile-card-list"></div>
+
+                    <!-- Modern Table Card -->
+                    <div class="users-card">
+                        <div class="table-container">
+                            <table class="users-table" id="userTable">
+                                <thead>
+                                    <tr>
+                                        <th>USER</th>
+                                        <th>ROLE</th>
+                                        <th>STATUS</th>
+                                        <th>QUOTA</th>
+                                        <th>ACTIVITY</th>
+                                        <th>JOINED</th>
+                                        <th></th>
+                                    </tr>
+                                </thead>
+                                <tbody id="userBody">
+                                    <!-- Sample Users for Design Preview -->
+                                    <tr class="user-row">
+                                        <td>
+                                            <div class="user-cell">
+                                                <div class="avatar" style="background: #E0E7FF; color: #4F46E5;">SH</div>
+                                                <div class="user-info">
+                                                    <span class="user-name">Sudipto Halder</span>
+                                                    <span class="user-email">sudipto.halder@research.edu</span>
+                                                </div>
+                                            </div>
+                                        </td>
+                                        <td><span class="role-badge admin">Admin</span></td>
+                                        <td><span class="status-badge active">Active</span></td>
+                                        <td>
+                                            <div class="quota-cell">
+                                                <span class="quota-text">2.6 GB / 10.0 GB</span>
+                                                <div class="quota-bar"><div class="quota-fill" style="width: 26%"></div></div>
+                                            </div>
+                                        </td>
+                                        <td><span class="thread-count">1 thread</span></td>
+                                        <td>
+                                            <div class="joined-cell">
+                                                <span class="joined-date">Jan 15, 2026</span>
+                                                <span class="active-count">12 requests</span>
+                                            </div>
+                                        </td>
+                                        <td>
+                                            <div class="action-buttons">
+                                                <button class="action-btn" title="View"><i class="fa-regular fa-eye"></i></button>
+                                                <button class="action-btn" title="Edit"><i class="fa-regular fa-pen-to-square"></i></button>
+                                                <button class="action-btn danger" title="Ban"><i class="fa-regular fa-circle-xmark"></i></button>
+                                            </div>
+                                        </td>
+                                    </tr>
+                                    <tr class="user-row">
+                                        <td>
+                                            <div class="user-cell">
+                                                <div class="avatar" style="background: #FEF3C7; color: #D97706;">SC</div>
+                                                <div class="user-info">
+                                                    <span class="user-name">Soumalya Chowdhury</span>
+                                                    <span class="user-email">soumalya9862@gmail.com</span>
+                                                </div>
+                                            </div>
+                                        </td>
+                                        <td><span class="role-badge user">User</span></td>
+                                        <td><span class="status-badge active">Active</span></td>
+                                        <td>
+                                            <div class="quota-cell">
+                                                <span class="quota-text">8.4 GB / 10.0 GB</span>
+                                                <div class="quota-bar"><div class="quota-fill" style="width: 84%"></div></div>
+                                            </div>
+                                        </td>
+                                        <td><span class="thread-count">1 thread</span></td>
+                                        <td>
+                                            <div class="joined-cell">
+                                                <span class="joined-date">Dec 8, 2025</span>
+                                                <span class="active-count">47 requests</span>
+                                            </div>
+                                        </td>
+                                        <td>
+                                            <div class="action-buttons">
+                                                <button class="action-btn" title="View"><i class="fa-regular fa-eye"></i></button>
+                                                <button class="action-btn" title="Edit"><i class="fa-regular fa-pen-to-square"></i></button>
+                                                <button class="action-btn danger" title="Ban"><i class="fa-regular fa-circle-xmark"></i></button>
+                                            </div>
+                                        </td>
+                                    </tr>
+                                </tbody>
+                            </table>
                         </div>
-                        
-                        <div class="card user-detail-panel hidden" id="userDetailPanel">
-                            <div class="card-header">
-                                <h2>USER_DETAILS</h2>
-                                <button class="btn btn-ghost btn-sm" id="btnCloseUserDetail">
-                                    <i class="fa-solid fa-xmark"></i>
-                                </button>
-                            </div>
-                            <div id="userDetailContent" class="user-detail-content"></div>
+                    </div>
+
+                    <!-- Detail Panel -->
+                    <div class="card user-detail-panel hidden" id="userDetailPanel">
+                        <div class="card-header">
+                            <h3>User Details</h3>
+                            <button class="btn btn-ghost btn-sm" id="btnCloseUserDetail">
+                                <i class="fa-solid fa-xmark"></i>
+                            </button>
                         </div>
+                        <div id="userDetailContent" class="user-detail-content"></div>
                     </div>
                 </section>
 

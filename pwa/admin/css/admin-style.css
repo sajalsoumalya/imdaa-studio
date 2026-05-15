@@ -3577,6 +3577,348 @@ body.tui-body::before {
     color: var(--admin-yellow);
 }
 
+/* ═══ USERS PAGE - Refined Enterprise Glass ═══ */
+.users-toolbar {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: 24px 32px;
+    background: #ffffff;
+    border-bottom: 1px solid #E5E7EB;
+    margin-bottom: 24px;
+}
+
+.users-toolbar .toolbar-left {
+    display: flex;
+    align-items: center;
+    gap: 16px;
+}
+
+.users-toolbar h2 {
+    font-family: 'DM Sans', -apple-system, sans-serif;
+    font-size: 1.5rem;
+    font-weight: 700;
+    color: #111827;
+    margin: 0;
+    letter-spacing: -0.02em;
+}
+
+.user-count-badge {
+    font-family: 'DM Sans', -apple-system, sans-serif;
+    font-size: 0.75rem;
+    font-weight: 500;
+    color: #6B7280;
+    background: #F3F4F6;
+    padding: 4px 12px;
+    border-radius: 20px;
+}
+
+.users-toolbar .toolbar-right {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+}
+
+.search-wrapper {
+    position: relative;
+    width: 300px;
+}
+
+.search-wrapper i {
+    position: absolute;
+    left: 14px;
+    top: 50%;
+    transform: translateY(-50%);
+    color: #9CA3AF;
+    font-size: 0.9rem;
+}
+
+.search-wrapper input {
+    width: 100%;
+    padding: 10px 14px 10px 40px;
+    border: 1px solid #E5E7EB;
+    border-radius: 10px;
+    font-family: 'DM Sans', -apple-system, sans-serif;
+    font-size: 0.875rem;
+    color: #374151;
+    background: #ffffff;
+    transition: all 0.2s ease;
+}
+
+.search-wrapper input:focus {
+    outline: none;
+    border-color: #4F46E5;
+    box-shadow: 0 0 0 3px rgba(79, 70, 229, 0.1);
+}
+
+.search-wrapper input::placeholder {
+    color: #9CA3AF;
+}
+
+.filter-select {
+    padding: 10px 32px 10px 14px;
+    border: 1px solid #E5E7EB;
+    border-radius: 10px;
+    font-family: 'DM Sans', -apple-system, sans-serif;
+    font-size: 0.875rem;
+    color: #374151;
+    background: #ffffff url("data:image/svg2+%3Csvg xmlns='http://www.w3.org/2000/svg' fill='none' viewBox='0 0 20 20'%3E%3Cpath stroke='%236B7280' stroke-linecap='round' stroke-linejoin='round' stroke-width='1.5' d='m6 8 4 4 4-4'/%3E%3C/svg%3E") no-repeat right 10px center;
+    background-size: 16px;
+    appearance: none;
+    cursor: pointer;
+    min-width: 130px;
+}
+
+.filter-select:focus {
+    outline: none;
+    border-color: #4F46E5;
+}
+
+.add-user-btn {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 10px 20px;
+    background: #4F46E5;
+    color: #ffffff;
+    border: none;
+    border-radius: 10px;
+    font-family: 'DM Sans', -apple-system, sans-serif;
+    font-size: 0.875rem;
+    font-weight: 600;
+    cursor: pointer;
+    transition: all 0.2s ease;
+    box-shadow: 0 2px 4px rgba(79, 70, 229, 0.2);
+}
+
+.add-user-btn:hover {
+    background: #4338CA;
+    transform: translateY(-1px);
+    box-shadow: 0 4px 8px rgba(79, 70, 229, 0.25);
+}
+
+/* Users Card */
+.users-card {
+    background: #ffffff;
+    border-radius: 16px;
+    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.05), 0 1px 2px rgba(0, 0, 0, 0.03);
+    margin: 0 32px 24px;
+    overflow: hidden;
+}
+
+.table-container {
+    overflow-x: auto;
+}
+
+.users-table {
+    width: 100%;
+    border-collapse: collapse;
+}
+
+.users-table thead {
+    background: #F9FAFB;
+}
+
+.users-table th {
+    padding: 14px 20px;
+    text-align: left;
+    font-family: 'DM Sans', -apple-system, sans-serif;
+    font-size: 0.7rem;
+    font-weight: 600;
+    color: #6B7280;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    border-bottom: 1px solid #E5E7EB;
+}
+
+.users-table td {
+    padding: 16px 20px;
+    border-bottom: 1px solid #F3F4F6;
+    vertical-align: middle;
+}
+
+.user-row {
+    transition: background 0.15s ease;
+}
+
+.user-row:hover {
+    background: #F9FAFB;
+}
+
+/* User Cell */
+.user-cell {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+}
+
+.avatar {
+    width: 42px;
+    height: 42px;
+    border-radius: 50%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-family: 'DM Sans', -apple-system, sans-serif;
+    font-size: 0.875rem;
+    font-weight: 700;
+    flex-shrink: 0;
+}
+
+.user-info {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+}
+
+.user-name {
+    font-family: 'DM Sans', -apple-system, sans-serif;
+    font-size: 0.9rem;
+    font-weight: 600;
+    color: #111827;
+}
+
+.user-email {
+    font-family: 'DM Sans', -apple-system, sans-serif;
+    font-size: 0.8rem;
+    color: #6B7280;
+}
+
+/* Role Badge */
+.role-badge {
+    display: inline-flex;
+    padding: 6px 12px;
+    border-radius: 20px;
+    font-family: 'DM Sans', -apple-system, sans-serif;
+    font-size: 0.7rem;
+    font-weight: 600;
+}
+
+.role-badge.admin {
+    background: #EEF2FF;
+    color: #4F46E5;
+    border: 1px solid #C7D2FE;
+}
+
+.role-badge.user {
+    background: #F3F4F6;
+    color: #4B5563;
+    border: 1px solid #E5E7EB;
+}
+
+/* Status Badge */
+.status-badge {
+    display: inline-flex;
+    padding: 6px 12px;
+    border-radius: 20px;
+    font-family: 'DM Sans', -apple-system, sans-serif;
+    font-size: 0.7rem;
+    font-weight: 600;
+}
+
+.status-badge.active {
+    background: #ECFDF5;
+    color: #059669;
+}
+
+.status-badge.failed {
+    background: #FEF2F2;
+    color: #DC2626;
+}
+
+.status-badge.suspended {
+    background: #FEF3C7;
+    color: #D97706;
+}
+
+/* Quota Cell */
+.quota-cell {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    min-width: 140px;
+}
+
+.quota-text {
+    font-family: 'DM Sans', -apple-system, sans-serif;
+    font-size: 0.8rem;
+    color: #374151;
+}
+
+.quota-bar {
+    width: 100%;
+    height: 4px;
+    background: #E5E7EB;
+    border-radius: 4px;
+    overflow: hidden;
+}
+
+.quota-fill {
+    height: 100%;
+    background: #4F46E5;
+    border-radius: 4px;
+    transition: width 0.3s ease;
+}
+
+/* Thread Count */
+.thread-count {
+    font-family: 'DM Sans', -apple-system, sans-serif;
+    font-size: 0.85rem;
+    color: #6B7280;
+}
+
+/* Joined Cell */
+.joined-cell {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+}
+
+.joined-date {
+    font-family: 'DM Sans', -apple-system, sans-serif;
+    font-size: 0.85rem;
+    color: #374151;
+}
+
+.active-count {
+    font-family: 'DM Sans', -apple-system, sans-serif;
+    font-size: 0.7rem;
+    color: #9CA3AF;
+}
+
+/* Action Buttons */
+.action-buttons {
+    display: flex;
+    gap: 8px;
+}
+
+.action-btn {
+    width: 32px;
+    height: 32px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    border: none;
+    background: transparent;
+    border-radius: 8px;
+    color: #6B7280;
+    cursor: pointer;
+    transition: all 0.15s ease;
+}
+
+.action-btn:hover {
+    background: #F3F4F6;
+    color: #111827;
+}
+
+.action-btn.danger:hover {
+    background: #FEF2F2;
+    color: #DC2626;
+}
+
+/* Add Google Font */
+@import url('https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&display=swap');
+
 .plan-info {
     flex: 1;
 }
