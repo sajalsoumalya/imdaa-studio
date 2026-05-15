@@ -3577,132 +3577,124 @@ body.tui-body::before {
     color: var(--admin-yellow);
 }
 
-/* ═══ USERS PAGE - Refined Enterprise Glass ═══ */
+/* ═══ USERS PAGE - Match Admin Theme ═══ */
 .users-toolbar {
     display: flex;
     justify-content: space-between;
     align-items: center;
-    padding: 24px 32px;
-    background: #ffffff;
-    border-bottom: 1px solid #E5E7EB;
-    margin-bottom: 24px;
+    padding: 16px 24px;
+    background: var(--admin-surface);
+    border-bottom: 1px solid var(--admin-border);
+    margin-bottom: 0;
 }
 
 .users-toolbar .toolbar-left {
     display: flex;
     align-items: center;
-    gap: 16px;
+    gap: 12px;
 }
 
 .users-toolbar h2 {
-    font-family: 'DM Sans', -apple-system, sans-serif;
-    font-size: 1.5rem;
+    font-size: 1.25rem;
     font-weight: 700;
-    color: #111827;
+    color: var(--admin-text);
     margin: 0;
-    letter-spacing: -0.02em;
 }
 
 .user-count-badge {
-    font-family: 'DM Sans', -apple-system, sans-serif;
     font-size: 0.75rem;
     font-weight: 500;
-    color: #6B7280;
-    background: #F3F4F6;
-    padding: 4px 12px;
-    border-radius: 20px;
+    color: var(--admin-text-faint);
+    background: var(--admin-panel-soft);
+    padding: 4px 10px;
+    border-radius: 12px;
 }
 
 .users-toolbar .toolbar-right {
     display: flex;
     align-items: center;
-    gap: 12px;
+    gap: 10px;
 }
 
 .search-wrapper {
     position: relative;
-    width: 300px;
+    width: 260px;
 }
 
 .search-wrapper i {
     position: absolute;
-    left: 14px;
+    left: 12px;
     top: 50%;
     transform: translateY(-50%);
-    color: #9CA3AF;
-    font-size: 0.9rem;
+    color: var(--admin-text-faint);
+    font-size: 0.8rem;
 }
 
 .search-wrapper input {
     width: 100%;
-    padding: 10px 14px 10px 40px;
-    border: 1px solid #E5E7EB;
-    border-radius: 10px;
-    font-family: 'DM Sans', -apple-system, sans-serif;
-    font-size: 0.875rem;
-    color: #374151;
-    background: #ffffff;
+    padding: 8px 12px 8px 36px;
+    border: 1px solid var(--admin-border);
+    border-radius: 8px;
+    font-size: 0.85rem;
+    color: var(--admin-text);
+    background: var(--admin-surface);
     transition: all 0.2s ease;
 }
 
 .search-wrapper input:focus {
     outline: none;
-    border-color: #4F46E5;
-    box-shadow: 0 0 0 3px rgba(79, 70, 229, 0.1);
+    border-color: var(--admin-yellow);
+    background: var(--admin-input-bg-focus);
 }
 
 .search-wrapper input::placeholder {
-    color: #9CA3AF;
+    color: var(--admin-text-faint);
 }
 
 .filter-select {
-    padding: 10px 32px 10px 14px;
-    border: 1px solid #E5E7EB;
-    border-radius: 10px;
-    font-family: 'DM Sans', -apple-system, sans-serif;
-    font-size: 0.875rem;
-    color: #374151;
-    background: #ffffff url("data:image/svg2+%3Csvg xmlns='http://www.w3.org/2000/svg' fill='none' viewBox='0 0 20 20'%3E%3Cpath stroke='%236B7280' stroke-linecap='round' stroke-linejoin='round' stroke-width='1.5' d='m6 8 4 4 4-4'/%3E%3C/svg%3E") no-repeat right 10px center;
-    background-size: 16px;
+    padding: 8px 28px 8px 12px;
+    border: 1px solid var(--admin-border);
+    border-radius: 8px;
+    font-size: 0.8rem;
+    color: var(--admin-text-soft);
+    background: var(--admin-surface) url("data:image/svg2+%3Csvg xmlns='http://www.w3.org/2000/svg' fill='none' viewBox='0 0 20 20'%3E%3Cpath stroke='%238f877a' stroke-linecap='round' stroke-linejoin='round' stroke-width='1.5' d='m6 8 4 4 4-4'/%3E%3C/svg%3E") no-repeat right 8px center;
+    background-size: 14px;
     appearance: none;
     cursor: pointer;
-    min-width: 130px;
+    min-width: 100px;
 }
 
 .filter-select:focus {
     outline: none;
-    border-color: #4F46E5;
+    border-color: var(--admin-yellow);
 }
 
 .add-user-btn {
     display: flex;
     align-items: center;
-    gap: 8px;
-    padding: 10px 20px;
-    background: #4F46E5;
-    color: #ffffff;
+    gap: 6px;
+    padding: 8px 16px;
+    background: var(--admin-yellow);
+    color: white;
     border: none;
-    border-radius: 10px;
-    font-family: 'DM Sans', -apple-system, sans-serif;
-    font-size: 0.875rem;
+    border-radius: 8px;
+    font-size: 0.8rem;
     font-weight: 600;
     cursor: pointer;
     transition: all 0.2s ease;
-    box-shadow: 0 2px 4px rgba(79, 70, 229, 0.2);
 }
 
 .add-user-btn:hover {
-    background: #4338CA;
+    background: var(--admin-yellow-deep);
     transform: translateY(-1px);
-    box-shadow: 0 4px 8px rgba(79, 70, 229, 0.25);
 }
 
-/* Users Card */
+/* Users Card - Match existing card style */
 .users-card {
-    background: #ffffff;
-    border-radius: 16px;
-    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.05), 0 1px 2px rgba(0, 0, 0, 0.03);
-    margin: 0 32px 24px;
+    background: var(--admin-surface);
+    border: 1px solid var(--admin-border);
+    border-radius: 12px;
+    margin: 20px 24px 24px;
     overflow: hidden;
 }
 
@@ -3716,24 +3708,23 @@ body.tui-body::before {
 }
 
 .users-table thead {
-    background: #F9FAFB;
+    background: var(--admin-table-head);
 }
 
 .users-table th {
-    padding: 14px 20px;
+    padding: 12px 16px;
     text-align: left;
-    font-family: 'DM Sans', -apple-system, sans-serif;
     font-size: 0.7rem;
     font-weight: 600;
-    color: #6B7280;
+    color: var(--admin-text-soft);
     text-transform: uppercase;
     letter-spacing: 0.05em;
-    border-bottom: 1px solid #E5E7EB;
+    border-bottom: 1px solid var(--admin-border);
 }
 
 .users-table td {
-    padding: 16px 20px;
-    border-bottom: 1px solid #F3F4F6;
+    padding: 14px 16px;
+    border-bottom: 1px solid var(--admin-border);
     vertical-align: middle;
 }
 
@@ -3742,25 +3733,24 @@ body.tui-body::before {
 }
 
 .user-row:hover {
-    background: #F9FAFB;
+    background: var(--admin-row-hover);
 }
 
 /* User Cell */
 .user-cell {
     display: flex;
     align-items: center;
-    gap: 14px;
+    gap: 12px;
 }
 
 .avatar {
-    width: 42px;
-    height: 42px;
+    width: 36px;
+    height: 36px;
     border-radius: 50%;
     display: flex;
     align-items: center;
     justify-content: center;
-    font-family: 'DM Sans', -apple-system, sans-serif;
-    font-size: 0.875rem;
+    font-size: 0.75rem;
     font-weight: 700;
     flex-shrink: 0;
 }
@@ -3772,99 +3762,93 @@ body.tui-body::before {
 }
 
 .user-name {
-    font-family: 'DM Sans', -apple-system, sans-serif;
-    font-size: 0.9rem;
+    font-size: 0.85rem;
     font-weight: 600;
-    color: #111827;
+    color: var(--admin-text);
 }
 
 .user-email {
-    font-family: 'DM Sans', -apple-system, sans-serif;
-    font-size: 0.8rem;
-    color: #6B7280;
+    font-size: 0.75rem;
+    color: var(--admin-text-faint);
 }
 
-/* Role Badge */
+/* Role Badge - Use existing theme colors */
 .role-badge {
     display: inline-flex;
-    padding: 6px 12px;
-    border-radius: 20px;
-    font-family: 'DM Sans', -apple-system, sans-serif;
+    padding: 4px 10px;
+    border-radius: 12px;
     font-size: 0.7rem;
     font-weight: 600;
 }
 
 .role-badge.admin {
-    background: #EEF2FF;
-    color: #4F46E5;
-    border: 1px solid #C7D2FE;
+    background: var(--admin-pink-soft);
+    color: var(--admin-pink-deep);
+    border: 1px solid var(--admin-pink);
 }
 
 .role-badge.user {
-    background: #F3F4F6;
-    color: #4B5563;
-    border: 1px solid #E5E7EB;
+    background: var(--admin-panel-soft);
+    color: var(--admin-text-soft);
+    border: 1px solid var(--admin-border);
 }
 
-/* Status Badge */
+/* Status Badge - Use existing theme colors */
 .status-badge {
     display: inline-flex;
-    padding: 6px 12px;
-    border-radius: 20px;
-    font-family: 'DM Sans', -apple-system, sans-serif;
+    padding: 4px 10px;
+    border-radius: 12px;
     font-size: 0.7rem;
     font-weight: 600;
 }
 
 .status-badge.active {
-    background: #ECFDF5;
-    color: #059669;
+    background: var(--admin-green-soft);
+    color: var(--admin-green-deep);
 }
 
 .status-badge.failed {
-    background: #FEF2F2;
-    color: #DC2626;
+    background: var(--admin-red-soft);
+    color: var(--admin-red-deep);
 }
 
 .status-badge.suspended {
-    background: #FEF3C7;
-    color: #D97706;
+    background: rgba(245, 158, 11, 0.15);
+    color: #b45309;
 }
 
 /* Quota Cell */
 .quota-cell {
     display: flex;
     flex-direction: column;
-    gap: 6px;
-    min-width: 140px;
+    gap: 4px;
+    min-width: 120px;
 }
 
 .quota-text {
-    font-family: 'DM Sans', -apple-system, sans-serif;
     font-size: 0.8rem;
-    color: #374151;
+    color: var(--admin-text-soft);
 }
 
 .quota-bar {
     width: 100%;
-    height: 4px;
-    background: #E5E7EB;
-    border-radius: 4px;
+    height: 3px;
+    background: var(--admin-track);
+    border-radius: 3px;
     overflow: hidden;
 }
 
 .quota-fill {
     height: 100%;
-    background: #4F46E5;
-    border-radius: 4px;
+    background: var(--admin-cyan);
+    border-radius: 3px;
     transition: width 0.3s ease;
 }
 
 /* Thread Count */
 .thread-count {
-    font-family: 'DM Sans', -apple-system, sans-serif;
-    font-size: 0.85rem;
-    color: #6B7280;
+    font-size: 0.8rem;
+    color: var(--admin-text-soft);
 }
 
 /* Joined Cell */
@@ -3875,49 +3859,45 @@ body.tui-body::before {
 }
 
 .joined-date {
-    font-family: 'DM Sans', -apple-system, sans-serif;
-    font-size: 0.85rem;
-    color: #374151;
+    font-size: 0.8rem;
+    color: var(--admin-text-soft);
 }
 
 .active-count {
-    font-family: 'DM Sans', -apple-system, sans-serif;
     font-size: 0.7rem;
-    color: #9CA3AF;
+    color: var(--admin-text-faint);
 }
 
 /* Action Buttons */
 .action-buttons {
     display: flex;
-    gap: 8px;
+    gap: 6px;
 }
 
 .action-btn {
-    width: 32px;
-    height: 32px;
+    width: 28px;
+    height: 28px;
     display: flex;
     align-items: center;
     justify-content: center;
     border: none;
     background: transparent;
-    border-radius: 8px;
-    color: #6B7280;
+    border-radius: 6px;
+    color: var(--admin-text-faint);
     cursor: pointer;
     transition: all 0.15s ease;
+    font-size: 0.85rem;
 }
 
 .action-btn:hover {
-    background: #F3F4F6;
-    color: #111827;
+    background: var(--admin-nav-hover);
+    color: var(--admin-text);
 }
 
 .action-btn.danger:hover {
-    background: #FEF2F2;
-    color: #DC2626;
+    background: var(--admin-red-soft);
+    color: var(--admin-red);
 }
-
-/* Add Google Font */
-@import url('https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&display=swap');
 
 .plan-info {
     flex: 1;
