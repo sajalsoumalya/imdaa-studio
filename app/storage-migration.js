@@ -121,7 +121,7 @@ function migrateUser(userId) {
   }
 
   // Handle files that don't match any group (orphan files)
-  const usedUploads = new Set(uploadGroups.values().map(g => g.upload));
+  const usedUploads = new Set(Array.from(uploadGroups.values()).map(g => g.upload));
   const usedOutputs = new Set();
   const usedCorrections = new Set();
 
