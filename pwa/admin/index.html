@@ -657,12 +657,13 @@
                         </div>
                     </div>
 
-                    <div class="activity-layout">
-                        <div class="card activity-filters-card">
-                            <div class="activity-filter-group">
-                                <div class="activity-filter-item">
+                    <div class="activity-new-layout">
+                        <!-- Left: Activity Timeline -->
+                        <div class="activity-timeline-container">
+                            <div class="activity-filters-row">
+                                <div class="filter-group">
                                     <label>Event Type</label>
-                                    <select id="activityTypeFilter" class="tui-input">
+                                    <select id="activityTypeFilter2" class="tui-input">
                                         <option value="">All Types</option>
                                         <option value="user">User Events</option>
                                         <option value="request">Request Events</option>
@@ -670,16 +671,7 @@
                                         <option value="admin">Admin Events</option>
                                     </select>
                                 </div>
-                                <div class="activity-filter-item">
-                                    <label>Level</label>
-                                    <select id="activityLevelFilter" class="tui-input">
-                                        <option value="">All Levels</option>
-                                        <option value="info">Info</option>
-                                        <option value="warning">Warning</option>
-                                        <option value="error">Error</option>
-                                    </select>
-                                </div>
-                                <div class="activity-filter-item">
+                                <div class="filter-group">
                                     <label>Time Range</label>
                                     <select id="activityTimeFilter" class="tui-input">
                                         <option value="all">All Time</option>
@@ -689,28 +681,62 @@
                                     </select>
                                 </div>
                             </div>
-                        </div>
-                        
-                        <div class="card activity-list-card">
-                            <div class="activity-stats-bar">
-                                <span class="record-count"><span id="activityCount">0</span> events</span>
-                                <button class="btn btn-ghost btn-sm" id="btnExportActivity">
-                                    <i class="fa-solid fa-download"></i> EXPORT
-                                </button>
-                            </div>
+
                             <div class="activity-timeline" id="activityTimeline">
-                                <div class="empty-state">No activity recorded</div>
+                                <div class="empty-state">
+                                    <i class="fa-solid fa-clock-rotate-left"></i>
+                                    <p>No activity recorded yet</p>
+                                </div>
                             </div>
                         </div>
-                        
-                        <div class="card activity-detail-panel hidden" id="activityDetailPanel">
-                            <div class="card-header">
-                                <h2>EVENT_DETAILS</h2>
-                                <button class="btn btn-ghost btn-sm" id="btnCloseActivityDetail">
-                                    <i class="fa-solid fa-xmark"></i>
-                                </button>
+
+                        <!-- Right: Activity Stats & Details -->
+                        <div class="activity-sidebar">
+                            <div class="card activity-stats-card">
+                                <div class="card-header">
+                                    <h3>OVERVIEW</h3>
+                                </div>
+                                <div class="stats-grid">
+                                    <div class="stat-item">
+                                        <span class="stat-icon info"><i class="fa-solid fa-circle-info"></i></span>
+                                        <div class="stat-info">
+                                            <span class="stat-value" id="statInfoCount">0</span>
+                                            <span class="stat-label">Info</span>
+                                        </div>
+                                    </div>
+                                    <div class="stat-item">
+                                        <span class="stat-icon success"><i class="fa-solid fa-check-circle"></i></span>
+                                        <div class="stat-info">
+                                            <span class="stat-value" id="statSuccessCount">0</span>
+                                            <span class="stat-label">Success</span>
+                                        </div>
+                                    </div>
+                                    <div class="stat-item">
+                                        <span class="stat-icon warning"><i class="fa-solid fa-triangle-exclamation"></i></span>
+                                        <div class="stat-info">
+                                            <span class="stat-value" id="statWarningCount">0</span>
+                                            <span class="stat-label">Warning</span>
+                                        </div>
+                                    </div>
+                                    <div class="stat-item">
+                                        <span class="stat-icon error"><i class="fa-solid fa-circle-xmark"></i></span>
+                                        <div class="stat-info">
+                                            <span class="stat-value" id="statErrorCount">0</span>
+                                            <span class="stat-label">Error</span>
+                                        </div>
+                                    </div>
+                                </div>
                             </div>
-                            <div id="activityDetailContent" class="activity-detail-content"></div>
+
+                            <div class="card activity-detail-card hidden" id="activityDetailPanel">
+                                <div class="card-header">
+                                    <h3>EVENT_DETAILS</h3>
+                                    <button class="btn btn-ghost btn-sm" id="btnCloseActivityDetail">
+                                        <i class="fa-solid fa-xmark"></i>
+                                    </button>
+                                </div>
+                                <div id="activityDetailContent" class="activity-detail-content"></div>
+                            </div>
                         </div>
                     </div>
                 </section>

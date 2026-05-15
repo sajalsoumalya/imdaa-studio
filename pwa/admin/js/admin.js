@@ -881,39 +881,166 @@ function renderTopUsers() {
 function renderActivityLog() {
   const timeline = document.getElementById("activityTimeline");
   if (!timeline) return;
-  
+
   const activities = [];
-  
-  allRequests.slice(0, 50).forEach(r => {
+  let stats = { info: 0, success: 0, warning: 0, error: 0 };
+
+  // Process requests into activities
+  allRequests.slice(0, 100).forEach(r => {
+    const status = String(r.status || "").toLowerCase();
+    const type = r.jobType || "conversion";
+    let icon = "fa-folder-open";
+    let activityType = "request";
+
+    if (status === "done") {
+      icon = "fa-check-circle";
+      stats.success++;
+    } else if (status === "error" || status === "failed") {
+      icon = "fa-circle-xmark";
+      stats.error++;
+    } else if (status === "queued" || status === "converting" || status === "peeking") {
+      icon = "fa-spinner";
+      stats.info++;
+    } else if (status === "cancelled") {
+      icon = "fa-ban";
+      stats.warning++;
+    } else {
+      icon = "fa-folder-open";
+      stats.info++;
+    }
+
+    // Get user info
+    const user = allUsers?.find(u => u.uid === r.uid);
+    const userName = user?.displayName || user?.email?.split('@')[0] || "Unknown";
+    const userEmail = user?.email || "";
+
     activities.push({
-      type: "request",
-      icon: "fa-folder-open",
-      title: `Request ${r.status}: ${escapeHtml(r.filename || "Unknown")}`,
-      meta: `Job ID: ${r.id?.slice(0, 8)}...`,
-      time: r.updatedAt || r.createdAt
+      type: activityType,
+      icon: icon,
+      status: status,
+      title: escapeHtml(r.filename || "Unknown file"),
+      file: r.filename || "",
+      jobId: r.id || "",
+      userId: r.uid || "",
+      userName: userName,
+      userEmail: userEmail,
+      jobType: type,
+      size: r.size || r.totalSize || 0,
+      time: r.updatedAt || r.timestamp || r.createdAt || 0,
+      duration: r.done ? Math.round((r.updatedAt - r.timestamp) / 1000) : null
     });
   });
-  
+
+  // Sort by time (newest first)
+  activities.sort((a, b) => b.time - a.time);
+
+  // Update stats display
+  document.getElementById("statInfoCount") && (document.getElementById("statInfoCount").textContent = stats.info);
+  document.getElementById("statSuccessCount") && (document.getElementById("statSuccessCount").textContent = stats.success);
+  document.getElementById("statWarningCount") && (document.getElementById("statWarningCount").textContent = stats.warning);
+  document.getElementById("statErrorCount") && (document.getElementById("statErrorCount").textContent = stats.error);
+
+  // Update count
+  document.getElementById("activityCount") && (document.getElementById("activityCount").textContent = activities.length);
+
   if (activities.length === 0) {
-    timeline.innerHTML = '<div class="empty-state">No activity recorded</div>';
+    timeline.innerHTML = `
+      <div class="empty-state">
+        <i class="fa-solid fa-clock-rotate-left"></i>
+        <p>No activity recorded yet</p>
+      </div>
+    `;
     return;
   }
-  
+
   let html = "";
-  activities.slice(0, 30).forEach(a => {
+  activities.slice(0, 50).forEach(a => {
+    const statusBadge = `<span class="activity-status-badge ${a.status}">${a.status}</span>`;
+    const jobTypeLabel = a.jobType ? `<span><i class="fa-solid fa-gear"></i> ${a.jobType}</span>` : "";
+    const userLabel = a.userName ? `<span><i class="fa-solid fa-user"></i> ${escapeHtml(a.userName)}</span>` : "";
+    const sizeLabel = a.size ? `<span><i class="fa-solid fa-database"></i> ${fmtSize(a.size)}</span>` : "";
+    const durationLabel = a.duration ? `<span><i class="fa-solid fa-stopwatch"></i> ${a.duration}s</span>` : "";
+
     html += `
-      <div class="activity-item">
-        <div class="activity-icon ${a.type}"><i class="fa-solid ${a.icon}"></i></div>
+      <div class="activity-item" onclick="showActivityDetail('${a.jobId}')">
+        <div class="activity-icon ${a.status === 'error' || a.status === 'failed' ? 'error' : a.type}">
+          <i class="fa-solid ${a.icon}"></i>
+        </div>
         <div class="activity-content">
-          <div class="activity-title">${a.title}</div>
-          <div class="activity-meta">${a.meta}</div>
+          <div class="activity-title">
+            ${escapeHtml(a.title.substring(0, 50))}${a.title.length > 50 ? '...' : ''}
+            ${statusBadge}
+          </div>
+          <div class="activity-meta">
+            ${jobTypeLabel}
+            ${userLabel}
+            ${sizeLabel}
+            ${durationLabel}
+          </div>
         </div>
         <div class="activity-time">${formatRelativeTime(a.time)}</div>
       </div>
     `;
   });
-  
+
   timeline.innerHTML = html;
+}
+
+// Show activity detail in sidebar
+function showActivityDetail(jobId) {
+  const request = allRequests.find(r => r.id === jobId);
+  if (!request) return;
+
+  const panel = document.getElementById("activityDetailPanel");
+  const content = document.getElementById("activityDetailContent");
+
+  if (!panel || !content) return;
+
+  const user = allUsers?.find(u => u.uid === request.uid);
+  const status = String(request.status || "").toLowerCase();
+
+  content.innerHTML = `
+    <div class="detail-row">
+      <span class="detail-label">Status</span>
+      <span class="detail-value"><span class="activity-status-badge ${status}">${status}</span></span>
+    </div>
+    <div class="detail-row">
+      <span class="detail-label">File Name</span>
+      <span class="detail-value">${escapeHtml(request.filename || "Unknown")}</span>
+    </div>
+    <div class="detail-row">
+      <span class="detail-label">Job ID</span>
+      <span class="detail-value">${request.id?.slice(0, 12)}...</span>
+    </div>
+    <div class="detail-row">
+      <span class="detail-label">User</span>
+      <span class="detail-value">${escapeHtml(user?.displayName || user?.email || "Unknown")}</span>
+    </div>
+    <div class="detail-row">
+      <span class="detail-label">Job Type</span>
+      <span class="detail-value">${request.jobType || "conversion"}</span>
+    </div>
+    <div class="detail-row">
+      <span class="detail-label">Size</span>
+      <span class="detail-value">${fmtSize(request.size || request.totalSize || 0)}</span>
+    </div>
+    <div class="detail-row">
+      <span class="detail-label">Created</span>
+      <span class="detail-value">${new Date(request.timestamp || request.createdAt || 0).toLocaleString()}</span>
+    </div>
+    <div class="detail-row">
+      <span class="detail-label">Updated</span>
+      <span class="detail-value">${new Date(request.updatedAt || 0).toLocaleString()}</span>
+    </div>
+    ${request.errors?.length ? `
+    <div class="detail-row" style="flex-direction: column; align-items: flex-start; gap: 8px;">
+      <span class="detail-label">Errors</span>
+      <span class="detail-value" style="color: var(--error);">${escapeHtml(request.errors.join(", "))}</span>
+    </div>
+    ` : ""}
+  `;
+
+  panel.classList.remove("hidden");
 }
 
 function getFilteredRequests() {
