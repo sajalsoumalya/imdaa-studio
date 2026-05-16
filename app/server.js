@@ -94,6 +94,11 @@ function getStoragePaths(uid) {
 
 function getDatasetPaths(uid, datasetId) {
   if (!uid || !datasetId) return null;
+  // Validate datasetId format to prevent path traversal
+  if (typeof datasetId !== "string" || datasetId.includes("..") || datasetId.includes("/") || datasetId.includes("\\")) {
+    console.error(`[SECURITY] Attempted path traversal in datasetId: ${datasetId}`);
+    return null;
+  }
   const userRoot = path.join(STORAGE_ROOT, "users", uid);
   const datasetRoot = path.join(userRoot, "datasets", datasetId);
   return {
@@ -2692,9 +2697,41 @@ function getStorageBucketConfig(bucket) {
       kind: "corrected",
       contentType: "text/csv; charset=utf-8",
     },
+    datasets: {
+      bucket: "datasets",
+      dirKey: "datasets",
+      extensions: [".zip", ".csv"],
+      kind: "dataset",
+      contentType: "application/octet-stream",
+    },
   };
 
   return buckets[bucket] || null;
+}
+
+// ── Input Validation Helpers ────────────────────────────────────────────────
+function isValidUuid(str) {
+  if (typeof str !== "string" || !str.trim()) return false;
+  const uuidRegex = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+  return uuidRegex.test(str);
+}
+
+function isSafePathComponent(str) {
+  if (typeof str !== "string" || !str.trim()) return false;
+  // Must not contain path separators, parent directory traversal, or null bytes
+  return !str.includes("/") && !str.includes("\\") && !str.includes("..") && !str.includes("\0");
+}
+
+function sanitizeDatasetId(datasetId) {
+  if (!isValidUuid(datasetId)) return null;
+  return datasetId.toLowerCase();
+}
+
+function sanitizeJobId(jobId) {
+  if (typeof jobId !== "string" || !jobId.trim()) return null;
+  // Job IDs should be alphanumeric with hyphens, no path separators
+  if (jobId.includes("..") || jobId.includes("/") || jobId.includes("\\")) return null;
+  return jobId.trim();
 }
 
 function decodeStorageFilename(rawFilename) {
@@ -2905,6 +2942,74 @@ function buildUserFileInventory(user, hydratedJobs = {}) {
         deleteUrl: `/api/storage/${bucket}/${encodedStorageName}`,
       });
     }
+  }
+
+  // Scan datasets folder (nested structure: datasets/<id>/{source,processed,corrections})
+  const datasetsDir = userPaths.datasets;
+  if (fs.existsSync(datasetsDir)) {
+    try {
+      const datasetIds = fs.readdirSync(datasetsDir);
+      for (const datasetId of datasetIds) {
+        const datasetPath = path.join(datasetsDir, datasetId);
+        if (!fs.statSync(datasetPath).isDirectory()) continue;
+
+        // Scan source, processed, corrections subfolders
+        const subFolders = ["source", "processed", "corrections"];
+        for (const subFolder of subFolders) {
+          const subFolderPath = path.join(datasetPath, subFolder);
+          if (!fs.existsSync(subFolderPath)) continue;
+
+          const subBucket = subFolder === "source" ? "uploads" : (subFolder === "processed" ? "processed" : "corrected");
+          const bucketConfig = getStorageBucketConfig("datasets");
+
+          try {
+            const files = fs.readdirSync(subFolderPath);
+            for (const fileName of files) {
+              const filePath = path.join(subFolderPath, fileName);
+              if (!fs.statSync(filePath).isFile()) continue;
+
+              const stat = fs.statSync(filePath);
+              const ext = path.extname(fileName).toLowerCase();
+
+              // Skip files with extensions not in our list
+              if (![".zip", ".csv"].includes(ext)) continue;
+
+              inventory.push({
+                id: `dataset_${datasetId}_${subFolder}_${fileName}`,
+                bucket: "datasets",
+                kind: subFolder,
+                storageName: fileName,
+                datasetId,
+                datasetFolder: subFolder,
+                filename: fileName,
+                outputFilename: fileName,
+                sourceFilename: null,
+                archiveStorageName: null,
+                archiveFilename: null,
+                status: "stored",
+                percent: 100,
+                timestamp: stat.mtimeMs || now(),
+                updatedAt: stat.mtimeMs || now(),
+                size: stat.size,
+                zipSize: subFolder === "source" ? stat.size : 0,
+                csvSize: subFolder !== "source" ? stat.size : 0,
+                totalSize: stat.size,
+                hasZip: subFolder === "source",
+                hasCsv: subFolder !== "source",
+                runId: null,
+                allZips: [],
+                relatedJobId: null,
+                files: [],
+                correctionMeta: null,
+                downloadUrl: `/api/storage/download/datasets/${encodeURIComponent(datasetId)}/${subFolder}/${encodeURIComponent(fileName)}?name=${encodeURIComponent(fileName)}`,
+                previewUrl: subFolder !== "source" ? `/api/storage/preview/datasets/${encodeURIComponent(datasetId)}/${subFolder}/${encodeURIComponent(fileName)}?name=${encodeURIComponent(fileName)}` : null,
+                deleteUrl: null, // Datasets have cascade delete - no individual file deletion
+              });
+            }
+          } catch { /* skip unreadable subfolder */ }
+        }
+      }
+    } catch { /* skip unreadable datasets folder */ }
   }
 
   return inventory.sort(sortByRecent);
@@ -4995,6 +5100,112 @@ app.get("/api/storage/preview/:bucket/:filename", requireAuth, async (req, res) 
   }
 });
 
+// Dataset file download route (for files in datasets folder)
+app.get("/api/storage/download/datasets/:datasetId/:folder/:filename", requireAuth, async (req, res) => {
+  const { datasetId, folder, filename } = req.params;
+
+  // Validate datasetId format
+  const safeDatasetId = sanitizeDatasetId(datasetId);
+  if (!safeDatasetId) {
+    res.status(400).json({ error: "Invalid dataset ID format." });
+    return;
+  }
+
+  // Validate folder is one of source/processed/corrections
+  if (!["source", "processed", "corrections"].includes(folder)) {
+    res.status(400).json({ error: "Invalid dataset folder." });
+    return;
+  }
+
+  // Validate filename doesn't contain path traversal
+  if (!isSafePathComponent(filename)) {
+    res.status(400).json({ error: "Invalid filename." });
+    return;
+  }
+
+  const validExt = folder === "source" ? [".zip"] : [".csv"];
+  const ext = path.extname(filename).toLowerCase();
+  if (!validExt.includes(ext)) {
+    res.status(400).json({ error: "Invalid file type for this folder." });
+    return;
+  }
+
+  const datasetPaths = getDatasetPaths(req.user.uid, safeDatasetId);
+  if (!datasetPaths) {
+    res.status(400).json({ error: "Invalid dataset." });
+    return;
+  }
+
+  const filePath = path.join(datasetPaths[folder], filename);
+  if (!statIfExists(filePath)) {
+    res.status(404).json({ error: "File not found." });
+    return;
+  }
+
+  const requestedName = sanitizeAttachmentFilename(req.query.name, filename);
+  const contentType = folder === "source" ? "application/zip" : "text/csv; charset=utf-8";
+
+  const sent = sendFileDownload(res, filePath, requestedName, contentType);
+  if (!sent) {
+    res.status(500).json({ error: "Download failed." });
+  }
+});
+
+// Dataset file preview route (for CSV files in processed/corrections)
+app.get("/api/storage/preview/datasets/:datasetId/:folder/:filename", requireAuth, async (req, res) => {
+  const { datasetId, folder, filename } = req.params;
+
+  // Validate datasetId format
+  const safeDatasetId = sanitizeDatasetId(datasetId);
+  if (!safeDatasetId) {
+    res.status(400).json({ error: "Invalid dataset ID format." });
+    return;
+  }
+
+  // Validate filename doesn't contain path traversal
+  if (!isSafePathComponent(filename)) {
+    res.status(400).json({ error: "Invalid filename." });
+    return;
+  }
+
+  if (!["processed", "corrections"].includes(folder)) {
+    res.status(400).json({ error: "Preview is only available for CSV files." });
+    return;
+  }
+
+  const ext = path.extname(filename).toLowerCase();
+  if (ext !== ".csv") {
+    res.status(400).json({ error: "Preview is only available for CSV files." });
+    return;
+  }
+
+  const datasetPaths = getDatasetPaths(req.user.uid, safeDatasetId);
+  if (!datasetPaths) {
+    res.status(400).json({ error: "Invalid dataset." });
+    return;
+  }
+
+  const filePath = path.join(datasetPaths[folder], filename);
+  if (!statIfExists(filePath)) {
+    res.status(404).json({ error: "File not found." });
+    return;
+  }
+
+  const previewName = sanitizeAttachmentFilename(req.query.name, filename);
+
+  try {
+    const sent = await sendCsvPreview(res, filePath, previewName, getPreviewRowLimit(req.query.rows));
+    if (!sent) {
+      res.status(404).json({ error: "File not found." });
+    }
+  } catch (err) {
+    console.error("Dataset preview failed:", err.message);
+    if (!res.headersSent) {
+      res.status(500).json({ error: "Preview failed." });
+    }
+  }
+});
+
 app.delete("/api/storage/:bucket/:filename", requireAuth, async (req, res) => {
   const resolved = resolveOwnedStorageFile(req.user, req.params.bucket, req.params.filename);
   if (!resolved) {
@@ -5057,8 +5268,14 @@ app.get("/api/datasets", requireAuth, async (req, res) => {
 // Get dataset details with file relationships
 app.get("/api/datasets/:datasetId", requireAuth, async (req, res) => {
   const { datasetId } = req.params;
+  const safeDatasetId = sanitizeDatasetId(datasetId);
+  if (!safeDatasetId) {
+    res.status(400).json({ error: "Invalid dataset ID format." });
+    return;
+  }
+
   const userPaths = getStoragePaths(req.user.uid);
-  const metaPath = path.join(userPaths.datasets, datasetId, "meta.json");
+  const metaPath = path.join(userPaths.datasets, safeDatasetId, "meta.json");
 
   if (!fs.existsSync(metaPath)) {
     res.status(404).json({ error: "Dataset not found." });
@@ -5068,14 +5285,21 @@ app.get("/api/datasets/:datasetId", requireAuth, async (req, res) => {
   try {
     const meta = JSON.parse(fs.readFileSync(metaPath, "utf8"));
 
-    // Get file details with sizes
+    // Get file details with sizes (with defensive error handling)
     const getFileDetails = (dir, files) => {
-      if (!files || !fs.existsSync(dir)) return [];
+      if (!files || !Array.isArray(files) || !fs.existsSync(dir)) return [];
       return files.map(f => {
+        if (!f || typeof f !== "string") return null;
         const filePath = path.join(dir, f);
-        const stat = fs.statSync(filePath);
-        return { name: f, size: stat.size, modified: stat.mtimeMs };
-      });
+        try {
+          if (!fs.existsSync(filePath)) return null;
+          const stat = fs.statSync(filePath);
+          return { name: f, size: stat.size, modified: stat.mtimeMs };
+        } catch (err) {
+          console.error(`[DATASET] Failed to get file details for ${f}:`, err.message);
+          return null;
+        }
+      }).filter(Boolean);
     };
 
     res.json({
@@ -5101,8 +5325,13 @@ app.get("/api/datasets/:datasetId", requireAuth, async (req, res) => {
 // Delete entire dataset (cascade delete - removes source + all derived files)
 app.delete("/api/datasets/:datasetId", requireAuth, async (req, res) => {
   const { datasetId } = req.params;
+  const safeDatasetId = sanitizeDatasetId(datasetId);
+  if (!safeDatasetId) {
+    res.status(400).json({ error: "Invalid dataset ID format." });
+    return;
+  }
 
-  const success = deleteDataset(req.user.uid, datasetId);
+  const success = deleteDataset(req.user.uid, safeDatasetId);
   if (!success) {
     res.status(404).json({ error: "Dataset not found or already deleted." });
     return;
@@ -5114,8 +5343,13 @@ app.delete("/api/datasets/:datasetId", requireAuth, async (req, res) => {
 // Delete source file from dataset (cascade deletes all corrections)
 app.delete("/api/datasets/:datasetId/source", requireAuth, async (req, res) => {
   const { datasetId } = req.params;
+  const safeDatasetId = sanitizeDatasetId(datasetId);
+  if (!safeDatasetId) {
+    res.status(400).json({ error: "Invalid dataset ID format." });
+    return;
+  }
 
-  const result = deleteSourceFromDataset(req.user.uid, datasetId);
+  const result = deleteSourceFromDataset(req.user.uid, safeDatasetId);
   if (!result.success) {
     res.status(404).json({ error: result.error || "Dataset not found." });
     return;
@@ -5131,14 +5365,25 @@ app.delete("/api/datasets/:datasetId/source", requireAuth, async (req, res) => {
 // Add processed file to dataset
 app.post("/api/datasets/:datasetId/processed", requireAuth, async (req, res) => {
   const { datasetId } = req.params;
-  const { filename } = req.body;
+  const safeDatasetId = sanitizeDatasetId(datasetId);
+  if (!safeDatasetId) {
+    res.status(400).json({ error: "Invalid dataset ID format." });
+    return;
+  }
 
+  const { filename } = req.body;
   if (!filename) {
     res.status(400).json({ error: "Filename required." });
     return;
   }
 
-  const meta = addFileToDataset(req.user.uid, datasetId, "processed", filename);
+  // Validate filename doesn't contain path traversal
+  if (!isSafePathComponent(filename)) {
+    res.status(400).json({ error: "Invalid filename." });
+    return;
+  }
+
+  const meta = addFileToDataset(req.user.uid, safeDatasetId, "processed", filename);
   if (!meta) {
     res.status(404).json({ error: "Dataset not found." });
     return;
@@ -5150,14 +5395,25 @@ app.post("/api/datasets/:datasetId/processed", requireAuth, async (req, res) => 
 // Add correction file to dataset
 app.post("/api/datasets/:datasetId/corrections", requireAuth, async (req, res) => {
   const { datasetId } = req.params;
-  const { filename } = req.body;
+  const safeDatasetId = sanitizeDatasetId(datasetId);
+  if (!safeDatasetId) {
+    res.status(400).json({ error: "Invalid dataset ID format." });
+    return;
+  }
 
+  const { filename } = req.body;
   if (!filename) {
     res.status(400).json({ error: "Filename required." });
     return;
   }
 
-  const meta = addFileToDataset(req.user.uid, datasetId, "corrections", filename);
+  // Validate filename doesn't contain path traversal
+  if (!isSafePathComponent(filename)) {
+    res.status(400).json({ error: "Invalid filename." });
+    return;
+  }
+
+  const meta = addFileToDataset(req.user.uid, safeDatasetId, "corrections", filename);
   if (!meta) {
     res.status(404).json({ error: "Dataset not found." });
     return;
