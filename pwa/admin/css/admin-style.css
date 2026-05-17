@@ -3657,7 +3657,7 @@ body.tui-body::before {
     border-radius: 8px;
     font-size: 0.8rem;
     color: var(--admin-text-soft);
-    background: var(--admin-surface) url("data:image/svg2+%3Csvg xmlns='http://www.w3.org/2000/svg' fill='none' viewBox='0 0 20 20'%3E%3Cpath stroke='%238f877a' stroke-linecap='round' stroke-linejoin='round' stroke-width='1.5' d='m6 8 4 4 4-4'/%3E%3C/svg%3E") no-repeat right 8px center;
+    background: var(--admin-surface) url("data:image/svg+xml%3Csvg xmlns='http://www.w3.org/2000/svg' fill='none' viewBox='0 0 20 20'%3E%3Cpath stroke='%238f877a' stroke-linecap='round' stroke-linejoin='round' stroke-width='1.5' d='m6 8 4 4 4-4'/%3E%3C/svg%3E") no-repeat right 8px center;
     background-size: 14px;
     appearance: none;
     cursor: pointer;

@@ -2072,6 +2072,19 @@ function resolveCorrectionResultPath(userPaths, runId, rawFilename) {
     return { filePath: permPath, storageLabel: "perm" };
   }
 
+  // Search dataset-based storage: datasets/<datasetId>/corrections/<filename>
+  if (userPaths.datasets && fs.existsSync(userPaths.datasets)) {
+    try {
+      const datasetDirs = fs.readdirSync(userPaths.datasets);
+      for (const datasetId of datasetDirs) {
+        const datasetCorrPath = path.join(userPaths.datasets, datasetId, "corrections", decodedName);
+        if (fs.existsSync(datasetCorrPath)) {
+          return { filePath: datasetCorrPath, storageLabel: "dataset" };
+        }
+      }
+    } catch {}
+  }
+
   return null;
 }
 

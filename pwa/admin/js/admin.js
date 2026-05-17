@@ -94,18 +94,20 @@ const btnEditMembershipConfig = document.getElementById("btnEditMembershipConfig
 adminAuthUI.innerHTML = `
   <div style="text-align: left; margin-top: 20px;">
     <div id="firebaseLoginSection">
-      <div style="margin-bottom: 12px;">
-        <label style="font-size:0.6rem; font-weight:800; color:var(--fg-dark); letter-spacing:1px; display:block; margin-bottom:4px;">ADMIN_EMAIL</label>
-        <input type="email" id="adminEmailInput" class="tui-input" placeholder="Enter admin email..." style="width:100%; box-sizing:border-box; padding:10px;">
-      </div>
-      <div style="margin-bottom: 20px;">
-        <label style="font-size:0.6rem; font-weight:800; color:var(--fg-dark); letter-spacing:1px; display:block; margin-bottom:4px;">ADMIN_PASSWORD</label>
-        <input type="password" id="adminPassInput" class="tui-input" placeholder="••••••••" style="width:100%; box-sizing:border-box; padding:10px;">
-      </div>
-      <button id="btnAdminLogin" class="btn btn-primary" style="width:100%;">
-        <i class="fa-solid fa-key"></i> AUTHENTICATE_SYSTEM
-      </button>
-    </div>
+ <form id="adminLoginForm" autocomplete="on" onsubmit="return false;">
+  <div style="margin-bottom: 12px;">
+   <label style="font-size:0.6rem; font-weight:800; color:var(--fg-dark); letter-spacing:1px; display:block; margin-bottom:4px;">ADMIN_EMAIL</label>
+   <input type="email" id="adminEmailInput" class="tui-input" placeholder="Enter admin email..." autocomplete="email" style="width:100%; box-sizing:border-box; padding:10px;">
+  </div>
+  <div style="margin-bottom: 20px;">
+   <label style="font-size:0.6rem; font-weight:800; color:var(--fg-dark); letter-spacing:1px; display:block; margin-bottom:4px;">ADMIN_PASSWORD</label>
+   <input type="password" id="adminPassInput" class="tui-input" placeholder="••••••••" autocomplete="current-password" style="width:100%; box-sizing:border-box; padding:10px;">
+  </div>
+  <button type="submit" id="btnAdminLogin" class="btn btn-primary" style="width:100%;">
+   <i class="fa-solid fa-key"></i> AUTHENTICATE_SYSTEM
+  </button>
+ </form>
+ </div>
     <div style="margin-top: 16px; padding-top: 16px; border-top: 1px solid var(--border);">
       <div style="display:flex; align-items:center; gap:8px; margin-bottom:12px;">
         <span style="font-size:0.6rem; font-weight:800; color:var(--fg-dark); letter-spacing:1px;">OFFLINE_MODE</span>
@@ -2786,7 +2788,7 @@ btnToggleTheme?.addEventListener("click", () => {
 
 applyTheme(localStorage.getItem("admin-theme") || "dark");
 
-btnAdminLogin?.addEventListener("click", async () => {
+const handleAdminLogin = async () => {
   const email = adminEmailInput.value.trim();
   const pass = adminPassInput.value;
   if (!email || !pass) {
@@ -2804,16 +2806,10 @@ btnAdminLogin?.addEventListener("click", async () => {
     btnAdminLogin.disabled = false;
     btnAdminLogin.innerHTML = '<i class="fa-solid fa-key"></i> AUTHENTICATE_SYSTEM';
   }
-});
+};
 
-[adminEmailInput, adminPassInput].forEach(input => {
-  input?.addEventListener("keydown", event => {
-    if (event.key === "Enter") {
-      event.preventDefault();
-      btnAdminLogin?.click();
-    }
-  });
-});
+btnAdminLogin?.addEventListener("click", handleAdminLogin);
+document.getElementById("adminLoginForm")?.addEventListener("submit", (e) => { e.preventDefault(); handleAdminLogin(); });
 
 onAuthStateChanged(auth, async user => {
   // Hide loading overlay immediately
