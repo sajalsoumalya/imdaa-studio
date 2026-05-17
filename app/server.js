@@ -5987,6 +5987,25 @@ app.post("/api/corrections/apply", requireAuth, largeJson, async (req, res) => {
   let runDir = null;
   if (!moduleId || !csvData) return res.status(400).json({ error: "Missing moduleId or csvData." });
 
+  // Check request size against user's available storage (80% of quota)
+  const csvSizeBytes = Buffer.byteLength(csvData, "utf8");
+  const policy = getUserPolicySnapshot(user);
+  const storageLimit = policy.storageLimit || 0;
+  const usedStorage = await getUserStorageUsage(user);
+  const availableStorage = storageLimit - usedStorage;
+  const maxUploadSize = Math.floor(availableStorage * 0.8); // 80% of available
+
+  // Simple byte formatter
+  const fmt = (b) => b >= 1073741824 ? (b / 1073741824).toFixed(2) + "GB" : b >= 1048576 ? (b / 1048576).toFixed(2) + "MB" : (b / 1024).toFixed(2) + "KB";
+
+  if (maxUploadSize > 0 && csvSizeBytes > maxUploadSize) {
+    return res.status(413).json({
+      error: `CSV data (${fmt(csvSizeBytes)}) exceeds 80% of your available storage (${fmt(maxUploadSize)}).`,
+      available: fmt(availableStorage),
+      limit: fmt(maxUploadSize)
+    });
+  }
+
   try {
     const metadata = (sysSettings.corrections || []).find(c => c.id === moduleId);
 
