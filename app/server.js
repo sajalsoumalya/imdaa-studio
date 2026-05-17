@@ -2974,15 +2974,18 @@ function buildUserFileInventory(user, hydratedJobs = {}) {
               // Skip files with extensions not in our list
               if (![".zip", ".csv"].includes(ext)) continue;
 
+              // Map to existing bucket types for frontend compatibility
+              const bucketType = subFolder === "source" ? "uploads" : (subFolder === "processed" ? "processed" : "corrected");
+
               inventory.push({
                 id: `dataset_${datasetId}_${subFolder}_${fileName}`,
-                bucket: "datasets",
+                bucket: bucketType, // Use existing bucket types for frontend compatibility
                 kind: subFolder,
                 storageName: fileName,
                 datasetId,
                 datasetFolder: subFolder,
                 filename: fileName,
-                outputFilename: fileName,
+                outputFilename: subFolder !== "source" ? fileName : null,
                 sourceFilename: null,
                 archiveStorageName: null,
                 archiveFilename: null,
