@@ -1355,8 +1355,8 @@ app.use(cors({
     allowedHeaders: ["Content-Type", "Authorization", "X-Device"],
     credentials: true
 }));
-app.use(express.json({ limit: "50mb" }));
-app.use(express.urlencoded({ limit: "50mb", extended: true }));
+app.use(express.json({ limit: "100mb" }));
+app.use(express.urlencoded({ limit: "100mb", extended: true }));
 
 // API routes will be registered here later in the file, 
 // but we ensure they are prioritized over static files.
@@ -5781,7 +5781,7 @@ app.delete("/api/settings/modules/:id", requireAuth, async (req, res) => {
 });
 
 // Unlimited JSON limit for corrections (uplinking massive CSV data)
-const largeJson = express.json({ limit: "200mb" });
+const largeJson = express.json({ limit: "500mb" });
 
 app.post("/api/admin/bootstrap-modules", requireAdmin, async (req, res) => {
   try {
