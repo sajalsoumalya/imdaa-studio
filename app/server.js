@@ -28,7 +28,7 @@ import { fileURLToPath } from "url";
 import admin from "firebase-admin";
 import { spawn, spawnSync } from "child_process";
 import { EventEmitter } from "events";
-import { createVerify, createHmac, randomBytes, timingSafeEqual } from "crypto";
+import { createVerify, createHmac, createHash, randomBytes, timingSafeEqual } from "crypto";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.join(__dirname, "..");
@@ -324,7 +324,7 @@ function generateCorrectionFilename(sourceName, moduleId, frequency, outputPrefi
     inputIndices.sort().join(",")
   ].join("|");
 
-  const hash = crypto.createHash("md5").update(params).digest("hex").substring(0, 6);
+  const hash = createHash("md5").update(params).digest("hex").substring(0, 6);
 
   // Clean source name
   const baseName = (sourceName || "Output")
