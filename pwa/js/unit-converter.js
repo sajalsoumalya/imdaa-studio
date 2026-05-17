@@ -415,7 +415,12 @@
                 })
             });
 
-            if (!res.ok) throw new Error((await res.json()).error || "Server error.");
+            if (!res.ok) {
+                const errData = await res.json().catch(() => ({}));
+                const msg = errData.error || "Server error.";
+                const details = errData.details ? `\n\nDetails: ${errData.details}` : "";
+                throw new Error(msg + details);
+            }
             const result = await res.json();
             if (resultsGrid) {
                 renderResultsGrid(result.files || []);

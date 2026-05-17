@@ -6109,12 +6109,13 @@ app.post("/api/corrections/apply", requireAuth, enforceStorageQuota, largeJson, 
       try {
         const result = JSON.parse(stdout.trim() || "{}");
         if (code !== 0 || result.error) {
+          console.error(`[CORRECTION] Python failed with code ${code}, stderr: ${stderr}, result.error: ${result.error}`);
           // Cleanup on failure
           // Keep input.csv for potential re-run, only clean up output temp
           try { fs.rmSync(path.join(runDir, "output"), { recursive: true, force: true }); } catch {}
           return res.status(500).json({
-            error: result.error || "Python execution failed.",
-            details: stderr
+            error: result.error || `Python execution failed (exit code: ${code}).`,
+            details: stderr || result.error || "No details available"
           });
         }
 
