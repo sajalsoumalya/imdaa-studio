@@ -167,6 +167,7 @@ def write_results(output_dir, output_prefix, results):
 
 
 def main():
+    import os  # Ensure os is available in main scope
     parser = argparse.ArgumentParser()
     parser.add_argument("--module_path", required=True)
     parser.add_argument("--input_csv", required=True)
