@@ -1355,8 +1355,30 @@ app.use(cors({
     allowedHeaders: ["Content-Type", "Authorization", "X-Device"],
     credentials: true
 }));
-app.use(express.json({ limit: "100mb" }));
-app.use(express.urlencoded({ limit: "100mb", extended: true }));
+app.use(express.json({ limit: "10gb" })); // High limit, individual endpoints enforce quota
+app.use(express.urlencoded({ limit: "10gb", extended: true }));
+
+// Middleware to enforce 80% storage limit on request body size
+async function enforceStorageQuota(req, res, next) {
+  const contentLength = parseInt(req.get("Content-Length"), 10);
+  if (!contentLength || !req.user) return next();
+
+  const policy = getUserPolicySnapshot(req.user);
+  const storageLimit = policy.storageLimit || 0;
+  const usedStorage = await getUserStorageUsage(req.user);
+  const availableStorage = storageLimit - usedStorage;
+  const maxSize = Math.floor(availableStorage * 0.8);
+
+  if (maxSize > 0 && contentLength > maxSize) {
+    const fmt = (b) => b >= 1073741824 ? (b / 1073741824).toFixed(2) + "GB" : b >= 1048576 ? (b / 1048576).toFixed(2) + "MB" : (b / 1024).toFixed(2) + "KB";
+    return res.status(413).json({
+      error: `Request too large (${fmt(contentLength)}). Max allowed: ${fmt(maxSize)} (80% of available storage).`,
+      available: fmt(availableStorage),
+      limit: fmt(maxSize)
+    });
+  }
+  next();
+}
 
 // API routes will be registered here later in the file, 
 // but we ensure they are prioritized over static files.
@@ -3529,7 +3551,7 @@ app.get("/api/docs/units", async (_req, res) => {
   res.json(sysSettings.units || []);
 });
 // ── Upload ZIP (Supports Multiple) ─────────────────────────────────────────
-app.post("/api/upload", requireAuth, async (req, res) => {
+app.post("/api/upload", requireAuth, enforceStorageQuota, async (req, res) => {
   const user = req.user;
   const storageUsed = await getUserStorageUsage(user);
   const policy = getUserPolicySnapshot(user);
@@ -5972,7 +5994,7 @@ app.post("/api/designer/deploy", requireAdmin, async (req, res) => {
     }
 });
 
-app.post("/api/corrections/apply", requireAuth, largeJson, async (req, res) => {
+app.post("/api/corrections/apply", requireAuth, enforceStorageQuota, largeJson, async (req, res) => {
   const {
     moduleId,
     csvData,
