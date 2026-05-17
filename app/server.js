@@ -6181,21 +6181,17 @@ app.post("/api/corrections/apply", requireAuth, enforceStorageQuota, largeJson, 
         const freq = frequency || "hourly";
 
         const files = (result.files || []).map((f, idx) => {
-          // Generate deterministic name: {source}_{module}_{frequency}_{hash}.csv
-          const deterministicName = generateCorrectionFilename(
-            sourceName,
-            moduleId,
-            freq,
-            outputPrefix || "Output",
-            inputIndices
-          );
+ // Use the meaningful name from Python output (e.g. Output_Monthly.csv, Output_Daily_E30.csv)
+ // Sanitize: keep basename only, strip path traversal, ensure .csv extension
+ let finalName = path.basename(f.name || "");
+ if (!finalName || finalName.startsWith(".") || finalName.includes("/") || finalName.includes("\\")) {
+ finalName = `Output_${idx + 1}.csv`;
+ }
+ if (!finalName.toLowerCase().endsWith(".csv")) {
+ finalName += ".csv";
+ }
 
-          // If multiple files, add suffix to deterministic name
-          const finalName = result.files.length > 1
-            ? deterministicName.replace(".csv", `_${idx + 1}.csv`)
-            : deterministicName;
-
-          const srcPath = path.join(outDir, f.name);
+ const srcPath = path.join(outDir, f.name);
           const destPath = path.join(correctionsDir, finalName);
 
           console.log(`[PIPELINE_FILE_GEN] RunId: ${runId}, File: ${finalName}`);
