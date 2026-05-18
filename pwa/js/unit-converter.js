@@ -343,9 +343,7 @@
         try {
             const res = await window.apiFetch(`/api/corrections/theory/${moduleId}`);
             if (!res.ok) throw new Error("Theory not found.");
-            const data = await res.json();
-            const content = data.theory || "No theory documentation available.";
-            
+  const content = await res.text();
             if (window.marked && typeof window.marked.parse === "function") {
                 moduleTheoryContent.innerHTML = window.marked.parse(content);
                 // Render KaTeX Formulas
