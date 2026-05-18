@@ -3012,13 +3012,39 @@ tr:hover td { background: var(--surface); }
 }
 
 .file-grid {
-  display: grid;
-  grid-template-columns: 1fr;
-  gap: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 0;
 }
 
-@media (min-width: 1200px) {
-  .file-grid { grid-template-columns: repeat(2, 1fr); }
+.fm-pager {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 12px 0;
+  font-size: 0.7rem;
+  color: var(--fg-dim);
+}
+.fm-pager button {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  color: var(--fg);
+  padding: 4px 10px;
+  font-size: 0.68rem;
+  cursor: pointer;
+  border-radius: 4px;
+}
+.fm-pager button:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+.fm-pager button:hover:not(:disabled) {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+.fm-pager .fm-pager-info {
+  font-weight: 600;
 }
 
 .file-card {

@@ -3337,10 +3337,11 @@ function renderFileManager() {
         typeTone: "badge-orange",
         size: fmtSize(uploadItem.size || uploadItem.zipSize || 0),
         date: new Date(uploadItem.updatedAt || uploadItem.timestamp).toLocaleDateString(),
-        actions: [
-          uploadItem.downloadUrl ? { icon: "💾", title: "Download ZIP", action: `downloadInventoryFile('${uploadItem.id}')` } : null,
-          { icon: "🗑️", title: "Delete archive", action: `deleteFileFromManager('${uploadItem.id}')`, cancel: true },
-        ].filter(Boolean),
+        canDelete: !!uploadItem.deleteUrl,
+        canLoadCorrections: false,
+        previewUrl: uploadItem.previewUrl || null,
+        downloadUrl: uploadItem.downloadUrl || null,
+        id: uploadItem.id,
       });
     }
 
@@ -3353,12 +3354,11 @@ function renderFileManager() {
         typeTone: "badge-blue",
         size: fmtSize(file.size || file.csvSize || 0),
         date: new Date(file.updatedAt || file.timestamp).toLocaleDateString(),
-        actions: node.synthetic ? [] : [
-          { icon: "🌡️", title: "Load in Corrections", action: `loadInventoryFileInUnits('${file.id}')` },
-          file.previewUrl ? { icon: "👁️", title: "Preview CSV", action: `previewInventoryFileCsv('${file.id}')` } : null,
-          file.downloadUrl ? { icon: "💾", title: "Download CSV", action: `downloadInventoryFile('${file.id}')` } : null,
-          { icon: "🗑️", title: "Delete CSV", action: `deleteFileFromManager('${file.id}')`, cancel: true },
-        ].filter(Boolean),
+        canDelete: !node.synthetic && !!file.deleteUrl,
+        canLoadCorrections: !node.synthetic,
+        previewUrl: file.previewUrl || null,
+        downloadUrl: file.downloadUrl || null,
+        id: file.id,
       });
 
       // Correction output rows
@@ -3370,12 +3370,11 @@ function renderFileManager() {
             typeTone: "badge-green",
             size: fmtSize(cfile.size || cfile.csvSize || 0),
             date: new Date(cfile.updatedAt || cfile.timestamp).toLocaleDateString(),
-            actions: [
-              { icon: "🌡️", title: "Load in Corrections", action: `loadInventoryFileInUnits('${cfile.id}')` },
-              cfile.previewUrl ? { icon: "👁️", title: "Preview CSV", action: `previewInventoryFileCsv('${cfile.id}')` } : null,
-              cfile.downloadUrl ? { icon: "💾", title: "Download CSV", action: `downloadInventoryFile('${cfile.id}')` } : null,
-              { icon: "🗑️", title: "Delete", action: `deleteFileFromManager('${cfile.id}')`, cancel: true },
-            ].filter(Boolean),
+            canDelete: !!cfile.deleteUrl,
+            canLoadCorrections: false,
+            previewUrl: cfile.previewUrl || null,
+            downloadUrl: cfile.downloadUrl || null,
+            id: cfile.id,
           });
         }
       }
@@ -3390,31 +3389,63 @@ function renderFileManager() {
           typeTone: "badge-green",
           size: fmtSize(cfile.size || cfile.csvSize || 0),
           date: new Date(cfile.updatedAt || cfile.timestamp).toLocaleDateString(),
-          actions: [
-            { icon: "🌡️", title: "Load in Corrections", action: `loadInventoryFileInUnits('${cfile.id}')` },
-            cfile.previewUrl ? { icon: "👁️", title: "Preview CSV", action: `previewInventoryFileCsv('${cfile.id}')` } : null,
-            cfile.downloadUrl ? { icon: "💾", title: "Download CSV", action: `downloadInventoryFile('${cfile.id}')` } : null,
-            { icon: "🗑️", title: "Delete", action: `deleteFileFromManager('${cfile.id}')`, cancel: true },
-          ].filter(Boolean),
+          canDelete: !!cfile.deleteUrl,
+          canLoadCorrections: false,
+          previewUrl: cfile.previewUrl || null,
+          downloadUrl: cfile.downloadUrl || null,
+          id: cfile.id,
         });
       }
     }
   }
 
-  fmFileGrid.innerHTML = rows.map((row) => `
-    <div class="fm-flat-row">
-      <div class="fm-flat-name" title="${escapeHtml(row.name)}">${escapeHtml(row.name)}</div>
-      <div class="fm-flat-meta">
-        ${renderBadge(row.type, row.typeTone)}
-        <span class="fm-flat-size">${row.size}</span>
-        <span class="fm-flat-date">${row.date}</span>
-      </div>
-      <div class="fm-flat-actions">
-        ${row.actions.map((a) => `<button class="btn-icon ${a.cancel ? 'cancel' : ''}" title="${a.title}" onclick="${a.action}">${a.icon}</button>`).join("")}
-      </div>
-    </div>
-  `).join("");
+  // Pagination
+  const PAGE_SIZE = 20;
+  let fmPage = (window._fmPage = window._fmPage || 1);
+  const totalPages = Math.max(1, Math.ceil(rows.length / PAGE_SIZE));
+  if (fmPage > totalPages) fmPage = totalPages;
+  window._fmPage = fmPage;
+  const start = (fmPage - 1) * PAGE_SIZE;
+  const pageRows = rows.slice(start, start + PAGE_SIZE);
+
+  fmFileGrid.innerHTML = pageRows.map((row) => {
+    const actions = [];
+    if (row.canLoadCorrections)
+      actions.push(`<button class="btn-icon" title="Load in Corrections" onclick="loadInventoryFileInUnits('${row.id}')">🌡️</button>`);
+    if (row.previewUrl)
+      actions.push(`<button class="btn-icon" title="Preview CSV" onclick="previewInventoryFileCsv('${row.id}')" style="color: var(--cyan);">👁️</button>`);
+    if (row.downloadUrl)
+      actions.push(`<button class="btn-icon" title="Download" onclick="downloadInventoryFile('${row.id}')" style="color: var(--success);">💾</button>`);
+    if (row.canDelete)
+      actions.push(`<button class="btn-icon cancel" title="Delete" onclick="deleteFileFromManager('${row.id}')">🗑️</button>`);
+
+    return `
+      <div class="fm-flat-row">
+        <div class="fm-flat-name" title="${escapeHtml(row.name)}">${escapeHtml(row.name)}</div>
+        <div class="fm-flat-meta">
+          ${renderBadge(row.type, row.typeTone)}
+          <span class="fm-flat-size">${row.size}</span>
+          <span class="fm-flat-date">${row.date}</span>
+        </div>
+        <div class="fm-flat-actions">${actions.join("")}</div>
+      </div>`;
+  }).join("");
+
+  // Pager
+  if (totalPages > 1) {
+    fmFileGrid.innerHTML += `
+      <div class="fm-pager">
+        <button ${fmPage <= 1 ? "disabled" : ""} onclick="fmGoPage(${fmPage - 1})">Prev</button>
+        <span class="fm-pager-info">${fmPage} / ${totalPages}</span>
+        <button ${fmPage >= totalPages ? "disabled" : ""} onclick="fmGoPage(${fmPage + 1})">Next</button>
+      </div>`;
+  }
 }
+
+window.fmGoPage = (p) => {
+  window._fmPage = p;
+  renderFileManager();
+};
 
 window.deleteFileFromManager = (id) => {
   showConfirm("Are you sure you want to delete this file permanently from the server?", async () => {
