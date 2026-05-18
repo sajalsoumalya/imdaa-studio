@@ -3322,163 +3322,98 @@ function renderFileManager() {
   if (fmEmpty) fmEmpty.classList.add("hidden");
 
   const renderBadge = (label, tone = "") => `<span class="badge ${tone}">${escapeHtml(label)}</span>`;
-  const renderStatusBadge = (file) => {
-    const tone = file.status === "done"
-      ? "badge-green"
-      : file.status === "converting" || file.status === "peeking"
-        ? "badge-blue"
-        : file.status === "error" || file.status === "cancelled"
-          ? "badge-red"
-          : "badge-orange";
-    return renderBadge((file.status || "unknown").toUpperCase(), tone);
-  };
-  const renderArchiveActions = (uploadItem) => {
-    if (!uploadItem) return "";
-    return `
-      <div class="fm-row-actions">
-        ${uploadItem.downloadUrl ? `<button class="btn-icon" title="Download ZIP" onclick="downloadInventoryFile('${uploadItem.id}')" style="color: var(--success);">💾</button>` : ""}
-        <button class="btn-icon cancel" title="Delete archive" onclick="deleteFileFromManager('${uploadItem.id}')">🗑️</button>
-      </div>
-    `;
-  };
-  const renderCsvActions = (file) => `
-    <div class="fm-row-actions">
-      <button class="btn-icon" title="Load in Unit Converter" onclick="loadInventoryFileInUnits('${file.id}')">🌡️</button>
-      ${file.previewUrl ? `<button class="btn-icon" title="Preview CSV" onclick="previewInventoryFileCsv('${file.id}')" style="color: var(--cyan);">👁️</button>` : ""}
-      ${file.downloadUrl ? `<button class="btn-icon" title="Download CSV" onclick="downloadInventoryFile('${file.id}')" style="color: var(--success);">💾</button>` : ""}
-      <button class="btn-icon cancel" title="Delete CSV" onclick="deleteFileFromManager('${file.id}')">🗑️</button>
-    </div>
-  `;
-  const renderProcessedNode = (node) => {
-    const file = node.file;
-    const correctedCount = node.corrections.reduce((total, correction) => total + correction.files.length, 0);
-    const processedMetaBadge = node.synthetic ? "EXTRACTED" : "PROCESSED";
-    return `
-      <div class="fm-branch-block">
-        <div class="fm-branch-label">Processed CSV</div>
-        <div class="fm-row-card">
-          <div class="fm-row-main">
-            <div class="fm-row-icon">📊</div>
-            <div class="fm-row-copy">
-              <div class="fm-row-title">${escapeHtml(file.outputFilename || file.storageName || "Processed.csv")}</div>
-              <div class="fm-row-meta">
-                ${fmtSize(file.size || file.csvSize || 0)} · ${new Date(file.updatedAt || file.timestamp).toLocaleDateString()} ·
-                ${renderBadge(processedMetaBadge)}
-                ${node.synthetic ? "" : renderStatusBadge(file)}
-                ${correctedCount ? renderBadge(`${correctedCount} corrected`) : ""}
-              </div>
-            </div>
-          </div>
-          ${node.synthetic ? "" : renderCsvActions(file)}
-        </div>
-        ${node.corrections.length ? `
-          <div class="fm-correction-stack">
-            ${node.corrections.map((correction) => `
-              <div class="fm-correction-group">
-                <div class="fm-correction-head">
-                  <div>
-                    <div class="fm-correction-title">${escapeHtml(correction.title)}</div>
-                    ${correction.detail ? `<div class="fm-correction-detail">${escapeHtml(correction.detail)}</div>` : ""}
-                  </div>
-                </div>
-                <div class="fm-correction-files">
-                  ${correction.files.map((file) => `
-                    <div class="fm-row-card fm-row-card-compact">
-                      <div class="fm-row-main">
-                        <div class="fm-row-icon">🧪</div>
-                        <div class="fm-row-copy">
-                          <div class="fm-row-title">${escapeHtml(file.outputFilename || file.storageName || "Corrected.csv")}</div>
-                          <div class="fm-row-meta">
-                            ${fmtSize(file.size || file.csvSize || 0)} · ${new Date(file.updatedAt || file.timestamp).toLocaleDateString()} ·
-                            ${renderBadge("CORRECTED")}
-                          </div>
-                        </div>
-                      </div>
-                      ${renderCsvActions(file)}
-                    </div>
-                  `).join("")}
-                </div>
-              </div>
-            `).join("")}
-          </div>
-        ` : `<div class="fm-branch-note">No correction outputs stored for this processed CSV yet.</div>`}
-      </div>
-    `;
-  };
 
-  fmFileGrid.innerHTML = archiveGroups.map((group) => {
-    const processedCount = group.processed.length;
-    const correctedCount = group.processed.reduce((total, node) => total + node.corrections.reduce((sum, correction) => sum + correction.files.length, 0), 0)
-      + group.orphanCorrections.reduce((total, correction) => total + correction.files.length, 0);
+  // Build a flat list of all files with type tag and actions
+  const rows = [];
+
+  for (const group of archiveGroups) {
     const uploadItem = group.uploadItem;
-    const archiveList = Array.isArray(group.allZips) ? group.allZips.map((entry) => entry?.name).filter(Boolean) : [];
-    const archiveMeta = [
-      uploadItem ? fmtSize(uploadItem.size || uploadItem.zipSize || 0) : "",
-      renderBadge(uploadItem ? "ARCHIVE" : group.standaloneType === "processed" ? "STANDALONE CSV" : "STANDALONE CORRECTIONS"),
-      uploadItem ? renderStatusBadge(uploadItem) : "",
-      processedCount ? renderBadge(`${processedCount} processed`) : "",
-      correctedCount ? renderBadge(`${correctedCount} corrected`) : "",
-    ].filter(Boolean).join(" ");
 
-    return `
-      <section class="fm-archive-card">
-        <div class="fm-archive-head">
-          <div class="fm-archive-main">
-            <div class="fm-archive-icon">${uploadItem ? "📦" : "🗂️"}</div>
-            <div class="fm-archive-copy">
-              <div class="fm-archive-title">${escapeHtml(group.title)}</div>
-              <div class="fm-archive-meta">${archiveMeta}</div>
-              ${archiveList.length > 1 ? `
-                <div class="fm-archive-batch-list">
-                  ${archiveList.map((name) => `<span class="coord-tag">${escapeHtml(name)}</span>`).join("")}
-                </div>
-              ` : ""}
-            </div>
-          </div>
-          ${renderArchiveActions(uploadItem)}
-        </div>
-        <div class="fm-archive-body">
-          ${group.processed.length
-            ? group.processed.map(renderProcessedNode).join("")
-            : `<div class="fm-branch-note">No processed CSV has been stored under this archive yet.</div>`}
-          ${group.orphanCorrections.length ? `
-            <div class="fm-branch-block">
-              <div class="fm-branch-label">Corrections</div>
-              <div class="fm-correction-stack">
-                ${group.orphanCorrections.map((correction) => `
-                  <div class="fm-correction-group">
-                    <div class="fm-correction-head">
-                      <div>
-                        <div class="fm-correction-title">${escapeHtml(correction.title)}</div>
-                        ${correction.detail ? `<div class="fm-correction-detail">${escapeHtml(correction.detail)}</div>` : ""}
-                      </div>
-                    </div>
-                    <div class="fm-correction-files">
-                      ${correction.files.map((file) => `
-                        <div class="fm-row-card fm-row-card-compact">
-                          <div class="fm-row-main">
-                            <div class="fm-row-icon">🧪</div>
-                            <div class="fm-row-copy">
-                              <div class="fm-row-title">${escapeHtml(file.outputFilename || file.storageName || "Corrected.csv")}</div>
-                              <div class="fm-row-meta">
-                                ${fmtSize(file.size || file.csvSize || 0)} · ${new Date(file.updatedAt || file.timestamp).toLocaleDateString()} ·
-                                ${renderBadge("CORRECTED")}
-                              </div>
-                            </div>
-                          </div>
-                          ${renderCsvActions(file)}
-                        </div>
-                      `).join("")}
-                    </div>
-                  </div>
-                `).join("")}
-              </div>
-            </div>
-          ` : ""}
-        </div>
-      </section>
-    `;
-  }).join("");
+    // Archive row (uploaded ZIP)
+    if (uploadItem) {
+      rows.push({
+        name: group.title,
+        type: "UPLOADED",
+        typeTone: "badge-orange",
+        size: fmtSize(uploadItem.size || uploadItem.zipSize || 0),
+        date: new Date(uploadItem.updatedAt || uploadItem.timestamp).toLocaleDateString(),
+        actions: [
+          uploadItem.downloadUrl ? { icon: "💾", title: "Download ZIP", action: `downloadInventoryFile('${uploadItem.id}')` } : null,
+          { icon: "🗑️", title: "Delete archive", action: `deleteFileFromManager('${uploadItem.id}')`, cancel: true },
+        ].filter(Boolean),
+      });
+    }
+
+    // Processed CSV rows
+    for (const node of group.processed) {
+      const file = node.file;
+      rows.push({
+        name: file.outputFilename || file.storageName || "Processed.csv",
+        type: "PROCESSED",
+        typeTone: "badge-blue",
+        size: fmtSize(file.size || file.csvSize || 0),
+        date: new Date(file.updatedAt || file.timestamp).toLocaleDateString(),
+        actions: node.synthetic ? [] : [
+          { icon: "🌡️", title: "Load in Corrections", action: `loadInventoryFileInUnits('${file.id}')` },
+          file.previewUrl ? { icon: "👁️", title: "Preview CSV", action: `previewInventoryFileCsv('${file.id}')` } : null,
+          file.downloadUrl ? { icon: "💾", title: "Download CSV", action: `downloadInventoryFile('${file.id}')` } : null,
+          { icon: "🗑️", title: "Delete CSV", action: `deleteFileFromManager('${file.id}')`, cancel: true },
+        ].filter(Boolean),
+      });
+
+      // Correction output rows
+      for (const correction of node.corrections) {
+        for (const cfile of correction.files) {
+          rows.push({
+            name: cfile.outputFilename || cfile.storageName || "Corrected.csv",
+            type: "CORRECTED",
+            typeTone: "badge-green",
+            size: fmtSize(cfile.size || cfile.csvSize || 0),
+            date: new Date(cfile.updatedAt || cfile.timestamp).toLocaleDateString(),
+            actions: [
+              { icon: "🌡️", title: "Load in Corrections", action: `loadInventoryFileInUnits('${cfile.id}')` },
+              cfile.previewUrl ? { icon: "👁️", title: "Preview CSV", action: `previewInventoryFileCsv('${cfile.id}')` } : null,
+              cfile.downloadUrl ? { icon: "💾", title: "Download CSV", action: `downloadInventoryFile('${cfile.id}')` } : null,
+              { icon: "🗑️", title: "Delete", action: `deleteFileFromManager('${cfile.id}')`, cancel: true },
+            ].filter(Boolean),
+          });
+        }
+      }
+    }
+
+    // Orphan correction rows
+    for (const correction of group.orphanCorrections) {
+      for (const cfile of correction.files) {
+        rows.push({
+          name: cfile.outputFilename || cfile.storageName || "Corrected.csv",
+          type: "CORRECTED",
+          typeTone: "badge-green",
+          size: fmtSize(cfile.size || cfile.csvSize || 0),
+          date: new Date(cfile.updatedAt || cfile.timestamp).toLocaleDateString(),
+          actions: [
+            { icon: "🌡️", title: "Load in Corrections", action: `loadInventoryFileInUnits('${cfile.id}')` },
+            cfile.previewUrl ? { icon: "👁️", title: "Preview CSV", action: `previewInventoryFileCsv('${cfile.id}')` } : null,
+            cfile.downloadUrl ? { icon: "💾", title: "Download CSV", action: `downloadInventoryFile('${cfile.id}')` } : null,
+            { icon: "🗑️", title: "Delete", action: `deleteFileFromManager('${cfile.id}')`, cancel: true },
+          ].filter(Boolean),
+        });
+      }
+    }
+  }
+
+  fmFileGrid.innerHTML = rows.map((row) => `
+    <div class="fm-flat-row">
+      <div class="fm-flat-name" title="${escapeHtml(row.name)}">${escapeHtml(row.name)}</div>
+      <div class="fm-flat-meta">
+        ${renderBadge(row.type, row.typeTone)}
+        <span class="fm-flat-size">${row.size}</span>
+        <span class="fm-flat-date">${row.date}</span>
+      </div>
+      <div class="fm-flat-actions">
+        ${row.actions.map((a) => `<button class="btn-icon ${a.cancel ? 'cancel' : ''}" title="${a.title}" onclick="${a.action}">${a.icon}</button>`).join("")}
+      </div>
+    </div>
+  `).join("");
 }
 
 window.deleteFileFromManager = (id) => {
