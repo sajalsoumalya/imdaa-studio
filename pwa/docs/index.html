@@ -265,6 +265,7 @@
             <tr><td>☁️ Vapor Pressure</td><td>Derives actual vapor pressure from dewpoint</td><td>ea (kPa)</td></tr>
             <tr><td>🌬️ Wind Speed</td><td>Computes magnitude from U/V components at 2m height</td><td>Daily mean wind speed (m/s)</td></tr>
             <tr><td>🌧️ Rainfall Erosivity</td><td>Estimates R-factor from sub-daily rainfall</td><td>Erosivity index (MJ·mm/ha/hr)</td></tr>
+<tr><td>🌱 Soil Moisture</td><td>Processes 4-layer Noah LSM soil moisture data</td><td>Layer-wise daily mean, SWS (mm), Root Zone, Surface</td></tr>
           </tbody>
         </table>
       </div>
@@ -417,7 +418,41 @@
           </tbody>
         </table>
 
-        <h2>Python Script Structure</h2>
+        <h2>Variable Mapping & Unit Conversion Flow</h2>
+<p>Before your <code class="doc-inline">apply_correction()</code> runs, the engine performs two preprocessing steps automatically:</p>
+
+<div class="doc-step">
+<div class="doc-step-num">1</div>
+<div class="doc-step-content">
+<div class="doc-step-title">Column Mapping</div>
+<div class="doc-step-body">The user maps each of your <code class="doc-inline">REQUIRED_VARIABLES</code> to a CSV column. The engine sends the <strong>column indices</strong> (0-based) to the Python worker. Your module receives only the mapped columns plus the standard metadata columns (<code class="doc-inline">lat</code>, <code class="doc-inline">lon</code>, <code class="doc-inline">time</code>, <code class="doc-inline">station</code>, <code class="doc-inline">height</code>, <code class="doc-inline">grid</code>, <code class="doc-inline">loc_id</code>, <code class="doc-inline">date</code>).</div>
+</div>
+</div>
+<div class="doc-step">
+<div class="doc-step-num">2</div>
+<div class="doc-step-content">
+<div class="doc-step-title">Unit Conversion</div>
+<div class="doc-step-body">If the user specifies source → target unit conversions (e.g., Kelvin → Celsius), the engine applies the conversion formula <strong>before</strong> calling your <code class="doc-inline">apply_correction()</code>. Your function receives <em>already-converted</em> data. You do not need to handle unit conversion in your logic.</div>
+</div>
+</div>
+
+<p>The complete data flow from user input to your function:</p>
+<div class="doc-code"><span class="comment">/* Data preprocessing pipeline */</span>
+User selects CSV file
+  → User maps REQUIRED_VARIABLES to CSV columns (by index)
+  → User sets source unit → target unit for each variable
+  → Engine selects mapped columns from DataFrame
+  → Engine applies unit formulas (e.g., "x - 273.15" for K→°C)
+  → Engine generates loc_id column from lat/lon if missing
+  → Engine calls apply_correction(df, frequency, aggregations, output_prefix, transpose)
+  → Your function receives the converted DataFrame</div>
+
+<div class="doc-alert info">
+<span class="doc-alert-icon">💡</span>
+<div>The <code class="doc-inline">"original"</code> baseline option gives the user access to the <em>pre-conversion</em> data, while <code class="doc-inline">"converted"</code> gives the <em>post-conversion</em> data. Both are handled by the engine — your module only sees the converted data.</div>
+</div>
+
+<h2>Python Script Structure</h2>
         <p>Your <code class="doc-inline">logic.py</code> must define two things:</p>
 
         <h3>1. Metadata Constants</h3>
@@ -465,7 +500,61 @@ AGGREGATION_SCHEMA = {
     }
 }</div>
 
-        <h3>2. The apply_correction Function</h3>
+        <h3>2. How the Output Selection Plan Works</h3>
+<p>When a user selects your module in the correction wizard, the <strong>Output Selection Plan</strong> section is <em>dynamically generated</em> from your <code class="doc-inline">AGGREGATION_SCHEMA</code>. This means the checkboxes, group labels, and default states are entirely driven by what you define — no UI code changes are needed.</p>
+
+<h4>Data Flow</h4>
+<div class="doc-code"><span class="comment">/* How the schema reaches the UI */</span>
+Python AGGREGATION_SCHEMA constant
+  → inspect_module.py extracts it at server boot
+  → Cached in server settings (sysSettings.corrections[].aggregationSchema)
+  → Served via GET /api/settings/public
+  → Frontend renderAggregations(schema) generates DOM checkboxes</div>
+
+<h4>Schema Structure Breakdown</h4>
+<table class="doc-table">
+<thead><tr><th>Field</th><th>Level</th><th>Purpose</th></tr></thead>
+<tbody>
+<tr><td><code class="doc-inline">baseline.options</code></td><td>Root</td><td>Defines baseline checkboxes (e.g., "Original Values", "Unit Converted"). Each option has <code class="doc-inline">id</code>, <code class="doc-inline">label</code>, and <code class="doc-inline">default</code> (checked state).</td></tr>
+<tr><td><code class="doc-inline">correctionOutputs.note</code></td><td>Root</td><td>A descriptive string shown above the aggregation checkboxes (e.g., "Temperature Product Suite: Generates Tmax, Tmin, Tmean").</td></tr>
+<tr><td><code class="doc-inline">aggregations[]</code></td><td>Output group</td><td>Each entry defines a temporal group (row of checkboxes).</td></tr>
+<tr><td><code class="doc-inline">temporal</code></td><td>Group</td><td>The temporal key — <code class="doc-inline">"sub-daily"</code>, <code class="doc-inline">"daily"</code>, <code class="doc-inline">"monthly"</code>, or <code class="doc-inline">"yearly"</code>. This value is passed to <code class="doc-inline">apply_correction()</code> in the <code class="doc-inline">aggregations</code> payload.</td></tr>
+<tr><td><code class="doc-inline">label</code></td><td>Group</td><td>Display label for the group (e.g., "DAILY PRODUCTS", "Monthly").</td></tr>
+<tr><td><code class="doc-inline">defaultEnabled</code></td><td>Group</td><td>If <code class="doc-inline">true</code>, the group's checkboxes are checked by default. If <code class="doc-inline">false</code> or omitted, they start unchecked.</td></tr>
+<tr><td><code class="doc-inline">types[]</code></td><td>Group</td><td>Individual output checkboxes within the group.</td></tr>
+<tr><td><code class="doc-inline">types[].id</code></td><td>Type</td><td>Unique identifier for the output type (e.g., <code class="doc-inline">"max"</code>, <code class="doc-inline">"sws"</code>). This <code class="doc-inline">id</code> is what your <code class="doc-inline">apply_correction()</code> receives in the <code class="doc-inline">aggregations</code> payload.</td></tr>
+<tr><td><code class="doc-inline">types[].label</code></td><td>Type</td><td>User-visible label (e.g., "Tmax (Max)", "Total Soil Water Storage (mm)").</td></tr>
+<tr><td><code class="doc-inline">types[].default</code></td><td>Type</td><td>If <code class="doc-inline">true</code>, this checkbox starts checked.</td></tr>
+</tbody>
+</table>
+
+<h4>Supported Temporal Values</h4>
+<table class="doc-table">
+<thead><tr><th>Value</th><th>Use Case</th><th>Example</th></tr></thead>
+<tbody>
+<tr><td><code class="doc-inline">"sub-daily"</code></td><td>Instantaneous or same-resolution outputs</td><td>10m wind speed from hourly U/V</td></tr>
+<tr><td><code class="doc-inline">"daily"</code></td><td>Daily aggregations (mean, max, min, sum)</td><td>Daily mean temperature</td></tr>
+<tr><td><code class="doc-inline">"monthly"</code></td><td>Monthly summaries</td><td>Monthly mean soil water storage</td></tr>
+<tr><td><code class="doc-inline">"yearly"</code></td><td>Annual summaries</td><td>Mean annual erosivity</td></tr>
+<tr><td><code class="doc-inline">"none"</code></td><td>Baseline only (no temporal grouping)</td><td>Original or unit-converted data</td></tr>
+</tbody>
+</table>
+
+<h4>What the User's Selection Becomes</h4>
+<p>When the user clicks <strong>Execute Pipeline</strong>, the checked checkboxes are collected into an <code class="doc-inline">aggregations</code> array and sent to <code class="doc-inline">apply_correction()</code>:</p>
+<div class="doc-code"><span class="comment">// If user checks: Daily → Tmax, Tmin | Monthly → Tmean</span>
+aggregations = [
+  { <span class="str">"temporal"</span>: <span class="str">"daily"</span>,    <span class="str">"types"</span>: [<span class="str">"max"</span>, <span class="str">"min"</span>] },
+  { <span class="str">"temporal"</span>: <span class="str">"monthly"</span>,  <span class="str">"types"</span>: [<span class="str">"avg"</span>] }
+]</div>
+<p>Your <code class="doc-inline">apply_correction()</code> function iterates over this array to produce the requested outputs. The <code class="doc-inline">temporal</code> and <code class="doc-inline">types[].id</code> values are what you defined in your schema — they are the contract between your UI declaration and your processing logic.</p>
+
+<div class="doc-alert info">
+<span class="doc-alert-icon">💡</span>
+<div>If no <code class="doc-inline">AGGREGATION_SCHEMA</code> is defined, the system falls back to a default schema with a single <code class="doc-inline">"none"</code> temporal group producing "original" and "converted" baseline outputs.</div>
+</div>
+
+<h3>3. The apply_correction Function</h3>
         <p>This is the entry point the engine calls with the user's mapped data:</p>
         <div class="doc-code"><span class="comment"># This function is called by the engine</span>
 <span class="kw">def</span> <span class="fn">apply_correction</span>(df, frequency=<span class="str">"hourly"</span>, aggregations=<span class="kw">None</span>, output_prefix=<span class="str">"Output"</span>, transpose=<span class="kw">True</span>, **kwargs):
@@ -500,7 +589,70 @@ AGGREGATION_SCHEMA = {
         </ul>
         <p>Each DataFrame should include <code class="doc-inline">lat</code>, <code class="doc-inline">lon</code>, <code class="doc-inline">date</code> columns plus your computed values. The engine handles storage and download links automatically.</p>
 
-        <h2>Transpose Output Format</h2>
+        <h2>Output File Naming Convention</h2>
+<p>Every correction run generates one or more CSV files. Understanding the naming convention helps you identify outputs programmatically and build downstream automation.</p>
+
+<h3>How Filenames Are Resolved</h3>
+<p>The engine uses a <strong>two-stage resolution</strong> process to produce final filenames:</p>
+<div class="doc-step">
+<div class="doc-step-num">1</div>
+<div class="doc-step-content">
+<div class="doc-step-title">Your <code class="doc-inline">apply_correction()</code> returns a dict</div>
+<div class="doc-step-body">Each dict key is either a <strong>complete filename</strong> (ending in <code class="doc-inline">.csv</code>) or a <strong>suffix</strong> (without <code class="doc-inline">.csv</code>). The engine treats these differently.</div>
+</div>
+</div>
+<div class="doc-step">
+<div class="doc-step-num">2</div>
+<div class="doc-step-content">
+<div class="doc-step-title"><code class="doc-inline">write_results()</code> resolves the final name</div>
+<div class="doc-step-body">
+<ul>
+<li>If the key <strong>ends with <code class="doc-inline">.csv</code></strong> → used as-is (e.g., <code class="doc-inline">"Output_Tmax_Daily.csv"</code>)</li>
+<li>If the key <strong>does not end with <code class="doc-inline">.csv</code></strong> → the engine prepends <code class="doc-inline">{output_prefix}_</code> and appends <code class="doc-inline">.csv</code> (e.g., <code class="doc-inline">"Daily_Mean"</code> becomes <code class="doc-inline">"Output_Daily_Mean.csv"</code>)</li>
+</ul>
+</div>
+</div>
+</div>
+
+<h3>Baseline Output Names</h3>
+<p>Baseline outputs are generated automatically by the engine (not by your module):</p>
+<table class="doc-table">
+<thead><tr><th>Baseline Option</th><th>Filename</th></tr></thead>
+<tbody>
+<tr><td><code class="doc-inline">"original"</code></td><td><code class="doc-inline">{output_prefix}_Original.csv</code></td></tr>
+<tr><td><code class="doc-inline">"converted"</code></td><td><code class="doc-inline">{output_prefix}_UnitConverted.csv</code></td></tr>
+</tbody>
+</table>
+
+<h3>Built-in Module Naming Patterns</h3>
+<p>The table below shows the naming convention used by each built-in module, so you know what to expect when running them:</p>
+<table class="doc-table">
+<thead><tr><th>Module</th><th>Dict Key Pattern</th><th>Final Filename Example</th><th>Has .csv in key?</th></tr></thead>
+<tbody>
+<tr><td>Temperature</td><td><code class="doc-inline">{prefix}_{Label}_{Temporal}.csv</code></td><td><code class="doc-inline">Output_Tmax_Daily.csv</code></td><td>Yes</td></tr>
+<tr><td>Relative Humidity</td><td><code class="doc-inline">{prefix}_{Label}_{Temporal}.csv</code></td><td><code class="doc-inline">Output_RHmean_Daily.csv</code></td><td>Yes</td></tr>
+<tr><td>Radiation</td><td><code class="doc-inline">{prefix}_{Product}_Daily_MJ.csv</code></td><td><code class="doc-inline">Output_NetSW_Daily_MJ.csv</code></td><td>Yes</td></tr>
+<tr><td>Rainfall Erosivity</td><td><code class="doc-inline">{prefix}_{Product}_{Temporal}.csv</code></td><td><code class="doc-inline">Output_Rainfall_Daily.csv</code></td><td>Yes</td></tr>
+<tr><td>Soil Moisture</td><td><code class="doc-inline">{prefix}_{Product}_{Temporal}</code></td><td><code class="doc-inline">Output_SoilWaterStorage_Daily.csv</code></td><td>No — engine adds .csv</td></tr>
+<tr><td>Wind Speed</td><td><code class="doc-inline">{Product}</code></td><td><code class="doc-inline">Output_Daily_Wind_Speed_10m.csv</code></td><td>No — engine adds prefix + .csv</td></tr>
+<tr><td>Vapor Pressure</td><td><code class="doc-inline">{Product}</code></td><td><code class="doc-inline">Output_Daily_Saturation_Vapor_Pressure_ES.csv</code></td><td>No — engine adds prefix + .csv</td></tr>
+</tbody>
+</table>
+
+<h3>Recommended Pattern for Custom Modules</h3>
+<p>For consistency with the built-in modules, we recommend including both <code class="doc-inline">output_prefix</code> and <code class="doc-inline">.csv</code> in your dict keys. This makes filenames predictable and self-documenting:</p>
+<div class="doc-code"><span class="comment"># Recommended: include prefix + .csv in the key</span>
+<span class="kw">return</span> {
+    <span class="str">f"{output_prefix}_Daily_Mean.csv"</span>: daily_df,
+    <span class="str">f"{output_prefix}_Monthly_Sum.csv"</span>: monthly_df,
+}</div>
+
+<div class="doc-alert info">
+<span class="doc-alert-icon">ℹ️</span>
+<div>The <code class="doc-inline">output_prefix</code> comes from the user's "Output Prefix" field in the wizard (defaults to <code class="doc-inline">"Output"</code>). If multiple files are generated, each gets its own name — no index suffixes are added by the engine.</div>
+</div>
+
+<h2>Transpose Output Format</h2>
         <p>The <code class="doc-inline">transpose</code> parameter controls the output format:</p>
         <ul>
           <li><code class="doc-inline">transpose=True</code> (default): Output is pivoted — rows are timestamps, columns are station/location IDs. Best for time-series analysis.</li>

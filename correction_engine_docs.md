@@ -39,9 +39,13 @@ For each required variable:
 -   **Target Unit**: Choose a conversion (e.g., Kelvin to Celsius). The engine applies this *before* running the scientific logic.
 
 ### Step 4: Output Selection Plan
-Modules provide multiple output types. Check the boxes for the datasets you need:
--   **Baseline**: Original or Unit-Converted versions of your inputs.
--   **Aggregations**: Scientific results (e.g., Daily Mean, Monthly Totals, Corrected WS).
+Modules provide multiple output types. The checkboxes in this section are **dynamically generated** from the module's `AGGREGATION_SCHEMA` — each module defines its own outputs, grouped by temporal level (sub-daily, daily, monthly, yearly):
+
+- **Baseline**: Original or Unit-Converted versions of your inputs. Check these to include the raw or unit-converted data alongside the correction outputs.
+- **Aggregations**: Scientific results grouped by temporal resolution (e.g., Daily → Tmax, Tmin; Monthly → Tmean). Each group can be enabled/disabled, and individual outputs within a group can be toggled.
+- Only the checked outputs are generated when you execute the pipeline — unchecked outputs are skipped entirely.
+
+Output files follow the naming pattern: `{output_prefix}_{Product}_{Temporal}.csv` (e.g., `Output_Tmax_Daily.csv`). See the Output File Naming Convention section for full details.
 
 ### Step 5: Batch Execution
 Click **Execute Pipeline**. The system runs the Python logic in the background, generates all requested files, and provides download links once complete.
@@ -54,6 +58,26 @@ Click **Execute Pipeline**. The system runs the Python logic in the background, 
 A module consists of a directory in the `/correction` folder containing:
 1.  `logic.py`: The Python execution script.
 2.  `theory.md`: (Optional) Markdown documentation for the user.
+
+### Variable Mapping & Unit Conversion Flow
+
+Before your `apply_correction()` runs, the engine performs two preprocessing steps:
+
+1. **Column Mapping**: The user maps each `REQUIRED_VARIABLES` entry to a CSV column. The engine selects only the mapped columns (by index) plus standard metadata columns (`lat`, `lon`, `time`, `station`, `height`, `grid`, `loc_id`, `date`).
+2. **Unit Conversion**: If the user specifies source → target unit conversions (e.g., Kelvin → Celsius), the engine applies the formula **before** calling your `apply_correction()`. Your function receives *already-converted* data — you do not need to handle unit conversion.
+
+The complete data flow:
+
+```
+User selects CSV → User maps REQUIRED_VARIABLES to columns (by index)
+→ User sets source → target unit for each variable
+→ Engine selects mapped columns from DataFrame
+→ Engine applies unit formulas (e.g., "x - 273.15" for K→°C)
+→ Engine generates loc_id column from lat/lon if missing
+→ Engine calls apply_correction(df, frequency, aggregations, output_prefix, transpose)
+```
+
+> **Note**: The `"original"` baseline option gives the user access to *pre-conversion* data, while `"converted"` gives the *post-conversion* data. Your module only sees the converted data.
 
 ### Mandatory Metadata
 Your Python script must define these constants for the UI to recognize it:
@@ -106,6 +130,27 @@ AGGREGATION_SCHEMA = {
 - `sub-daily`: Instantaneous or same-resolution outputs (e.g., 10m wind speed from hourly U/V)
 - `daily`: Daily aggregations (mean, max, min)
 - `monthly`: Monthly summaries
+- `yearly`: Annual summaries
+- `none`: Baseline only (no temporal grouping — used for original/unit-converted data)
+
+**How the Output Selection Plan works in the UI:**
+
+When a user selects your module in the correction wizard, the `AGGREGATION_SCHEMA` is dynamically rendered as checkboxes:
+
+1. **Baseline row**: One checkbox per `baseline.options` entry (e.g., "Original Values", "Unit Converted"). The `default` field controls initial checked state.
+2. **Aggregation rows**: One row per `aggregations[]` entry, labeled by the `label` field. The `defaultEnabled` field controls whether the group starts checked. Each `types[]` entry becomes an individual checkbox — its `default` field sets initial state.
+3. **On execution**: The checked items are collected into an `aggregations` array and sent to `apply_correction()`. Only selected outputs are generated.
+
+**Example aggregations payload received by apply_correction():**
+
+```json
+[
+  {"temporal": "daily", "types": ["max", "min"]},
+  {"temporal": "monthly", "types": ["avg"]}
+]
+```
+
+If no `AGGREGATION_SCHEMA` is defined, the system falls back to a default schema with a single `"none"` temporal group producing `"original"` and `"converted"` baseline outputs.
 
 ### The `apply_correction` Entry Point
 The engine calls this function with the mapped data.
@@ -156,6 +201,41 @@ The `transpose` parameter controls the output format:
 - `transpose=False`: Output is in long format — each row is a single observation with `lat`, `lon`, `time`, and value columns. Best for database storage or GIS import.
 
 The engine automatically handles the `loc_id` column creation from lat/lon coordinates when needed for grouping. Use the transpose flag to match your downstream analysis workflow.
+
+### Output File Naming Convention
+
+Every correction run generates one or more CSV files. The engine uses a two-stage resolution process:
+
+1. **Your `apply_correction()` returns a dict** where keys are either complete filenames (ending in `.csv`) or suffixes (without `.csv`).
+2. **`write_results()` resolves the final name:**
+   - If the key ends with `.csv` → used as-is
+   - If the key does not end with `.csv` → the engine prepends `{output_prefix}_` and appends `.csv`
+
+**Baseline output names** (generated by the engine, not your module):
+| Baseline Option | Filename |
+|---|---|
+| `"original"` | `{output_prefix}_Original.csv` |
+| `"converted"` | `{output_prefix}_UnitConverted.csv` |
+
+**Built-in module naming patterns:**
+| Module | Dict Key Pattern | Example | .csv in key? |
+|---|---|---|---|
+| Temperature | `{prefix}_{Label}_{Temporal}.csv` | `Output_Tmax_Daily.csv` | Yes |
+| Relative Humidity | `{prefix}_{Label}_{Temporal}.csv` | `Output_RHmean_Daily.csv` | Yes |
+| Radiation | `{prefix}_{Product}_Daily_MJ.csv` | `Output_NetSW_Daily_MJ.csv` | Yes |
+| Rainfall Erosivity | `{prefix}_{Product}_{Temporal}.csv` | `Output_Rainfall_Daily.csv` | Yes |
+| Soil Moisture | `{prefix}_{Product}_{Temporal}` | `Output_SoilWaterStorage_Daily.csv` | No — engine adds `.csv` |
+| Wind Speed | `{Product}` | `Output_Daily_Wind_Speed_10m.csv` | No — engine adds prefix + `.csv` |
+| Vapor Pressure | `{Product}` | `Output_Daily_Saturation_Vapor_Pressure_ES.csv` | No — engine adds prefix + `.csv` |
+
+**Recommended pattern for custom modules:** Include both `output_prefix` and `.csv` in your dict keys for predictable, self-documenting filenames:
+
+```python
+return {
+    f"{output_prefix}_Daily_Mean.csv": daily_df,
+    f"{output_prefix}_Monthly_Sum.csv": monthly_df,
+}
+```
 
 ---
 
