@@ -272,6 +272,41 @@ function deleteSourceFromDataset(uid, datasetId) {
 }
 
 /**
+ * Delete an individual file from a dataset (processed or correction)
+ */
+function deleteDatasetFile(uid, datasetId, subfolder, filename) {
+  if (!isSafePathComponent(subfolder) || !isSafePathComponent(filename)) {
+    return { success: false, error: "Invalid path component." };
+  }
+  if (subfolder !== "processed" && subfolder !== "corrections" && subfolder !== "source") {
+    return { success: false, error: "Invalid subfolder. Use source, processed, or corrections." };
+  }
+
+  const paths = getDatasetPaths(uid, datasetId);
+  if (!paths || !fs.existsSync(paths.meta)) return { success: false, error: "Dataset not found" };
+
+  const filePath = path.join(paths[subfolder], filename);
+  if (!fs.existsSync(filePath)) return { success: false, error: "File not found on disk" };
+
+  fs.unlinkSync(filePath);
+
+  // Update meta to remove the file reference
+  const meta = JSON.parse(fs.readFileSync(paths.meta, "utf8"));
+  if (subfolder === "processed" && meta.files.processed) {
+    meta.files.processed = meta.files.processed.filter((f) => f !== filename);
+  } else if (subfolder === "corrections" && meta.files.corrections) {
+    meta.files.corrections = meta.files.corrections.filter((f) => f !== filename);
+  } else if (subfolder === "source" && meta.files.source) {
+    meta.files.source = meta.files.source.filter((f) => f !== filename);
+    if (meta.sourceFile === filename) meta.sourceFile = null;
+  }
+  meta.updatedAt = Date.now();
+  fs.writeFileSync(paths.meta, JSON.stringify(meta, null, 2));
+
+  return { success: true, deletedFile: filename };
+}
+
+/**
  * List all datasets for a user with their file counts
  */
 function listDatasets(uid) {
@@ -3041,7 +3076,7 @@ function buildUserFileInventory(user, hydratedJobs = {}) {
                 correctionMeta: null,
                 downloadUrl: `/api/storage/download/datasets/${encodeURIComponent(datasetId)}/${subFolder}/${encodeURIComponent(fileName)}?name=${encodeURIComponent(fileName)}`,
                 previewUrl: subFolder !== "source" ? `/api/storage/preview/datasets/${encodeURIComponent(datasetId)}/${subFolder}/${encodeURIComponent(fileName)}?name=${encodeURIComponent(fileName)}` : null,
-                deleteUrl: null, // Datasets have cascade delete - no individual file deletion
+                deleteUrl: `/api/datasets/${encodeURIComponent(datasetId)}/files/${subFolder}/${encodeURIComponent(fileName)}`,
               });
             }
           } catch { /* skip unreadable subfolder */ }
@@ -5398,6 +5433,24 @@ app.delete("/api/datasets/:datasetId/source", requireAuth, async (req, res) => {
     message: "Source file deleted. All derived files also removed.",
     deletedFiles: result.deletedFiles
   });
+
+// Delete an individual file from a dataset (processed or correction)
+app.delete("/api/datasets/:datasetId/files/:subfolder/:filename", requireAuth, async (req, res) => {
+  const { datasetId, subfolder, filename } = req.params;
+  const safeDatasetId = sanitizeDatasetId(datasetId);
+  if (!safeDatasetId) {
+    res.status(400).json({ error: "Invalid dataset ID format." });
+    return;
+  }
+
+  const result = deleteDatasetFile(req.user.uid, safeDatasetId, subfolder, filename);
+  if (!result.success) {
+    res.status(404).json({ error: result.error });
+    return;
+  }
+
+  res.json({ ok: true, message: `File deleted: ${result.deletedFile}` });
+});
 });
 
 // Add processed file to dataset
