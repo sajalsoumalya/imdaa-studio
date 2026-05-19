@@ -6463,6 +6463,29 @@ app.get("/manifest.json", (req, res) => {
   return res.sendFile(path.join(PWA_DIR, "manifest.json"));
 });
 
+// Serve main PWA assets (css, js) for admin subdomain - these are referenced via ../ in admin HTML
+app.get("/css/:file", (req, res) => {
+  const host = String(req.headers.host || "").split(":")[0].toLowerCase();
+  if (host.startsWith("admin.") && ADMIN_HOSTS.has(host)) {
+    const cssPath = path.join(PWA_DIR, "css", req.params.file);
+    if (fs.existsSync(cssPath) && fs.statSync(cssPath).isFile()) {
+      return res.sendFile(cssPath);
+    }
+  }
+  res.status(404).send("Not found");
+});
+
+app.get("/js/:file", (req, res) => {
+  const host = String(req.headers.host || "").split(":")[0].toLowerCase();
+  if (host.startsWith("admin.") && ADMIN_HOSTS.has(host)) {
+    const jsPath = path.join(PWA_DIR, "js", req.params.file);
+    if (fs.existsSync(jsPath) && fs.statSync(jsPath).isFile()) {
+      return res.sendFile(jsPath);
+    }
+  }
+  res.status(404).send("Not found");
+});
+
 // Serve admin manifest.json explicitly (browser resolves <link rel="manifest" href="manifest.json"> relative to /admin/ path)
 app.get("/admin/manifest.json", (req, res) => {
   return res.sendFile(path.join(PWA_DIR, "admin", "manifest.json"));
