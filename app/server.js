@@ -6423,6 +6423,14 @@ app.use((req, res, next) => {
   const host = String(req.headers.host || "").split(":")[0].toLowerCase();
   // Check if accessing via the admin subdomain
   if (host.startsWith("admin.") && ADMIN_HOSTS.has(host)) {
+    // Handle /css/* and /js/* paths - serve from main pwa directory
+    if (req.path.startsWith("/css/") || req.path.startsWith("/js/")) {
+      const fileName = req.path.replace(/^\/(css|js)\//, "").split("?")[0];
+      const assetPath = path.join(PWA_DIR, req.path.startsWith("/css/") ? "css" : "js", fileName);
+      if (fs.existsSync(assetPath) && fs.statSync(assetPath).isFile()) {
+        return res.sendFile(assetPath);
+      }
+    }
     if (req.path === "/" || req.path === "/index.html") {
       return res.sendFile(path.join(PWA_DIR, "admin", "index.html"));
     }
@@ -6461,33 +6469,6 @@ app.get("/manifest.json", (req, res) => {
     return res.sendFile(path.join(PWA_DIR, "docs", "manifest.json"));
   }
   return res.sendFile(path.join(PWA_DIR, "manifest.json"));
-});
-
-// Serve main PWA assets (css, js) for admin subdomain - these are referenced via ../ in admin HTML
-app.get("/css/*", (req, res) => {
-  const host = String(req.headers.host || "").split(":")[0].toLowerCase();
-  if (host.startsWith("admin.") && ADMIN_HOSTS.has(host)) {
-    // Strip leading slash and query string
-    const fileName = req.params[0].replace(/^\//, "").split("?")[0];
-    const cssPath = path.join(PWA_DIR, "css", fileName);
-    if (fs.existsSync(cssPath) && fs.statSync(cssPath).isFile()) {
-      return res.sendFile(cssPath);
-    }
-  }
-  res.status(404).send("Not found");
-});
-
-app.get("/js/*", (req, res) => {
-  const host = String(req.headers.host || "").split(":")[0].toLowerCase();
-  if (host.startsWith("admin.") && ADMIN_HOSTS.has(host)) {
-    // Strip leading slash and query string
-    const fileName = req.params[0].replace(/^\//, "").split("?")[0];
-    const jsPath = path.join(PWA_DIR, "js", fileName);
-    if (fs.existsSync(jsPath) && fs.statSync(jsPath).isFile()) {
-      return res.sendFile(jsPath);
-    }
-  }
-  res.status(404).send("Not found");
 });
 
 // Serve admin manifest.json explicitly (browser resolves <link rel="manifest" href="manifest.json"> relative to /admin/ path)
