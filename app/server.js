@@ -6464,10 +6464,12 @@ app.get("/manifest.json", (req, res) => {
 });
 
 // Serve main PWA assets (css, js) for admin subdomain - these are referenced via ../ in admin HTML
-app.get("/css/:file", (req, res) => {
+app.get("/css/:file(*)", (req, res) => {
   const host = String(req.headers.host || "").split(":")[0].toLowerCase();
   if (host.startsWith("admin.") && ADMIN_HOSTS.has(host)) {
-    const cssPath = path.join(PWA_DIR, "css", req.params.file);
+    // Strip query string from filename
+    const fileName = req.params.file.split("?")[0];
+    const cssPath = path.join(PWA_DIR, "css", fileName);
     if (fs.existsSync(cssPath) && fs.statSync(cssPath).isFile()) {
       return res.sendFile(cssPath);
     }
@@ -6475,10 +6477,12 @@ app.get("/css/:file", (req, res) => {
   res.status(404).send("Not found");
 });
 
-app.get("/js/:file", (req, res) => {
+app.get("/js/:file(*)", (req, res) => {
   const host = String(req.headers.host || "").split(":")[0].toLowerCase();
   if (host.startsWith("admin.") && ADMIN_HOSTS.has(host)) {
-    const jsPath = path.join(PWA_DIR, "js", req.params.file);
+    // Strip query string from filename
+    const fileName = req.params.file.split("?")[0];
+    const jsPath = path.join(PWA_DIR, "js", fileName);
     if (fs.existsSync(jsPath) && fs.statSync(jsPath).isFile()) {
       return res.sendFile(jsPath);
     }
