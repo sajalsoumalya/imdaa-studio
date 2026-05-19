@@ -2601,14 +2601,6 @@ function switchPage(pageId, title, updateUrl = true) {
     try { renderRequests(); } catch(e) { console.error("renderRequests error:", e); }
   } else if (pageId === "pageMemberships") {
     try { renderMembershipAdmin(); } catch(e) { console.error("renderMembershipAdmin error:", e); }
-    // Debug: check page dimensions
-    setTimeout(() => {
-      const page = document.getElementById("pageMemberships");
-      const wrap = document.querySelector(".admin-content-wrap");
-      console.log("pageMemberships offsetHeight:", page?.offsetHeight);
-      console.log("pageMemberships innerHTML length:", page?.innerHTML.length);
-      console.log("admin-content-wrap innerHTML:", wrap?.innerHTML.substring(0, 300));
-    }, 200);
   } else if (pageId === "pageAnalytics") {
     try { renderAnalytics(); } catch(e) { console.error("renderAnalytics error:", e); }
   } else if (pageId === "pageActivity") {
