@@ -2601,11 +2601,14 @@ function switchPage(pageId, title, updateUrl = true) {
     try { renderRequests(); } catch(e) { console.error("renderRequests error:", e); }
   } else if (pageId === "pageMemberships") {
     try { renderMembershipAdmin(); } catch(e) { console.error("renderMembershipAdmin error:", e); }
-    // Debug: check what content was rendered
+    // Debug: check page dimensions
     setTimeout(() => {
-      console.log("membershipApprovalList innerHTML:", document.getElementById("membershipApprovalList")?.innerHTML.substring(0, 200));
-      console.log("pageMemberships class:", document.getElementById("pageMemberships")?.className);
-    }, 100);
+      const page = document.getElementById("pageMemberships");
+      const wrap = document.querySelector(".admin-content-wrap");
+      console.log("pageMemberships offsetHeight:", page?.offsetHeight);
+      console.log("pageMemberships innerHTML length:", page?.innerHTML.length);
+      console.log("admin-content-wrap innerHTML:", wrap?.innerHTML.substring(0, 300));
+    }, 200);
   } else if (pageId === "pageAnalytics") {
     try { renderAnalytics(); } catch(e) { console.error("renderAnalytics error:", e); }
   } else if (pageId === "pageActivity") {
