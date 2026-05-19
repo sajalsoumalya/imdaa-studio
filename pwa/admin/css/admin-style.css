@@ -422,6 +422,7 @@ body.tui-body::before {
 }
 
 .admin-page {
+    min-height: 500px;
     animation: fadeIn 0.28s ease;
 }
 
