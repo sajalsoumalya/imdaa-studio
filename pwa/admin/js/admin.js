@@ -163,8 +163,8 @@ btnOfflineLogin?.addEventListener("click", async () => {
     offlineAdminUid = uid;
     localStorage.setItem("imdaa_admin_uid", uid);
     currentAdmin = { uid, email: `${uid}@offline`, displayName: "OFFLINE_ADMIN", authType: "offline" };
-    showAdminPanel();
     await Promise.all([loadOverviewData(), ensureUsersLoaded(true)]);
+    showAdminPanel();
     startRefreshLoop();
     window.toast("Offline admin login successful!", "success");
   } catch (err) {
@@ -2820,8 +2820,8 @@ onAuthStateChanged(auth, async user => {
 
   // If offline admin is already logged in, don't interfere
   if (offlineAdminUid && !user) {
-    showAdminPanel();
     await Promise.all([loadOverviewData(), ensureUsersLoaded(true)]);
+    showAdminPanel();
     startRefreshLoop();
     return;
   }
@@ -2848,8 +2848,8 @@ onAuthStateChanged(auth, async user => {
     currentAdmin = user;
     offlineAdminUid = "";
     localStorage.removeItem("imdaa_admin_uid");
-    showAdminPanel();
     await Promise.all([loadOverviewData(), ensureUsersLoaded(true)]);
+    showAdminPanel();
     startRefreshLoop();
   } catch (err) {
     handleAuthError(err.message || "System error: failed to verify admin credentials.");
