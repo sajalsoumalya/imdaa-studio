@@ -221,6 +221,8 @@ function formatBytes(bytes) {
   return `${size.toFixed(digits)}${units[index]}`;
 }
 
+const fmtSize = formatBytes;
+
 function formatStorageLimit(bytes) {
   const value = Number(bytes);
   if (!Number.isFinite(value) || value <= 0) {
