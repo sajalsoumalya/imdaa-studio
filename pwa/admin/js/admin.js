@@ -2566,9 +2566,7 @@ function stopRefreshLoop() {
 }
 
 function switchPage(pageId, title, updateUrl = true) {
-  console.log("switchPage called:", pageId, title);
   const targetPage = document.getElementById(pageId);
-  console.log("targetPage:", targetPage);
   if (!targetPage) {
     window.toast(`View "${title || pageId}" is not available in this build.`, "error");
     return;
@@ -2577,7 +2575,6 @@ function switchPage(pageId, title, updateUrl = true) {
   pages.forEach(page => page.classList.add("hidden"));
   navItems.forEach(item => item.classList.remove("active"));
   targetPage.classList.remove("hidden");
-  console.log("Removed hidden from:", pageId);
 
   const navBtn = document.querySelector(`[data-page="${pageId}"]`);
   if (navBtn) {
@@ -2603,10 +2600,12 @@ function switchPage(pageId, title, updateUrl = true) {
     try { renderRequestSummary(); } catch(e) { console.error("renderRequestSummary error:", e); }
     try { renderRequests(); } catch(e) { console.error("renderRequests error:", e); }
   } else if (pageId === "pageMemberships") {
-    console.log("membershipOverview:", membershipOverview);
-    console.log("membershipApprovalList:", document.getElementById("membershipApprovalList"));
-    console.log("membershipApprovalSection:", document.querySelector(".membership-approval-wizard"));
     try { renderMembershipAdmin(); } catch(e) { console.error("renderMembershipAdmin error:", e); }
+    // Debug: check what content was rendered
+    setTimeout(() => {
+      console.log("membershipApprovalList innerHTML:", document.getElementById("membershipApprovalList")?.innerHTML.substring(0, 200));
+      console.log("pageMemberships class:", document.getElementById("pageMemberships")?.className);
+    }, 100);
   } else if (pageId === "pageAnalytics") {
     try { renderAnalytics(); } catch(e) { console.error("renderAnalytics error:", e); }
   } else if (pageId === "pageActivity") {
