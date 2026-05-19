@@ -6426,22 +6426,27 @@ app.use((req, res, next) => {
     if (req.path === "/" || req.path === "/index.html") {
       return res.sendFile(path.join(PWA_DIR, "admin", "index.html"));
     }
-    const reqPath = req.path.replace(/^\//, ""); // Remove leading slash
+    // Strip leading /admin/ if present (avoids double-admin path when accessed via both subdomain + path prefix)
+    const reqPath = req.path.replace(/^\/admin\/?/, "").replace(/^\//, "") || "index.html";
     const adminAssetPath = path.join(PWA_DIR, "admin", reqPath);
     if (fs.existsSync(adminAssetPath) && fs.statSync(adminAssetPath).isFile()) {
       return res.sendFile(adminAssetPath);
     }
+    // SPA fallback for admin subdomain
+    return res.sendFile(path.join(PWA_DIR, "admin", "index.html"));
   }
   // Check if accessing via the docs subdomain
   if (host.startsWith("doc.") && DOC_HOSTS.has(host)) {
     if (req.path === "/" || req.path === "/index.html") {
       return res.sendFile(path.join(PWA_DIR, "docs", "index.html"));
     }
-    const reqPath = req.path.replace(/^\//, "");
+    const reqPath = req.path.replace(/^\/docs\/?/, "").replace(/^\//, "") || "index.html";
     const docAssetPath = path.join(PWA_DIR, "docs", reqPath);
     if (fs.existsSync(docAssetPath) && fs.statSync(docAssetPath).isFile()) {
       return res.sendFile(docAssetPath);
     }
+    // SPA fallback for docs subdomain
+    return res.sendFile(path.join(PWA_DIR, "docs", "index.html"));
   }
   next();
 });
@@ -6458,7 +6463,12 @@ app.get("/manifest.json", (req, res) => {
   return res.sendFile(path.join(PWA_DIR, "manifest.json"));
 });
 
-// Serve admin icons explicitly
+// Serve admin manifest.json explicitly (browser resolves <link rel="manifest" href="manifest.json"> relative to /admin/ path)
+app.get("/admin/manifest.json", (req, res) => {
+  return res.sendFile(path.join(PWA_DIR, "admin", "manifest.json"));
+});
+
+// Serve admin icons from /admin/icons/ path
 app.get("/admin/icons/:file", (req, res) => {
   const iconPath = path.join(PWA_DIR, "admin", "icons", req.params.file);
   if (fs.existsSync(iconPath)) {
@@ -6478,11 +6488,21 @@ app.get("/admin/:view", (req, res) => {
   if (validViews.includes(view)) {
     return res.sendFile(path.join(PWA_DIR, "admin", "index.html"));
   }
-  const adminAssetPath = path.join(PWA_DIR, "admin", req.path);
+  // Try serving as a static asset under pwa/admin/ (strip /admin/ prefix from path)
+  const adminAssetPath = path.join(PWA_DIR, "admin", req.path.replace(/^\/admin\/?/, ""));
   if (fs.existsSync(adminAssetPath) && fs.statSync(adminAssetPath).isFile()) {
     return res.sendFile(adminAssetPath);
   }
   return res.sendFile(path.join(PWA_DIR, "admin", "index.html"));
+});
+
+// Serve admin subdirectory assets (css, js) — handles /admin/css/* and /admin/js/*
+app.get("/admin/:subdir/:file", (req, res) => {
+  const assetPath = path.join(PWA_DIR, "admin", req.params.subdir, req.params.file);
+  if (fs.existsSync(assetPath) && fs.statSync(assetPath).isFile()) {
+    return res.sendFile(assetPath);
+  }
+  res.status(404).send("Not found");
 });
 
 // Clean docs URLs: /docs, /docs/offline-mode, etc.
