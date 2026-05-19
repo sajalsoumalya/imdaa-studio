@@ -3155,12 +3155,14 @@ window.addEventListener("keydown", event => {
   }
 });
 
-if ("serviceWorker" in navigator) {
-  window.addEventListener("load", () => {
-    navigator.serviceWorker.register("../sw.js").then(reg => {
+if ("serviceWorker" in navigator && window.location.pathname.startsWith("/admin")) {
+  // Skip service worker on admin paths to avoid manifest caching issues
+  console.log("Admin console - service worker disabled");
+} else if ("serviceWorker" in navigator) {
+  // Register the shared PWA service worker for offline support
+  navigator.serviceWorker.register("../sw.js").then(reg => {
       console.log("Admin Service Worker registered", reg);
     }).catch(err => {
       console.error("Admin Service Worker failed", err);
     });
-  });
 }
