@@ -2604,6 +2604,8 @@ function switchPage(pageId, title, updateUrl = true) {
     try { renderRequests(); } catch(e) { console.error("renderRequests error:", e); }
   } else if (pageId === "pageMemberships") {
     console.log("membershipOverview:", membershipOverview);
+    console.log("membershipApprovalList:", document.getElementById("membershipApprovalList"));
+    console.log("membershipApprovalSection:", document.querySelector(".membership-approval-wizard"));
     try { renderMembershipAdmin(); } catch(e) { console.error("renderMembershipAdmin error:", e); }
   } else if (pageId === "pageAnalytics") {
     try { renderAnalytics(); } catch(e) { console.error("renderAnalytics error:", e); }
