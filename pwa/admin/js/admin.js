@@ -2492,8 +2492,11 @@ function showAdminPanel() {
     currentAdmin?.photoURL ||
     ADMIN_BRAND_MARK;
 
+  const isSubdomain = window.location.hostname.startsWith("admin.");
   const pathParts = window.location.pathname.split("/").filter(Boolean);
-  const view = pathParts[1] || "dashboard";
+  // If subdomain: first part is the view (e.g., /requests -> "requests")
+  // If path-based: first part is "admin", second is the view (e.g., /admin/requests -> "requests")
+  const view = isSubdomain ? (pathParts[0] || "dashboard") : (pathParts[1] || "dashboard");
   const pageId = `page${view.charAt(0).toUpperCase() + view.slice(1)}`;
   const targetPage = document.getElementById(pageId);
   
@@ -2515,8 +2518,9 @@ function showAdminPanel() {
 window.addEventListener("popstate", () => {
   if (!adminApp || adminApp.classList.contains("hidden")) return;
   
+  const isSubdomain = window.location.hostname.startsWith("admin.");
   const pathParts = window.location.pathname.split("/").filter(Boolean);
-  const view = pathParts[1] || "dashboard";
+  const view = isSubdomain ? (pathParts[0] || "dashboard") : (pathParts[1] || "dashboard");
   const pageId = `page${view.charAt(0).toUpperCase() + view.slice(1)}`;
   const targetPage = document.getElementById(pageId);
   
@@ -2583,7 +2587,9 @@ function switchPage(pageId, title, updateUrl = true) {
 
   if (updateUrl) {
     const pageName = pageId.replace("page", "").toLowerCase();
-    window.history.replaceState({}, "", `/admin/${pageName}`);
+    const isSubdomain = window.location.hostname.startsWith("admin.");
+    const newPath = isSubdomain ? `/${pageName}` : `/admin/${pageName}`;
+    window.history.replaceState({}, "", newPath);
   }
 
   if (pageId === "pageDashboard") {
