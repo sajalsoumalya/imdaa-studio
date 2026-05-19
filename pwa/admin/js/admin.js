@@ -2593,24 +2593,24 @@ function switchPage(pageId, title, updateUrl = true) {
   }
 
   if (pageId === "pageDashboard") {
-    renderDashboard();
+    try { renderDashboard(); } catch(e) { console.error("renderDashboard error:", e); }
   } else if (pageId === "pageUsers") {
     void ensureUsersLoaded();
   } else if (pageId === "pageRequests") {
-    renderRequestSummary();
-    renderRequests();
+    try { renderRequestSummary(); } catch(e) { console.error("renderRequestSummary error:", e); }
+    try { renderRequests(); } catch(e) { console.error("renderRequests error:", e); }
   } else if (pageId === "pageMemberships") {
-    renderMembershipAdmin();
+    try { renderMembershipAdmin(); } catch(e) { console.error("renderMembershipAdmin error:", e); }
   } else if (pageId === "pageAnalytics") {
-    renderAnalytics();
+    try { renderAnalytics(); } catch(e) { console.error("renderAnalytics error:", e); }
   } else if (pageId === "pageActivity") {
-    renderActivityLog();
+    try { renderActivityLog(); } catch(e) { console.error("renderActivityLog error:", e); }
   } else if (pageId === "pageSystem") {
-    renderSystemHealth();
+    try { renderSystemHealth(); } catch(e) { console.error("renderSystemHealth error:", e); }
   } else if (pageId === "pageConfigs") {
-    renderMembershipConfigurations();
+    try { renderMembershipConfigurations(); } catch(e) { console.error("renderMembershipConfigurations error:", e); }
   } else if (pageId === "pagePolicies") {
-    void ensureUsersLoaded().then(() => renderSettingsOverview()).catch(() => undefined);
+    void ensureUsersLoaded().then(() => { try { renderSettingsOverview(); } catch(e) { console.error("renderSettingsOverview error:", e); } }).catch(() => undefined);
   }
 }
 
