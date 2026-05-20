@@ -710,28 +710,31 @@ function renderHomeArchiveList() {
   }
 
   homeArchiveList.innerHTML = `
-    <div style="padding: 10px 16px 6px; font-size: 0.7rem; font-weight: 800; color: var(--fg-dark); letter-spacing: 1px; border-bottom: 1px solid var(--glass-border);">
+    <div style="font-size: 0.7rem; font-weight: 800; color: var(--fg-dark); letter-spacing: 1px; padding: 10px 16px 6px; border-bottom: 1px solid var(--glass-border);">
       SELECT ARCHIVES (multiple allowed)
     </div>
-    ${archives.map(archive => `
-    <label class="my-file-item" data-id="${archive.id}" style="padding: 12px 16px; border-bottom: 1px solid var(--glass-border); display: flex; align-items: center; gap: 12px; cursor: pointer; transition: background 0.2s ease;">
-      <input type="checkbox" class="archive-checkbox" data-id="${archive.id}"
-        style="width:18px; height:18px; accent-color:var(--accent); cursor:pointer; flex-shrink:0;">
-      <div style="width: 36px; height: 36px; background: hsla(32, 100%, 60%, 0.1); border-radius: 10px; display: flex; align-items: center; justify-content: center; font-size: 1.1rem; flex-shrink:0;">📦</div>
-      <div style="flex: 1; min-width:0;">
-        <div style="font-size: 0.85rem; font-weight: 700; color: var(--fg); white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">${archive.filename || "Uploaded Archive.zip"}</div>
-        <div style="font-size: 0.7rem; color: var(--text-3); font-weight: 500;">
-          ${fmtSize(archive.zipSize || archive.uploadSize || 0)} · ${new Date(archive.updatedAt || archive.timestamp).toLocaleDateString()} · ${(archive.status || "unknown").toUpperCase()}
+    <div style="overflow-y: auto; max-height: 220px;">
+      ${archives.map(archive => `
+      <label class="my-file-item" data-id="${archive.id}" style="padding: 10px 16px; border-bottom: 1px solid var(--glass-border); display: flex; align-items: center; gap: 12px; cursor: pointer; transition: background 0.2s ease;">
+        <input type="checkbox" class="archive-checkbox" data-id="${archive.id}"
+          style="width:18px; height:18px; accent-color:var(--accent); cursor:pointer; flex-shrink:0;">
+        <div style="width: 32px; height: 32px; background: hsla(32, 100%, 60%, 0.1); border-radius: 8px; display: flex; align-items: center; justify-content: center; font-size: 1rem; flex-shrink:0;">📦</div>
+        <div style="flex: 1; min-width:0;">
+          <div style="font-size: 0.82rem; font-weight: 700; color: var(--fg); white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">${archive.filename || "Uploaded Archive.zip"}</div>
+          <div style="font-size: 0.68rem; color: var(--text-3); font-weight: 500;">
+            ${fmtSize(archive.zipSize || archive.uploadSize || 0)} · ${new Date(archive.updatedAt || archive.timestamp).toLocaleDateString()} · ${(archive.status || "unknown").toUpperCase()}
+          </div>
         </div>
-      </div>
-    </label>
-    `).join("")}
-    <div style="padding: 10px 16px;">
+      </label>
+      `).join("")}
+    </div>
+    <div style="padding: 10px 16px; border-top: 1px solid var(--glass-border); background: var(--glass-bg, var(--surface));">
       <button id="btnUseSelectedArchives" class="btn btn-primary" style="width:100%; justify-content:center; font-size:0.8rem; padding:10px 16px;" disabled>
         ✅ USE SELECTED (0)
       </button>
     </div>
   `;
+
 
   homeArchiveList.classList.remove("hidden");
 
