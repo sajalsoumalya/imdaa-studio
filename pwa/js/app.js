@@ -1539,17 +1539,22 @@ function openCsvPreviewModal(payload, sourceLabel = "CSV_PREVIEW") {
   const fileSize = Number.isFinite(payload?.size) ? fmtSize(payload.size) : null;
   const filename = payload?.filename || "Preview.csv";
 
+  const totalRows = Number.isFinite(payload?.totalRows) ? payload.totalRows : null;
+  const rowLabel = totalRows !== null
+    ? `${totalRows.toLocaleString()} rows`
+    : `${displayedRows} rows (preview)`;
+
   csvPreviewFile.textContent = filename;
   csvPreviewMeta.innerHTML = [
     sourceLabel,
-    `${displayedRows} row(s)`,
-    `${displayedColumns} column(s)`,
+    rowLabel,
+    `${displayedColumns} columns`,
     fileSize,
   ].filter(Boolean).map(item => `<span class="csv-preview-chip">${escapeHtml(item)}</span>`).join("");
 
   csvPreviewNote.textContent = payload?.truncated
-    ? `Showing the first ${displayedRows} data rows from ${filename}.`
-    : `Showing the available preview rows for ${filename}.`;
+    ? `Showing first ${displayedRows} of ${totalRows !== null ? totalRows.toLocaleString() : "many"} data rows from ${filename}.`
+    : `Showing all ${displayedRows} data rows from ${filename}.`;
 
   renderCsvPreviewTable(previewText);
   csvPreviewOverlay.classList.remove("hidden");

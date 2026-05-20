@@ -2076,12 +2076,38 @@ async function readCsvPreview(filePath, maxRows = 12) {
   };
 }
 
+async function countCsvRows(filePath) {
+  return new Promise((resolve) => {
+    let count = 0;
+    let hasData = false;
+    const stream = fs.createReadStream(filePath);
+    stream.on("data", chunk => {
+      hasData = true;
+      for (let i = 0; i < chunk.length; i++) {
+        if (chunk[i] === 0x0a) count++; // count newlines
+      }
+    });
+    stream.on("end", () => {
+      // If file doesn't end with newline the last row isn't counted
+      resolve(hasData ? count : 0);
+    });
+    stream.on("error", () => resolve(0));
+  });
+}
+
 async function sendCsvPreview(res, filePath, filename, maxRows = 12) {
   const stat = statIfExists(filePath);
   if (!stat) return false;
 
   const { safeName } = buildDownloadDisposition(filename);
-  const preview = await readCsvPreview(filePath, maxRows);
+  // Run preview read and total row count in parallel
+  const [preview, rawLineCount] = await Promise.all([
+    readCsvPreview(filePath, maxRows),
+    countCsvRows(filePath),
+  ]);
+  // rawLineCount = newlines. Header line + data rows. Subtract 1 for header.
+  const totalRows = Math.max(preview.displayedRows, rawLineCount > 0 ? rawLineCount - 1 : 0);
+
   res.setHeader("Cache-Control", "no-store, no-cache, must-revalidate, max-age=0");
   res.setHeader("Pragma", "no-cache");
   res.setHeader("Expires", "0");
@@ -2089,6 +2115,7 @@ async function sendCsvPreview(res, filePath, filename, maxRows = 12) {
     filename: safeName,
     size: stat.size,
     maxRows,
+    totalRows,
     ...preview,
   });
   return true;
