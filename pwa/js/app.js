@@ -634,41 +634,36 @@ function refreshJobViews() {
 }
 
 function getReusableArchives() {
-  const knownJobIds = new Set();
-
-  // Primary: jobs from dashboardJobs that have a ZIP
-  const fromJobs = getJobList().filter(job => {
-    if (job.sourceJobId) return false;
-    if (["peeking", "converting"].includes(job.status)) return false;
+  const result = [];
+  for (const job of getJobList()) {
+    if (job.sourceJobId) continue;
+    if (["peeking", "converting"].includes(job.status)) continue;
     const hasUpload = job.hasZip || (job.uploadSize > 0) || (Array.isArray(job.allZips) && job.allZips.length > 0);
-    if (hasUpload) knownJobIds.add(job.id);
-    return hasUpload;
-  });
+    if (!hasUpload) continue;
 
-  // Secondary: uploads from fileInventory with no matching job record
-  // (file visible in Files section but job record missing)
-  const fromInventory = getFileInventoryList()
-    .filter(f =>
-      f.bucket === "uploads" &&
-      f.id && !knownJobIds.has(f.id) &&
-      !knownJobIds.has(f.jobId)
-    )
-    .map(f => ({
-      id: f.jobId || f.id,
-      filename: f.originalName || f.name || f.storageName || "Uploaded Archive",
-      uploadSize: f.size || 0,
-      zipSize: f.size || 0,
-      uploadName: f.storageName || f.name,
-      allZips: [{ name: f.originalName || f.name, storage: f.storageName }],
-      status: f.status || "uploaded",
-      timestamp: f.timestamp || 0,
-      updatedAt: f.updatedAt || f.timestamp || 0,
-      hasZip: true,
-      sourceJobId: null,
-    }));
-
-  return [...fromJobs, ...fromInventory];
+    // Multi-file uploads: show each individual ZIP as its own selectable entry
+    const zips = Array.isArray(job.allZips) && job.allZips.length > 1 ? job.allZips : null;
+    if (zips) {
+      zips.forEach((z, i) => {
+        // Try to get individual file size from zipFiles[] stored sizes
+        const fileSize = (Array.isArray(job.zipFiles) && job.zipFiles[i]?.size)
+          ? job.zipFiles[i].size
+          : Math.round((job.uploadSize || job.zipSize || 0) / zips.length);
+        result.push({
+          ...job,
+          id: `${job.id}:${i}`,        // synthetic id — parsed by /api/reuse-batch
+          filename: z.name || `Archive ${i + 1}`,
+          uploadSize: fileSize,
+          zipSize: fileSize,
+        });
+      });
+    } else {
+      result.push(job);
+    }
+  }
+  return result;
 }
+
 
 function applySelectedRemoteArchives(archives) {
   if (!archives || !archives.length) return;
@@ -2844,9 +2839,9 @@ function renderDashboard(jobsData) {
         <div class="job-controls" style="margin-top: 14px; border-top: 1px solid rgba(255,255,255,0.03); padding-top: 12px;">
           <button class="btn-detail-toggle" onclick="toggleJobDetails('${id}')" style="font-size: 0.6rem; letter-spacing: 1px;">📋 SHOW REQUEST DETAILS</button>
           <div style="margin-left: auto; display: flex; gap: 8px;">
-            ${isActive ? `<button class="btn-icon cancel" title="Cancel Job" onclick="controlJob('${id}', 'cancel')">✕ CANCEL</button>` : ""}
-            ${canRestart ? `<button class="btn-icon" title="Restart Job" onclick="restartJob('${id}')" style="color:var(--cyan); border-color:var(--cyan); font-size: 0.6rem;"><i class="fa-solid fa-rotate-right"></i> RESTART</button>` : ""}
-            ${(isComplete || isCancelled || isError || isUploaded || isInterrupted) ? `<button class="btn-icon cancel" title="Delete" onclick="deleteJob('${id}')">🗑️</button>` : ""}
+            ${isActive ? `<button class="btn-icon cancel" title="Cancel Job" onclick="controlJob('${id}', 'cancel')" style="padding:5px 9px;font-size:0.9rem;line-height:1;"><i class="fa-solid fa-xmark"></i></button>` : ""}
+            ${canRestart ? `<button class="btn-icon" title="Restart Job" onclick="restartJob('${id}')" style="padding:5px 9px;font-size:0.9rem;line-height:1;color:var(--cyan);border-color:var(--cyan);"><i class="fa-solid fa-rotate-right"></i></button>` : ""}
+            ${(isComplete || isCancelled || isError || isUploaded || isInterrupted) ? `<button class="btn-icon cancel" title="Delete Job" onclick="deleteJob('${id}')" style="padding:5px 9px;font-size:0.9rem;line-height:1;"><i class="fa-solid fa-trash-can"></i></button>` : ""}
           </div>
         </div>
 

@@ -3771,13 +3771,21 @@ app.post("/api/reuse/:jobId", requireAuth, async (req, res) => {
     return;
   }
 
-  if (!statIfExists(getZipPath(sourceJob.id, sourceJob))) {
+  const existingZipPaths = getZipPaths(sourceJob.id, sourceJob).filter(p => statIfExists(p));
+  if (!existingZipPaths.length) {
     res.status(400).json({ error: "The selected source ZIP is no longer available on the server." });
     return;
   }
 
   const newJobId = uuidv4();
   const createdAt = now();
+
+  // Rebuild zipFiles[] using only the paths we confirmed exist on disk
+  const resolvedZipFiles = existingZipPaths.map((p, i) => {
+    const original = Array.isArray(sourceJob.zipFiles) && sourceJob.zipFiles[i];
+    return { path: p, name: original?.name || path.basename(p), size: statIfExists(p)?.size || original?.size || 0 };
+  });
+
   jobs[newJobId] = {
     id: newJobId,
     uid: req.user.uid,
@@ -3789,10 +3797,11 @@ app.post("/api/reuse/:jobId", requireAuth, async (req, res) => {
     mode: MODE,
     timestamp: createdAt,
     updatedAt: createdAt,
-    zipPath: getZipPath(sourceJob.id, sourceJob),
+    zipFiles: resolvedZipFiles,
+    allZips: Array.isArray(sourceJob.allZips) ? sourceJob.allZips : [],
     uploadName: sourceJob.uploadName,
     uploadExt: sourceJob.uploadExt || path.extname(sourceJob.filename || "") || ".zip",
-    uploadSize: sourceJob.uploadSize || statIfExists(getZipPath(sourceJob.id, sourceJob))?.size || 0,
+    uploadSize: sourceJob.uploadSize || resolvedZipFiles.reduce((s, f) => s + f.size, 0),
     outputPath: getOutputPath(newJobId),
     percent: 0,
     done: 0,
@@ -3813,6 +3822,7 @@ app.post("/api/reuse/:jobId", requireAuth, async (req, res) => {
     jobId: newJobId,
     job: serializeJob(newJobId, jobs[newJobId]),
   });
+
 });
 
 // ── Reuse multiple existing uploaded ZIPs as a single batch job ──────────
@@ -3831,16 +3841,45 @@ app.post("/api/reuse-batch", requireAuth, async (req, res) => {
   }
 
   const sourceJobs = [];
-  for (const id of rawIds) {
-    const job = await loadOwnedJob(req.user, String(id || "").trim());
-    if (!job) return res.status(404).json({ error: `Archive not found: ${id}` });
+  for (const rawId of rawIds) {
+    // Parse "jobId:fileIndex" synthetic IDs from individually-expanded archive entries
+    const rawIdStr = String(rawId || "").trim();
+    const colonIdx = rawIdStr.lastIndexOf(":");
+    const hasIndex = colonIdx > 0 && !isNaN(parseInt(rawIdStr.slice(colonIdx + 1)));
+    const jobId = hasIndex ? rawIdStr.slice(0, colonIdx) : rawIdStr;
+    const fileIndex = hasIndex ? parseInt(rawIdStr.slice(colonIdx + 1)) : null;
 
-    // Get ALL zip paths for this job (could be multiple for multi-file uploads)
-    const allZipPaths = getZipPaths(job.id, job).filter(p => p && statIfExists(p));
-    if (!allZipPaths.length) {
-      return res.status(400).json({ error: `ZIP no longer available: ${job.filename || id}` });
+    const job = await loadOwnedJob(req.user, jobId);
+    if (!job) return res.status(404).json({ error: `Archive not found: ${rawIdStr}` });
+
+    let zipPaths;
+    if (fileIndex !== null && Array.isArray(job.zipFiles) && job.zipFiles[fileIndex]) {
+      // Specific file from a multi-file upload
+      const specificPath = job.zipFiles[fileIndex].path;
+      zipPaths = specificPath && statIfExists(specificPath) ? [specificPath] : [];
+      // Path stale — scan filesystem for the stored filename
+      if (!zipPaths.length) {
+        const storedName = job.allZips?.[fileIndex]?.storage || path.basename(specificPath || "");
+        if (storedName) {
+          const userPaths = getStoragePaths(job.uid);
+          if (userPaths?.datasets && fs.existsSync(userPaths.datasets)) {
+            for (const dsId of fs.readdirSync(userPaths.datasets)) {
+              const candidate = path.join(userPaths.datasets, dsId, "source", storedName);
+              if (statIfExists(candidate)) { zipPaths = [candidate]; break; }
+            }
+          }
+        }
+      }
+    } else {
+      // Single-file job or no index — use all zip paths
+      zipPaths = getZipPaths(job.id, job).filter(p => p && statIfExists(p));
     }
-    sourceJobs.push({ job, zipPaths: allZipPaths });
+
+    if (!zipPaths.length) {
+      return res.status(400).json({ error: `ZIP no longer available: ${job.allZips?.[fileIndex]?.name || job.filename || rawIdStr}` });
+    }
+    sourceJobs.push({ job, zipPaths, fileIndex });
+
   }
 
   const newJobId = uuidv4();
@@ -3848,20 +3887,25 @@ app.post("/api/reuse-batch", requireAuth, async (req, res) => {
   const firstJob = sourceJobs[0].job;
 
   // Flatten all zip paths from all selected source jobs
-  const allNewZipFiles = sourceJobs.flatMap(({ job: sj, zipPaths: zps }) =>
+  const allNewZipFiles = sourceJobs.flatMap(({ job: sj, zipPaths: zps, fileIndex: fi }) =>
     zps.map(zp => ({
       path: zp,
-      name: path.basename(zp),
+      name: (fi !== null && sj.allZips?.[fi]?.name) ? sj.allZips[fi].name : path.basename(zp),
       size: statIfExists(zp)?.size || 0,
     }))
   );
 
-  const totalUploadSize = sourceJobs.reduce((sum, { job: sj }) => sum + (sj.uploadSize || 0), 0)
-    || allNewZipFiles.reduce((sum, f) => sum + (f.size || 0), 0);
+  const totalUploadSize = allNewZipFiles.reduce((sum, f) => sum + (f.size || 0), 0)
+    || sourceJobs.reduce((sum, { job: sj }) => sum + (sj.uploadSize || 0), 0);
 
+  // Use individual file names in label when files were individually selected
+  const firstFileName = sourceJobs[0].fileIndex !== null
+    ? (sourceJobs[0].job.allZips?.[sourceJobs[0].fileIndex]?.name || firstJob.filename)
+    : firstJob.filename;
   const batchLabel = allNewZipFiles.length === 1
-    ? firstJob.filename
-    : `Batch: ${firstJob.filename} (+${allNewZipFiles.length - 1} more)`;
+    ? firstFileName
+    : `Batch: ${firstFileName} (+${allNewZipFiles.length - 1} more)`;
+
 
   jobs[newJobId] = {
     id: newJobId,
