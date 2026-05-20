@@ -635,7 +635,7 @@ function refreshJobViews() {
 
 function getReusableArchives() {
   return getJobList().filter(job =>
-    job.hasZip &&
+    (job.hasZip || job.uploadSize > 0 || (Array.isArray(job.allZips) && job.allZips.length > 0)) &&
     !job.sourceJobId &&
     !["peeking", "converting"].includes(job.status)
   );
@@ -655,7 +655,7 @@ function applySelectedRemoteArchives(archives) {
   const label = archives.length === 1
     ? archives[0].filename || "Server Archive.zip"
     : `Batch: ${archives[0].filename} (+${archives.length - 1} more)`;
-  const totalSize = archives.reduce((s, a) => s + (a.zipSize || 0), 0);
+  const totalSize = archives.reduce((s, a) => s + (a.zipSize || a.uploadSize || 0), 0);
 
   fcName.textContent = label;
   fcSize.textContent = `${fmtSize(totalSize)} · server archive${archives.length > 1 ? ` · ${archives.length} files` : ""}`;
@@ -697,7 +697,7 @@ function renderHomeArchiveList() {
       <div style="flex: 1; min-width:0;">
         <div style="font-size: 0.85rem; font-weight: 700; color: var(--fg); white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">${archive.filename || "Uploaded Archive.zip"}</div>
         <div style="font-size: 0.7rem; color: var(--text-3); font-weight: 500;">
-          ${fmtSize(archive.zipSize || 0)} · ${new Date(archive.updatedAt || archive.timestamp).toLocaleDateString()} · ${(archive.status || "unknown").toUpperCase()}
+          ${fmtSize(archive.zipSize || archive.uploadSize || 0)} · ${new Date(archive.updatedAt || archive.timestamp).toLocaleDateString()} · ${(archive.status || "unknown").toUpperCase()}
         </div>
       </div>
     </label>
