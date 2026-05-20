@@ -634,11 +634,40 @@ function refreshJobViews() {
 }
 
 function getReusableArchives() {
-  return getJobList().filter(job =>
-    (job.hasZip || job.uploadSize > 0 || (Array.isArray(job.allZips) && job.allZips.length > 0)) &&
-    !job.sourceJobId &&
-    !["peeking", "converting"].includes(job.status)
-  );
+  const knownJobIds = new Set();
+
+  // Primary: jobs from dashboardJobs that have a ZIP
+  const fromJobs = getJobList().filter(job => {
+    if (job.sourceJobId) return false;
+    if (["peeking", "converting"].includes(job.status)) return false;
+    const hasUpload = job.hasZip || (job.uploadSize > 0) || (Array.isArray(job.allZips) && job.allZips.length > 0);
+    if (hasUpload) knownJobIds.add(job.id);
+    return hasUpload;
+  });
+
+  // Secondary: uploads from fileInventory with no matching job record
+  // (file visible in Files section but job record missing)
+  const fromInventory = getFileInventoryList()
+    .filter(f =>
+      f.bucket === "uploads" &&
+      f.id && !knownJobIds.has(f.id) &&
+      !knownJobIds.has(f.jobId)
+    )
+    .map(f => ({
+      id: f.jobId || f.id,
+      filename: f.originalName || f.name || f.storageName || "Uploaded Archive",
+      uploadSize: f.size || 0,
+      zipSize: f.size || 0,
+      uploadName: f.storageName || f.name,
+      allZips: [{ name: f.originalName || f.name, storage: f.storageName }],
+      status: f.status || "uploaded",
+      timestamp: f.timestamp || 0,
+      updatedAt: f.updatedAt || f.timestamp || 0,
+      hasZip: true,
+      sourceJobId: null,
+    }));
+
+  return [...fromJobs, ...fromInventory];
 }
 
 function applySelectedRemoteArchives(archives) {

@@ -2590,10 +2590,24 @@ async function loadOwnedJob(user, jobId, { hydrate = true } = {}) {
 }
 
 function serializeJob(jobId, jobLike) {
-  const zipStat = statIfExists(getZipPath(jobId, jobLike));
+  // For multi-file uploads, sum sizes of ALL zip files (not just the first)
+  let zipSize = 0;
+  if (Array.isArray(jobLike.zipFiles) && jobLike.zipFiles.length > 0) {
+    zipSize = jobLike.zipFiles.reduce((sum, f) => {
+      const s = statIfExists(f.path);
+      return sum + (s?.size || f.size || 0);
+    }, 0);
+  }
+  if (!zipSize) {
+    const zipStat = statIfExists(getZipPath(jobId, jobLike));
+    zipSize = zipStat?.size || 0;
+  }
+  // Use uploadSize as a floor so the total is never understated
+  zipSize = Math.max(zipSize, jobLike.uploadSize || 0);
+
   const csvStat = statIfExists(getOutputPath(jobId, jobLike));
   const csvSize = csvStat?.size || jobLike.size || 0;
-  const zipSize = zipStat?.size || 0;
+
   const done = Number.isFinite(jobLike.done)
     ? jobLike.done
     : Number.isFinite(jobLike.progress)
@@ -3820,20 +3834,34 @@ app.post("/api/reuse-batch", requireAuth, async (req, res) => {
   for (const id of rawIds) {
     const job = await loadOwnedJob(req.user, String(id || "").trim());
     if (!job) return res.status(404).json({ error: `Archive not found: ${id}` });
-    const zipPath = getZipPath(job.id, job);
-    if (!zipPath || !statIfExists(zipPath)) {
+
+    // Get ALL zip paths for this job (could be multiple for multi-file uploads)
+    const allZipPaths = getZipPaths(job.id, job).filter(p => p && statIfExists(p));
+    if (!allZipPaths.length) {
       return res.status(400).json({ error: `ZIP no longer available: ${job.filename || id}` });
     }
-    sourceJobs.push({ job, zipPath });
+    sourceJobs.push({ job, zipPaths: allZipPaths });
   }
 
   const newJobId = uuidv4();
   const createdAt = now();
   const firstJob = sourceJobs[0].job;
 
-  const batchLabel = sourceJobs.length === 1
+  // Flatten all zip paths from all selected source jobs
+  const allNewZipFiles = sourceJobs.flatMap(({ job: sj, zipPaths: zps }) =>
+    zps.map(zp => ({
+      path: zp,
+      name: path.basename(zp),
+      size: statIfExists(zp)?.size || 0,
+    }))
+  );
+
+  const totalUploadSize = sourceJobs.reduce((sum, { job: sj }) => sum + (sj.uploadSize || 0), 0)
+    || allNewZipFiles.reduce((sum, f) => sum + (f.size || 0), 0);
+
+  const batchLabel = allNewZipFiles.length === 1
     ? firstJob.filename
-    : `Batch: ${firstJob.filename} (+${sourceJobs.length - 1} more)`;
+    : `Batch: ${firstJob.filename} (+${allNewZipFiles.length - 1} more)`;
 
   jobs[newJobId] = {
     id: newJobId,
@@ -3846,16 +3874,12 @@ app.post("/api/reuse-batch", requireAuth, async (req, res) => {
     mode: MODE,
     timestamp: createdAt,
     updatedAt: createdAt,
-    zipFiles: sourceJobs.map(({ job: sj, zipPath: zp }) => ({
-      path: zp,
-      name: sj.filename,
-      size: sj.uploadSize || statIfExists(zp)?.size || 0,
-    })),
+    zipFiles: allNewZipFiles,
     uploadName: firstJob.uploadName,
     uploadExt: firstJob.uploadExt || path.extname(firstJob.filename || "") || ".zip",
-    uploadSize: sourceJobs.reduce((sum, { job: sj }) => sum + (sj.uploadSize || 0), 0),
+    uploadSize: totalUploadSize,
     outputPath: getOutputPath(newJobId),
-    allZips: sourceJobs.map(({ job: sj }) => ({ name: sj.filename, storage: sj.uploadName })),
+    allZips: allNewZipFiles.map(f => ({ name: f.name, storage: f.name })),
     percent: 0,
     done: 0,
     total: 0,
