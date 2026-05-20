@@ -16,7 +16,7 @@ function escHtml(str) {
 
 const CLOUD_API = "";           // empty = same origin
 const LOCAL_API = "http://localhost:3000";
-const APP_VERSION = "20260504-03";
+const APP_VERSION = "20260521-01";
 const APP_PROFILE_STORAGE_KEY = "atmonexus_pending_profile";
 const THEME_STORAGE_KEY = "atmonexus_theme";
 

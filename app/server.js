@@ -2339,23 +2339,55 @@ function verifyDownloadToken(runId, filename, token) {
 }
 
 function getZipPaths(jobId, jobLike = {}) {
-  if (Array.isArray(jobLike.zipFiles) && jobLike.zipFiles.length > 0) {
-    return jobLike.zipFiles.map(f => f.path);
-  }
-  if (jobLike.zipPath) return [jobLike.zipPath];
-  
   const paths = getStoragePaths(jobLike.uid);
+
+  // 1. Try zipFiles[] — verify each path actually exists on disk
+  if (Array.isArray(jobLike.zipFiles) && jobLike.zipFiles.length > 0) {
+    const validPaths = jobLike.zipFiles.map(f => f.path).filter(p => p && statIfExists(p));
+    if (validPaths.length > 0) return validPaths;
+    // zipFiles exist but paths are stale — fall through to reconstruct
+  }
+
+  // 2. Try explicit zipPath
+  if (jobLike.zipPath && statIfExists(jobLike.zipPath)) return [jobLike.zipPath];
+
   if (!paths) return [];
 
+  // 3. Try dataset source folder first (new upload flow stores ZIPs here)
+  if (jobLike.datasetId && jobLike.uploadName) {
+    const datasetPaths = getDatasetPaths(jobLike.uid, jobLike.datasetId);
+    if (datasetPaths) {
+      const datasetSourcePath = path.join(datasetPaths.source, jobLike.uploadName);
+      if (statIfExists(datasetSourcePath)) return [datasetSourcePath];
+    }
+  }
+
+  // 4. Try scanning ALL dataset source folders for this uploadName (stale datasetId)
+  if (jobLike.uploadName) {
+    const datasetsDir = paths.datasets;
+    if (datasetsDir && fs.existsSync(datasetsDir)) {
+      try {
+        for (const dsId of fs.readdirSync(datasetsDir)) {
+          const candidate = path.join(datasetsDir, dsId, "source", jobLike.uploadName);
+          if (statIfExists(candidate)) return [candidate];
+        }
+      } catch (_) {}
+    }
+  }
+
+  // 5. Fall back to uploads/ folder (old upload flow)
   if (jobLike.uploadName) return [path.join(paths.uploads, jobLike.uploadName)];
   const fallbackExt = jobLike.uploadExt || path.extname(jobLike.filename || "") || ".zip";
   return [path.join(paths.uploads, `${jobId}${fallbackExt}`)];
 }
 
 function getZipPath(jobId, jobLike = {}) {
-  const paths = getZipPaths(jobId, jobLike);
-  return paths.length > 0 ? paths[0] : null;
+  const allPaths = getZipPaths(jobId, jobLike);
+  // Prefer the first path that actually exists
+  const existing = allPaths.find(p => statIfExists(p));
+  return existing || (allPaths.length > 0 ? allPaths[0] : null);
 }
+
 
 function getOutputPath(jobId, jobLike = {}) {
   if (jobLike.outputPath && fs.existsSync(jobLike.outputPath)) return jobLike.outputPath;
@@ -3771,9 +3803,14 @@ app.post("/api/reuse/:jobId", requireAuth, async (req, res) => {
 
 // ── Reuse multiple existing uploaded ZIPs as a single batch job ──────────
 app.post("/api/reuse-batch", requireAuth, async (req, res) => {
-  const rawIds = req.body?.jobIds;
+  // Support both { jobIds: [...] } and a single { jobId: "..." } for compat
+  let rawIds = req.body?.jobIds;
+  if (!rawIds && req.body?.jobId) rawIds = [req.body.jobId];
+  if (typeof rawIds === "string") rawIds = [rawIds];
+
   if (!Array.isArray(rawIds) || rawIds.length === 0) {
-    return res.status(400).json({ error: "jobIds array is required." });
+    console.warn("[reuse-batch] Bad request body:", JSON.stringify(req.body));
+    return res.status(400).json({ error: "jobIds array is required. Send { jobIds: [id1, id2, ...] }" });
   }
   if (rawIds.length > 20) {
     return res.status(400).json({ error: "Too many archives selected (max 20)." });
