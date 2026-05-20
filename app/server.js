@@ -4281,6 +4281,12 @@ function buildAdminStatsSnapshot() {
 
   const storageUsedGb = (totalStorageUsed / (1024 ** 3)).toFixed(2);
 
+  const cpuLoadPct = parseFloat((os.loadavg()[0] * 100 / os.cpus().length).toFixed(1));
+  const ramUsedBytes = os.totalmem() - os.freemem();
+  const ramTotalBytes = os.totalmem();
+  const activeWorkerCount = liveJobs.filter(j => ["converting", "peeking"].includes(j.status)).length;
+  const pendingApprovals = Object.values(membershipRequestStore || {}).filter(r => r?.status === "PENDING").length;
+
   return {
     activeUsers: new Set(liveJobs.map(j => j.uid)).size,
     totalUsers: userCount,
@@ -4298,13 +4304,21 @@ function buildAdminStatsSnapshot() {
     enterpriseUsers: users.filter(user => user.subscription === "ENTERPRISE").length,
     pendingMembershipUsers: users.filter(user => user.membershipStatus === "PENDING").length,
     expiredMembershipUsers: users.filter(user => user.membershipStatus === "EXPIRED").length,
+    pendingApprovals,
     quotaDefault: USER_STORAGE_LIMIT,
-    serverLoad: `${(os.loadavg()[0] * 100 / os.cpus().length).toFixed(1)}%`,
-    ramUsage: `${((os.totalmem() - os.freemem()) / (1024 ** 3)).toFixed(1)}GB`,
-    ramTotal: `${(os.totalmem() / (1024 ** 3)).toFixed(1)}GB`,
+    // System metrics — exact field names the client reads
+    cpuUsage: cpuLoadPct,
+    ramUsedBytes,
+    ramTotalBytes,
+    activeWorkers: activeWorkerCount,
+    storageUsedBytes: totalStorageUsed,
+    storageUsedGb: parseFloat(storageUsedGb),
+    // Legacy string fields kept for backward compat
+    serverLoad: `${cpuLoadPct}%`,
+    ramUsage: `${(ramUsedBytes / (1024 ** 3)).toFixed(1)}GB`,
+    ramTotal: `${(ramTotalBytes / (1024 ** 3)).toFixed(1)}GB`,
     cpuCount: os.cpus().length,
     storageUsed: totalStorageUsed,
-    storageUsedGb: parseFloat(storageUsedGb),
     storageUnit: "GB"
   };
 }
