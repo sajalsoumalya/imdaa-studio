@@ -3768,6 +3768,78 @@ app.post("/api/reuse/:jobId", requireAuth, async (req, res) => {
   });
 });
 
+// ── Reuse multiple existing uploaded ZIPs as a single batch job ──────────
+app.post("/api/reuse-batch", requireAuth, async (req, res) => {
+  const rawIds = req.body?.jobIds;
+  if (!Array.isArray(rawIds) || rawIds.length === 0) {
+    return res.status(400).json({ error: "jobIds array is required." });
+  }
+  if (rawIds.length > 20) {
+    return res.status(400).json({ error: "Too many archives selected (max 20)." });
+  }
+
+  const sourceJobs = [];
+  for (const id of rawIds) {
+    const job = await loadOwnedJob(req.user, String(id || "").trim());
+    if (!job) return res.status(404).json({ error: `Archive not found: ${id}` });
+    const zipPath = getZipPath(job.id, job);
+    if (!zipPath || !statIfExists(zipPath)) {
+      return res.status(400).json({ error: `ZIP no longer available: ${job.filename || id}` });
+    }
+    sourceJobs.push({ job, zipPath });
+  }
+
+  const newJobId = uuidv4();
+  const createdAt = now();
+  const firstJob = sourceJobs[0].job;
+
+  const batchLabel = sourceJobs.length === 1
+    ? firstJob.filename
+    : `Batch: ${firstJob.filename} (+${sourceJobs.length - 1} more)`;
+
+  jobs[newJobId] = {
+    id: newJobId,
+    uid: req.user.uid,
+    authType: req.user.authType,
+    deviceId: req.user.deviceId || firstJob.deviceId || null,
+    filename: batchLabel,
+    outputFilename: sanitizeOutputFilename(null, firstJob.filename),
+    status: "uploaded",
+    mode: MODE,
+    timestamp: createdAt,
+    updatedAt: createdAt,
+    zipFiles: sourceJobs.map(({ job: sj, zipPath: zp }) => ({
+      path: zp,
+      name: sj.filename,
+      size: sj.uploadSize || statIfExists(zp)?.size || 0,
+    })),
+    uploadName: firstJob.uploadName,
+    uploadExt: firstJob.uploadExt || path.extname(firstJob.filename || "") || ".zip",
+    uploadSize: sourceJobs.reduce((sum, { job: sj }) => sum + (sj.uploadSize || 0), 0),
+    outputPath: getOutputPath(newJobId),
+    allZips: sourceJobs.map(({ job: sj }) => ({ name: sj.filename, storage: sj.uploadName })),
+    percent: 0,
+    done: 0,
+    total: 0,
+    size: 0,
+    errors: [],
+    columns: [],
+    variants: [],
+    peekRows: null,
+    diagnosticCols: [],
+    sourceJobId: firstJob.id,
+    sourceJobIds: sourceJobs.map(({ job: sj }) => sj.id),
+  };
+
+  await persistJobSnapshot(newJobId);
+  emitJobUpdate(newJobId);
+
+  res.json({
+    jobId: newJobId,
+    job: serializeJob(newJobId, jobs[newJobId]),
+  });
+});
+
 // ── Job inventory (used by Requests + Files tabs) ────────────────────────
 app.get(["/api/files", "/api/files/:uid", "/api/jobs"], requireAuth, async (req, res) => {
   try {
@@ -5433,6 +5505,7 @@ app.delete("/api/datasets/:datasetId/source", requireAuth, async (req, res) => {
     message: "Source file deleted. All derived files also removed.",
     deletedFiles: result.deletedFiles
   });
+});
 
 // Delete an individual file from a dataset (processed or correction)
 app.delete("/api/datasets/:datasetId/files/:subfolder/:filename", requireAuth, async (req, res) => {
@@ -5451,7 +5524,7 @@ app.delete("/api/datasets/:datasetId/files/:subfolder/:filename", requireAuth, a
 
   res.json({ ok: true, message: `File deleted: ${result.deletedFile}` });
 });
-});
+
 
 // Add processed file to dataset
 app.post("/api/datasets/:datasetId/processed", requireAuth, async (req, res) => {

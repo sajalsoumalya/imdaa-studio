@@ -24,7 +24,8 @@ let API_BASE = CLOUD_API;
 let currentMode = "online";
 let jobId = null;
 let selectedFiles = []; // Changed from selectedFile to support multiple archives
-let selectedRemoteArchive = null;
+let selectedRemoteArchive = null;  // kept for compat — single selection
+let selectedRemoteArchives = [];   // multi-selection array
 
 let currentUser = null;
 let localSocket = null;
@@ -640,23 +641,34 @@ function getReusableArchives() {
   );
 }
 
-function selectRemoteArchive(archive) {
-  if (!archive) return;
+function applySelectedRemoteArchives(archives) {
+  if (!archives || !archives.length) return;
   if (!hasWorkspaceMembershipAccess()) {
     toast("Activate a membership before reusing server archives.", "warn");
     return;
   }
-  selectedRemoteArchive = archive;
+  selectedRemoteArchives = archives;
+  selectedRemoteArchive = archives[0]; // keep compat
   selectedFiles = [];
-  jobId = archive.id;
+  jobId = archives[0].id;
 
-  fcName.textContent = archive.filename || "Server Archive.zip";
-  fcSize.textContent = `${fmtSize(archive.zipSize || 0)} · server archive`;
+  const label = archives.length === 1
+    ? archives[0].filename || "Server Archive.zip"
+    : `Batch: ${archives[0].filename} (+${archives.length - 1} more)`;
+  const totalSize = archives.reduce((s, a) => s + (a.zipSize || 0), 0);
+
+  fcName.textContent = label;
+  fcSize.textContent = `${fmtSize(totalSize)} · server archive${archives.length > 1 ? ` · ${archives.length} files` : ""}`;
   fileChosen.classList.remove("hidden");
   dropZone.classList.add("hidden");
   if (homeArchiveList) homeArchiveList.classList.add("hidden");
-  setSuggestedOutputName(archive.filename || "output.zip");
+  setSuggestedOutputName(archives[0].filename || "output.zip");
   btnPeek.disabled = false;
+  addLog(`SELECTED ${archives.length} SAVED ARCHIVE(S)`, "info");
+}
+
+function selectRemoteArchive(archive) {
+  applySelectedRemoteArchives(archive ? [archive] : []);
 }
 
 function renderHomeArchiveList() {
@@ -673,26 +685,50 @@ function renderHomeArchiveList() {
     return;
   }
 
-  homeArchiveList.innerHTML = archives.map(archive => `
-    <div class="my-file-item" data-id="${archive.id}" style="padding: 14px 20px; border-bottom: 1px solid var(--glass-border); cursor: pointer; display: flex; align-items: center; gap: 14px; transition: background 0.2s ease;">
-      <div style="width: 40px; height: 40px; background: hsla(32, 100%, 60%, 0.1); border-radius: 12px; display: flex; align-items: center; justify-content: center; font-size: 1.2rem;">📦</div>
-      <div style="flex: 1;">
-        <div style="font-size: 0.9rem; font-weight: 700; color: var(--fg);">${archive.filename || "Uploaded Archive.zip"}</div>
-        <div style="font-size: 0.72rem; color: var(--text-3); font-weight: 500;">
+  homeArchiveList.innerHTML = `
+    <div style="padding: 10px 16px 6px; font-size: 0.7rem; font-weight: 800; color: var(--fg-dark); letter-spacing: 1px; border-bottom: 1px solid var(--glass-border);">
+      SELECT ARCHIVES (multiple allowed)
+    </div>
+    ${archives.map(archive => `
+    <label class="my-file-item" data-id="${archive.id}" style="padding: 12px 16px; border-bottom: 1px solid var(--glass-border); display: flex; align-items: center; gap: 12px; cursor: pointer; transition: background 0.2s ease;">
+      <input type="checkbox" class="archive-checkbox" data-id="${archive.id}"
+        style="width:18px; height:18px; accent-color:var(--accent); cursor:pointer; flex-shrink:0;">
+      <div style="width: 36px; height: 36px; background: hsla(32, 100%, 60%, 0.1); border-radius: 10px; display: flex; align-items: center; justify-content: center; font-size: 1.1rem; flex-shrink:0;">📦</div>
+      <div style="flex: 1; min-width:0;">
+        <div style="font-size: 0.85rem; font-weight: 700; color: var(--fg); white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">${archive.filename || "Uploaded Archive.zip"}</div>
+        <div style="font-size: 0.7rem; color: var(--text-3); font-weight: 500;">
           ${fmtSize(archive.zipSize || 0)} · ${new Date(archive.updatedAt || archive.timestamp).toLocaleDateString()} · ${(archive.status || "unknown").toUpperCase()}
         </div>
       </div>
-      <div style="color: var(--accent); font-size: 0.8rem; font-weight: 700;">USE</div>
+    </label>
+    `).join("")}
+    <div style="padding: 10px 16px;">
+      <button id="btnUseSelectedArchives" class="btn btn-primary" style="width:100%; justify-content:center; font-size:0.8rem; padding:10px 16px;" disabled>
+        ✅ USE SELECTED (0)
+      </button>
     </div>
-  `).join("");
+  `;
 
   homeArchiveList.classList.remove("hidden");
-  homeArchiveList.querySelectorAll(".my-file-item").forEach(item => {
-    item.addEventListener("click", () => {
-      const archive = archives.find(entry => entry.id === item.dataset.id);
-      selectRemoteArchive(archive);
-      addLog(`SELECTED SAVED ARCHIVE ${archive?.filename || item.dataset.id}`, "info");
-    });
+
+  const confirmBtn = homeArchiveList.querySelector("#btnUseSelectedArchives");
+  const checkboxes = homeArchiveList.querySelectorAll(".archive-checkbox");
+
+  const updateConfirmBtn = () => {
+    const checked = [...checkboxes].filter(cb => cb.checked);
+    confirmBtn.disabled = checked.length === 0;
+    confirmBtn.textContent = checked.length === 0
+      ? "✅ USE SELECTED (0)"
+      : `✅ USE SELECTED (${checked.length})`;
+  };
+
+  checkboxes.forEach(cb => cb.addEventListener("change", updateConfirmBtn));
+
+  confirmBtn.addEventListener("click", () => {
+    const checked = [...checkboxes].filter(cb => cb.checked);
+    if (!checked.length) return;
+    const selected = checked.map(cb => archives.find(a => a.id === cb.dataset.id)).filter(Boolean);
+    applySelectedRemoteArchives(selected);
   });
 }
 
@@ -2111,6 +2147,7 @@ fileInput.addEventListener("change", () => {
 fcClear.addEventListener("click", () => {
   selectedFiles = [];
   selectedRemoteArchive = null;
+  selectedRemoteArchives = [];
   fileChosen.classList.add("hidden");
   dropZone.classList.remove("hidden");
   if (homeArchiveList) homeArchiveList.classList.add("hidden");
@@ -2158,6 +2195,7 @@ function handleFiles(files) {
   }
 
   selectedRemoteArchive = null;
+  selectedRemoteArchives = [];
   selectedFiles = validFiles;
   
   if (validFiles.length > 1) {
@@ -2229,7 +2267,7 @@ async function uploadFiles(files) {
 
 // ── Peek ─────────────────────────────────────────────────────────────────
 btnPeek.addEventListener("click", async () => {
-  if (!selectedFiles.length && !selectedRemoteArchive) return;
+  if (!selectedFiles.length && !selectedRemoteArchives.length) return;
   if (!currentUser) return toast("Sign in to continue", "warn");
   if (!hasWorkspaceMembershipAccess()) {
     toast("Activate a membership before starting archive analysis.", "warn");
@@ -2239,19 +2277,29 @@ btnPeek.addEventListener("click", async () => {
 
   btnPeek.disabled = true;
 
-  if (!selectedRemoteArchive) {
+  if (!selectedRemoteArchives.length) {
     jobId = null;
   }
   peekBody.innerHTML = "";
   variantGrid.innerHTML = "";
 
   try {
-    if (selectedRemoteArchive) {
-      addLog(`Reusing saved archive ${selectedRemoteArchive.filename}...`, "info");
-      const reuseRes = await apiFetch(`/api/reuse/${selectedRemoteArchive.id}`, { method: "POST" });
+    if (selectedRemoteArchives.length > 0) {
+      const ids = selectedRemoteArchives.map(a => a.id);
+      const label = selectedRemoteArchives.length === 1
+        ? selectedRemoteArchives[0].filename
+        : `${selectedRemoteArchives.length} archives`;
+      addLog(`Reusing saved archive(s): ${label}...`, "info");
+
+      // Use batch endpoint for all selections (works for 1 or many)
+      const reuseRes = await apiFetch(`/api/reuse-batch`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ jobIds: ids }),
+      });
       if (!reuseRes.ok) {
         const payload = await reuseRes.json().catch(() => ({}));
-        throw new Error(payload.error || "Failed to reuse source archive.");
+        throw new Error(payload.error || "Failed to reuse source archive(s).");
       }
       const reuseData = await reuseRes.json();
       if (!reuseData.jobId) throw new Error("Failed to create a new processing job.");
@@ -2416,7 +2464,7 @@ function generateJobSummary() {
 
   area.innerHTML = `
         <div style="color:var(--cyan); margin-bottom:10px;">[ JOB_MANIFEST ]</div>
-        <div>SOURCE: ${selectedFiles.length ? (selectedFiles.length > 1 ? `${selectedFiles.length} Archives` : selectedFiles[0].name) : selectedRemoteArchive.filename}</div>
+        <div>SOURCE: ${selectedFiles.length ? (selectedFiles.length > 1 ? `${selectedFiles.length} Archives` : selectedFiles[0].name) : (selectedRemoteArchives.length > 1 ? `${selectedRemoteArchives.length} Archives` : selectedRemoteArchives[0]?.filename)}</div>
         <div>OUTPUT: ${outputNameInput.value || "auto_generated.csv"}</div>
         <div style="margin-top:10px; color:var(--fg-dim);">VARIABLES:</div>
         <div style="padding-left:12px; color:var(--fg-dark);">${vars.join(", ") || "None selected"}</div>
@@ -2453,7 +2501,7 @@ btnConvert.addEventListener("click", async () => {
   const selectedVariants = [...variantGrid.querySelectorAll(".variant-chip.selected")]
     .map(c => c.dataset.fv);
   if (!selectedVariants.length) { toast("Select at least one variant.", "warn"); return; }
-  const sourceNameForOutput = selectedRemoteArchive?.filename || (selectedFiles.length === 1 ? selectedFiles[0].name : (selectedFiles.length > 1 ? "combined_dataset.zip" : null)) || fcName.textContent || "output.zip";
+  const sourceNameForOutput = (selectedRemoteArchives.length > 0 ? selectedRemoteArchives[0]?.filename : null) || (selectedFiles.length === 1 ? selectedFiles[0].name : (selectedFiles.length > 1 ? "combined_dataset.zip" : null)) || fcName.textContent || "output.zip";
   const outputName = normalizeOutputName(outputNameInput?.value, sourceNameForOutput);
   if (outputNameInput) outputNameInput.value = outputName;
 
@@ -2515,6 +2563,7 @@ btnConvert.addEventListener("click", async () => {
 function resetHomeForNewJob() {
   selectedFiles = [];
   selectedRemoteArchive = null;
+  selectedRemoteArchives = [];
   jobId = null;
   if (fileInput) fileInput.value = "";
   if (fileChosen) fileChosen.classList.add("hidden");
@@ -3572,7 +3621,7 @@ init().then(async () => {
       if (idx === 4) generateJobSummary();
     },
     validate: (idx) => {
-      if (idx === 0) return !!(selectedFiles.length || selectedRemoteArchive);
+      if (idx === 0) return !!(selectedFiles.length || selectedRemoteArchives.length);
       if (idx === 1) return true;
       if (idx === 2) return [...variantGrid.querySelectorAll(".variant-chip.selected")].length > 0;
       if (idx === 3) return true; // Optional
