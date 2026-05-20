@@ -3709,30 +3709,41 @@ app.post("/api/upload", requireAuth, enforceStorageQuota, async (req, res) => {
       const createdAt = now();
       const totalSize = files.reduce((sum, f) => sum + (f.size || 0), 0);
 
-      // Create dataset for the uploaded file (new storage system)
+      // Create a single dataset folder for this upload batch
       const datasetId = uuidv4();
       const datasetPaths = getDatasetPaths(user.uid, datasetId);
       [datasetPaths.source, datasetPaths.processed, datasetPaths.corrections].forEach(dir => {
         if (!fs.existsSync(dir)) fs.mkdirSync(dir, { recursive: true });
       });
 
-      // Move uploaded file to dataset source folder
-      const uploadFilename = path.basename(firstFile.path);
-      const sourceDestPath = path.join(datasetPaths.source, uploadFilename);
-      if (fs.existsSync(firstFile.path)) {
-        fs.renameSync(firstFile.path, sourceDestPath);
+      // Move EACH uploaded file to the dataset source folder with its own path
+      const movedFiles = [];
+      for (const f of files) {
+        const uploadFilename = path.basename(f.path);
+        const destPath = path.join(datasetPaths.source, uploadFilename);
+        if (fs.existsSync(f.path)) {
+          fs.renameSync(f.path, destPath);
+        }
+        movedFiles.push({
+          path: destPath,
+          name: f.originalname,
+          storageName: uploadFilename,
+          size: f.size,
+        });
       }
 
-      // Create dataset metadata
+      const firstMoved = movedFiles[0];
+
+      // Create dataset metadata listing all source files
       const datasetMeta = {
         id: datasetId,
         name: originalName.replace(/\.\w+$/, ""),
-        createdAt: createdAt,
+        createdAt,
         updatedAt: createdAt,
-        sourceFile: uploadFilename,
-        jobId: jobId,  // Link to conversion job
-        files: { source: [uploadFilename], processed: [], corrections: [] },
-        relationships: { sourceToProcessed: [], sourceToCorrections: [] }
+        sourceFile: firstMoved.storageName,
+        jobId,
+        files: { source: movedFiles.map(f => f.storageName), processed: [], corrections: [] },
+        relationships: { sourceToProcessed: [], sourceToCorrections: [] },
       };
       fs.writeFileSync(datasetPaths.meta, JSON.stringify(datasetMeta, null, 2));
 
@@ -3741,23 +3752,19 @@ app.post("/api/upload", requireAuth, enforceStorageQuota, async (req, res) => {
         uid: user.uid,
         authType: user.authType,
         deviceId: user.deviceId || null,
-        filename: files.length > 1 ? `Batch: ${originalName} (+${files.length - 1} more)` : originalName,
+        filename: movedFiles.length > 1 ? `Batch: ${originalName} (+${movedFiles.length - 1} more)` : originalName,
         outputFilename: sanitizeOutputFilename(null, originalName),
         status: "uploaded",
         mode: MODE,
         timestamp: createdAt,
         updatedAt: createdAt,
-        zipFiles: files.map(f => ({
-          path: sourceDestPath,  // Point to new dataset location
-          name: f.originalname,
-          size: f.size
-        })),
-        uploadName: uploadFilename,
-        allZips: files.map(f => ({ name: f.originalname, storage: uploadFilename })),
+        zipFiles: movedFiles,   // each with its own correct path, name, storageName, size
+        uploadName: firstMoved.storageName,
+        allZips: movedFiles.map(f => ({ name: f.name, storage: f.storageName })),
         uploadExt: path.extname(firstFile.originalname) || ".zip",
         uploadSize: totalSize,
         outputPath: getOutputPath(jobId),
-        datasetId: datasetId,  // Store dataset ID in job
+        datasetId,
         percent: 0,
         done: 0,
         total: 0,
@@ -3769,6 +3776,7 @@ app.post("/api/upload", requireAuth, enforceStorageQuota, async (req, res) => {
         diagnosticCols: [],
         sourceJobId: null,
       };
+
 
       await persistJobSnapshot(jobId);
       emitJobUpdate(jobId);
