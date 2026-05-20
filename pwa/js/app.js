@@ -710,10 +710,10 @@ function renderHomeArchiveList() {
   }
 
   homeArchiveList.innerHTML = `
-    <div style="font-size: 0.7rem; font-weight: 800; color: var(--fg-dark); letter-spacing: 1px; padding: 10px 16px 6px; border-bottom: 1px solid var(--glass-border);">
+    <div style="font-size: 0.7rem; font-weight: 800; color: var(--fg-dark); letter-spacing: 1px; padding: 10px 16px 6px; border-bottom: 1px solid var(--glass-border); flex-shrink: 0;">
       SELECT ARCHIVES (multiple allowed)
     </div>
-    <div style="overflow-y: auto; max-height: 220px;">
+    <div style="flex: 1; overflow-y: auto;">
       ${archives.map(archive => `
       <label class="my-file-item" data-id="${archive.id}" style="padding: 10px 16px; border-bottom: 1px solid var(--glass-border); display: flex; align-items: center; gap: 12px; cursor: pointer; transition: background 0.2s ease;">
         <input type="checkbox" class="archive-checkbox" data-id="${archive.id}"
@@ -728,7 +728,7 @@ function renderHomeArchiveList() {
       </label>
       `).join("")}
     </div>
-    <div style="padding: 10px 16px; border-top: 1px solid var(--glass-border); background: var(--glass-bg, var(--surface));">
+    <div style="padding: 10px 16px; border-top: 1px solid var(--glass-border); flex-shrink: 0; background: var(--glass);">
       <button id="btnUseSelectedArchives" class="btn btn-primary" style="width:100%; justify-content:center; font-size:0.8rem; padding:10px 16px;" disabled>
         ✅ USE SELECTED (0)
       </button>
