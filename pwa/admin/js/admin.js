@@ -1443,61 +1443,67 @@ function renderMembershipConfigurations() {
   const plans = Array.isArray(membershipOverview?.plans) ? membershipOverview.plans : [];
   const config = membershipOverview?.config || {};
 
-  if (membershipConfigOverview) {
-    membershipConfigOverview.innerHTML = `
-      <div class="membership-meta-grid membership-config-grid">
-        <div class="membership-meta-card">
-          <span>GATEWAY_ROUTE</span>
-        </div>
-        <div class="membership-meta-card">
-          <span>DEFAULT_TERM</span>
-          <strong>${escapeHtml(String(config.defaultTermDays || 30))} DAYS</strong>
-        </div>
-        <div class="membership-meta-card membership-meta-card-wide">
-          <span>PAYMENT_LINK</span>
-          <strong>${escapeHtml(config.paymentLink || "NOT_CONFIGURED")}</strong>
-        </div>
+  const configHtml = `
+    <div class="membership-meta-grid membership-config-grid">
+      <div class="membership-meta-card">
+        <span>GATEWAY_ROUTE</span>
       </div>
-    `;
-  }
+      <div class="membership-meta-card">
+        <span>DEFAULT_TERM</span>
+        <strong>${escapeHtml(String(config.defaultTermDays || 30))} DAYS</strong>
+      </div>
+      <div class="membership-meta-card membership-meta-card-wide">
+        <span>PAYMENT_LINK</span>
+        <strong>${escapeHtml(config.paymentLink || "NOT_CONFIGURED")}</strong>
+      </div>
+    </div>
+  `;
 
-  if (membershipPlanGrid) {
-    membershipPlanGrid.innerHTML = plans.length > 0
-      ? plans.map(plan => `
-        <article class="membership-plan-card">
-          <div class="membership-plan-head">
-            <div>
-              <strong>${escapeHtml(plan.label || plan.id || "Membership")}</strong>
-              <span>${escapeHtml(plan.headline || plan.description || "Plan configuration")}</span>
-            </div>
-            <div class="membership-price">${escapeHtml(formatPlanPrice(plan))}</div>
+  const planHtml = plans.length > 0
+    ? plans.map(plan => `
+      <article class="membership-plan-card">
+        <div class="membership-plan-head">
+          <div>
+            <strong>${escapeHtml(plan.label || plan.id || "Membership")}</strong>
+            <span>${escapeHtml(plan.headline || plan.description || "Plan configuration")}</span>
           </div>
-          <div class="membership-meta-grid">
-            <div class="membership-meta-card">
-              <span>STORAGE</span>
-              <strong>${escapeHtml(plan.storageLimitGb ? `${plan.storageLimitGb}GB` : "Discussion")}</strong>
-            </div>
-            <div class="membership-meta-card">
-              <span>THREADS</span>
-              <strong>${escapeHtml(Number.isFinite(Number(plan.threadLimit)) && Number(plan.threadLimit) > 0 ? String(plan.threadLimit) : "Custom")}</strong>
-            </div>
-            <div class="membership-meta-card">
-              <span>STATUS</span>
-              <strong>${escapeHtml(plan.active === false ? "Hidden" : "Public")}</strong>
-            </div>
-            <div class="membership-meta-card">
-              <span>FLOW</span>
-              <strong>${escapeHtml(plan.discussionRequired ? "Discussion" : "Approval")}</strong>
-            </div>
+          <div class="membership-price">${escapeHtml(formatPlanPrice(plan))}</div>
+        </div>
+        <div class="membership-meta-grid">
+          <div class="membership-meta-card">
+            <span>STORAGE</span>
+            <strong>${escapeHtml(plan.storageLimitGb ? `${plan.storageLimitGb}GB` : "Discussion")}</strong>
           </div>
-          <div class="membership-request-copy">${escapeHtml(plan.description || "No public description configured.")}</div>
-          <div class="membership-plan-actions">
-            <button class="btn btn-ghost" type="button" data-membership-action="edit-plan" data-plan-id="${escapeHtml(plan.id)}">EDIT_PLAN</button>
+          <div class="membership-meta-card">
+            <span>THREADS</span>
+            <strong>${escapeHtml(Number.isFinite(Number(plan.threadLimit)) && Number(plan.threadLimit) > 0 ? String(plan.threadLimit) : "Custom")}</strong>
           </div>
-        </article>
-      `).join("")
-      : '<div class="empty-state">No membership plans are configured yet.</div>';
-  }
+          <div class="membership-meta-card">
+            <span>STATUS</span>
+            <strong>${escapeHtml(plan.active === false ? "Hidden" : "Public")}</strong>
+          </div>
+          <div class="membership-meta-card">
+            <span>FLOW</span>
+            <strong>${escapeHtml(plan.discussionRequired ? "Discussion" : "Approval")}</strong>
+          </div>
+        </div>
+        <div class="membership-request-copy">${escapeHtml(plan.description || "No public description configured.")}</div>
+        <div class="membership-plan-actions">
+          <button class="btn btn-ghost" type="button" data-membership-action="edit-plan" data-plan-id="${escapeHtml(plan.id)}">EDIT_PLAN</button>
+        </div>
+      </article>
+    `).join("")
+    : '<div class="empty-state">No membership plans are configured yet.</div>';
+
+  // Populate pageMemberships elements
+  if (membershipConfigOverview) membershipConfigOverview.innerHTML = configHtml;
+  if (membershipPlanGrid) membershipPlanGrid.innerHTML = planHtml;
+
+  // Populate pageConfigs elements (renamed to avoid duplicate IDs)
+  const configsGatewayEl = document.getElementById("configsGatewayOverview");
+  const configsPlanEl = document.getElementById("configsPlanGrid");
+  if (configsGatewayEl) configsGatewayEl.innerHTML = configHtml;
+  if (configsPlanEl) configsPlanEl.innerHTML = planHtml;
 }
 
 function renderMembershipAdmin() {
@@ -2785,6 +2791,10 @@ membershipUserCardsMobile?.addEventListener("click", async event => {
 });
 
 btnEditMembershipConfig?.addEventListener("click", async () => {
+  await openMembershipConfigEditor();
+});
+
+document.getElementById("btnEditMembershipConfigConfigs")?.addEventListener("click", async () => {
   await openMembershipConfigEditor();
 });
 

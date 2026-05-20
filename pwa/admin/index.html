@@ -449,43 +449,6 @@
 
                 <!-- Requests Page -->
                 <section id="pageRequests" class="admin-page hidden">
-                    <div class="page-toolbar">
-                        <div class="toolbar-left">
-                            <h2>REQUEST_MANAGEMENT</h2>
-                            <span class="record-count"><span id="requestCount">0</span> requests</span>
-                        </div>
-                        <div class="toolbar-actions toolbar-actions-stacked">
-                            <div class="toolbar-row">
-                                <div class="search-input">
-                                    <i class="fa-solid fa-search"></i>
-                                    <input type="text" id="requestSearch" placeholder="Search requests...">
-                                </div>
-                                <select id="requestStatusFilter" class="tui-input">
-                                    <option value="">All Status</option>
-                                    <option value="queued">Queued</option>
-                                    <option value="uploaded">Uploaded</option>
-                                    <option value="peeked">Peeked</option>
-                                    <option value="peeking">Peeking</option>
-                                    <option value="converting">Converting</option>
-                                    <option value="done">Done</option>
-                                    <option value="failed">Failed</option>
-                                    <option value="error">Error</option>
-                                </select>
-                                <select id="requestTypeFilter" class="tui-input">
-                                    <option value="">All Types</option>
-                                    <option value="conversion">Conversion</option>
-                                    <option value="correction">Correction</option>
-                                </select>
-                                <label class="filter-chip">
-                                    <input type="checkbox" id="requestLiveOnly">
-                                    Live Only
-                                </label>
-                            </div>
-                        </div>
-                    </div>
-
-                    <!-- Requests Page - Modern Table Design -->
-                <section id="pageRequests" class="admin-page hidden">
                     <div class="users-toolbar">
                         <div class="toolbar-left">
                             <h2>Request Management</h2>
@@ -500,15 +463,22 @@
                                 <option value="">All Status</option>
                                 <option value="queued">Queued</option>
                                 <option value="uploaded">Uploaded</option>
+                                <option value="peeked">Peeked</option>
+                                <option value="peeking">Peeking</option>
                                 <option value="converting">Converting</option>
                                 <option value="done">Done</option>
                                 <option value="failed">Failed</option>
+                                <option value="error">Error</option>
                             </select>
                             <select id="requestTypeFilter" class="filter-select">
                                 <option value="">All Types</option>
                                 <option value="conversion">Conversion</option>
                                 <option value="correction">Correction</option>
                             </select>
+                            <label class="filter-chip">
+                                <input type="checkbox" id="requestLiveOnly">
+                                Live Only
+                            </label>
                         </div>
                     </div>
 
@@ -978,10 +948,10 @@
                                     <h2>GATEWAY_CONFIG</h2>
                                     <p class="section-copy">Membership system configuration</p>
                                 </div>
-                                <button id="btnEditMembershipConfig" class="btn btn-ghost btn-sm">EDIT</button>
+                                <button id="btnEditMembershipConfigConfigs" class="btn btn-ghost btn-sm">EDIT</button>
                             </div>
-                            <div id="membershipConfigOverview" class="config-overview"></div>
-                            <div id="membershipPlanGrid" class="membership-plan-grid"></div>
+                            <div id="configsGatewayOverview" class="config-overview"></div>
+                            <div id="configsPlanGrid" class="membership-plan-grid"></div>
                         </div>
 
                         <div class="card config-card">
