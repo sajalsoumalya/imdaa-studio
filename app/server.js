@@ -2341,11 +2341,38 @@ function verifyDownloadToken(runId, filename, token) {
 function getZipPaths(jobId, jobLike = {}) {
   const paths = getStoragePaths(jobLike.uid);
 
-  // 1. Try zipFiles[] — verify each path actually exists on disk
+  // 1. Try zipFiles[] — verify each path exists, try to reconstruct stale ones
   if (Array.isArray(jobLike.zipFiles) && jobLike.zipFiles.length > 0) {
-    const validPaths = jobLike.zipFiles.map(f => f.path).filter(p => p && statIfExists(p));
-    if (validPaths.length > 0) return validPaths;
-    // zipFiles exist but paths are stale — fall through to reconstruct
+    const resolvedPaths = [];
+    for (const f of jobLike.zipFiles) {
+      // Direct path still valid
+      if (f.path && statIfExists(f.path)) {
+        resolvedPaths.push(f.path);
+        continue;
+      }
+      // Stale path — try to find the file by its stored name in dataset source folders
+      const storedName = (f.storageName || f.name) ? path.basename(f.storageName || f.name) : null;
+      let found = false;
+      if (storedName && paths) {
+        const datasetsDir = paths.datasets;
+        if (datasetsDir && fs.existsSync(datasetsDir)) {
+          try {
+            for (const dsId of fs.readdirSync(datasetsDir)) {
+              const candidate = path.join(datasetsDir, dsId, "source", storedName);
+              if (statIfExists(candidate)) { resolvedPaths.push(candidate); found = true; break; }
+            }
+          } catch (_) {}
+        }
+        // Also try uploads/ folder
+        if (!found) {
+          const uploadCandidate = path.join(paths.uploads, storedName);
+          if (statIfExists(uploadCandidate)) { resolvedPaths.push(uploadCandidate); found = true; }
+        }
+      }
+      // If still not found, keep the original stale path so the caller sees it missing
+      if (!found && f.path) resolvedPaths.push(f.path);
+    }
+    if (resolvedPaths.length > 0) return resolvedPaths;
   }
 
   // 2. Try explicit zipPath
@@ -3891,6 +3918,7 @@ app.post("/api/reuse-batch", requireAuth, async (req, res) => {
     zps.map(zp => ({
       path: zp,
       name: (fi !== null && sj.allZips?.[fi]?.name) ? sj.allZips[fi].name : path.basename(zp),
+      storageName: path.basename(zp),   // actual filename on disk for stale-path lookup
       size: statIfExists(zp)?.size || 0,
     }))
   );
