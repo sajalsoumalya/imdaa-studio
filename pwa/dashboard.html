@@ -260,7 +260,7 @@
         <a href="#" class="nav-link" data-page="pageRequests"><span>[R]</span> Requests</a>
         <a href="#" class="nav-link" data-page="pageFiles"><span>[F]</span> Files</a>
         <a href="#" class="nav-link" data-page="pageCorrections"><span>[C]</span> Corrections</a>
-        <a href="#" class="nav-link" data-page="pageSettings"><span>[S]</span> Account</a>
+        <a href="#" class="nav-link" data-page="pageSettings"><span>[S]</span> Settings</a>
       </div>
     </div>
   </nav>
@@ -993,7 +993,6 @@
           <button class="fm-tab" data-set-tab="units">[ UNIT_REGISTRY ]</button>
           <button class="fm-tab" data-set-tab="corrections">[ CORRECTION_ENGINE ]</button>
           <button class="fm-tab admin-only-tab" data-set-tab="users" style="display:none">[ USERS ]</button>
-          <button class="fm-tab" data-set-tab="activity">[ ACTIVITY ]</button>
         </div>
 
         <!-- Account/Profile Tab -->
@@ -1267,72 +1266,6 @@
           </div>
         </div>
 
-        <!-- Activity Tab -->
-        <div id="setTabActivity" class="set-tab-content hidden" style="padding: 24px;">
-          <div class="admin-section-header">
-            <div class="admin-section-icon activity-icon"><i class="fa-solid fa-wave-square"></i></div>
-            <div class="admin-section-title">
-              <h3>ACTIVITY_LOG</h3>
-              <p>System events, user actions, and connection telemetry</p>
-            </div>
-            <div class="admin-section-badge" style="background: var(--yellow); color: #000;">LIVE_FEED</div>
-          </div>
-
-          <!-- Activity Stats -->
-          <div class="activity-stats-bar">
-            <div class="activity-stat-pill">
-              <span class="activity-pill-dot active"></span>
-              <span id="activityTodayCount">0</span> events today
-            </div>
-            <div class="activity-stat-pill">
-              <i class="fa-solid fa-database"></i>
-              <span id="activityTotalLog">0</span> total entries
-            </div>
-            <div class="activity-stat-pill">
-              <i class="fa-solid fa-server"></i>
-              <span id="activityApiCalls">0</span> API calls
-            </div>
-          </div>
-
-          <!-- Activity Controls -->
-          <div class="activity-controls">
-            <div class="activity-filter-chips">
-              <button class="activity-chip active" data-filter="all">ALL</button>
-              <button class="activity-chip" data-filter="auth">AUTH</button>
-              <button class="activity-chip" data-filter="upload">UPLOAD</button>
-              <button class="activity-chip" data-filter="process">PROCESS</button>
-              <button class="activity-chip" data-filter="error">ERRORS</button>
-            </div>
-            <div class="activity-time-range">
-              <select id="activityTimeRange" class="tui-input">
-                <option value="1h">LAST_HOUR</option>
-                <option value="24h" selected>LAST_24_HOURS</option>
-                <option value="7d">LAST_7_DAYS</option>
-                <option value="30d">LAST_30_DAYS</option>
-              </select>
-            </div>
-          </div>
-
-          <!-- Activity Feed (Terminal Style) -->
-          <div class="activity-terminal">
-            <div class="activity-terminal-header">
-              <span><i class="fa-solid fa-terminal"></i> SYSTEM_TELEMETRY</span>
-              <span class="terminal-status">
-                <span class="terminal-dot"></span> LIVE
-              </span>
-            </div>
-            <div class="activity-terminal-body" id="activityFeed">
-              <!-- Populated by JS -->
-            </div>
-          </div>
-
-          <!-- Activity Empty -->
-          <div id="activityEmptyState" class="admin-empty-state hidden">
-            <div class="admin-empty-icon"><i class="fa-solid fa-clock"></i></div>
-            <h4>NO_ACTIVITY</h4>
-            <p>No activity recorded in this time range</p>
-          </div>
-        </div>
       </div>
     </div>
 
