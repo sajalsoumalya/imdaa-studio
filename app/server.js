@@ -4259,6 +4259,16 @@ app.get(["/api/download/:jobId", "/api/download/:jobId/:filename"], requireAuth,
   }
 });
 
+// ── Return saved peek rows for a job (used to resume peeked job) ───────────
+app.get("/api/peek-result/:jobId", requireAuth, async (req, res) => {
+  const job = await loadOwnedJob(req.user, req.params.jobId);
+  if (!job) return res.status(404).json({ error: "Job not found." });
+  if (!Array.isArray(job.peekRows) || job.peekRows.length === 0) {
+    return res.status(404).json({ error: "No peek data available for this job." });
+  }
+  res.json({ rows: job.peekRows });
+});
+
 // ── Preview CSV result ─────────────────────────────────────────────────────
 app.get(["/api/preview/:jobId", "/api/preview/:jobId/:filename"], requireAuth, async (req, res) => {
   const { jobId } = req.params;

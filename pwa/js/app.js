@@ -2849,7 +2849,7 @@ function renderDashboard(jobsData) {
           <div style="margin-left: auto; display: flex; gap: 8px;">
             ${isActive ? `<button class="btn-icon cancel" title="Cancel Job" onclick="controlJob('${id}', 'cancel')" style="padding:5px 9px;font-size:0.9rem;line-height:1;"><i class="fa-solid fa-xmark"></i></button>` : ""}
             ${canRestart ? `<button class="btn-icon" title="Restart Job" onclick="restartJob('${id}')" style="padding:5px 9px;font-size:0.9rem;line-height:1;color:var(--cyan);border-color:var(--cyan);"><i class="fa-solid fa-rotate-right"></i></button>` : ""}
-            ${(isComplete || isCancelled || isError || isUploaded || isInterrupted) ? `<button class="btn-icon cancel" title="Delete Job" onclick="deleteJob('${id}')" style="padding:5px 9px;font-size:0.9rem;line-height:1;"><i class="fa-solid fa-trash-can"></i></button>` : ""}
+            ${isPeeked ? `<button class="btn-icon" title="Continue to Conversion Setup" onclick="resumePeekedJob('${id}')" style="padding:5px 12px;font-size:0.9rem;line-height:1;color:var(--accent);border-color:var(--accent);font-weight:700;"><i class="fa-solid fa-arrow-right"></i></button>` : ""}
           </div>
         </div>
 
@@ -2872,6 +2872,50 @@ function renderDashboard(jobsData) {
 window.toggleJobDetails = (id) => {
   const el = document.getElementById(`details-${id}`);
   if (el) el.classList.toggle("hidden");
+};
+
+// ── Resume Peeked Job ─────────────────────────────────────────────────────
+window.resumePeekedJob = async (id) => {
+  const job = dashboardJobs[id];
+  if (!job) { toast("Job not found.", "error"); return; }
+
+  jobId = id;
+  selectedRemoteArchives = [];
+  selectedFiles = [];
+
+  // Navigate to home/conversion page
+  navigateTo("pageHome", "/");
+
+  // Show the file as chosen
+  const label = job.filename || "Saved Archive";
+  if (fcName) fcName.textContent = label;
+  if (fcSize) fcSize.textContent = `server archive · ${(job.status || "").toUpperCase()}`;
+  if (fileChosen) fileChosen.classList.remove("hidden");
+  if (dropZone) dropZone.classList.add("hidden");
+  if (btnPeek) btnPeek.disabled = true; // already peeked
+
+  addLog(`RESUMING JOB: ${label}`, "info");
+
+  // If job has saved peekRows, restore the variable table immediately
+  if (Array.isArray(job.peekRows) && job.peekRows.length > 0) {
+    renderPeekTable(job.peekRows);
+    addLog("Peek data restored — choose variables and settings below.", "info");
+  } else {
+    // Fetch peek data from server if not cached locally
+    try {
+      const res = await apiFetch(`/api/peek-result/${id}`);
+      if (res.ok) {
+        const data = await res.json();
+        if (Array.isArray(data.rows) && data.rows.length > 0) {
+          renderPeekTable(data.rows);
+          addLog("Peek data restored from server.", "info");
+        }
+      }
+    } catch (_) {}
+  }
+
+  // Connect socket for live updates when convert starts
+  connectSocket(id).catch(() => {});
 };
 
 // ── Job Actions ───────────────────────────────────────────────────────────
