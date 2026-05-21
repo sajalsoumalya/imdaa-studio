@@ -62,8 +62,14 @@ def apply_correction(df, frequency="hourly", aggregations=None, transpose=True):
     df["ws_10m"] = np.sqrt(u_vals**2 + v_vals**2)
     
     def finalize(out_df, val_col):
-        if not transpose or "loc_id" not in out_df.columns:
+        """transpose=True → wide (pivot); transpose=False → long (drop loc_id string col)"""
+        if not transpose:
+            # Drop redundant loc_id string column; lat/lon are already separate columns
+            if "loc_id" in out_df.columns:
+                out_df = out_df.drop(columns=["loc_id"])
             return out_df
+        if "loc_id" not in out_df.columns:
+            return out_df  # Can't pivot without loc_id
         return out_df.pivot_table(index="time", columns="loc_id", values=val_col)
 
     results = {}

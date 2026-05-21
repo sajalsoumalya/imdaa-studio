@@ -60,7 +60,12 @@ def apply_correction(df, frequency="hourly", aggregations=None, transpose=True):
     df["vpd_inst"] = df["es_inst"] - df["ea_inst"]
     
     def finalize(out_df, val_col):
-        if not transpose or "loc_id" not in out_df.columns:
+        """transpose=True → wide (pivot); transpose=False → long (drop loc_id string col)"""
+        if not transpose:
+            if "loc_id" in out_df.columns:
+                out_df = out_df.drop(columns=["loc_id"])
+            return out_df
+        if "loc_id" not in out_df.columns:
             return out_df
         return out_df.pivot_table(index="time", columns="loc_id", values=val_col)
 
