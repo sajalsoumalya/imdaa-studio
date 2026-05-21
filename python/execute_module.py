@@ -144,11 +144,14 @@ def write_results(output_dir, output_prefix, results):
             )
             out_path = os.path.join(output_dir, out_name)
             result_df.to_csv(out_path, index=True)
+            # Count actual rows/cols in the written CSV (index=True adds 1 extra col)
+            actual_rows = len(result_df)
+            actual_cols = len(result_df.columns) + 1  # +1 for the index column written to disk
             generated_files.append(
                 {
                     "name": out_name,
-                    "rows": len(result_df),
-                    "columns": len(result_df.columns),
+                    "rows": actual_rows,
+                    "columns": actual_cols,
                 }
             )
     elif isinstance(results, pd.DataFrame):
@@ -159,7 +162,7 @@ def write_results(output_dir, output_prefix, results):
             {
                 "name": out_name,
                 "rows": len(results),
-                "columns": len(results.columns),
+                "columns": len(results.columns) + 1,
             }
         )
 

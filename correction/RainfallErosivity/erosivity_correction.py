@@ -106,7 +106,10 @@ def _not_available_df(message: str) -> pd.DataFrame:
 
 
 def _format_output(res_df: pd.DataFrame, var_name: str, transpose: bool) -> pd.DataFrame:
-    """Pivot wide → long when transpose=False."""
+    """
+    transpose=True  → WIDE format: rows=time, cols=location (station-per-column)
+    transpose=False → LONG format: one row per (time × location), with lat/lon cols
+    """
     if not transpose:
         res_df = res_df.reset_index().melt(
             id_vars="time", var_name="loc_id", value_name=var_name
@@ -118,6 +121,7 @@ def _format_output(res_df: pd.DataFrame, var_name: str, transpose: bool) -> pd.D
             res_df = res_df.drop(columns=["loc_id"])
         except Exception:
             pass
+        res_df = res_df.reset_index(drop=True)  # clean integer index for long form
     return res_df
 
 
@@ -314,9 +318,13 @@ def apply_correction(
                     .unstack(0)
                 )
                 last_date = yearly_total.index.max()
-                mean_annual = yearly_total.mean().to_frame("Mean_Annual_EI30").T
-                mean_annual.index = [last_date]
+                # Mean across years for each location (Series → 1-row DataFrame)
+                mean_annual = yearly_total.mean(axis=0).to_frame("Mean_Annual_EI30").T
+                mean_annual.index = pd.DatetimeIndex([last_date])
                 mean_annual.index.name = "time"
-                results[f"{output_prefix}_Mean_Annual_Erosivity.csv"] = mean_annual
+                # Apply format/transpose like all other outputs
+                results[f"{output_prefix}_Mean_Annual_Erosivity.csv"] = (
+                    _format_output(mean_annual, "Mean_Annual_EI30", transpose)
+                )
 
     return results
