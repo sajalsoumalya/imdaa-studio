@@ -133,16 +133,15 @@
                 if (!res.ok) throw new Error(`Server error ${res.status}`);
                 const inventory = await res.json();
 
-                // Accept processed bucket items (both old processed/ folder and dataset subfolders)
+                // Accept any processed bucket item (old flat folder OR dataset subfolder)
                 const files = (Array.isArray(inventory) ? inventory : []).filter(f =>
                     (f.bucket === "processed" || f.kind === "processed") &&
                     f.hasCsv !== false &&
-                    f.downloadUrl &&
-                    (f.storageName || "").toLowerCase().endsWith(".csv")
+                    f.downloadUrl
                 );
 
                 if (files.length === 0) {
-                    unitMyFilesList.innerHTML = `<div style="text-align:center; padding:20px; color:var(--fg-dark); font-size:0.6rem;">No processed CSV files found. Complete a conversion first.</div>`;
+                    unitMyFilesList.innerHTML = `<div style="text-align:center; padding:20px; color:var(--fg-dark); font-size:0.6rem;">No processed files found.<br><span style="color:var(--text-3);">Complete a conversion job first, then come back here.</span></div>`;
                     return;
                 }
 
