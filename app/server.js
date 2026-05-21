@@ -4211,21 +4211,33 @@ app.post("/api/job/:jobId/cancel", requireAuth, async (req, res) => {
     return;
   }
 
-  // Detect orphaned jobs (no background worker listening)
-  const listeners = engineBus.listenerCount(`cmd:${jobId}`);
-  if (listeners === 0 && ["peeking", "converting"].includes(job.status)) {
-      job.status = "interrupted";
-      job.updatedAt = Date.now();
-      job.errors = job.errors || [];
-      job.errors.push("Job force-cancelled: Background worker was inactive.");
-      await persistJobSnapshot(jobId);
-      emitJobUpdate(jobId);
-      return res.json({ ok: true, jobId, message: "Orphaned job marked as interrupted." });
+  const activeStatuses = ["peeking", "converting"];
+  const idleStatuses   = ["peeked", "uploaded", "interrupted"];
+
+  // Idle jobs have no running process — cancel directly
+  if (idleStatuses.includes(job.status)) {
+    markJob(jobId, { status: "cancelled", updatedAt: Date.now() });
+    await persistJobSnapshot(jobId);
+    emitJobUpdate(jobId);
+    return res.json({ ok: true, jobId, message: "Job cancelled." });
   }
 
+  // Detect orphaned active jobs (worker crashed / server restarted)
+  const listeners = engineBus.listenerCount(`cmd:${jobId}`);
+  if (listeners === 0 && activeStatuses.includes(job.status)) {
+    markJob(jobId, { status: "interrupted", updatedAt: Date.now() });
+    job.errors = job.errors || [];
+    job.errors.push("Job force-cancelled: Background worker was inactive.");
+    await persistJobSnapshot(jobId);
+    emitJobUpdate(jobId);
+    return res.json({ ok: true, jobId, message: "Orphaned job marked as interrupted." });
+  }
+
+  // Active job with a live worker — signal it via bus
   engineBus.emit(`cmd:${jobId}`, "cancel");
   res.json({ ok: true, jobId });
 });
+
 
 // ── Download CSV result ───────────────────────────────────────────────────
 app.get(["/api/download/:jobId", "/api/download/:jobId/:filename"], requireAuth, async (req, res) => {
