@@ -2784,7 +2784,7 @@ function renderDashboard(jobsData) {
     const isUploaded = job.status === "uploaded";
     const isOffline = job.mode === "offline";
     const canDownload = !isOffline || job.deviceId === deviceId;
-    const canRestart = isInterrupted || isError || isCancelled;
+    const canRestart = isError; // restart only for failed jobs
 
     const statusIcon = isComplete ? "✅" : isConverting ? "⚙️" : isPeeking ? "🔍" : isPeeked ? "🧪" : isCancelled ? "❌" : isError ? "⚠️" : isInterrupted ? "🕒" : isUploaded ? "📦" : "⏳";
     const statusBadge = isComplete ? "badge-green" : isActive ? "badge-blue" : (isCancelled || isError || isInterrupted) ? "badge-red" : "badge-orange";
