@@ -129,41 +129,38 @@
             unitMyFilesList.classList.remove("hidden");
 
             try {
-                const res = await window.apiFetch("/api/files");
-                if (!res.ok) throw new Error("Failed to load jobs.");
-                const data = await res.json();
-                const jobs = data.jobs || data || {};
+                const res = await window.apiFetch("/api/storage/inventory");
+                if (!res.ok) throw new Error(`Server error ${res.status}`);
+                const inventory = await res.json();
 
-                // Show only completed conversion jobs that have a CSV output
-                const completedJobs = Object.entries(jobs)
-                    .map(([id, job]) => ({ id, ...job }))
-                    .filter(job =>
-                        job.status === "done" &&
-                        job.hasCsv !== false &&
-                        !job.jobType &&
-                        !job.runId
-                    )
-                    .sort((a, b) => (b.updatedAt || b.timestamp || 0) - (a.updatedAt || a.timestamp || 0));
+                // Accept processed bucket items (both old processed/ folder and dataset subfolders)
+                const files = (Array.isArray(inventory) ? inventory : []).filter(f =>
+                    (f.bucket === "processed" || f.kind === "processed") &&
+                    f.hasCsv !== false &&
+                    f.downloadUrl &&
+                    (f.storageName || "").toLowerCase().endsWith(".csv")
+                );
 
-                if (completedJobs.length === 0) {
+                if (files.length === 0) {
                     unitMyFilesList.innerHTML = `<div style="text-align:center; padding:20px; color:var(--fg-dark); font-size:0.6rem;">No processed CSV files found. Complete a conversion first.</div>`;
                     return;
                 }
 
-                unitMyFilesList.innerHTML = completedJobs.map(job => {
-                    const csvName = job.outputFilename || job.filename?.replace(/\.zip$/i, ".csv") || `${job.id}.csv`;
-                    const dateStr = new Date(job.updatedAt || job.timestamp || 0).toLocaleDateString();
+                unitMyFilesList.innerHTML = files.map((f, i) => {
+                    const displayName = f.storageName || f.outputFilename || f.filename || "output.csv";
+                    const sourceName = f.archiveFilename || f.sourceFilename || f.filename || "";
+                    const dateStr = new Date(f.updatedAt || f.timestamp || 0).toLocaleDateString();
+                    const sizeStr = f.size ? ` · ${(f.size / 1024 / 1024).toFixed(1)} MB` : "";
                     return `
                     <div class="card js-load-file"
-                         data-job-id="${job.id}"
-                         data-csv-name="${csvName}"
+                         data-idx="${i}"
                          style="padding:10px 14px; margin-bottom:6px; display:flex; justify-content:space-between; align-items:center; cursor:pointer; background:rgba(255,255,255,0.02); border:1px solid rgba(255,255,255,0.05); border-radius:6px; transition: background 0.15s;">
                         <div style="display:flex; align-items:center; gap:10px;">
                             <span style="font-size:1rem;">📄</span>
                             <div>
-                                <b style="font-size:0.68rem; color:var(--fg);">${csvName}</b>
+                                <b style="font-size:0.68rem; color:var(--fg);">${displayName}</b>
                                 <div style="font-size:0.58rem; color:var(--fg-dark); margin-top:2px;">
-                                    ${job.filename || "Archive"} · ${dateStr}
+                                    ${sourceName ? sourceName + " · " : ""}${dateStr}${sizeStr}
                                 </div>
                             </div>
                         </div>
@@ -175,9 +172,13 @@
                     el.onmouseenter = () => el.style.background = "rgba(255,255,255,0.05)";
                     el.onmouseleave = () => el.style.background = "rgba(255,255,255,0.02)";
                     el.onclick = () => {
-                        const { jobId, csvName } = el.dataset;
-                        const url = `/api/download/${jobId}/${encodeURIComponent(csvName)}`;
-                        loadCsvFromSource(url, csvName, { sourceJobId: jobId, sourceName: csvName });
+                        const f = files[parseInt(el.dataset.idx)];
+                        const name = f.storageName || f.outputFilename || "output.csv";
+                        loadCsvFromSource(f.downloadUrl, name, {
+                            sourceBucket: f.bucket,
+                            sourceName: name,
+                            previewUrl: f.previewUrl || null,
+                        });
                     };
                 });
             } catch (e) {
