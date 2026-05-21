@@ -2849,6 +2849,7 @@ function renderDashboard(jobsData) {
           <div style="margin-left: auto; display: flex; gap: 8px;">
             ${isActive ? `<button class="btn-icon cancel" title="Cancel Job" onclick="controlJob('${id}', 'cancel')" style="padding:5px 9px;font-size:0.9rem;line-height:1;"><i class="fa-solid fa-xmark"></i></button>` : ""}
             ${canRestart ? `<button class="btn-icon" title="Restart Job" onclick="restartJob('${id}')" style="padding:5px 9px;font-size:0.9rem;line-height:1;color:var(--cyan);border-color:var(--cyan);"><i class="fa-solid fa-rotate-right"></i></button>` : ""}
+            ${isPeeked ? `<button class="btn-icon cancel" title="Cancel Job" onclick="controlJob('${id}', 'cancel')" style="padding:5px 9px;font-size:0.9rem;line-height:1;"><i class="fa-solid fa-xmark"></i></button>` : ""}
             ${isPeeked ? `<button class="btn-icon" title="Continue to Conversion Setup" onclick="resumePeekedJob('${id}')" style="padding:5px 12px;font-size:0.9rem;line-height:1;color:var(--accent);border-color:var(--accent);font-weight:700;"><i class="fa-solid fa-arrow-right"></i></button>` : ""}
           </div>
         </div>
