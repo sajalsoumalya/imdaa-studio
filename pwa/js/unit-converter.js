@@ -124,47 +124,64 @@
     if (btnLoadMyFiles) {
         btnLoadMyFiles.onclick = async () => {
             if (!unitMyFilesList) return;
-            
-            unitMyFilesList.innerHTML = `<div style="text-align:center; padding:20px; color:var(--cyan); font-size:0.6rem;">⌛ SYNCING_CLOUD_ARCHIVE...</div>`;
+
+            unitMyFilesList.innerHTML = `<div style="text-align:center; padding:20px; color:var(--cyan); font-size:0.6rem;">⌛ LOADING_PROCESSED_FILES...</div>`;
             unitMyFilesList.classList.remove("hidden");
-            
+
             try {
-                const res = await window.apiFetch("/api/storage/inventory");
-                const inventory = await res.json();
-                
-                // Show ONLY processed (outputs) CSVs - exclude corrected ones as requested
-                const files = (inventory || []).filter(f => f.bucket === "processed" && f.storageName.endsWith(".csv"));
-                
-                if (files.length === 0) {
-                    unitMyFilesList.innerHTML = `<div style="text-align:center; padding:20px; color:var(--fg-dark); font-size:0.6rem;">No processed files found.</div>`;
+                const res = await window.apiFetch("/api/files");
+                if (!res.ok) throw new Error("Failed to load jobs.");
+                const data = await res.json();
+                const jobs = data.jobs || data || {};
+
+                // Show only completed conversion jobs that have a CSV output
+                const completedJobs = Object.entries(jobs)
+                    .map(([id, job]) => ({ id, ...job }))
+                    .filter(job =>
+                        job.status === "done" &&
+                        job.hasCsv !== false &&
+                        !job.jobType &&
+                        !job.runId
+                    )
+                    .sort((a, b) => (b.updatedAt || b.timestamp || 0) - (a.updatedAt || a.timestamp || 0));
+
+                if (completedJobs.length === 0) {
+                    unitMyFilesList.innerHTML = `<div style="text-align:center; padding:20px; color:var(--fg-dark); font-size:0.6rem;">No processed CSV files found. Complete a conversion first.</div>`;
                     return;
                 }
-                
-                unitMyFilesList.innerHTML = files.map(f => `
-                    <div class="card js-load-file" 
-                         data-storage-name="${f.storageName}" 
-                         data-bucket="${f.bucket}"
-                         data-url="${f.downloadUrl}"
-                         style="padding:12px; margin-bottom:8px; display:flex; justify-content:space-between; align-items:center; cursor:pointer; background:rgba(255,255,255,0.02); border:1px solid rgba(255,255,255,0.05);">
+
+                unitMyFilesList.innerHTML = completedJobs.map(job => {
+                    const csvName = job.outputFilename || job.filename?.replace(/\.zip$/i, ".csv") || `${job.id}.csv`;
+                    const dateStr = new Date(job.updatedAt || job.timestamp || 0).toLocaleDateString();
+                    return `
+                    <div class="card js-load-file"
+                         data-job-id="${job.id}"
+                         data-csv-name="${csvName}"
+                         style="padding:10px 14px; margin-bottom:6px; display:flex; justify-content:space-between; align-items:center; cursor:pointer; background:rgba(255,255,255,0.02); border:1px solid rgba(255,255,255,0.05); border-radius:6px; transition: background 0.15s;">
                         <div style="display:flex; align-items:center; gap:10px;">
                             <span style="font-size:1rem;">📄</span>
                             <div>
-                                <b style="font-size:0.65rem; color:var(--fg);">${f.storageName}</b>
-                                <div style="font-size:0.5rem; color:var(--fg-dark);">${f.bucket.toUpperCase()} · ${new Date(f.timestamp).toLocaleDateString()}</div>
+                                <b style="font-size:0.68rem; color:var(--fg);">${csvName}</b>
+                                <div style="font-size:0.58rem; color:var(--fg-dark); margin-top:2px;">
+                                    ${job.filename || "Archive"} · ${dateStr}
+                                </div>
                             </div>
                         </div>
                         <span style="color:var(--cyan); font-size:0.8rem;">📥</span>
-                    </div>
-                `).join("");
+                    </div>`;
+                }).join("");
 
                 unitMyFilesList.querySelectorAll(".js-load-file").forEach(el => {
+                    el.onmouseenter = () => el.style.background = "rgba(255,255,255,0.05)";
+                    el.onmouseleave = () => el.style.background = "rgba(255,255,255,0.02)";
                     el.onclick = () => {
-                        const { url, storageName, bucket } = el.dataset;
-                        loadCsvFromSource(url, storageName, { sourceBucket: bucket, sourceName: storageName });
+                        const { jobId, csvName } = el.dataset;
+                        const url = `/api/download/${jobId}/${encodeURIComponent(csvName)}`;
+                        loadCsvFromSource(url, csvName, { sourceJobId: jobId, sourceName: csvName });
                     };
                 });
             } catch (e) {
-                unitMyFilesList.innerHTML = `<div style="text-align:center; padding:20px; color:var(--magenta); font-size:0.6rem;">FAILED_TO_FETCH_ARCHIVE</div>`;
+                unitMyFilesList.innerHTML = `<div style="text-align:center; padding:20px; color:var(--magenta); font-size:0.6rem;">⚠ FAILED_TO_LOAD: ${e.message}</div>`;
             }
         };
     }
