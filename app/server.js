@@ -7381,6 +7381,12 @@ app.use("/profile", express.static(DASHBOARD_DIR));
 app.use("/about", express.static(DASHBOARD_DIR));
 app.use("/designer", express.static(DASHBOARD_DIR));
 
+// Explicit manifest route to ensure correct MIME type
+app.get("/manifest.json", (req, res) => {
+  res.setHeader("Content-Type", "application/manifest+json");
+  res.sendFile(path.join(LANDING_DIR, "manifest.json"));
+});
+
 app.get("*", (req, res, next) => {
   // If it's an API call that wasn't caught by the actual handlers, 
   // return a 404 JSON, don't fall back to index.html.
