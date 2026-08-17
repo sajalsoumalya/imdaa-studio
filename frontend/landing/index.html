@@ -310,6 +310,87 @@
   <script type="application/ld+json">
   {
     "@context": "https://schema.org",
+    "@type": "ItemList",
+    "name": "IMDAA Studio Technical Specifications",
+    "description": "Complete technical specifications for IMDAA Studio including input/output formats, processing modes, scientific standards compliance, software compatibility, and system requirements.",
+    "itemListElement": [
+      {
+        "@type": "ListItem",
+        "position": 1,
+        "item": {
+          "@type": "PropertyValue",
+          "name": "Input Format",
+          "value": "IMDAA NetCDF (.nc) in ZIP archives",
+          "description": "3-hourly data at 12km resolution, WGS84 coordinates, variables: temperature, humidity, wind, radiation, precipitation, soil moisture, pressure"
+        }
+      },
+      {
+        "@type": "ListItem",
+        "position": 2,
+        "item": {
+          "@type": "PropertyValue",
+          "name": "Output Format",
+          "value": "CSV (RFC 4180)",
+          "description": "Wide format, ISO 8601 timestamps, SI units (°C, m/s, MJ/m²/day, kPa, mm, m³/m³), UTF-8 encoding"
+        }
+      },
+      {
+        "@type": "ListItem",
+        "position": 3,
+        "item": {
+          "@type": "PropertyValue",
+          "name": "Online Mode",
+          "value": "Cloud processing",
+          "description": "Up to 3 GB per file, server-side Python (xarray, pandas, netCDF4), real-time Socket.IO progress, requires authentication"
+        }
+      },
+      {
+        "@type": "ListItem",
+        "position": 4,
+        "item": {
+          "@type": "PropertyValue",
+          "name": "Offline Mode",
+          "value": "Local PWA processing",
+          "description": "Unlimited file size, Node.js + Python on local machine, complete data privacy, no internet required after install"
+        }
+      },
+      {
+        "@type": "ListItem",
+        "position": 5,
+        "item": {
+          "@type": "PropertyValue",
+          "name": "Scientific Standards",
+          "value": "FAO-56, WMO, USLE/RUSLE, Noah LSM",
+          "description": "Penman-Monteith ET, vapor pressure Magnus formula, wind height adjustment, temperature daily stats, erosivity R-factor, 4-layer soil moisture"
+        }
+      },
+      {
+        "@type": "ListItem",
+        "position": 6,
+        "item": {
+          "@type": "PropertyValue",
+          "name": "Software Compatibility",
+          "value": "Excel, Python, R, QGIS, ArcGIS, MATLAB, Stata, Julia",
+          "description": "Opens in any CSV-compatible tool; wide format with lat/lon/time/variable columns ready for analysis"
+        }
+      },
+      {
+        "@type": "ListItem",
+        "position": 7,
+        "item": {
+          "@type": "PropertyValue",
+          "name": "Offline Requirements",
+          "value": "Node.js 18+, Python 3.9+, Chrome/Edge",
+          "description": "4 GB RAM minimum (8 GB+ recommended), 2 GB disk for install + workspace"
+        }
+      }
+    ]
+  }
+  </script>
+
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
     "@type": "BreadcrumbList",
     "itemListElement": [
       {
@@ -645,13 +726,71 @@
         <details class="faq-item">
           <summary>How does the free tier work?</summary>
           <p>Free tier includes 1 GB storage and 1 processing thread — enough for small research projects. You can upgrade anytime for more storage, parallel processing, and priority support.
-        </details>
+</details>
+      </div>
+    </section>
+
+    <!-- ──────────────────────────────────────────────
+         TECHNICAL SPECIFICATIONS — For AI/SEO
+     ──────────────────────────────────────────────── -->
+    <section class="card" id="tech-specs" aria-labelledby="tech-specs-heading" style="margin-bottom: 24px;">
+      <h2 id="tech-specs-heading" style="font-size: 1.5rem; margin-bottom: 16px;">Technical Specifications</h2>
+      <div style="line-height: 1.8;">
+        <h3 style="margin: 16px 0 8px;">Input Formats</h3>
+        <ul style="margin-left: 20px;">
+          <li>IMDAA NetCDF (.nc) files packaged in ZIP archives</li>
+          <li>Variables: Temperature, Humidity, Wind (U/V), Radiation, Precipitation, Soil Moisture, Pressure</li>
+          <li>Spatial resolution: 12 km (IMDAA native)</li>
+          <li>Temporal resolution: 3-hourly (8 timesteps/day)</li>
+          <li>Coordinate system: WGS84 lat/lon</li>
+        </ul>
+
+        <h3 style="margin: 16px 0 8px;">Output Format</h3>
+        <ul style="margin-left: 20px;">
+          <li>CSV (comma-separated values) — RFC 4180 compliant</li>
+          <li>Wide format: each row = one timestep at one location</li>
+          <li>Columns: lat, lon, time (ISO 8601), station, height, grid, loc_id, date + variable columns</li>
+          <li>Units: SI standard (°C, m/s, MJ/m²/day, kPa, mm, m³/m³)</li>
+          <li>Encoding: UTF-8</li>
+        </ul>
+
+        <h3 style="margin: 16px 0 8px;">Processing Modes</h3>
+        <ul style="margin-left: 20px;">
+          <li><strong>Online (Cloud):</strong> Up to 3 GB per file, server-side Python (xarray, pandas, netCDF4), real-time progress via Socket.IO</li>
+          <li><strong>Offline (PWA):</strong> Unlimited file size, local Node.js + Python, complete data privacy, no internet after install</li>
+        </ul>
+
+        <h3 style="margin: 16px 0 8px;">Scientific Standards Compliance</h3>
+        <ul style="margin-left: 20px;">
+          <li>FAO-56: Penman-Monteith evapotranspiration, vapor pressure, wind speed height adjustment</li>
+          <li>WMO: Temperature daily max/min/mean calculation standards</li>
+          <li>USLE/RUSLE: Rainfall erosivity R-factor calculation</li>
+          <li>Noah LSM: 4-layer soil moisture processing (0-10, 10-35, 35-100, 100-300 cm)</li>
+        </ul>
+
+        <h3 style="margin: 16px 0 8px;">Compatibility</h3>
+        <ul style="margin-left: 20px;">
+          <li>Excel / LibreOffice Calc / Google Sheets</li>
+          <li>Python: pandas, numpy, xarray</li>
+          <li>R: data.table, readr, tidyverse</li>
+          <li>GIS: QGIS, ArcGIS, GDAL</li>
+          <li>Statistical: MATLAB, Stata, SPSS, Julia</li>
+        </ul>
+
+        <h3 style="margin: 16px 0 8px;">System Requirements (Offline Mode)</h3>
+        <ul style="margin-left: 20px;">
+          <li>Node.js ≥ 18 LTS</li>
+          <li>Python ≥ 3.9 with xarray, pandas, netCDF4, numpy</li>
+          <li>Chrome/Edge for PWA installation (Firefox/Safari limited)</li>
+          <li>RAM: 4 GB minimum, 8 GB+ recommended for large datasets</li>
+          <li>Disk: 2 GB for installation + workspace</li>
+        </ul>
       </div>
     </section>
 
     <!-- ──────────────────────────────────────────────
          INSTALL — Offline Option
-    ──────────────────────────────────────────────── -->
+     ──────────────────────────────────────────────── -->
     <section class="card public-install-section" id="install">
       <div class="public-install-grid">
         <div class="public-install-copy">
