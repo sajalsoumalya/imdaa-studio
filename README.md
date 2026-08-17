@@ -8,7 +8,7 @@ Runs as a **Progressive Web App (PWA)** — installable on any device.
 ## Architecture
 
 ```
-Browser PWA (pwa/)
+Browser PWA (frontend/)
      ↕  HTTP + Socket.IO
 Node.js Express (app/server.js)   ← API, job management, real-time events
      ↕  child_process spawn
@@ -93,7 +93,7 @@ Imdaa_NCDF/
 │   ├── worker_entry.py    ← CLI entry called by Node
 │   └── requirements.txt
 │
-├── pwa/
+├── frontend/
 │   ├── index.html         ← App UI
 │   ├── manifest.json      ← PWA manifest
 │   ├── sw.js              ← Service Worker

@@ -17,7 +17,7 @@ COPY app/package*.json ./app/
 RUN cd app && npm install --production
 
 COPY app/ ./app/
-COPY pwa/ ./pwa/
+COPY frontend/ ./frontend/
 COPY python/ ./python/
 COPY correction/ ./correction/
 COPY units.json ./

@@ -15,7 +15,7 @@
     "python/inspect_module.py",
     "python/worker_entry.py",
     "python/requirements.txt",
-    "pwa/",
+    "frontend/",
     "offline-cli/",
     "units.json",
     "correction_engine_docs.md"
