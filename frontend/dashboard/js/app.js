@@ -2057,14 +2057,10 @@ if (btnHeaderLogout) {
             okText: "SIGN_OUT",
             isDestructive: true,
             onOk: () => {
-                const btnLogout = $("btnAccLogout");
-                if (btnLogout) btnLogout.click();
-                else {
-                    firebase?.auth?.().signOut().then(() => {
-                        window.dispatchEvent(new CustomEvent("user-logout"));
-                        window.location.href = "/login";
-                    });
-                }
+                firebase?.auth?.().signOut().then(() => {
+                    window.dispatchEvent(new CustomEvent("user-logout"));
+                    window.location.href = "/login";
+                });
             }
         });
     };

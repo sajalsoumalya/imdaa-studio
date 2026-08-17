@@ -7368,6 +7368,12 @@ app.get("/docs/*", (req, res) => {
   return res.sendFile(path.join(DOCS_DIR, "index.html"));
 });
 
+// Explicit manifest route to ensure correct MIME type (must be before static middleware)
+app.get("/manifest.json", (req, res) => {
+  res.setHeader("Content-Type", "application/manifest+json");
+  res.sendFile(path.join(LANDING_DIR, "manifest.json"));
+});
+
 app.use(express.static(LANDING_DIR));
 app.use("/shared", express.static(SHARED_DIR));
 app.use("/dashboard", express.static(DASHBOARD_DIR));
@@ -7380,12 +7386,6 @@ app.use("/account", express.static(DASHBOARD_DIR));
 app.use("/profile", express.static(DASHBOARD_DIR));
 app.use("/about", express.static(DASHBOARD_DIR));
 app.use("/designer", express.static(DASHBOARD_DIR));
-
-// Explicit manifest route to ensure correct MIME type
-app.get("/manifest.json", (req, res) => {
-  res.setHeader("Content-Type", "application/manifest+json");
-  res.sendFile(path.join(LANDING_DIR, "manifest.json"));
-});
 
 app.get("*", (req, res, next) => {
   // If it's an API call that wasn't caught by the actual handlers, 

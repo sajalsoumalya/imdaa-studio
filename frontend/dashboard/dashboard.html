@@ -262,6 +262,14 @@
         <a href="#" class="nav-link" data-page="pageCorrections"><span>[C]</span> Corrections</a>
         <a href="#" class="nav-link" data-page="pageSettings"><span>[S]</span> Settings</a>
       </div>
+      <div class="nav-actions">
+        <button id="btnHeaderTheme" class="btn-icon-circle" title="Toggle Appearance">
+          <i id="headerThemeIcon" class="fa-solid fa-sun"></i>
+        </button>
+        <button id="btnHeaderLogout" class="btn-icon-circle" title="Sign Out" style="color: var(--red);">
+          <i class="fa-solid fa-right-from-bracket"></i>
+        </button>
+      </div>
     </div>
   </nav>
 
@@ -1294,15 +1302,6 @@
     <!-- ── Page: Account (merged into Settings) ──────────────────────────────────── -->
     <div id="pageAccount" class="page-content hidden">
       <div class="card workspace-hero-card" style="position: relative;">
-        <!-- Header Actions -->
-        <div style="position: absolute; top: 16px; right: 16px; display: flex; gap: 10px;">
-          <button id="btnHeaderTheme" class="btn-icon-circle" title="Toggle Appearance">
-            <i id="headerThemeIcon" class="fa-solid fa-sun"></i>
-          </button>
-          <button id="btnHeaderLogout" class="btn-icon-circle" title="Sign Out" style="color: var(--red);">
-            <i class="fa-solid fa-right-from-bracket"></i>
-          </button>
-        </div>
 
         <div class="workspace-hero-main">
           <div class="brand-emblem brand-emblem-workspace" aria-hidden="true">
