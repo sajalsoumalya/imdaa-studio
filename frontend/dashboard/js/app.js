@@ -1911,6 +1911,14 @@ threadRange.addEventListener("input", () => {
 
 // ── Mode Toggle ──────────────────────────────────────────────────────────
 async function probeLocalServer() {
+  // Only attempt localhost probe in contexts where it's allowed
+  const isStandalone = window.matchMedia("(display-mode: standalone)").matches;
+  const isLocalhost = window.location.hostname === "localhost" || window.location.hostname === "127.0.0.1";
+  
+  if (!isStandalone && !isLocalhost) {
+    return false; // Skip probe on production HTTPS domains
+  }
+  
   try {
     const c = new AbortController();
     setTimeout(() => c.abort(), 1500);
@@ -1936,6 +1944,23 @@ async function setMode(m) {
   API_BASE = m === "offline" ? LOCAL_API : CLOUD_API;
 
   if (m === "offline") {
+    const isStandalone = window.matchMedia("(display-mode: standalone)").matches;
+    const isLocalhost = window.location.hostname === "localhost" || window.location.hostname === "127.0.0.1";
+    
+    if (!isStandalone && !isLocalhost) {
+      addLog("OFFLINE MODE REQUIRES INSTALLED PWA OR LOCALHOST", "error");
+      cardUpload.classList.add("hidden");
+      cardSetup.classList.remove("hidden");
+      offlineSetupStatus("missing");
+      const guide = $("offNodeInstallGuide");
+      if (guide) guide.style.display = "";
+      renderWorkspaceState();
+      if (localStatus) {
+        localStatus.textContent = "Offline mode requires the installed PWA application. Please install IMDAA Studio first, or run on localhost.";
+      }
+      return;
+    }
+    
     const alive = await probeLocalServer();
     if (!alive) {
       addLog("OFFLINE ENGINE NOT DETECTED", "error");
