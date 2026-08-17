@@ -511,7 +511,12 @@ function generateCorrectionFilename(sourceName, moduleId, frequency, outputPrefi
   if (!fs.existsSync(dir)) fs.mkdirSync(dir, { recursive: true });
 });
 
-const PWA_DIR = path.join(ROOT, "pwa");
+const FRONTEND_DIR = path.join(ROOT, "frontend");
+const LANDING_DIR = path.join(FRONTEND_DIR, "landing");
+const DASHBOARD_DIR = path.join(FRONTEND_DIR, "dashboard");
+const ADMIN_DIR = path.join(FRONTEND_DIR, "admin");
+const DOCS_DIR = path.join(FRONTEND_DIR, "docs");
+const SHARED_DIR = path.join(FRONTEND_DIR, "shared");
 const JOB_STORE_PATH = path.join(SETTINGS_DIR, "job-store.json");
 const PROFILE_STORE_PATH = path.join(SETTINGS_DIR, "profile-store.json");
 const SETTINGS_PATH = path.join(SETTINGS_DIR, "settings.json");
@@ -7254,38 +7259,38 @@ app.use((req, res, next) => {
   const host = String(req.headers.host || "").split(":")[0].toLowerCase();
   // Check if accessing via the admin subdomain
   if (host.startsWith("admin.") && ADMIN_HOSTS.has(host)) {
-    // Handle /css/* and /js/* paths - serve from main pwa directory
+    // Handle /css/* and /js/* paths - serve from shared directory
     if (req.path.startsWith("/css/") || req.path.startsWith("/js/")) {
       const fileName = req.path.replace(/^\/(css|js)\//, "").split("?")[0];
-      const assetPath = path.join(PWA_DIR, req.path.startsWith("/css/") ? "css" : "js", fileName);
+      const assetPath = path.join(SHARED_DIR, req.path.startsWith("/css/") ? "css" : "js", fileName);
       if (fs.existsSync(assetPath) && fs.statSync(assetPath).isFile()) {
         return res.sendFile(assetPath);
       }
     }
     if (req.path === "/" || req.path === "/index.html") {
-      return res.sendFile(path.join(PWA_DIR, "admin", "index.html"));
+      return res.sendFile(path.join(ADMIN_DIR, "index.html"));
     }
     // Strip leading /admin/ if present (avoids double-admin path when accessed via both subdomain + path prefix)
     const reqPath = req.path.replace(/^\/admin\/?/, "").replace(/^\//, "") || "index.html";
-    const adminAssetPath = path.join(PWA_DIR, "admin", reqPath);
+    const adminAssetPath = path.join(ADMIN_DIR, reqPath);
     if (fs.existsSync(adminAssetPath) && fs.statSync(adminAssetPath).isFile()) {
       return res.sendFile(adminAssetPath);
     }
     // SPA fallback for admin subdomain
-    return res.sendFile(path.join(PWA_DIR, "admin", "index.html"));
+    return res.sendFile(path.join(ADMIN_DIR, "index.html"));
   }
   // Check if accessing via the docs subdomain
   if (host.startsWith("doc.") && DOC_HOSTS.has(host)) {
     if (req.path === "/" || req.path === "/index.html") {
-      return res.sendFile(path.join(PWA_DIR, "docs", "index.html"));
+      return res.sendFile(path.join(DOCS_DIR, "index.html"));
     }
     const reqPath = req.path.replace(/^\/docs\/?/, "").replace(/^\//, "") || "index.html";
-    const docAssetPath = path.join(PWA_DIR, "docs", reqPath);
+    const docAssetPath = path.join(DOCS_DIR, reqPath);
     if (fs.existsSync(docAssetPath) && fs.statSync(docAssetPath).isFile()) {
       return res.sendFile(docAssetPath);
     }
     // SPA fallback for docs subdomain
-    return res.sendFile(path.join(PWA_DIR, "docs", "index.html"));
+    return res.sendFile(path.join(DOCS_DIR, "index.html"));
   }
   next();
 });
@@ -7294,22 +7299,22 @@ app.use((req, res, next) => {
 app.get("/manifest.json", (req, res) => {
   const host = String(req.headers.host || "").split(":")[0].toLowerCase();
   if (host.startsWith("admin.") && ADMIN_HOSTS.has(host)) {
-    return res.sendFile(path.join(PWA_DIR, "admin", "manifest.json"));
+    return res.sendFile(path.join(ADMIN_DIR, "manifest.json"));
   }
   if (DOC_HOSTS.has(host)) {
-    return res.sendFile(path.join(PWA_DIR, "docs", "manifest.json"));
+    return res.sendFile(path.join(DOCS_DIR, "manifest.json"));
   }
-  return res.sendFile(path.join(PWA_DIR, "manifest.json"));
+  return res.sendFile(path.join(LANDING_DIR, "manifest.json"));
 });
 
 // Serve admin manifest.json explicitly (browser resolves <link rel="manifest" href="manifest.json"> relative to /admin/ path)
 app.get("/admin/manifest.json", (req, res) => {
-  return res.sendFile(path.join(PWA_DIR, "admin", "manifest.json"));
+  return res.sendFile(path.join(ADMIN_DIR, "manifest.json"));
 });
 
 // Serve admin icons from /admin/icons/ path
 app.get("/admin/icons/:file", (req, res) => {
-  const iconPath = path.join(PWA_DIR, "admin", "icons", req.params.file);
+  const iconPath = path.join(ADMIN_DIR, "icons", req.params.file);
   if (fs.existsSync(iconPath)) {
     return res.sendFile(iconPath);
   }
@@ -7318,26 +7323,26 @@ app.get("/admin/icons/:file", (req, res) => {
 
 // Clean admin URLs: /admin/dashboard, /admin/users, etc.
 app.get("/admin", (req, res) => {
-  return res.sendFile(path.join(PWA_DIR, "admin", "index.html"));
+  return res.sendFile(path.join(ADMIN_DIR, "index.html"));
 });
 
 app.get("/admin/:view", (req, res) => {
   const validViews = ["dashboard", "users", "requests", "memberships", "analytics", "activity", "system", "configs", "policies"];
   const view = req.params.view;
   if (validViews.includes(view)) {
-    return res.sendFile(path.join(PWA_DIR, "admin", "index.html"));
+    return res.sendFile(path.join(ADMIN_DIR, "index.html"));
   }
-  // Try serving as a static asset under pwa/admin/ (strip /admin/ prefix from path)
-  const adminAssetPath = path.join(PWA_DIR, "admin", req.path.replace(/^\/admin\/?/, ""));
+  // Try serving as a static asset under admin/ (strip /admin/ prefix from path)
+  const adminAssetPath = path.join(ADMIN_DIR, req.path.replace(/^\/admin\/?/, ""));
   if (fs.existsSync(adminAssetPath) && fs.statSync(adminAssetPath).isFile()) {
     return res.sendFile(adminAssetPath);
   }
-  return res.sendFile(path.join(PWA_DIR, "admin", "index.html"));
+  return res.sendFile(path.join(ADMIN_DIR, "index.html"));
 });
 
 // Serve admin subdirectory assets (css, js) — handles /admin/css/* and /admin/js/*
 app.get("/admin/:subdir/:file", (req, res) => {
-  const assetPath = path.join(PWA_DIR, "admin", req.params.subdir, req.params.file);
+  const assetPath = path.join(ADMIN_DIR, req.params.subdir, req.params.file);
   if (fs.existsSync(assetPath) && fs.statSync(assetPath).isFile()) {
     return res.sendFile(assetPath);
   }
@@ -7346,20 +7351,22 @@ app.get("/admin/:subdir/:file", (req, res) => {
 
 // Clean docs URLs: /docs, /docs/offline-mode, etc.
 app.get("/docs", (req, res) => {
-  return res.sendFile(path.join(PWA_DIR, "docs", "index.html"));
+  return res.sendFile(path.join(DOCS_DIR, "index.html"));
 });
 
 app.get("/docs/*", (req, res) => {
   // Try serving as an asset first (css, js, images)
-  const docAssetPath = path.join(PWA_DIR, "docs", req.path.replace("/docs", ""));
+  const docAssetPath = path.join(DOCS_DIR, req.path.replace("/docs", ""));
   if (fs.existsSync(docAssetPath) && fs.statSync(docAssetPath).isFile()) {
     return res.sendFile(docAssetPath);
   }
   // SPA fallback
-  return res.sendFile(path.join(PWA_DIR, "docs", "index.html"));
+  return res.sendFile(path.join(DOCS_DIR, "index.html"));
 });
 
-app.use(express.static(PWA_DIR));
+app.use(express.static(LANDING_DIR));
+app.use("/shared", express.static(SHARED_DIR));
+app.use("/dashboard", express.static(DASHBOARD_DIR));
 
 app.get("*", (req, res, next) => {
   // If it's an API call that wasn't caught by the actual handlers, 
@@ -7375,11 +7382,11 @@ app.get("*", (req, res, next) => {
   // ── Subdomain Routing: Admin Portal ──
   const host = String(req.headers.host || "").split(":")[0].toLowerCase();
   if (host.startsWith("admin.") && ADMIN_HOSTS.has(host)) {
-    return res.sendFile(path.join(PWA_DIR, "admin", "index.html"));
+    return res.sendFile(path.join(ADMIN_DIR, "index.html"));
   }
   // ── Subdomain Routing: Docs Portal ──
   if (host.startsWith("doc.") && DOC_HOSTS.has(host)) {
-    return res.sendFile(path.join(PWA_DIR, "docs", "index.html"));
+    return res.sendFile(path.join(DOCS_DIR, "index.html"));
   }
 
   const publicRoutes = new Set(["/", "/login", "/signup", "/membership"]);
@@ -7397,18 +7404,18 @@ app.get("*", (req, res, next) => {
   ]);
 
   if (normalizedPath === "/privacy") {
-    return res.sendFile(path.join(PWA_DIR, "privacy.html"));
+    return res.sendFile(path.join(LANDING_DIR, "privacy.html"));
   }
 
   if (dashboardRoutes.has(normalizedPath)) {
-    return res.sendFile(path.join(PWA_DIR, "dashboard.html"));
+    return res.sendFile(path.join(DASHBOARD_DIR, "dashboard.html"));
   }
 
   if (publicRoutes.has(normalizedPath)) {
-    return res.sendFile(path.join(PWA_DIR, "index.html"));
+    return res.sendFile(path.join(LANDING_DIR, "index.html"));
   }
 
-  res.sendFile(path.join(PWA_DIR, "index.html"));
+  res.sendFile(path.join(LANDING_DIR, "index.html"));
 });
 
 // ── Socket.IO auth + rooms ────────────────────────────────────────────────
@@ -7491,7 +7498,7 @@ server.listen(PORT, "0.0.0.0", () => {
   console.log(`\n🌧️  IMDAA Converter API`);
   console.log(`   Mode  : ${MODE}`);
   console.log(`   Port  : http://0.0.0.0:${PORT}`);
-  console.log(`   PWA   : ${PWA_DIR}`);
+  console.log(`   Frontend: ${FRONTEND_DIR}`);
   console.log(`   Python: ${PYTHON_BIN} ${WORKER_PY}`);
   console.log(`   Upload timeout: ${UPLOAD_TIMEOUT_MS / 3600000}h`);
   console.log(
