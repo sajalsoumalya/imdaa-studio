@@ -552,6 +552,18 @@ const DEFAULT_THREAD_LIMIT = 4;
 const DEFAULT_MEMBERSHIP_TERM_DAYS = 30;
 
 const DEFAULT_MEMBERSHIP_CATALOG = {
+  FREE: {
+    id: "FREE",
+    label: "Free Tier",
+    headline: "Evaluate IMDAA Studio at no cost",
+    description: "1 GB server storage with 1 processing thread. Perfect for testing and small research projects. No credit card required.",
+    storageLimit: 1 * 1024 * 1024 * 1024,
+    threadLimit: 1,
+    monthlyPriceInr: 0,
+    priceLabel: "Free",
+    active: true,
+    discussionRequired: false,
+  },
   PRO: {
     id: "PRO",
     label: "Pro Membership",

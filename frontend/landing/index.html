@@ -29,7 +29,7 @@
   <link rel="icon" type="image/svg+xml" href="icons/imdaa-studio-mark.svg">
   <link rel="shortcut icon" type="image/svg+xml" href="icons/imdaa-studio-mark.svg">
   <link rel="apple-touch-icon" href="icons/imdaa-studio-mark.svg">
-  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css" integrity="sha512-DTOQO9RWCH3ppGqcWaEA1BIZOC6xxalwEsw9c2QQeAIftl+Vegovlnee1c9QX4TctnWMn13TZye+giMm8e2LwA==" crossorigin="anonymous" referrerpolicy="no-referrer">
   <link rel="stylesheet" href="../shared/css/style.css?v=20260504-03">
   <!-- Landing page font & contrast overrides to restore intended branding -->
   <style>
@@ -49,6 +49,13 @@
 
     /* Slightly stronger foreground for headings and nav */
     .public-body { --fg: #111111; --fg-dim: #4c4c4c; }
+
+    /* Fix brand emblem SVG path for landing page */
+    .public-body .brand-emblem,
+    .public-body .brand-emblem-nav,
+    .public-body .brand-emblem-hero {
+      background-image: url("icons/imdaa-studio-mark.svg");
+    }
   </style>
   <link rel="manifest" href="manifest.json?v=20260504-03">
   <meta name="theme-color" content="#f6f3ec">
@@ -430,6 +437,49 @@
 
   <script src="https://www.gstatic.com/firebasejs/10.7.1/firebase-app-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/10.7.1/firebase-auth-compat.js"></script>
+  <!-- Font Awesome fallback - inline SVG icons if CDN fails -->
+  <script>
+    (() => {
+      const faIcons = {
+        'fa-bars': '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M3 18h18v-2H3v2zm0-5h18v-2H3v2zm0-7v2h18V6H3z"/></svg>',
+        'fa-moon': '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 3a9 9 0 1 0 9 9c0-.46-.04-.92-.1-1.36a5.389 5.389 0 0 1-4.4 2.26 5.403 5.403 0 0 1-3.14-9.8c-.44-.06-.9-.1-1.36-.1z"/></svg>',
+        'fa-sun': '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 7c-2.76 0-5 2.24-5 5s2.24 5 5 5 5-2.24 5-5-2.24-5-5-5zM2 13h2c.55 0 1-.45 1-1s-.45-1-1-1H2c-.55 0-1 .45-1 1s.45 1 1 1zm18 0h2c.55 0 1-.45 1-1s-.45-1-1-1h-2c-.55 0-1 .45-1 1s.45 1 1 1zM11 2v2c0 .55.45 1 1 1s1-.45 1-1V2c0-.55-.45-1-1-1s-1 .45-1 1zm0 18v2c0 .55.45 1 1 1s1-.45 1-1v-2c0-.55-.45-1-1-1s-1 .45-1 1zM5.99 4.58a.996.996 0 0 0-1.41 0 .996.996 0 0 0 0 1.41l1.06 1.06c.39.39 1.03.39 1.41 0s.39-1.03 0-1.41L5.99 4.58zm12.37 12.37a.996.996 0 0 0-1.41 0 .996.996 0 0 0 0 1.41l1.06 1.06c.39.39 1.03.39 1.41 0 .39-.39.39-1.03 0-1.41l-1.06-1.06zm1.06-10.96a.996.996 0 0 0 0-1.41.996.996 0 0 0-1.41 0l-1.06 1.06c-.39.39-.39 1.03 0 1.41s1.03.39 1.41 0l1.06-1.06zM7.05 18.36a.996.996 0 0 0 0 1.41.996.996 0 0 0 1.41 0l1.06-1.06c.39-.39.39-1.03 0-1.41s-1.03-.39-1.41 0l-1.06 1.06z"/></svg>',
+        'fa-check': '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M9 16.17L4.83 12l-1.42 1.41L9 19 21 7l-1.41-1.41L9 16.17z"/></svg>',
+        'fa-download': '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M19 9h-4V3H9v6H5l7 7 7-7zM5 18v2h14v-2H5z"/></svg>',
+        'fa-xmark': '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M19 6.41L17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z"/></svg>',
+        'fa-right-from-bracket': '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M17 7l-1.41 1.41L18.17 11H8v2h10.17l-2.58 2.58L17 17l5-5zM4 5h8V3H4c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h8v-2H4V5z"/></svg>',
+        'fa-arrows-rotate': '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M17.65 6.35A7.958 7.958 0 0 0 12 4c-4.42 0-7.99 3.58-7.99 8s3.57 8 7.99 8c3.73 0 6.84-2.55 7.73-6h-2.08A5.99 5.99 0 0 1 12 18c-3.31 0-6-2.69-6-6s2.69-6 6-6c1.66 0 3.14.69 4.22 1.78L13 11h7V4l-2.35 2.35z"/></svg>',
+        'fa-circle-info': '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm1 15h-2v-6h2v6zm0-8h-2V7h2v2z"/></svg>',
+        'fa-square-check': '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M19 3H5c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h14c1.1 0 2-.9 2-2V5c0-1.1-.9-2-2-2zm-9 14l-5-5 1.41-1.41L10 14.17l7.59-7.59L19 8l-9 9z"/></svg>',
+        'fa-rotate-right': '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M17.65 6.35A7.958 7.958 0 0 0 12 4c-4.42 0-7.99 3.58-7.99 8s3.57 8 7.99 8c3.73 0 6.84-2.55 7.73-6h-2.08A5.99 5.99 0 0 1 12 18c-3.31 0-6-2.69-6-6s2.69-6 6-6c1.66 0 3.14.69 4.22 1.78L13 11h7V4l-2.35 2.35z"/></svg>',
+      };
+      
+      document.addEventListener('DOMContentLoaded', () => {
+        // Check if Font Awesome loaded
+        const testEl = document.createElement('i');
+        testEl.className = 'fa-solid fa-bars';
+        testEl.style.position = 'absolute';
+        testEl.style.left = '-9999px';
+        document.body.appendChild(testEl);
+        const styles = window.getComputedStyle(testEl);
+        const faLoaded = styles.fontFamily.includes('Font Awesome');
+        document.body.removeChild(testEl);
+        
+        if (!faLoaded) {
+          // Replace all FA icons with inline SVGs
+          document.querySelectorAll('i[class*="fa-"]').forEach(el => {
+            const classes = Array.from(el.classList);
+            for (const cls of classes) {
+              if (faIcons[cls]) {
+                el.outerHTML = faIcons[cls];
+                break;
+              }
+            }
+          });
+        }
+      });
+    })();
+  </script>
 </head>
 
 <body data-app-page="public" class="public-body">
@@ -464,7 +514,7 @@
           <i class="fa-solid fa-moon"></i>
         </button>
         <a href="/dashboard" class="btn btn-primary" id="btnHeaderDashboard" style="display: none;">Dashboard</a>
-        <a href="/signup" class="btn btn-primary" id="btnHeaderCta">Get Started Free</a>
+        <a href="/signup?plan=FREE" class="btn btn-primary" id="btnHeaderCta">Get Started Free</a>
       </div>
     </div>
   </header>
@@ -503,7 +553,7 @@
           </div>
           <p class="hero-status-copy">Used for drought monitoring, crop modeling, water resource planning, and climate research across 30+ countries.</p>
           <div class="public-btn-row" style="margin-top: 16px;">
-            <a href="/signup" class="btn btn-primary btn-lg" id="btnHeroCta">Get Started Free — No Credit Card</a>
+            <a href="/signup?plan=FREE" class="btn btn-primary btn-lg" id="btnHeroCta">Get Started Free — No Credit Card</a>
           </div>
         </div>
         <aside class="hero-side-panel">
