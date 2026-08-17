@@ -7,6 +7,121 @@
  *   Files: Manage uploaded/processed files
  */
 
+/**
+ * @typedef {Object} UserPolicy
+ * @property {string} status - ACTIVE | SUSPENDED | REVIEW | PENDING
+ * @property {string} role - user | admin
+ * @property {string} subscription - NONE | PRO | MAX | ENTERPRISE
+ * @property {number} storageLimit - bytes
+ * @property {number} threadLimit - max threads
+ * @property {MembershipSnapshot} membership
+ */
+
+/**
+ * @typedef {Object} MembershipSnapshot
+ * @property {string} state - NONE | PENDING | ACTIVE | EXPIRED | DECLINED | CANCELLED | DISCUSSION
+ * @property {boolean} isActive
+ * @property {boolean} canProcess
+ * @property {boolean} needsSelection
+ * @property {boolean} isPending
+ * @property {string} planId
+ * @property {string} label
+ * @property {string} requestId
+ * @property {number} requestedAt
+ * @property {number} approvedAt
+ * @property {number} expiresAt
+ * @property {string} priceLabel
+ * @property {string} requestedPlanId
+ * @property {string} requestedPlanLabel
+ * @property {boolean} discussionRequired
+ * @property {Object|null} plan
+ */
+
+/**
+ * @typedef {Object} Job
+ * @property {string} id
+ * @property {string} uid
+ * @property {string} authType
+ * @property {string|null} deviceId
+ * @property {string} filename
+ * @property {string} outputFilename
+ * @property {string} status - uploaded | peeking | peeked | converting | done | error | cancelled | interrupted
+ * @property {string} mode - online | offline
+ * @property {number} timestamp
+ * @property {number} updatedAt
+ * @property {number} percent
+ * @property {number} done
+ * @property {number} total
+ * @property {number} csvSize
+ * @property {number} zipSize
+ * @property {number} uploadSize
+ * @property {number} totalSize
+ * @property {number} threads
+ * @property {boolean} hasCsv
+ * @property {boolean} hasZip
+ * @property {string[]} errors
+ * @property {string[]} columns
+ * @property {string[]} variants
+ * @property {string[]} allZips
+ * @property {string|null} sourceJobId
+ * @property {string|null} runId
+ * @property {string[]} files
+ * @property {CorrectionMeta|null} correctionMeta
+ * @property {Object[]} spatialFilters
+ * @property {number} distanceThreshold
+ * @property {string} uploadName
+ * @property {string} deviceId
+ * @property {string} jobType - conversion | correction
+ */
+
+/**
+ * @typedef {Object} CorrectionMeta
+ * @property {string|null} sourceBucket
+ * @property {string} sourceStorageName
+ * @property {string} sourceDisplayName
+ * @property {string} sourceJobId
+ * @property {string} sourceArchiveName
+ * @property {string} sourceArchiveStorageName
+ * @property {string} parentProcessedStorageName
+ * @property {string} variableHeader
+ * @property {string} moduleId
+ * @property {string} moduleLabel
+ * @property {string} frequency
+ * @property {string} outputPrefix
+ * @property {Object[]} aggregations
+ */
+
+/**
+ * @typedef {Object} FileInventoryItem
+ * @property {string} id
+ * @property {string} bucket - uploads | processed | corrected | datasets
+ * @property {string} kind
+ * @property {string} storageName
+ * @property {string} filename
+ * @property {string} outputFilename
+ * @property {string} sourceFilename
+ * @property {string} archiveStorageName
+ * @property {string} archiveFilename
+ * @property {string} status
+ * @property {number} percent
+ * @property {number} timestamp
+ * @property {number} updatedAt
+ * @property {number} size
+ * @property {number} zipSize
+ * @property {number} csvSize
+ * @property {number} totalSize
+ * @property {boolean} hasZip
+ * @property {boolean} hasCsv
+ * @property {string|null} runId
+ * @property {Object[]} allZips
+ * @property {string|null} relatedJobId
+ * @property {string[]} files
+ * @property {CorrectionMeta|null} correctionMeta
+ * @property {string} downloadUrl
+ * @property {string|null} previewUrl
+ * @property {string} deleteUrl
+ */
+
 // ── API Base URL ─────────────────────────────────────────────────────────
 function escHtml(str) {
   const el = document.createElement("span");
@@ -19,6 +134,7 @@ const LOCAL_API = "http://localhost:3000";
 const APP_VERSION = "20260521-01";
 const APP_PROFILE_STORAGE_KEY = "atmonexus_pending_profile";
 const THEME_STORAGE_KEY = "atmonexus_theme";
+const QUOTA_LIMIT = 10 * 1024 * 1024 * 1024; // 10 GB
 
 let API_BASE = CLOUD_API;
 let currentMode = "online";
@@ -2711,7 +2827,6 @@ window.showConfirm = function(optionsOrMsg = {}, legacyOnYes) {
 };
 
 // ── Quota Bar ─────────────────────────────────────────────────────────────
-const QUOTA_LIMIT = 10 * 1024 * 1024 * 1024; // 10 GB
 let storageQuotaLimit = 0;
 renderUserPolicy();
 

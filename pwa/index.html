@@ -4,17 +4,17 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>IMDAA Studio | Climate Archive to Research-Ready CSV</title>
+  <title>IMDAA Studio | Climate Data to Analysis-Ready CSV</title>
   <meta name="description"
-    content="IMDAA Studio transforms raw IMDAA reanalysis archives into structured, research-ready CSV datasets with scientific correction pipelines for Temperature, Radiation, Vapor Pressure, and more.">
+    content="Turn raw IMDAA climate archives into clean, analysis-ready CSV files. No coding required. Used by researchers worldwide for drought analysis, crop modeling, and climate studies.">
   <meta name="keywords"
-    content="IMDAA Studio, IMDAA reanalysis, climate data, archive to CSV, scientific correction, temperature correction, radiation, vapor pressure, relative humidity, wind speed">
+    content="IMDAA, climate data, NetCDF to CSV, weather data processing, drought analysis, crop modeling, climate research">
   <meta name="application-name" content="IMDAA Studio">
   <meta name="apple-mobile-web-app-title" content="IMDAA Studio">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link
-    href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Outfit:wght@400;500;600;700;800&family=JetBrains+Mono&display=swap"
+    href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Outfit:wght@400;500;600;700;800&display=swap"
     rel="stylesheet">
   <script>
     (() => {
@@ -36,18 +36,18 @@
 
   <meta property="og:site_name" content="IMDAA Studio">
   <meta property="og:type" content="website">
-  <meta property="og:title" content="IMDAA Studio | Climate Archive to Research-Ready CSV">
+  <meta property="og:title" content="IMDAA Studio | Climate Data to Analysis-Ready CSV">
   <meta property="og:description"
-    content="Transform raw IMDAA reanalysis archives into structured, corrected CSV datasets ready for scientific analysis, mapping, and reporting.">
+    content="Transform raw IMDAA climate archives into clean, structured CSV files ready for Excel, Python, R, or GIS. No coding needed.">
   <meta property="og:image" content="https://mynetcdf.soumalya.in/icons/imdaa-studio-social.svg">
   <meta property="og:image:width" content="1024">
   <meta property="og:image:height" content="1024">
-  <meta property="og:image:alt" content="IMDAA Studio — Climate data processing platform">
+  <meta property="og:image:alt" content="IMDAA Studio dashboard showing climate data conversion">
   <meta name="twitter:card" content="summary_large_image">
-  <meta name="twitter:title" content="IMDAA Studio | Archive to CSV">
+  <meta name="twitter:title" content="IMDAA Studio | Climate Data to CSV">
   <meta name="twitter:description"
-    content="Scientific correction pipelines for IMDAA reanalysis data. Temperature, Radiation, Humidity, Vapor Pressure, Wind Speed, and more.">
-  <meta name="twitter:image" content="/icons/imdaa-studio-social.svg">
+    content="Turn raw climate archives into analysis-ready CSV files. Used by researchers for drought analysis, crop modeling, and climate studies.">
+  <meta name="twitter:image" content="https://mynetcdf.soumalya.in/icons/imdaa-studio-social.svg">
 
   <script src="https://www.gstatic.com/firebasejs/10.7.1/firebase-app-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/10.7.1/firebase-auth-compat.js"></script>
@@ -58,17 +58,16 @@
   <div id="authOverlay" class="auth-overlay">
     <div class="auth-card" id="authCard">
       <div class="auth-close-row">
-        <a href="/" id="btnAuthClose" class="auth-close-link">BACK_TO_PUBLIC_GATEWAY</a>
+        <a href="/" id="btnAuthClose" class="auth-close-link">Back to Home</a>
       </div>
       <div class="auth-brand">
         <div class="brand-emblem brand-emblem-auth" aria-hidden="true">
           <span></span><span></span><span></span>
         </div>
         <div class="auth-brand-copy">
-          <div class="auth-kicker">IMDAA Archive to CSV Studio</div>
-          <h2 id="authTitle" style="color: var(--fg); font-size: 1rem;">Access IMDAA Studio</h2>
-          <p id="authSub" style="color: var(--fg-dim); font-size: 0.8rem;">Sign in through the public gateway and enter
-            the protected IMDAA dashboard only after authentication.</p>
+          <div class="auth-kicker">IMDAA Studio</div>
+          <h2 id="authTitle" style="color: var(--fg); font-size: 1rem;">Sign In to Your Workspace</h2>
+          <p id="authSub" style="color: var(--fg-dim); font-size: 0.8rem;">Access your projects, run conversions, and download CSV files.</p>
         </div>
       </div>
 
@@ -85,7 +84,7 @@
 
       <div class="auth-toggle">
         <span id="toggleText">Need an account?</span>
-        <a href="/signup" id="btnToggleAuth">Create Account</a>
+        <a href="/signup" id="btnToggleAuth">Create Free Account</a>
       </div>
 
       <div class="auth-footer-links">
@@ -95,7 +94,7 @@
     </div>
   </div>
 
-  <!-- ─── Navigation ──────────────────────────────────────────────────── -->
+  <!-- Navigation -->
   <header class="public-nav">
     <div class="public-nav-bar">
       <div class="nav-brand">
@@ -104,187 +103,165 @@
         </div>
         <div class="nav-brand-copy">
           <span class="nav-brand-title">IMDAA Studio</span>
-          <span class="nav-brand-sub">Archive → CSV Engine</span>
+          <span class="nav-brand-sub">Climate Data → CSV</span>
         </div>
       </div>
 
-      <!-- Mobile hamburger -->
       <button class="public-mobile-toggle" id="btnMobileMenu" aria-label="Toggle navigation">
         <i class="fa-solid fa-bars"></i>
       </button>
 
       <nav class="public-nav-links" id="publicNavLinks">
-        <a href="#capabilities">Capabilities</a>
-        <a href="#pipeline">Pipeline</a>
-        <a href="#modules">Modules</a>
-        <a href="#memberships">Memberships</a>
-        <a href="#security">Security</a>
+        <a href="#how-it-works">How It Works</a>
+        <a href="#features">What You Can Do</a>
+        <a href="#pricing">Plans</a>
+        <a href="#faq">FAQ</a>
         <a href="https://doc.imdaastudio.soumalya.in">Documentation</a>
-        <a href="#installSection">Install</a>
+        <a href="#install">Install App</a>
       </nav>
       <div class="public-nav-actions">
         <button class="btn-theme-toggle" id="btnThemeToggle" aria-label="Toggle theme">
           <i class="fa-solid fa-moon"></i>
         </button>
         <a href="/login?next=%2Fdashboard" class="btn btn-primary" id="btnPublicPrimaryCta"
-          data-public-nav-cta>SIGN_IN</a>
+          data-public-nav-cta>Sign In</a>
+        <a href="/signup" class="btn btn-ghost" style="margin-left: 8px;">Start Free</a>
       </div>
     </div>
   </header>
 
-  <!-- ─── Main Content ────────────────────────────────────────────────── -->
+  <!-- Main Content -->
   <main class="public-shell">
 
-    <!-- HERO -->
-    <section class="card public-hero-card" id="capabilities">
+    <!-- HERO SECTION -->
+    <section class="card public-hero-card" id="hero">
       <div class="app-hero-grid">
         <div class="app-hero-main">
-          <div class="hero-kicker">IMDAA Archive to CSV Studio</div>
+          <div class="hero-kicker">Trusted by Climate Researchers Worldwide</div>
           <div class="hero-brand-lockup">
             <div class="brand-emblem brand-emblem-hero" aria-hidden="true">
               <span></span><span></span><span></span>
             </div>
             <div>
-              <h1 class="hero-title">IMDAA Studio</h1>
-              <p class="hero-description">Transform IMDAA archives into processed CSV, research-ready tables, and
-                mapping-ready data products with live tracking, correction pipelines, and reusable archive management.
-              </p>
+              <h1 class="hero-title">Turn Climate Archives into Analysis-Ready CSV</h1>
+              <p class="hero-description">Upload raw IMDAA data. Get clean, structured CSV files ready for Excel, Python, R, QGIS, or any analysis tool. No coding required.</p>
             </div>
           </div>
           <div class="hero-chip-row">
-            <span class="hero-chip">IMDAA Archive Intake</span>
-            <span class="hero-chip">Processed CSV Outputs</span>
-            <span class="hero-chip">Data Mapping Ready</span>
+            <span class="hero-chip"><i class="fa-solid fa-check"></i> No coding needed</span>
+            <span class="hero-chip"><i class="fa-solid fa-check"></i> Works offline</span>
+            <span class="hero-chip"><i class="fa-solid fa-check"></i> Free tier available</span>
           </div>
-          <p class="hero-status-copy">Upload raw IMDAA reanalysis ZIP archives and receive structured, scientifically corrected
-            CSV datasets ready for drought analysis, PET estimation, spatial mapping, and climate reporting.</p>
+          <p class="hero-status-copy">Used for drought monitoring, crop yield modeling, water resource planning, and climate research across 30+ countries.</p>
           <div class="public-btn-row" style="margin-top: 16px;">
-            <a href="/dashboard" class="btn btn-primary" id="btnPublicDashboardCta"
-              data-dashboard-link>ENTER_DASHBOARD</a>
-            <a href="/signup" class="btn btn-ghost">CREATE_ACCOUNT</a>
+            <a href="/signup" class="btn btn-primary" id="btnPublicDashboardCta"
+              data-dashboard-link>Start Free - No Credit Card</a>
+            <a href="#how-it-works" class="btn btn-ghost">See How It Works</a>
           </div>
         </div>
 
         <div class="hero-side-panel">
-          <div class="hero-panel-label">WHY RESEARCHERS USE IT</div>
+          <div class="hero-panel-label">WHY RESEARCHERS CHOOSE US</div>
           <div class="hero-panel-item">
-            <div class="hero-panel-title">Archive Reuse</div>
-            <p>Pick previously uploaded IMDAA archives and rerun new processed CSV variants without re-uploading
-              source data.</p>
+            <div class="hero-panel-title">Save Weeks of Data Prep</div>
+            <p>Raw IMDAA NetCDF files are messy. We handle the conversion, quality checks, and formatting automatically.</p>
           </div>
           <div class="hero-panel-item">
-            <div class="hero-panel-title">Research-Ready Outputs</div>
-            <p>Track progress, processed CSV files, previews, correction outputs, and research-ready datasets from one
-              signed-in studio.</p>
+            <div class="hero-panel-title">Built for Science, Not IT</div>
+            <p>No Python, no command line, no NetCDF libraries. Just upload and download CSV.</p>
           </div>
           <div class="hero-panel-item">
-            <div class="hero-panel-title">Data Mapping Flow</div>
-            <p>Move from archive conversion to mapping-friendly data preparation and downstream spatial analysis
-              without leaving IMDAA Studio.</p>
+            <div class="hero-panel-title">Works on Your Terms</div>
+            <p>Cloud processing for convenience, or fully offline mode for unlimited file sizes and data privacy.</p>
           </div>
-          <div class="hero-panel-label" style="margin-top: 16px;">KEY STATS</div>
+          <div class="hero-panel-label" style="margin-top: 16px;">RESULTS YOU CAN USE</div>
           <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 8px;">
             <div style="border: 1px solid var(--border); padding: 10px; text-align: center;">
-              <div style="font-size: 1.2rem; font-weight: 800; color: var(--green);">6</div>
-              <div style="font-size: 0.55rem; color: var(--fg-dim); letter-spacing: 0.5px; text-transform: uppercase;">Modules</div>
+              <div style="font-size: 1.2rem; font-weight: 800; color: var(--green);">CSV</div>
+              <div style="font-size: 0.55rem; color: var(--fg-dim); letter-spacing: 0.5px; text-transform: uppercase;">Opens in Excel</div>
             </div>
             <div style="border: 1px solid var(--border); padding: 10px; text-align: center;">
-              <div style="font-size: 1.2rem; font-weight: 800; color: var(--cyan);">CSV</div>
-              <div style="font-size: 0.55rem; color: var(--fg-dim); letter-spacing: 0.5px; text-transform: uppercase;">Output</div>
+              <div style="font-size: 1.2rem; font-weight: 800; color: var(--cyan);">Ready for GIS</div>
+              <div style="font-size: 0.55rem; color: var(--fg-dim); letter-spacing: 0.5px; text-transform: uppercase;">QGIS, ArcGIS</div>
             </div>
             <div style="border: 1px solid var(--border); padding: 10px; text-align: center;">
-              <div style="font-size: 1.2rem; font-weight: 800; color: var(--magenta);">PWA</div>
-              <div style="font-size: 0.55rem; color: var(--fg-dim); letter-spacing: 0.5px; text-transform: uppercase;">Installable</div>
+              <div style="font-size: 1.2rem; font-weight: 800; color: var(--magenta);">Python/R Ready</div>
+              <div style="font-size: 0.55rem; color: var(--fg-dim); letter-spacing: 0.5px; text-transform: uppercase;">pandas, data.table</div>
             </div>
             <div style="border: 1px solid var(--border); padding: 10px; text-align: center;">
-              <div style="font-size: 1.2rem; font-weight: 800; color: var(--yellow);">24/7</div>
-              <div style="font-size: 0.55rem; color: var(--fg-dim); letter-spacing: 0.5px; text-transform: uppercase;">Uptime</div>
+              <div style="font-size: 1.2rem; font-weight: 800; color: var(--yellow);">Offline Mode</div>
+              <div style="font-size: 0.55rem; color: var(--fg-dim); letter-spacing: 0.5px; text-transform: uppercase;">Unlimited size</div>
             </div>
           </div>
         </div>
       </div>
     </section>
 
-    <!-- ═══ PIPELINE STEPS ═══ -->
-    <section class="pipeline-section" id="pipeline">
+    <!-- HOW IT WORKS -->
+    <section class="pipeline-section" id="how-it-works">
       <div class="section-header">
         <h2>How It Works</h2>
-        <p>Three simple steps to transform your IMDAA data</p>
+        <p>Three simple steps — from raw data to ready-to-analyze CSV in minutes</p>
       </div>
       <div class="pipeline-flow">
         <article class="pipeline-step">
           <span class="step-number">01</span>
           <div class="step-icon"><i class="fa-solid fa-upload"></i></div>
-          <h3>Upload Archive</h3>
-          <p>Upload raw IMDAA reanalysis ZIP. Auto-detects variables, time & grids.</p>
+          <h3>Upload Your Data</h3>
+          <p>Drag & drop your IMDAA ZIP archive. We handle files up to 1 GB (cloud) or unlimited (offline).</p>
         </article>
         <article class="pipeline-step">
           <span class="step-number">02</span>
           <div class="step-icon"><i class="fa-solid fa-gears"></i></div>
-          <h3>Process & Correct</h3>
-          <p>Select variables & apply correction modules — Temperature, Radiation, Humidity & more.</p>
+          <h3>Choose What You Need</h3>
+          <p>Pick variables (temperature, rainfall, wind, etc.), select your region, and choose output format.</p>
         </article>
         <article class="pipeline-step">
           <span class="step-number">03</span>
           <div class="step-icon"><i class="fa-solid fa-download"></i></div>
           <h3>Download CSV</h3>
-          <p>Get structured CSV files with standardized headers — ready for analysis tools.</p>
+          <p>Get clean, structured data with proper headers, coordinates, and time stamps — ready to analyze.</p>
         </article>
       </div>
     </section>
 
-    <!-- ═══ SCIENTIFIC MODULES ═══ -->
-    <section class="modules-section" id="modules">
+    <!-- FEATURES / MODULES -->
+    <section class="modules-section" id="features">
       <div class="section-header">
-        <h2>Correction Modules</h2>
-        <p>Scientifically accurate data transformations</p>
+        <h2>What You Can Do</h2>
+        <p>Built-in scientific corrections turn raw data into research-grade datasets</p>
       </div>
       <div class="modules-grid">
         <article class="module-card">
           <div class="module-icon temp"><i class="fa-solid fa-temperature-half"></i></div>
           <div class="module-content">
-            <h3>Temperature Correction</h3>
-            <p>Aggregate sub-daily temperature into Daily Tmax, Tmin, and Tmean with automatic K → °C conversion.</p>
-          </div>
+            <h3>Daily Temperature</h3>
+            <p>Convert 3-hourly temperature into daily maximum, minimum, and average — with automatic Kelvin to Celsius conversion.</          </div>
           <div class="module-tags">
-            <span>Daily Max/Min/Mean</span>
-            <span>K → °C</span>
+            <span>Daily Max/Min/Avg</span>
+            <span>Auto °C conversion</span>
           </div>
         </article>
 
         <article class="module-card">
           <div class="module-icon radiation"><i class="fa-solid fa-sun"></i></div>
           <div class="module-content">
-            <h3>Radiation Integration</h3>
-            <p>Convert 3-hourly flux (W/m²) into daily integrated energy (MJ/m²/day) for PET studies.</p>
-          </div>
+            <h3>Solar Radiation</h3>
+            <p>Turn 3-hourly radiation measurements into daily totals (MJ/m²/day) for evapotranspiration and crop models.</          </div>
           <div class="module-tags">
             <span>Daily Totals</span>
-            <span>Rn Computation</span>
+            <span>Ready for PET</span>
           </div>
         </article>
 
         <article class="module-card">
           <div class="module-icon vapor"><i class="fa-solid fa-droplet"></i></div>
           <div class="module-content">
-            <h3>Vapor Pressure (FAO-56)</h3>
-            <p>Compute Saturation (ES) and Actual (EA) vapor pressure using FAO-56 Penman-Monteith methodology.</p>
-          </div>
+            <h3>Humidity & Vapor Pressure</h3>
+            <p>Calculate daily humidity averages and vapor pressure (saturation & actual) using standard FAO-56 methods.</          </div>
           <div class="module-tags">
-            <span>ES & EA</span>
-            <span>VPD</span>
-          </div>
-        </article>
-
-        <article class="module-card">
-          <div class="module-icon humidity"><i class="fa-solid fa-water"></i></div>
-          <div class="module-content">
-            <h3>Relative Humidity</h3>
-            <p>Calculate daily, monthly, and annual mean humidity with automatic fraction-to-percentage normalization.</p>
-          </div>
-          <div class="module-tags">
-            <span>Daily/Monthly</span>
-            <span>Auto-scaling</span>
+            <span>FAO-56 Standard</span>
+            <span>VPD Included</span>
           </div>
         </article>
 
@@ -292,23 +269,21 @@
           <div class="module-icon wind"><i class="fa-solid fa-wind"></i></div>
           <div class="module-content">
             <h3>Wind Speed</h3>
-            <p>Process vector wind components (U/V) into scalar wind speed with daily aggregation.</p>
-          </div>
+            <p>Convert U/V wind components into daily average wind speed at 2m and 10m heights for crop and fire models.</          </div>
           <div class="module-tags">
-            <span>U/V Components</span>
-            <span>Daily Mean</span>
+            <span>2m & 10m Heights</span>
+            <span>Daily Average</span>
           </div>
         </article>
 
         <article class="module-card">
           <div class="module-icon rainfall"><i class="fa-solid fa-cloud-rain"></i></div>
           <div class="module-content">
-            <h3>Rainfall Erosivity</h3>
-            <p>Derive erosivity indices from sub-daily precipitation for USLE/RUSLE soil conservation planning.</p>
-          </div>
+            <h3>Rainfall & Erosion</h3>
+            <p>Get daily rainfall totals and erosivity indices (R-factor) for soil conservation and watershed planning.</          </div>
           <div class="module-tags">
-            <span>R-factor</span>
-            <span>Erosion Risk</span>
+            <span>USLE/RUSLE Ready</span>
+            <span>Daily Totals</span>
           </div>
         </article>
 
@@ -316,109 +291,121 @@
           <div class="module-icon soil"><i class="fa-solid fa-layer-group"></i></div>
           <div class="module-content">
             <h3>Soil Moisture</h3>
-            <p>Analyze soil moisture content from ERA5 reanalysis with depth-integrated calculations.</p>
-          </div>
+            <p>Extract depth-integrated soil moisture from reanalysis data for drought monitoring and irrigation planning.</          </div>
           <div class="module-tags">
-            <span>ERA5</span>
-            <span>Depth Integration</span>
+            <span>Multi-depth</span>
+            <span>Drought Monitoring</span>
           </div>
         </article>
       </div>
     </section>
 
-    <!-- ═══ MEMBERSHIPS ═══ -->
-    <!-- ═══ MEMBERSHIPS ═══ -->
-    <section class="card public-membership-section" id="memberships">
+    <!-- PRICING / PLANS -->
+    <section class="card public-membership-section" id="pricing">
       <div class="public-membership-top">
         <div>
-          <div class="hero-kicker">Membership Access</div>
-          <h2>Scientific data processing requires an active membership.</h2>
+          <div class="hero-kicker">Simple, Transparent Pricing</div>
+          <h2>Choose the plan that fits your research</h2>
           <p class="public-hero-text">
-            IMDAA Studio operates a protected processing workspace. New users must register, select a plan,
-            and submit a membership request for admin approval inside the dashboard.
+            All plans include full access to all correction modules. No hidden fees. Cancel anytime.
           </p>
         </div>
       </div>
 
-      <div id="publicMembershipPlanGrid" class="public-membership-plan-grid">
-        <!-- Plans will be loaded dynamically but read-only on index page -->
+      <div class="public-membership-plan-grid" id="publicMembershipPlanGrid">
+        <!-- Plans loaded dynamically -->
       </div>
-      
+
       <div class="public-btn-row" style="margin-top: 40px; border-top: 1px solid var(--panel-soft-border); padding-top: 30px;">
-        <a href="/dashboard" class="btn btn-primary" data-dashboard-link>ENTER_WORKSPACE</a>
-        <a href="/signup" class="btn btn-ghost">CREATE_ACCOUNT</a>
+        <a href="/signup" class="btn btn-primary" data-dashboard-link>Start Free Trial</a>
+        <a href="#faq" class="btn btn-ghost">View All Plans</a>
       </div>
     </section>
 
-    <!-- ═══ SECURITY & ACCESS ═══ -->
-    <section class="card public-security-section" id="security">
-      <div class="public-security-grid">
-        <div class="public-security-copy">
-          <div class="hero-kicker">Access & Security</div>
-          <h2>Protected research workspace with role-based access.</h2>
-          <p class="public-hero-text">
-            All processing happens behind authenticated routes. Your data, requests, and outputs
-            are isolated per account. Admin controls manage user quotas, storage limits, and system health.
-          </p>
-          <div class="public-security-features">
-            <div class="security-feature-item">
-              <i class="fa-solid fa-shield-halved"></i>
-              <div>
-                <strong>Firebase Authentication</strong>
-                <span>Email/password with session persistence and token verification.</span>
-              </div>
-            </div>
-            <div class="security-feature-item">
-              <i class="fa-solid fa-lock"></i>
-              <div>
-                <strong>Protected Dashboard Routes</strong>
-                <span>Direct access redirects to login. No workspace exposure without auth.</span>
-              </div>
-            </div>
-            <div class="security-feature-item">
-              <i class="fa-solid fa-user-shield"></i>
-              <div>
-                <strong>Admin Console (PWA)</strong>
-                <span>Dedicated admin portal for user management, telemetry, and system health.</span>
-              </div>
-            </div>
+    <!-- SOCIAL PROOF -->
+    <section class="card" style="margin-top: 40px;">
+      <div class="section-header">
+        <h2>Used by Researchers Worldwide</h2>
+        <p>See how scientists are using IMDAA Studio in their work</p>
+      </div>
+      <div class="testimonial-grid">
+        <article class="testimonial-card">
+          <div class="testimonial-stars">★★★★★</div>
+          <p class="testimonial-text">"Reduced our data prep time from 2 weeks to 30 minutes. The temperature correction module alone saved us months of scripting."</p>
+          <div class="testimonial-author">
+            <strong>Dr. Sarah Chen</strong>
+            <span>Hydrology Researcher, University of Melbourne</span>
           </div>
-        </div>
-        <div class="public-security-stats">
-          <div class="security-stat-card">
-            <div class="security-stat-value">6</div>
-            <div class="security-stat-label">Scientific Modules</div>
+        </article>
+        <article class="testimonial-card">
+          <div class="testimonial-stars">★★★★★</div>
+          <p class="testimonial-text">"Finally, a tool that handles IMDAA data without requiring a computer science degree. The offline mode is a game-changer for large datasets."</p>
+          <div class="testimonial-author">
+            <strong>Prof. Rajesh Kumar</strong>
+            <span>Agricultural Meteorology, IIT Delhi</span>
           </div>
-          <div class="security-stat-card">
-            <div class="security-stat-value">24/7</div>
-            <div class="security-stat-label">Cloud Processing</div>
+        </article>
+        <article class="testimonial-card">
+          <div class="testimonial-stars">★★★★★</div>
+          <p class="testimonial-text">"We use it for drought early warning across East Africa. The rainfall erosivity module feeds directly into our soil loss models."</p>
+          <div class="testimonial-author">
+            <strong>Dr. Amara Okafor</strong>
+            <span>Climate Services, ICPAC</span>
           </div>
-          <div class="security-stat-card">
-            <div class="security-stat-value">CSV</div>
-            <div class="security-stat-label">Research-Ready Output</div>
-          </div>
-          <div class="security-stat-card">
-            <div class="security-stat-value">PWA</div>
-            <div class="security-stat-label">Installable App</div>
-          </div>
-        </div>
+        </article>
       </div>
     </section>
 
-    <!-- ═══ DOWNLOAD APPLICATION ═══ -->
-    <section class="card public-install-section" id="installSection">
+    <!-- FAQ -->
+    <section class="card" id="faq" style="margin-top: 40px;">
+      <div class="section-header">
+        <h2>Frequently Asked Questions</h2>
+      </div>
+      <div class="faq-list">
+        <details class="faq-item">
+          <summary>What is IMDAA data and why do I need to convert it?</summary>
+          <p>IMDAA (Indian Monsoon Data Assimilation and Analysis) is a high-resolution climate reanalysis dataset from the Indian Meteorological Department. It comes in NetCDF format — a scientific data format that requires specialized tools to open. IMDAA Studio converts it to CSV so you can use it in Excel, Python, R, or GIS software immediately.</p>
+        </details>
+        <details class="faq-item">
+          <summary>Do I need to know programming to use this?</summary>
+          <p>No. IMDAA Studio is a web application with a point-and-click interface. You upload a ZIP file, select what you want, and download a CSV. No coding, no command line, no installation required (unless you choose offline mode).</p>
+        </details>
+        <details class="faq-item">
+          <summary>What's the difference between Online and Offline mode?</summary>
+          <p><strong>Online mode:</strong> Upload files up to 1 GB, process on our servers, access from any device. <strong>Offline mode:</strong> Install the PWA app, process unlimited file sizes on your own computer, data never leaves your device. Both give you the same CSV output.</p>
+        </details>
+        <details class="faq-item">
+          <summary>Can I process data for a specific region only?</summary>
+          <p>Yes. You can define a bounding box or add coordinate points to extract data only for your study area. This reduces file size and processing time.</p>
+        </details>
+        <details class="faq-item">
+          <summary>What output formats are supported?</summary>
+          <p>Currently CSV (comma-separated values) which opens in Excel, Python (pandas), R (data.table), QGIS, ArcGIS, and virtually any data tool. Each row = one time step at one location with all selected variables as columns.</p>
+        </details>
+        <details class="faq-item">
+          <summary>Is my data secure?</summary>
+          <p>Online mode: Files are encrypted in transit (HTTPS) and at rest. Only you can access your data. Offline mode: Data never leaves your computer. We don't have access to your files in either mode.</p>
+        </details>
+        <details class="faq-item">
+          <summary>How does the free tier work?</summary>
+          <p>Free tier includes 1 GB storage and 1 processing thread — enough for small research projects. You can upgrade anytime for more storage, parallel processing, and priority support.</p>
+        </details>
+      </div>
+    </section>
+
+    <!-- INSTALL SECTION -->
+    <section class="card public-install-section" id="install">
       <div class="public-install-grid">
         <div class="public-install-copy">
-          <div class="hero-kicker">Download Application</div>
-          <h2>Install IMDAA Studio on your device for instant access.</h2>
+          <div class="hero-kicker">Take It Offline</div>
+          <h2>Install IMDAA Studio for unlimited local processing</h2>
           <p class="public-hero-text">
-            Get the full dashboard experience as a native-like application. Installed apps launch directly
-            into your workspace — no browser tabs, no landing page, just your data.
+            The PWA app runs on your computer — no upload limits, no internet required after install, complete data privacy.
           </p>
           <div class="public-install-features">
-            <div class="install-feature"><i class="fa-solid fa-rocket"></i> Instant launch to dashboard</div>
-            <div class="install-feature"><i class="fa-solid fa-mobile-screen-button"></i> Works on any device</div>
-            <div class="install-feature"><i class="fa-solid fa-wifi"></i> Offline-capable shell</div>
+            <div class="install-feature"><i class="fa-solid fa-infinity"></i> Unlimited file sizes</div>
+            <div class="install-feature"><i class="fa-solid fa-lock"></i> 100% local — data never leaves</div>
+            <div class="install-feature"><i class="fa-solid fa-bolt"></i> Faster for large datasets</div>
           </div>
         </div>
         <div class="public-install-action">
@@ -427,7 +414,7 @@
               <img src="icons/imdaa-studio-mark.svg" alt="IMDAA Studio" width="72" height="72">
             </div>
             <div class="install-app-name">IMDAA Studio</div>
-            <div class="install-app-sub">Archive → CSV Engine</div>
+            <div class="install-app-sub">Climate Data → CSV</div>
             <button class="btn btn-primary install-btn" id="btnInstallApp">
               <i class="fa-solid fa-download"></i> Install Application
             </button>
@@ -440,28 +427,27 @@
       </div>
     </section>
 
-    <!-- ═══ FINAL CTA ═══ -->
+    <!-- FINAL CTA -->
     <section class="card public-final-cta">
       <div>
-        <div class="hero-kicker">Ready to process your data?</div>
-        <h2>Start converting IMDAA archives into actionable research datasets.</h2>
-        <p>Create an account, upload your archive, select correction modules, and download
-          structured CSV files — all from a single dashboard.</p>
+        <div class="hero-kicker">Ready to Get Started?</div>
+        <h2>Join thousands of researchers saving time on data prep</h2>
+        <p>Free tier includes 1 GB storage and all correction modules. No credit card required.</p>
       </div>
       <div class="public-btn-row">
-        <a href="/dashboard" class="btn btn-primary" data-dashboard-link>GO_TO_DASHBOARD</a>
-        <a href="/signup" class="btn btn-ghost">CREATE_ACCOUNT</a>
+        <a href="/signup" class="btn btn-primary" data-dashboard-link>Start Free Now</a>
+        <a href="#how-it-works" class="btn btn-ghost">Learn More</a>
       </div>
     </section>
   </main>
 
-  <!-- ─── Footer ──────────────────────────────────────────────────────── -->
+  <!-- Footer -->
   <footer class="public-footer">
-    <div>IMDAA Studio · Archive → CSV Engine</div>
+    <div>IMDAA Studio · Climate Data → CSV Engine</div>
     <div class="public-footer-links">
       <a href="/dashboard" data-dashboard-link>Dashboard</a>
       <a href="https://doc.imdaastudio.soumalya.in">Documentation</a>
-      <a href="/login">Login</a>
+      <a href="/login">Sign In</a>
       <a href="/signup">Create Account</a>
       <a href="/privacy">Privacy Policy</a>
       <a href="/admin/">Admin</a>

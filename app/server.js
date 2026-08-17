@@ -30,6 +30,139 @@ import { spawn, spawnSync } from "child_process";
 import { EventEmitter } from "events";
 import { createVerify, createHmac, createHash, randomBytes, timingSafeEqual } from "crypto";
 
+/**
+ * @typedef {Object} StoragePaths
+ * @property {string} root
+ * @property {string} uploads
+ * @property {string} processed
+ * @property {string} corrected
+ * @property {string} datasets
+ */
+
+/**
+ * @typedef {Object} DatasetPaths
+ * @property {string} root
+ * @property {string} meta
+ * @property {string} source
+ * @property {string} processed
+ * @property {string} corrections
+ */
+
+/**
+ * @typedef {Object} UserPolicy
+ * @property {string} status - ACTIVE | SUSPENDED | REVIEW | PENDING
+ * @property {string} role - user | admin
+ * @property {string} subscription - NONE | PRO | MAX | ENTERPRISE
+ * @property {number} storageLimit - bytes
+ * @property {number} threadLimit - max threads
+ * @property {MembershipSnapshot} membership
+ */
+
+/**
+ * @typedef {Object} MembershipSnapshot
+ * @property {string} state - NONE | PENDING | ACTIVE | EXPIRED | DECLINED | CANCELLED | DISCUSSION
+ * @property {boolean} isActive
+ * @property {boolean} canProcess
+ * @property {boolean} needsSelection
+ * @property {boolean} isPending
+ * @property {string} planId
+ * @property {string} label
+ * @property {string} requestId
+ * @property {number} requestedAt
+ * @property {number} approvedAt
+ * @property {number} expiresAt
+ * @property {string} priceLabel
+ * @property {string} requestedPlanId
+ * @property {string} requestedPlanLabel
+ * @property {boolean} discussionRequired
+ * @property {Object|null} plan
+ */
+
+/**
+ * @typedef {Object} Job
+ * @property {string} id
+ * @property {string} uid
+ * @property {string} authType
+ * @property {string|null} deviceId
+ * @property {string} filename
+ * @property {string} outputFilename
+ * @property {string} status - uploaded | peeking | peeked | converting | done | error | cancelled | interrupted
+ * @property {string} mode - online | offline
+ * @property {number} timestamp
+ * @property {number} updatedAt
+ * @property {number} percent
+ * @property {number} done
+ * @property {number} total
+ * @property {number} size - CSV file size in bytes
+ * @property {number} threads
+ * @property {string[]} errors
+ * @property {string[]} columns
+ * @property {string[]} variants
+ * @property {Object[]|null} peekRows
+ * @property {string[]} diagnosticCols
+ * @property {string|null} sourceJobId
+ * @property {string|null} runId
+ * @property {string[]} files
+ * @property {CorrectionMeta|null} correctionMeta
+ * @property {Object[]} spatialFilters
+ * @property {number} distanceThreshold
+ * @property {Object[]} zipFiles
+ * @property {Object[]} allZips
+ * @property {string} uploadName
+ * @property {string} uploadExt
+ * @property {number} uploadSize
+ * @property {string} outputPath
+ * @property {string} datasetId
+ */
+
+/**
+ * @typedef {Object} CorrectionMeta
+ * @property {string|null} sourceBucket
+ * @property {string} sourceStorageName
+ * @property {string} sourceDisplayName
+ * @property {string} sourceJobId
+ * @property {string} sourceArchiveName
+ * @property {string} sourceArchiveStorageName
+ * @property {string} parentProcessedStorageName
+ * @property {string} variableHeader
+ * @property {string} moduleId
+ * @property {string} moduleLabel
+ * @property {string} frequency
+ * @property {string} outputPrefix
+ * @property {Object[]} aggregations
+ */
+
+/**
+ * @typedef {Object} FileInventoryItem
+ * @property {string} id
+ * @property {string} bucket - uploads | processed | corrected | datasets
+ * @property {string} kind
+ * @property {string} storageName
+ * @property {string} filename
+ * @property {string} outputFilename
+ * @property {string} sourceFilename
+ * @property {string} archiveStorageName
+ * @property {string} archiveFilename
+ * @property {string} status
+ * @property {number} percent
+ * @property {number} timestamp
+ * @property {number} updatedAt
+ * @property {number} size
+ * @property {number} zipSize
+ * @property {number} csvSize
+ * @property {number} totalSize
+ * @property {boolean} hasZip
+ * @property {boolean} hasCsv
+ * @property {string|null} runId
+ * @property {Object[]} allZips
+ * @property {string|null} relatedJobId
+ * @property {string[]} files
+ * @property {CorrectionMeta|null} correctionMeta
+ * @property {string} downloadUrl
+ * @property {string|null} previewUrl
+ * @property {string} deleteUrl
+ */
+
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.join(__dirname, "..");
 
@@ -384,6 +517,9 @@ const PROFILE_STORE_PATH = path.join(SETTINGS_DIR, "profile-store.json");
 const SETTINGS_PATH = path.join(SETTINGS_DIR, "settings.json");
 const MEMBERSHIP_REQUESTS_PATH = path.join(SETTINGS_DIR, "membership-requests.json");
 const DB_BACKUPS_DIR = path.join(STORAGE_ROOT, "db-backups");
+
+// ── Settings (must be loaded before bootstrap functions) ──────────────────────
+const sysSettings = loadSettings();
 
 if (!fs.existsSync(DB_BACKUPS_DIR)) {
   fs.mkdirSync(DB_BACKUPS_DIR, { recursive: true });
@@ -1136,8 +1272,6 @@ function bootstrapUnits() {
   }
 }
 
-const sysSettings = loadSettings();
-
 async function restorePersistentStoresFromFirebase() {
   if (!FIREBASE_ADMIN_READY) return;
 
@@ -1214,30 +1348,6 @@ async function backupFirebaseToDisk(reason = "scheduled") {
 
 await restorePersistentStoresFromFirebase();
 
-function cleanupStuckJobs() {
-  console.log("🔍 [SYSTEM] Checking for orphaned background jobs...");
-  let repaired = 0;
-  for (const uid in localJobStore) {
-    for (const jobId in localJobStore[uid]) {
-      const job = localJobStore[uid][jobId];
-      // At startup, no workers can be active yet. Any 'peeking' or 'converting' jobs are stuck.
-      if (["peeking", "converting", "uploaded"].includes(job.status)) {
-        job.status = "interrupted";
-        job.updatedAt = Date.now();
-        job.errors = job.errors || [];
-        if (!job.errors.some(e => e.includes("redeploy"))) {
-          job.errors.push("Process interrupted by server redeploy/restart. You can safely restart or delete this request.");
-        }
-        repaired++;
-      }
-    }
-  }
-  if (repaired > 0) {
-    console.log(`✅ [SYSTEM] Repaired ${repaired} stuck job(s).`);
-    saveLocalJobStore();
-  }
-}
-
 bootstrapScientificModules();
 cleanupStuckJobs();
 
@@ -1300,17 +1410,92 @@ const _backupInterval = setInterval(() => {
   void backupFirebaseToDisk("scheduled");
 }, FIREBASE_BACKUP_INTERVAL_MS);
 
-// Graceful shutdown: clear intervals and close server
-function gracefulShutdown(signal) {
-  console.log("Received " + signal + ". Shutting down gracefully...");
+// Graceful shutdown: clear intervals, persist state, close connections
+let isShuttingDown = false;
+async function gracefulShutdown(signal) {
+  if (isShuttingDown) return;
+  isShuttingDown = true;
+  
+  log.system.info({ signal }, "Graceful shutdown initiated");
+
+  // Stop accepting new connections
   clearInterval(_cleanupInterval);
   clearInterval(_backupInterval);
-  server.close(() => process.exit(0));
-  setTimeout(() => process.exit(1), 10000);
+  
+  // Mark all active jobs as interrupted for recovery on restart
+  let interruptedCount = 0;
+  for (const job of Object.values(jobs)) {
+    if (["peeking", "converting"].includes(job.status)) {
+      job.status = "interrupted";
+      job.updatedAt = now();
+      job.errors = job.errors || [];
+      job.errors.push(`Server shutdown (${signal}): Job interrupted. Safe to restart.`);
+      await persistJobSnapshot(job.id);
+      interruptedCount++;
+    }
+  }
+  if (interruptedCount > 0) {
+    log.system.info({ count: interruptedCount }, "Marked active jobs as interrupted");
+  }
+
+  // Close Socket.IO connections gracefully
+  io.close(() => {
+    log.system.info("Socket.IO connections closed");
+  });
+
+  // Flush Firebase mirrors
+  try {
+    await firebaseMirrorQueue;
+    log.system.info("Firebase mirror queue flushed");
+  } catch (e) {
+    log.system.warn({ err: e.message }, "Firebase mirror flush failed");
+  }
+
+  // Final backup
+  try {
+    await backupFirebaseToDisk(`shutdown-${signal}`);
+    log.system.info("Final backup completed");
+  } catch (e) {
+    log.system.warn({ err: e.message }, "Final backup failed");
+  }
+
+  // Close HTTP server
+  server.close(() => {
+    log.system.info("HTTP server closed");
+    process.exit(0);
+  });
+
+  // Force exit after 30 seconds
+  setTimeout(() => {
+    log.system.error("Forced shutdown after timeout");
+    process.exit(1);
+  }, 30000);
 }
 process.on("SIGTERM", () => gracefulShutdown("SIGTERM"));
 process.on("SIGINT", () => gracefulShutdown("SIGINT"));
 
+// Memory monitoring - warn if heap grows too large
+const MEMORY_WARNING_THRESHOLD_MB = 1024; // 1GB
+const MEMORY_CRITICAL_THRESHOLD_MB = 1536; // 1.5GB
+setInterval(() => {
+  const usage = process.memoryUsage();
+  const heapUsedMB = Math.round(usage.heapUsed / 1024 / 1024);
+  const heapTotalMB = Math.round(usage.heapTotal / 1024 / 1024);
+  const rssMB = Math.round(usage.rss / 1024 / 1024);
+  
+  if (heapUsedMB > MEMORY_CRITICAL_THRESHOLD_MB) {
+    log.system.error({ heapUsedMB, heapTotalMB, rssMB }, "CRITICAL: Memory usage exceeded critical threshold");
+    // Could trigger garbage collection if --expose-gc flag is used
+    if (global.gc) {
+      global.gc();
+      log.system.info("Forced garbage collection");
+    }
+  } else if (heapUsedMB > MEMORY_WARNING_THRESHOLD_MB) {
+    log.system.warn({ heapUsedMB, heapTotalMB, rssMB }, "WARNING: High memory usage");
+  }
+}, 60000); // Check every minute
+
+// Health check endpoint with detailed status
 function saveSettings() {
   try {
     const redacted = JSON.parse(JSON.stringify(sysSettings));
@@ -1328,22 +1513,113 @@ function syncAllPersistentStoresToFirebase() {
   mirrorStoreToFirebase(FIREBASE_STORE_PATHS.membershipRequests, membershipRequestStore, "membershipRequests");
   mirrorStoreToFirebase(FIREBASE_STORE_PATHS.settings, sysSettings, "settings");
 }
+// ── Structured Logging (Pino) ───────────────────────────────────────────────
+const logger = pino({
+  level: process.env.LOG_LEVEL || "info",
+  transport: process.env.NODE_ENV !== "production" ? {
+    target: "pino-pretty",
+    options: { colorize: true, translateTime: "HH:MM:ss Z", ignore: "pid,hostname" }
+  } : undefined,
+  base: { service: "imdaa-converter", version: "2.0.0" }
+});
+
+// Child loggers for different contexts
+const log = {
+  api: logger.child({ context: "api" }),
+  auth: logger.child({ context: "auth" }),
+  job: logger.child({ context: "job" }),
+  storage: logger.child({ context: "storage" }),
+  correction: logger.child({ context: "correction" }),
+  system: logger.child({ context: "system" }),
+  security: logger.child({ context: "security" }),
+  python: logger.child({ context: "python" })
+};
+
+// Global error handler for uncaught exceptions
+process.on("uncaughtException", (err) => {
+  log.system.fatal({ err: err.message, stack: err.stack }, "Uncaught exception - shutting down");
+  gracefulShutdown("UNCAUGHT_EXCEPTION");
+});
+
+process.on("unhandledRejection", (reason, promise) => {
+  log.system.error({ reason: String(reason) }, "Unhandled rejection at:", promise);
+});
+
 // ── App setup ─────────────────────────────────────────────────────────────
 const app = express();
 app.use(helmet({
   contentSecurityPolicy: false,
   crossOriginEmbedderPolicy: false,
+  hsts: { maxAge: 31536000, includeSubDomains: true, preload: true }, // HSTS for production
+  referrerPolicy: { policy: "strict-origin-when-cross-origin" },
+  noSniff: true,
+  frameguard: { action: "deny" },
+  xssFilter: true
 }));
 app.set("trust proxy", 1);
-const apiLimiter = rateLimit({
-  windowMs: 60 * 1000,
-  max: 120,
+
+// Request ID middleware for tracing
+app.use((req, res, next) => {
+  req.id = req.headers["x-request-id"] || uuidv4().slice(0, 8);
+  res.setHeader("X-Request-ID", req.id);
+  const start = process.hrtime.bigint();
+  res.on("finish", () => {
+    const durationMs = Number(process.hrtime.bigint() - start) / 1e6;
+    log.api.info({
+      reqId: req.id,
+      method: req.method,
+      url: req.originalUrl,
+      status: res.statusCode,
+      durationMs: Math.round(durationMs),
+      ip: req.ip,
+      userAgent: req.get("user-agent")?.slice(0, 200)
+    }, "HTTP request");
+  });
+  next();
+});
+const server = createServer(app);
+
+// ── Rate Limiting (Tiered) ──────────────────────────────────────────────────
+// Strict limiter for auth endpoints
+const authLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000, // 15 minutes
+  max: 10, // 10 attempts per 15 min
   standardHeaders: true,
   legacyHeaders: false,
-  message: { error: "Too many requests. Please try again later." },
+  message: { error: "Too many authentication attempts. Please try again later.", code: "RATE_LIMITED" },
+  keyGenerator: (req) => req.ip,
+  skipSuccessfulRequests: false,
+  skipFailedRequests: false
 });
+
+// Standard API limiter
+const apiLimiter = rateLimit({
+  windowMs: 60 * 1000, // 1 minute
+  max: 120, // 120 requests per minute
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: { error: "Too many requests. Please try again later.", code: "RATE_LIMITED" },
+  keyGenerator: (req) => req.user?.uid || req.ip
+});
+
+// Stricter limiter for heavy operations
+const heavyLimiter = rateLimit({
+  windowMs: 60 * 60 * 1000, // 1 hour
+  max: 20, // 20 heavy operations per hour
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: { error: "Too many heavy operations. Please wait before trying again.", code: "RATE_LIMITED" },
+  keyGenerator: (req) => req.user?.uid || req.ip
+});
+
+// Apply limiters
+app.use("/api/auth/", authLimiter);
+app.use("/api/membership/request", authLimiter);
+app.use("/api/upload", heavyLimiter);
+app.use("/api/convert", heavyLimiter);
+app.use("/api/corrections/execute", heavyLimiter);
 app.use("/api/", apiLimiter);
-const server = createServer(app);
+
 const ALLOWED_ORIGINS = [
   "https://admin.imdaastudio.soumalya.in",
   "https://doc.imdaastudio.soumalya.in",
@@ -1352,9 +1628,16 @@ const ALLOWED_ORIGINS = [
   "https://mynetcdf.soumalya.in",
   "http://localhost:3000",
 ];
+
 const io = new Server(server, {
-  cors: { origin: ALLOWED_ORIGINS, credentials: true },
-  maxHttpBufferSize: 1e8 // 100 MB (reduced from 1GB for DoS protection)
+  cors: { 
+    origin: ALLOWED_ORIGINS, 
+    credentials: true,
+    methods: ["GET", "POST"]
+  },
+  maxHttpBufferSize: 1e8, // 100 MB
+  pingTimeout: 60000,
+  pingInterval: 25000
 });
 
 // Extend timeouts to handle very large file uploads (up to 3 GB) through
@@ -1362,36 +1645,50 @@ const io = new Server(server, {
 // of 5 s causes the proxy to receive a 502 mid-upload for large files.
 const UPLOAD_TIMEOUT_MS = 6 * 60 * 60 * 1000; // 6 hours
 server.setTimeout(UPLOAD_TIMEOUT_MS);
-server.requestTimeout = UPLOAD_TIMEOUT_MS; // Explicitly set for newer Node versions
+server.requestTimeout = UPLOAD_TIMEOUT_MS;
 server.keepAliveTimeout = UPLOAD_TIMEOUT_MS;
-server.headersTimeout = UPLOAD_TIMEOUT_MS + 5000; // must be > keepAliveTimeout
+server.headersTimeout = UPLOAD_TIMEOUT_MS + 5000;
 
 // ── Compression for faster API responses ────────────────────────────────────
 app.use(compression({
-  threshold: 1024, // Only compress responses > 1KB
-  level: 6, // Good balance of speed/compression
+  threshold: 1024,
+  level: 6,
   filter: (req, res) => {
-    // Don't compress if client doesn't accept it
     if (req.headers["x-no-compression"]) return false;
     return compression.filter(req, res);
   }
 }));
 
-app.use(cors({
-    origin: [
-      "https://admin.imdaastudio.soumalya.in",
-      "https://doc.imdaastudio.soumalya.in",
-      "https://imdaastudio.soumalya.in",
-      "https://admin.mynetcdf.soumalya.in",
-      "https://mynetcdf.soumalya.in",
-      "http://localhost:3000",
-    ],
-    methods: ["GET", "POST", "PUT", "DELETE", "OPTIONS"],
-    allowedHeaders: ["Content-Type", "Authorization", "X-Device"],
-    credentials: true
-}));
-app.use(express.json({ limit: "10gb" })); // High limit, individual endpoints enforce quota
-app.use(express.urlencoded({ limit: "10gb", extended: true }));
+// ── CORS Configuration ──────────────────────────────────────────────────────
+const corsOptions = {
+  origin: (origin, callback) => {
+    // Allow requests with no origin (mobile apps, curl, etc.)
+    if (!origin) return callback(null, true);
+    if (ALLOWED_ORIGINS.includes(origin)) return callback(null, true);
+    // Allow localhost with any port for development
+    if (origin.match(/^https?:\/\/localhost(:\d+)?$/)) return callback(null, true);
+    log.security.warn({ origin, ip: "unknown" }, "CORS blocked origin");
+    callback(new Error("Not allowed by CORS"));
+  },
+  methods: ["GET", "POST", "PUT", "DELETE", "OPTIONS"],
+  allowedHeaders: ["Content-Type", "Authorization", "X-Device", "X-Request-ID"],
+  credentials: true,
+  maxAge: 86400 // 24 hours
+};
+app.use(cors(corsOptions));
+
+// Body parsing with size limits
+app.use(express.json({ limit: "50mb" })); // JSON payloads up to 50MB
+app.use(express.urlencoded({ limit: "50mb", extended: true }));
+
+// Security: Prevent parameter pollution
+app.use((req, res, next) => {
+  // Limit query parameter count
+  if (Object.keys(req.query).length > 50) {
+    return res.status(400).json({ error: "Too many query parameters", code: "PARAM_POLLUTION" });
+  }
+  next();
+});
 
 // Middleware to enforce 80% storage limit on request body size
 async function enforceStorageQuota(req, res, next) {
@@ -1422,42 +1719,34 @@ async function enforceStorageQuota(req, res, next) {
 const jobs = Object.create(null);
 
 // Self-Healing: Reset stuck jobs from previous session
-function healJobStore() {
-  let healed = 0;
-  Object.values(localJobStore).forEach(userJobs => {
-    Object.values(userJobs || {}).forEach(job => {
-      if (job?.status === "converting" || job?.status === "processing" || job?.status === "peeking") {
+function cleanupStuckJobs() {
+  console.log("🔍 [SYSTEM] Checking for orphaned background jobs...");
+  let repaired = 0;
+  for (const uid in localJobStore) {
+    for (const jobId in localJobStore[uid]) {
+      const job = localJobStore[uid][jobId];
+      // At startup, no workers can be active yet. Any 'peeking', 'converting', 'processing', or 'uploaded' jobs are stuck.
+      if (["peeking", "converting", "processing", "uploaded"].includes(job.status)) {
         job.status = "interrupted";
         job.updatedAt = Date.now();
-        job.errors = Array.isArray(job.errors) ? job.errors : [];
-        job.errors.push("Process interrupted by server redeploy/restart. You can safely restart or delete this request.");
-        healed += 1;
+        job.errors = job.errors || [];
+        if (!job.errors.some(e => e.includes("redeploy"))) {
+          job.errors.push("Process interrupted by server redeploy/restart. You can safely restart or delete this request.");
+        }
+        repaired++;
       }
-    });
-  });
-
-  if (healed > 0) {
-    console.log(`🛡️  Server Boot: Healed ${healed} stale jobs.`);
+    }
+  }
+  if (repaired > 0) {
+    console.log(`✅ [SYSTEM] Repaired ${repaired} stuck job(s).`);
     saveLocalJobStore();
   }
 }
-healJobStore();
 
-Object.entries(localJobStore).forEach(([uid, userJobs]) => {
-  Object.entries(userJobs || {}).forEach(([jobId, persisted]) => {
-    if (!isPersistedJobRecord(persisted)) {
-      return;
-    }
-    if (persisted.status === "converting" || persisted.status === "processing" || persisted.status === "peeking") {
-      return;
-    }
-    jobs[jobId] = hydratePersistedJob(jobId, persisted, {
-      uid,
-      authType: persisted.authType || null,
-      deviceId: persisted.deviceId || null,
-    });
-  });
-});
+bootstrapScientificModules();
+cleanupStuckJobs();
+
+// ── Data Retention Policy (30 Days) ───────────────────────────────────────
 
 function now() {
   return Date.now();
@@ -2893,6 +3182,231 @@ function isSafePathComponent(str) {
   return !str.includes("/") && !str.includes("\\") && !str.includes("..") && !str.includes("\0");
 }
 
+// ── Input Validation Middleware ─────────────────────────────────────────────
+/**
+ * Validates and sanitizes request body for common attack vectors
+ * @param {Object} schema - Validation schema with field definitions
+ * @returns {Function} Express middleware
+ */
+function validateBody(schema) {
+  return (req, res, next) => {
+    try {
+      const errors = [];
+      const sanitized = {};
+
+      for (const [field, rules] of Object.entries(schema)) {
+        const value = req.body?.[field];
+
+        // Required check
+        if (rules.required && (value === undefined || value === null || value === "")) {
+          errors.push(`Field '${field}' is required.`);
+          continue;
+        }
+
+        // Skip validation if field is not provided and not required
+        if (value === undefined || value === null) {
+          continue;
+        }
+
+        // Type validation
+        if (rules.type === "string") {
+          if (typeof value !== "string") {
+            errors.push(`Field '${field}' must be a string.`);
+            continue;
+          }
+          const trimmed = value.trim();
+          if (rules.minLength !== undefined && trimmed.length < rules.minLength) {
+            errors.push(`Field '${field}' must be at least ${rules.minLength} characters.`);
+            continue;
+          }
+          if (rules.maxLength !== undefined && trimmed.length > rules.maxLength) {
+            errors.push(`Field '${field}' must not exceed ${rules.maxLength} characters.`);
+            continue;
+          }
+          if (rules.pattern && !rules.pattern.test(trimmed)) {
+            errors.push(`Field '${field}' has invalid format.`);
+            continue;
+          }
+          // Sanitize: remove null bytes, limit length
+          sanitized[field] = trimmed.slice(0, rules.maxLength || 10000).replace(/\0/g, "");
+        } else if (rules.type === "number") {
+          const num = Number(value);
+          if (!Number.isFinite(num)) {
+            errors.push(`Field '${field}' must be a valid number.`);
+            continue;
+          }
+          if (rules.min !== undefined && num < rules.min) {
+            errors.push(`Field '${field}' must be at least ${rules.min}.`);
+            continue;
+          }
+          if (rules.max !== undefined && num > rules.max) {
+            errors.push(`Field '${field}' must not exceed ${rules.max}.`);
+            continue;
+          }
+          sanitized[field] = num;
+        } else if (rules.type === "boolean") {
+          sanitized[field] = Boolean(value);
+        } else if (rules.type === "array") {
+          if (!Array.isArray(value)) {
+            errors.push(`Field '${field}' must be an array.`);
+            continue;
+          }
+          if (rules.minLength !== undefined && value.length < rules.minLength) {
+            errors.push(`Field '${field}' must have at least ${rules.minLength} items.`);
+            continue;
+          }
+          if (rules.maxLength !== undefined && value.length > rules.maxLength) {
+            errors.push(`Field '${field}' must not have more than ${rules.maxLength} items.`);
+            continue;
+          }
+          // Recursively validate array items if itemSchema provided
+          if (rules.itemSchema) {
+            const validatedItems = [];
+            for (const item of value) {
+              if (typeof item !== "object" || item === null) {
+                errors.push(`Field '${field}' items must be objects.`);
+                break;
+              }
+              const itemErrors = validateObject(item, rules.itemSchema);
+              if (itemErrors.length > 0) {
+                errors.push(...itemErrors.map(e => `Field '${field}' item: ${e}`));
+                break;
+              }
+              validatedItems.push(item);
+            }
+            if (errors.length === 0) sanitized[field] = validatedItems;
+          } else {
+            sanitized[field] = value;
+          }
+        } else if (rules.type === "object") {
+          if (typeof value !== "object" || value === null || Array.isArray(value)) {
+            errors.push(`Field '${field}' must be an object.`);
+            continue;
+          }
+          if (rules.schema) {
+            const objErrors = validateObject(value, rules.schema);
+            if (objErrors.length > 0) {
+              errors.push(...objErrors.map(e => `Field '${field}': ${e}`));
+              continue;
+            }
+          }
+          sanitized[field] = value;
+        }
+      }
+
+      if (errors.length > 0) {
+        return res.status(400).json({ error: "Validation failed", details: errors });
+      }
+
+      req.validatedBody = sanitized;
+      next();
+    } catch (err) {
+      console.error("Validation middleware error:", err);
+      res.status(500).json({ error: "Internal validation error" });
+    }
+  };
+}
+
+function validateObject(obj, schema) {
+  const errors = [];
+  for (const [field, rules] of Object.entries(schema)) {
+    const value = obj[field];
+    if (rules.required && (value === undefined || value === null || value === "")) {
+      errors.push(`Field '${field}' is required.`);
+      continue;
+    }
+    if (value === undefined || value === null) continue;
+    if (rules.type === "string" && typeof value !== "string") {
+      errors.push(`Field '${field}' must be a string.`);
+    } else if (rules.type === "number" && !Number.isFinite(Number(value))) {
+      errors.push(`Field '${field}' must be a valid number.`);
+    } else if (rules.type === "boolean" && typeof value !== "boolean") {
+      errors.push(`Field '${field}' must be a boolean.`);
+    } else if (rules.type === "array" && !Array.isArray(value)) {
+      errors.push(`Field '${field}' must be an array.`);
+    }
+    if (rules.pattern && typeof value === "string" && !rules.pattern.test(value)) {
+      errors.push(`Field '${field}' has invalid format.`);
+    }
+  }
+  return errors;
+}
+
+// Common validation schemas
+const VALIDATION_SCHEMAS = {
+  // Spatial filter point
+  spatialFilterPoint: {
+    lat: { type: "number", required: true, min: -90, max: 90 },
+    lon: { type: "number", required: true, min: -180, max: 180 }
+  },
+  // Convert request
+  convert: {
+    variants: { type: "array", required: true, minLength: 1, maxLength: 100, itemSchema: { type: "string", maxLength: 200 } },
+    threads: { type: "number", required: false, min: 1, max: 32 },
+    outputName: { type: "string", required: false, maxLength: 255, pattern: /^[^<>:"/\\|?*\x00-\x1F]*$/ },
+    spatialFilters: { type: "array", required: false, maxLength: 1000, itemSchema: { type: "object", schema: { lat: { type: "number", required: true, min: -90, max: 90 }, lon: { type: "number", required: true, min: -180, max: 180 } } } },
+    distanceThreshold: { type: "number", required: false, min: 0.1, max: 5000 }
+  },
+  // Peek request (empty body)
+  peek: {},
+  // Job cancel/restart
+  jobAction: {},
+  // Profile update
+  profile: {
+    firstName: { type: "string", required: false, maxLength: 80 },
+    lastName: { type: "string", required: false, maxLength: 80 },
+    phone: { type: "string", required: false, maxLength: 40 },
+    background: { type: "string", required: false, maxLength: 120 },
+    purpose: { type: "string", required: false, maxLength: 600 }
+  },
+  // Membership request
+  membershipRequest: {
+    requestedPlanId: { type: "string", required: true, pattern: /^(PRO|MAX|ENTERPRISE)$/ },
+    fullName: { type: "string", required: true, minLength: 2, maxLength: 160 },
+    email: { type: "string", required: true, maxLength: 160, pattern: /^[^\s@]+@[^\s@]+\.[^\s@]+$/ },
+    phone: { type: "string", required: false, maxLength: 40 },
+    background: { type: "string", required: false, maxLength: 120 },
+    purpose: { type: "string", required: true, minLength: 10, maxLength: 600 },
+    requestedStorageLimit: { type: "number", required: false, min: 1 },
+    requestedThreadLimit: { type: "number", required: false, min: 0, max: 32 }
+  },
+  // Admin user update
+  adminUserUpdate: {
+    status: { type: "string", required: false, pattern: /^(ACTIVE|SUSPENDED|REVIEW|PENDING)$/ },
+    role: { type: "string", required: false, pattern: /^(user|admin)$/ },
+    subscription: { type: "string", required: false, pattern: /^(NONE|PRO|MAX|ENTERPRISE)$/ },
+    storageLimit: { type: "number", required: false, min: 0 },
+    threadLimit: { type: "number", required: false, min: 0, max: 32 }
+  }
+};
+
+// Middleware factory for common schemas
+function validate(schemaName) {
+  const schema = VALIDATION_SCHEMAS[schemaName];
+  if (!schema) {
+    throw new Error(`Unknown validation schema: ${schemaName}`);
+  }
+  return validateBody(schema);
+}
+
+// Sanitize string input (for query params, headers, etc.)
+function sanitizeString(str, maxLength = 1000) {
+  if (typeof str !== "string") return "";
+  return str.trim().slice(0, maxLength).replace(/[\0\r\n]/g, "");
+}
+
+// Validate UUID format
+function validateUuid(uuid) {
+  const uuidRegex = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+  return uuidRegex.test(uuid);
+}
+
+// Validate email format
+function validateEmail(email) {
+  const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+  return emailRegex.test(email);
+}
+
 function sanitizeDatasetId(datasetId) {
   if (!isValidUuid(datasetId)) return null;
   return datasetId.toLowerCase();
@@ -3598,8 +4112,9 @@ async function runConvert(jobId, variants, outputPath, threads = 4, spatialFilte
   }
 }
 
-// ── Health ────────────────────────────────────────────────────────────────
+// ── Health & Readiness ──────────────────────────────────────────────────────
 let _cachedPyVersion = null;
+
 app.get("/api/health", async (_req, res) => {
   let pyVersion = _cachedPyVersion || "Unknown";
   if (!_cachedPyVersion) {
@@ -3612,8 +4127,14 @@ app.get("/api/health", async (_req, res) => {
     }
   }
 
-  res.json({
-    ok: true,
+  const memUsage = process.memoryUsage();
+  const heapUsedMB = Math.round(memUsage.heapUsed / 1024 / 1024);
+  const storageAvailable = fs.existsSync(STORAGE_ROOT);
+  const isHealthy = storageAvailable && heapUsedMB < 2048; // 2GB heap limit
+
+  res.status(isHealthy ? 200 : 503).json({
+    ok: isHealthy,
+    status: isHealthy ? "healthy" : "degraded",
     mode: MODE,
     version: "2.0.0",
     node: process.version,
@@ -3621,13 +4142,14 @@ app.get("/api/health", async (_req, res) => {
     cores: os.cpus().length,
     uptime: Math.floor(process.uptime()),
     memory: {
-      used: Math.round(process.memoryUsage().heapUsed / 1024 / 1024),
-      total: Math.round(process.memoryUsage().heapTotal / 1024 / 1024),
-      rss: Math.round(process.memoryUsage().rss / 1024 / 1024)
+      heapUsedMB,
+      heapTotalMB: Math.round(memUsage.heapTotal / 1024 / 1024),
+      rssMB: Math.round(memUsage.rss / 1024 / 1024),
+      externalMB: Math.round(memUsage.external / 1024 / 1024)
     },
     storage: {
       root: STORAGE_ROOT,
-      available: fs.existsSync(STORAGE_ROOT)
+      available: storageAvailable
     },
     authConfigured:
       MODE === "offline" ||
@@ -3636,9 +4158,40 @@ app.get("/api/health", async (_req, res) => {
       ALLOW_INSECURE_LOCAL_AUTH,
     firebase: FIREBASE_ADMIN_READY ? "connected" : "disconnected",
     activeJobs: Object.keys(jobs).length,
-    activeCorrectionRuns: activeCorrectionRuns.size
+    activeCorrectionRuns: activeCorrectionRuns.size,
+    timestamp: new Date().toISOString()
   });
 });
+
+// Kubernetes-style readiness probe
+app.get("/api/ready", async (_req, res) => {
+  const memUsage = process.memoryUsage();
+  const heapUsedMB = Math.round(memUsage.heapUsed / 1024 / 1024);
+  const storageAvailable = fs.existsSync(STORAGE_ROOT);
+  const pythonAvailable = _cachedPyVersion !== null || await checkPythonAvailable();
+  
+  const ready = storageAvailable && heapUsedMB < 2048 && pythonAvailable && !isShuttingDown;
+  
+  res.status(ready ? 200 : 503).json({
+    ready,
+    checks: {
+      storage: storageAvailable,
+      memory: heapUsedMB < 2048,
+      python: pythonAvailable,
+      shuttingDown: isShuttingDown
+    }
+  });
+});
+
+async function checkPythonAvailable() {
+  try {
+    const { execFileSync } = await import("child_process");
+    execFileSync(PYTHON_BIN, ["-c", "import xarray, pandas, netCDF4"], { timeout: 10000 });
+    return true;
+  } catch {
+    return false;
+  }
+}
 
 // ── Offline Setup (Run dependencies install) ────────────────────────────
 app.post("/api/setup", async (req, res) => {
@@ -6893,10 +7446,42 @@ io.on("connection", (socket) => {
   });
 });
 
-// ── Error handler ─────────────────────────────────────────────────────────
-app.use((err, _req, res, _next) => {
-  console.error(err);
-  res.status(500).json({ error: err.message || "Unexpected server error." });
+// ── Global Error Handler ────────────────────────────────────────────────────
+app.use((err, req, res, _next) => {
+  const reqId = req.id || "unknown";
+  const status = err.status || 500;
+  const code = err.code || "INTERNAL_ERROR";
+  
+  log.api.error({
+    reqId,
+    err: err.message,
+    stack: err.stack,
+    status,
+    code,
+    path: req.originalUrl,
+    method: req.method,
+    ip: req.ip
+  }, "Request error");
+
+  // Don't leak internal error details in production
+  const isProduction = process.env.NODE_ENV === "production";
+  const message = isProduction && status === 500 
+    ? "Internal server error" 
+    : err.message || "Unexpected server error";
+
+  if (!res.headersSent) {
+    res.status(status).json({ 
+      error: message, 
+      code,
+      reqId: isProduction ? undefined : reqId
+    });
+  }
+});
+
+// ── 404 Handler for API routes ──────────────────────────────────────────────
+app.use("/api/*", (req, res) => {
+  log.api.warn({ reqId: req.id, path: req.originalUrl, method: req.method }, "API endpoint not found");
+  res.status(404).json({ error: "API endpoint not found", code: "NOT_FOUND" });
 });
 
 // ── Start ─────────────────────────────────────────────────────────────────

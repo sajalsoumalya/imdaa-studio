@@ -67,7 +67,6 @@ chmod +x IMDAA_Engine.command
 
 echo ""
 echo "  ✅  Setup Complete!"
-echo "  🚀  Starting engine now…"
+echo "  🚀  You can now double-click IMDAA_Engine.command to start the engine"
+echo "     Or run: bash launch.sh"
 echo ""
-
-bash launch.sh
