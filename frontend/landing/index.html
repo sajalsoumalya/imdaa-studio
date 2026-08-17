@@ -31,6 +31,25 @@
   <link rel="apple-touch-icon" href="icons/imdaa-studio-mark.svg">
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
   <link rel="stylesheet" href="../shared/css/style.css?v=20260504-03">
+  <!-- Landing page font & contrast overrides to restore intended branding -->
+  <style>
+    /* Use Inter/Outfit for landing typography instead of the site's monospace theme */
+    .public-body, .public-body * {
+      font-family: 'Inter', 'Outfit', system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif !important;
+    }
+
+    /* Prefer Outfit/Inter for headings */
+    .public-body h1, .public-body h2, .public-body h3, .public-body .nav-brand-title {
+      font-family: 'Outfit', 'Inter', system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif !important;
+      font-weight: 600;
+    }
+
+    /* Reduce scanline effect on the landing page for clearer contrast */
+    .public-body { --scanline-opacity: 0; }
+
+    /* Slightly stronger foreground for headings and nav */
+    .public-body { --fg: #111111; --fg-dim: #4c4c4c; }
+  </style>
   <link rel="manifest" href="manifest.json?v=20260504-03">
   <meta name="theme-color" content="#f6f3ec">
 
@@ -444,6 +463,7 @@
         <button class="btn-theme-toggle" id="btnThemeToggle" aria-label="Toggle theme">
           <i class="fa-solid fa-moon"></i>
         </button>
+        <a href="/dashboard" class="btn btn-primary" id="btnHeaderDashboard" style="display: none;">Dashboard</a>
         <a href="/signup" class="btn btn-primary" id="btnHeaderCta">Get Started Free</a>
       </div>
     </div>

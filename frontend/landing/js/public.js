@@ -155,6 +155,12 @@ function syncPublicCtas() {
     cta.textContent = isLoggedIn ? "GO_TO_DASHBOARD" : "GET_STARTED_FREE";
   });
 
+  // ── Header Dashboard button (show only when logged in) ──
+  const headerDashboardBtn = document.getElementById("btnHeaderDashboard");
+  if (headerDashboardBtn) {
+    headerDashboardBtn.style.display = isLoggedIn ? "inline-flex" : "none";
+  }
+
   // ── Hide guest-only elements for logged-in users ──
   // Memberships section
   const membershipSection = document.getElementById("memberships");
@@ -163,6 +169,14 @@ function syncPublicCtas() {
   // "Memberships" nav link
   const membershipNavLink = document.querySelector('a[href="#memberships"]');
   if (membershipNavLink) membershipNavLink.style.display = isLoggedIn ? "none" : "";
+
+  // Pricing section
+  const pricingSection = document.getElementById("pricing");
+  if (pricingSection) pricingSection.style.display = isLoggedIn ? "none" : "";
+
+  // "Plans" nav link
+  const plansNavLink = document.querySelector('a[href="#pricing"]');
+  if (plansNavLink) plansNavLink.style.display = isLoggedIn ? "none" : "";
 
   // All GET_STARTED_FREE buttons
   document.querySelectorAll('a[href="/signup"]').forEach(el => {
