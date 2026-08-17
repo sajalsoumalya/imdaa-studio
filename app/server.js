@@ -550,6 +550,46 @@ const INSPECT_MODULE_PY = path.join(ROOT, "python", "inspect_module.py");
 const USER_STORAGE_LIMIT = 10 * 1024 * 1024 * 1024; // 10 GB
 const DEFAULT_THREAD_LIMIT = 4;
 const DEFAULT_MEMBERSHIP_TERM_DAYS = 30;
+
+const DEFAULT_MEMBERSHIP_CATALOG = {
+  PRO: {
+    id: "PRO",
+    label: "Pro Membership",
+    headline: "Single-researcher monthly access",
+    description: "10GB server storage with 1 processing thread for focused monthly archive work.",
+    storageLimit: 10 * 1024 * 1024 * 1024,
+    threadLimit: 1,
+    monthlyPriceInr: 1000,
+    priceLabel: "Rs. 1000 / month",
+    active: true,
+    discussionRequired: false,
+  },
+  MAX: {
+    id: "MAX",
+    label: "Max Membership",
+    headline: "Higher-capacity monthly research access",
+    description: "55GB server storage with 2 processing threads for heavier recurring processing runs.",
+    storageLimit: 55 * 1024 * 1024 * 1024,
+    threadLimit: 2,
+    monthlyPriceInr: 2500,
+    priceLabel: "Rs. 2500 / month",
+    active: true,
+    discussionRequired: false,
+  },
+  ENTERPRISE: {
+    id: "ENTERPRISE",
+    label: "Enterprise Membership",
+    headline: "Institutional or team onboarding",
+    description: "Requires admin discussion for custom storage, thread allocation, billing, and operational support.",
+    storageLimit: null,
+    threadLimit: null,
+    monthlyPriceInr: null,
+    priceLabel: "Discussion required",
+    active: true,
+    discussionRequired: true,
+  },
+};
+
 const ALLOW_INSECURE_LOCAL_AUTH = process.env.ALLOW_INSECURE_LOCAL_AUTH === "true";
 const ADMIN_UID = process.env.ADMIN_UID || "";
 const ALLOW_CUSTOM_MODULE_UPLOADS = process.env.ALLOW_CUSTOM_MODULE_UPLOADS === "true";
@@ -735,45 +775,6 @@ function gigabytesFromBytes(bytes) {
   }
   return Number((numeric / (1024 ** 3)).toFixed(1));
 }
-
-const DEFAULT_MEMBERSHIP_CATALOG = {
-  PRO: {
-    id: "PRO",
-    label: "Pro Membership",
-    headline: "Single-researcher monthly access",
-    description: "10GB server storage with 1 processing thread for focused monthly archive work.",
-    storageLimit: bytesFromGigabytes(10),
-    threadLimit: 1,
-    monthlyPriceInr: 1000,
-    priceLabel: "Rs. 1000 / month",
-    active: true,
-    discussionRequired: false,
-  },
-  MAX: {
-    id: "MAX",
-    label: "Max Membership",
-    headline: "Higher-capacity monthly research access",
-    description: "55GB server storage with 2 processing threads for heavier recurring processing runs.",
-    storageLimit: bytesFromGigabytes(55),
-    threadLimit: 2,
-    monthlyPriceInr: 2500,
-    priceLabel: "Rs. 2500 / month",
-    active: true,
-    discussionRequired: false,
-  },
-  ENTERPRISE: {
-    id: "ENTERPRISE",
-    label: "Enterprise Membership",
-    headline: "Institutional or team onboarding",
-    description: "Requires admin discussion for custom storage, thread allocation, billing, and operational support.",
-    storageLimit: null,
-    threadLimit: null,
-    monthlyPriceInr: null,
-    priceLabel: "Discussion required",
-    active: true,
-    discussionRequired: true,
-  },
-};
 
 function normalizeMembershipPlanId(raw) {
   const value = String(raw || "").trim().toUpperCase();
