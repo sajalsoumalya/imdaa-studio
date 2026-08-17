@@ -12,7 +12,7 @@
 
 import express from "express";
 import cors from "cors";
-import rateLimit from "express-rate-limit";
+import rateLimit, { ipKeyGenerator } from "express-rate-limit";
 import helmet from "helmet";
 import compression from "compression";
 import * as multerPkg from "multer";
@@ -1596,7 +1596,7 @@ const authLimiter = rateLimit({
   standardHeaders: true,
   legacyHeaders: false,
   message: { error: "Too many authentication attempts. Please try again later.", code: "RATE_LIMITED" },
-  keyGenerator: (req) => req.ip,
+  keyGenerator: (req) => ipKeyGenerator(req.ip),
   skipSuccessfulRequests: false,
   skipFailedRequests: false
 });
@@ -1608,7 +1608,7 @@ const apiLimiter = rateLimit({
   standardHeaders: true,
   legacyHeaders: false,
   message: { error: "Too many requests. Please try again later.", code: "RATE_LIMITED" },
-  keyGenerator: (req) => req.user?.uid || req.ip
+  keyGenerator: (req) => ipKeyGenerator(req.user?.uid || req.ip)
 });
 
 // Stricter limiter for heavy operations
@@ -1618,7 +1618,7 @@ const heavyLimiter = rateLimit({
   standardHeaders: true,
   legacyHeaders: false,
   message: { error: "Too many heavy operations. Please wait before trying again.", code: "RATE_LIMITED" },
-  keyGenerator: (req) => req.user?.uid || req.ip
+  keyGenerator: (req) => ipKeyGenerator(req.user?.uid || req.ip)
 });
 
 // Apply limiters
