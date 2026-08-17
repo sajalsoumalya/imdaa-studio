@@ -7371,6 +7371,15 @@ app.get("/docs/*", (req, res) => {
 app.use(express.static(LANDING_DIR));
 app.use("/shared", express.static(SHARED_DIR));
 app.use("/dashboard", express.static(DASHBOARD_DIR));
+app.use("/home", express.static(DASHBOARD_DIR));
+app.use("/requests", express.static(DASHBOARD_DIR));
+app.use("/files", express.static(DASHBOARD_DIR));
+app.use("/corrections", express.static(DASHBOARD_DIR));
+app.use("/settings", express.static(DASHBOARD_DIR));
+app.use("/account", express.static(DASHBOARD_DIR));
+app.use("/profile", express.static(DASHBOARD_DIR));
+app.use("/about", express.static(DASHBOARD_DIR));
+app.use("/designer", express.static(DASHBOARD_DIR));
 
 app.get("*", (req, res, next) => {
   // If it's an API call that wasn't caught by the actual handlers, 

@@ -76,46 +76,33 @@ function createHelpIcon(term, options = {}) {
   const text = glossary[term.toLowerCase()] || glossary[term];
   
   if (!text) {
-    console.warn(`No glossary entry for: ${term}`);
+    console.warn("No glossary entry for: " + term);
     return '';
   }
   
   const safeTerm = term.toLowerCase().replace(/\s+/g, '-');
-  const id = `help-${safeTerm}-${Math.random().toString(36).slice(2, 7)}`;
+  const id = "help-" + safeTerm + "-" + Math.random().toString(36).slice(2, 7);
   
-  return `
-    <span class="help-icon" 
-          id="${id}"
-          data-tooltip="${text.replace(/"/g, '"').replace(/'/g, ''')}"
-          aria-label="${ariaLabel || `Help: ${term}`}"
-          tabindex="0"
-          role="tooltip"
-          ${className ? `class="help-icon ${className}"` : 'class="help-icon"'}>
-    <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" aria-hidden="true">
-      <circle cx="12" cy="12" r="10"/>
-      <path d="M12 16v-4M12 8h.01"/>
-    </svg>
-  </span>`;
+  return '\n    <span class="help-icon" \n          id="' + id + '"\n          data-tooltip="' + text.replace(/"/g, '"').replace(/'/g, '&apos;') + '"\n          aria-label="' + (ariaLabel || "Help: " + term) + '"\n          tabindex="0"\n          role="tooltip"\n          ' + (className ? 'class="help-icon ' + className + '"' : 'class="help-icon"') + '>\n    <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" aria-hidden="true">\n      <circle cx="12" cy="12" r="10"/>\n      <path d="M12 16v-4M12 8h.01"/>\n    </svg>\n  </span>';
 }
 
 // Create inline help text
 function createInlineHelp(text) {
-  return `<span class="inline-help">${text}</span>`;
+  return '<span class="inline-help">' + text + '</span>';
 }
 
 // Create field help text (below input)
 function createFieldHelp(text) {
-  return `<div class="field-help">${text}</div>`;
+  return '<div class="field-help">' + text + '</div>';
 }
 
 // Create glossary term
 function createGlossaryTerm(term, definition) {
-  return `<span class="glossary-term" data-tooltip="${definition.replace(/"/g, '"')}">${term}</span>`;
+  return '<span class="glossary-term" data-tooltip="' + definition.replace(/"/g, '"') + '">' + term + '</span>';
 }
 
 // Initialize tooltips for dynamically added content
 function initTooltips(container = document) {
-  // Tooltips are CSS-only, but we can add keyboard support
   container.querySelectorAll('.tooltip, .help-icon').forEach(el => {
     if (!el.hasAttribute('data-tooltip-initialized')) {
       el.setAttribute('data-tooltip-initialized', 'true');
