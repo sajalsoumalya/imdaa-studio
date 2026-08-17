@@ -1,5 +1,11 @@
 FROM node:20-bullseye
 
+# Build argument to force cache bust on each deploy
+ARG BUILD_DATE=unknown
+ARG GIT_COMMIT=unknown
+ENV BUILD_DATE=${BUILD_DATE}
+ENV GIT_COMMIT=${GIT_COMMIT}
+
 # Install Python (minimal)
 RUN apt-get update && apt-get install -y \
     python3 \

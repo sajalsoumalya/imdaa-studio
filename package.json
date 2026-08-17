@@ -21,7 +21,7 @@
     "start": "MODE=offline node app/server.js",
     "start:online": "node app/server.js",
     "dev": "MODE=offline node --watch app/server.js",
-    "postinstall": "node offline-cli/scripts/install-all.js"
+    "postinstall": "node offline-cli/scripts/install-all.js || echo 'Postinstall skipped - run \"npm run install:all\" manually'"
   },
   "dependencies": {
     "commander": "^12.1.0",
