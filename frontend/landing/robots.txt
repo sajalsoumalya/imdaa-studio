@@ -1,0 +1,93 @@
+# Robots.txt for IMDAA Studio
+# Allows all major search engines and AI crawlers to index public content
+# Blocks private/authenticated areas
+
+User-agent: *
+Allow: /
+
+# Disallow private/authenticated routes
+Disallow: /dashboard/
+Disallow: /home
+Disallow: /requests
+Disallow: /files
+Disallow: /corrections
+Disallow: /settings
+Disallow: /account
+Disallow: /profile
+Disallow: /about
+Disallow: /designer
+Disallow: /admin/
+Disallow: /api/
+Disallow: /socket.io/
+Disallow: /membership
+Disallow: /signup
+Disallow: /login
+
+# Allow public documentation
+Allow: /docs/
+
+# Sitemap location
+Sitemap: https://imdaastudio.soumalya.in/sitemap.xml
+
+# Host preference
+Host: https://imdaastudio.soumalya.in
+
+# Crawl-delay for respectful crawling (optional)
+Crawl-delay: 10
+
+# AI-specific crawler permissions
+User-agent: GPTBot
+Allow: /
+Disallow: /dashboard/
+Disallow: /admin/
+Disallow: /api/
+Disallow: /socket.io/
+
+User-agent: ChatGPT-User
+Allow: /
+Disallow: /dashboard/
+Disallow: /admin/
+Disallow: /api/
+Disallow: /socket.io/
+
+User-agent: CCBot
+Allow: /
+Disallow: /dashboard/
+Disallow: /admin/
+Disallow: /api/
+Disallow: /socket.io/
+
+User-agent: anthropic-ai
+Allow: /
+Disallow: /dashboard/
+Disallow: /admin/
+Disallow: /api/
+Disallow: /socket.io/
+
+User-agent: ClaudeBot
+Allow: /
+Disallow: /dashboard/
+Disallow: /admin/
+Disallow: /api/
+Disallow: /socket.io/
+
+User-agent: Google-Extended
+Allow: /
+Disallow: /dashboard/
+Disallow: /admin/
+Disallow: /api/
+Disallow: /socket.io/
+
+User-agent: PerplexityBot
+Allow: /
+Disallow: /dashboard/
+Disallow: /admin/
+Disallow: /api/
+Disallow: /socket.io/
+
+User-agent: YouBot
+Allow: /
+Disallow: /dashboard/
+Disallow: /admin/
+Disallow: /api/
+Disallow: /socket.io/
