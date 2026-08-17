@@ -3,6 +3,8 @@ FROM node:20-bullseye
 # Build argument to force cache bust on each deploy
 ARG BUILD_DATE=unknown
 ARG GIT_COMMIT=unknown
+LABEL build.date=${BUILD_DATE}
+LABEL git.commit=${GIT_COMMIT}
 ENV BUILD_DATE=${BUILD_DATE}
 ENV GIT_COMMIT=${GIT_COMMIT}
 
