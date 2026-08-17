@@ -1,6 +1,7 @@
 FROM node:20-bullseye
 
 # Build argument to force cache bust on each deploy
+# CACHE_BUST: 2026-08-17T19:15:00Z
 ARG BUILD_DATE=unknown
 ARG GIT_COMMIT=unknown
 LABEL build.date=${BUILD_DATE}
@@ -8,14 +9,14 @@ LABEL git.commit=${GIT_COMMIT}
 ENV BUILD_DATE=${BUILD_DATE}
 ENV GIT_COMMIT=${GIT_COMMIT}
 
-# Install Python (minimal)
-RUN apt-get update && apt-get install -y \
+# Install Python with minimal footprint
+RUN apt-get update && apt-get install -y --no-install-recommends \
     python3 \
     python3-pip \
-    && apt-get clean && rm -rf /var/lib/apt/lists/*
+    && apt-get clean && rm -rf /var/lib/apt/lists/* /tmp/* /var/tmp/*
 
-# Install Python libs
-RUN pip3 install --no-cache-dir \
+# Install Python libs with no cache
+RUN pip3 install --no-cache-dir --no-deps \
     xarray pandas netCDF4 scipy numpy
 
 WORKDIR /app
