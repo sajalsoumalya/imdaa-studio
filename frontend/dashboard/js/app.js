@@ -1961,7 +1961,7 @@ async function setMode(m) {
     cardSetup.classList.add("hidden");
     cardPerf.classList.add("hidden");
     cardUpload.classList.remove("hidden");
-    if (dzLimit) dzLimit.textContent = "[ 3GB_UPLINK_LIMIT ]";
+    if (dzLimit) dzLimit.textContent = "[ 3GB_UPLOAD_LIMIT ]";
     addLog("CONNECTED TO CLOUD STATION", "info");
   }
 
@@ -2540,8 +2540,10 @@ function buildVariantChips(variants) {
   variantGrid.innerHTML = "";
   variants.forEach(fv => {
     const chip = document.createElement("div");
-    chip.className = "variant-chip selected";
+    chip.className = "variant-chip selected tooltip";
     chip.dataset.fv = fv;
+    chip.setAttribute("data-tooltip", `Variable: ${fv}. Click to include/exclude from CSV output.`);
+    chip.setAttribute("aria-label", `Variable ${fv}, click to toggle`);
     chip.innerHTML = `
       <span class="vc-icon">📄</span>
       <span>${fv}</span>
@@ -3652,13 +3654,13 @@ function renderFileManager() {
   fmFileGrid.innerHTML = pageRows.map((row) => {
     const actions = [];
     if (row.canLoadCorrections)
-      actions.push(`<button class="btn-icon" title="Load in Corrections" onclick="loadInventoryFileInUnits('${row.id}')">🌡️</button>`);
+      actions.push(`<button class="btn-icon tooltip" data-tooltip="Load this CSV into the Unit Converter for unit transformations and corrections." aria-label="Load in Corrections" onclick="loadInventoryFileInUnits('${row.id}')">🌡️</button>`);
     if (row.previewUrl)
-      actions.push(`<button class="btn-icon" title="Preview CSV" onclick="previewInventoryFileCsv('${row.id}')" style="color: var(--cyan);">👁️</button>`);
+      actions.push(`<button class="btn-icon tooltip" data-tooltip="Preview the first 12 rows of this CSV file before downloading." aria-label="Preview CSV" onclick="previewInventoryFileCsv('${row.id}')" style="color: var(--cyan);">👁️</button>`);
     if (row.downloadUrl)
-      actions.push(`<button class="btn-icon" title="Download" onclick="downloadInventoryFile('${row.id}')" style="color: var(--success);">💾</button>`);
+      actions.push(`<button class="btn-icon tooltip" data-tooltip="Download this CSV file to your computer." aria-label="Download" onclick="downloadInventoryFile('${row.id}')" style="color: var(--success);">💾</button>`);
     if (row.canDelete)
-      actions.push(`<button class="btn-icon cancel" title="Delete" onclick="deleteFileFromManager('${row.id}')">🗑️</button>`);
+      actions.push(`<button class="btn-icon cancel tooltip" data-tooltip="Permanently delete this file from the server. This action cannot be undone." aria-label="Delete" onclick="deleteFileFromManager('${row.id}')">🗑️</button>`);
 
     return `
       <div class="fm-flat-row">
@@ -3808,7 +3810,7 @@ init().then(async () => {
     titleId: "homeStepTitle",
     btnPrev: "btnPrevHome",
     btnNext: "btnNextHome",
-    titles: ["DATA_ACQUISITION", "INSPECT_STRUCTURE", "SELECT_OUTPUTS", "SPATIAL_FILTERING", "JOB_PREVIEW"],
+    titles: ["UPLOAD_DATA", "REVIEW_VARIABLES", "SELECT_OUTPUTS", "FILTER_LOCATION", "REVIEW_JOB"],
     onStepChange: (idx) => {
       if (idx === 4) generateJobSummary();
     },

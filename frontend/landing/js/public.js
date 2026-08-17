@@ -126,8 +126,8 @@ function getEffectiveMembershipState() {
 function getDashboardCtaState() {
   if (!currentPublicUser) {
     return {
-      href: "/login?next=%2Fdashboard",
-      label: "SIGN_IN",
+      href: "/signup",
+      label: "GET_STARTED_FREE",
     };
   }
   return {
@@ -140,7 +140,7 @@ function syncPublicCtas() {
   const ctaState = getDashboardCtaState();
   const isLoggedIn = !!currentPublicUser;
 
-  // ── Nav CTA (SIGN_IN → GO_TO_DASHBOARD) ──
+  // ── Nav CTA (GET_STARTED_FREE → GO_TO_DASHBOARD) ──
   const navCta = document.querySelector("[data-public-nav-cta]");
   if (navCta) {
     navCta.setAttribute("href", ctaState.href);
@@ -152,7 +152,7 @@ function syncPublicCtas() {
   dashboardCtas.forEach(cta => {
     if (!cta) return;
     cta.setAttribute("href", ctaState.href);
-    cta.textContent = isLoggedIn ? "GO_TO_DASHBOARD" : "ENTER_DASHBOARD";
+    cta.textContent = isLoggedIn ? "GO_TO_DASHBOARD" : "GET_STARTED_FREE";
   });
 
   // ── Hide guest-only elements for logged-in users ──
@@ -164,7 +164,7 @@ function syncPublicCtas() {
   const membershipNavLink = document.querySelector('a[href="#memberships"]');
   if (membershipNavLink) membershipNavLink.style.display = isLoggedIn ? "none" : "";
 
-  // All CREATE_ACCOUNT buttons
+  // All GET_STARTED_FREE buttons
   document.querySelectorAll('a[href="/signup"]').forEach(el => {
     el.style.display = isLoggedIn ? "none" : "";
   });
@@ -241,19 +241,11 @@ function renderMembershipPlanCards() {
         </div>
         <div class="public-membership-copy">${plan.description || "Plan details will appear here."}</div>
         <div class="public-btn-row" style="margin-top:auto;">
-          <button class="btn ${selectedMembershipPlanId === plan.id ? "btn-primary" : "btn-ghost"}" type="button" data-membership-plan="${escHtml(plan.id)}">${selectedMembershipPlanId === plan.id ? "SELECTED_PLAN" : "SELECT_PLAN"}</button>
+          <a href="/signup?plan=${escHtml(plan.id)}" class="btn btn-primary" style="width:100%; text-align:center; text-decoration:none;">Get Started with ${escHtml(plan.label || plan.id)}</a>
         </div>
       </article>
     `;
   }).join("");
-
-  membershipPlanGrid.querySelectorAll("[data-membership-plan]").forEach(button => {
-    button.addEventListener("click", () => {
-      selectedMembershipPlanId = button.dataset.membershipPlan || "";
-      renderMembershipPlanCards();
-      renderMembershipWorkspace();
-    });
-  });
 }
 
 function renderMembershipPendingCard(membership) {

@@ -5394,3 +5394,302 @@ tr:hover td { background: var(--surface); }
     font-size: 0.62rem;
   }
 }
+
+/* ═════════════════════════════════════════════════════════════════════════
+   TOOLTIP / HELP SYSTEM — Reusable across all pages
+   ════════════════════════════════════════════════════════════════════════ */
+
+:root {
+  --tooltip-bg: var(--fg);
+  --tooltip-fg: var(--bg);
+  --tooltip-border: var(--border);
+  --tooltip-shadow: 0 4px 12px rgba(0,0,0,0.15);
+  --help-icon-color: var(--fg-dim);
+  --help-icon-hover: var(--cyan);
+}
+
+/* Base tooltip */
+.tooltip {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.tooltip::before,
+.tooltip::after {
+  position: absolute;
+  opacity: 0;
+  visibility: hidden;
+  transition: opacity 0.15s ease, visibility 0.15s ease, transform 0.15s ease;
+  z-index: 1000;
+  pointer-events: none;
+}
+
+.tooltip::before {
+  content: attr(data-tooltip);
+  bottom: calc(100% + 8px);
+  left: 50%;
+  transform: translateX(-50%) translateY(4px);
+  background: var(--tooltip-bg);
+  color: var(--tooltip-fg);
+  padding: 8px 12px;
+  border-radius: 4px;
+  font-size: 0.7rem;
+  font-weight: 500;
+  white-space: nowrap;
+  max-width: 280px;
+  text-align: center;
+  box-shadow: var(--tooltip-shadow);
+  border: 1px solid var(--tooltip-border);
+}
+
+.tooltip::after {
+  content: '';
+  bottom: calc(100% + 4px);
+  left: 50%;
+  transform: translateX(-50%) translateY(4px);
+  border: 5px solid transparent;
+  border-top-color: var(--tooltip-bg);
+}
+
+.tooltip:hover::before,
+.tooltip:hover::after,
+.tooltip:focus-within::before,
+.tooltip:focus-within::after,
+.tooltip[aria-expanded="true"]::before,
+.tooltip[aria-expanded="true"]::after {
+  opacity: 1;
+  visibility: visible;
+  transform: translateX(-50%) translateY(0);
+}
+
+/* Help icon variant */
+.help-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  border: 1px solid var(--border);
+  background: var(--panel-soft-bg);
+  color: var(--help-icon-color);
+  font-size: 0.65rem;
+  font-weight: 700;
+  cursor: help;
+  margin-left: 4px;
+  flex-shrink: 0;
+  transition: color var(--t), border-color var(--t), background var(--t);
+}
+
+.help-icon:hover,
+.help-icon:focus {
+  color: var(--help-icon-hover);
+  border-color: var(--help-icon-hover);
+  background: rgba(80, 200, 200, 0.1);
+  outline: none;
+}
+
+/* Inline help text */
+.inline-help {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 0.7rem;
+  color: var(--fg-dim);
+  font-style: italic;
+}
+
+.inline-help .help-icon {
+  margin-left: 0;
+}
+
+/* Field help text (below input) */
+.field-help {
+  display: block;
+  margin-top: 6px;
+  font-size: 0.68rem;
+  color: var(--fg-dark);
+  line-height: 1.5;
+}
+
+/* Glossary term */
+.glossary-term {
+  position: relative;
+  border-bottom: 1px dotted var(--cyan);
+  cursor: help;
+}
+
+/* Contextual help panel (for complex fields) */
+.help-panel {
+  position: absolute;
+  top: calc(100% + 8px);
+  left: 0;
+  right: 0;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 16px;
+  box-shadow: 0 8px 24px rgba(0,0,0,0.1);
+  z-index: 100;
+  animation: slideDown 0.15s ease;
+}
+
+@keyframes slideDown {
+  from { opacity: 0; transform: translateY(-8px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+.help-panel::before {
+  content: '';
+  position: absolute;
+  top: -6px;
+  left: 16px;
+  border: 6px solid transparent;
+  border-bottom-color: var(--surface);
+}
+
+.help-panel-title {
+  font-size: 0.75rem;
+  font-weight: 700;
+  color: var(--fg);
+  margin-bottom: 8px;
+}
+
+.help-panel-body {
+  font-size: 0.75rem;
+  color: var(--fg-dim);
+  line-height: 1.6;
+}
+
+/* Help trigger button */
+.help-trigger {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  border: 1px solid var(--border);
+  background: var(--panel-soft-bg);
+  border-radius: 4px;
+  color: var(--fg-dim);
+  cursor: pointer;
+  transition: all var(--t);
+  margin-left: 8px;
+  flex-shrink: 0;
+}
+
+.help-trigger:hover,
+.help-trigger:focus {
+  background: var(--cyan);
+  border-color: var(--cyan);
+  color: #000;
+}
+
+.help-trigger svg {
+  width: 14px;
+  height: 14px;
+}
+
+/* Tooltip positions */
+.tooltip--top::before { bottom: calc(100% + 8px); left: 50%; transform: translateX(-50%) translateY(4px); }
+.tooltip--top::after { bottom: calc(100% + 4px); left: 50%; transform: translateX(-50%) translateY(4px); border-top-color: var(--tooltip-bg); }
+
+.tooltip--bottom::before { top: calc(100% + 8px); left: 50%; transform: translateX(-50%) translateY(-4px); }
+.tooltip--bottom::after { top: calc(100% + 4px); left: 50%; transform: translateX(-50%) translateY(-4px); border-bottom-color: var(--tooltip-bg); }
+
+.tooltip--left::before { right: calc(100% + 8px); top: 50%; transform: translateY(-50%) translateX(4px); }
+.tooltip--left::after { right: calc(100% + 4px); top: 50%; transform: translateY(-50%) translateX(4px); border-right-color: var(--tooltip-bg); }
+
+.tooltip--right::before { left: calc(100% + 8px); top: 50%; transform: translateY(-50%) translateX(-4px); }
+.tooltip--right::after { left: calc(100% + 4px); top: 50%; transform: translateY(-50%) translateX(-4px); border-left-color: var(--tooltip-bg); }
+
+/* Dark theme adjustments */
+[data-theme="dark"] .tooltip::before {
+  background: var(--fg);
+  color: var(--bg);
+  border-color: var(--border-hi);
+}
+
+[data-theme="dark"] .tooltip::after {
+  border-top-color: var(--fg);
+}
+
+[data-theme="dark"] .tooltip--bottom::after {
+  border-bottom-color: var(--fg);
+}
+
+[data-theme="dark"] .tooltip--left::after {
+  border-right-color: var(--fg);
+}
+
+[data-theme="dark"] .tooltip--right::after {
+  border-left-color: var(--fg);
+}
+
+[data-theme="dark"] .help-panel {
+  background: var(--surface-2);
+  border-color: var(--border-hi);
+}
+
+[data-theme="dark"] .help-panel::before {
+  border-bottom-color: var(--surface-2);
+}
+
+/* Mobile adjustments */
+@media (max-width: 768px) {
+  .tooltip::before {
+    max-width: 240px;
+    font-size: 0.65rem;
+  }
+  
+  .help-icon {
+    width: 20px;
+    height: 20px;
+    font-size: 0.6rem;
+  }
+}
+
+/* Mobile Responsive for Admin */
+@media (max-width: 768px) {
+  .admin-section-header {
+    flex-wrap: wrap;
+  }
+
+  .admin-section-badge {
+    position: absolute;
+    top: 12px;
+    right: 12px;
+  }
+
+  .admin-toolbar {
+    flex-direction: column;
+  }
+
+  .admin-search-wrap {
+    width: 100%;
+  }
+
+  .admin-data-table {
+    font-size: 0.68rem;
+  }
+
+  .admin-data-table th,
+  .admin-data-table td {
+    padding: 8px 10px;
+  }
+
+  .activity-controls {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .activity-filter-chips {
+    justify-content: center;
+  }
+
+  .activity-terminal-body {
+    font-size: 0.62rem;
+  }
+}
