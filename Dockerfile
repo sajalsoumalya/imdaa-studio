@@ -14,7 +14,7 @@ WORKDIR /app
 
 # Node setup
 COPY app/package*.json ./app/
-RUN cd app && npm install --production
+RUN cd app && npm cache clean --force && npm ci --omit=dev --no-audit --prefer-offline || npm install --production --no-audit --prefer-offline
 
 COPY app/ ./app/
 COPY frontend/ ./frontend/
