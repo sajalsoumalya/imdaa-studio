@@ -524,7 +524,7 @@ const MEMBERSHIP_REQUESTS_PATH = path.join(SETTINGS_DIR, "membership-requests.js
 const DB_BACKUPS_DIR = path.join(STORAGE_ROOT, "db-backups");
 
 // ── Settings (must be loaded before bootstrap functions) ──────────────────────
-const sysSettings = loadSettings();
+
 
 if (!fs.existsSync(DB_BACKUPS_DIR)) {
   fs.mkdirSync(DB_BACKUPS_DIR, { recursive: true });
@@ -591,6 +591,9 @@ const DEFAULT_MEMBERSHIP_CATALOG = {
 };
 
 const ALLOW_INSECURE_LOCAL_AUTH = process.env.ALLOW_INSECURE_LOCAL_AUTH === "true";
+
+// Load settings after default constants are initialized to avoid TDZ issues
+const sysSettings = loadSettings();
 const ADMIN_UID = process.env.ADMIN_UID || "";
 const ALLOW_CUSTOM_MODULE_UPLOADS = process.env.ALLOW_CUSTOM_MODULE_UPLOADS === "true";
 const FIREBASE_CERTS_URL =

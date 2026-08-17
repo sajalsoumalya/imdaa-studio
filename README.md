@@ -152,8 +152,6 @@ docker-compose up --build
 | Error log | Live log panel |
 | CSV download | Streaming download button |
 
-
-
 ```javascript
 applyCoordPreset("KANGSABATI");
 ```
