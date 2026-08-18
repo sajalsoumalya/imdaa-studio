@@ -484,6 +484,45 @@
 
 <body data-app-page="public" class="public-body">
 
+  <div id="authOverlay" class="auth-overlay">
+    <div class="auth-card" id="authCard">
+      <div class="auth-close-row">
+        <a href="/" id="btnAuthClose" class="auth-close-link">Back to Home</a>
+      </div>
+      <div class="auth-brand">
+        <div class="brand-emblem brand-emblem-auth" aria-hidden="true">
+          <span></span><span></span><span></span>
+        </div>
+        <div class="auth-brand-copy">
+          <div class="auth-kicker">IMDAA Studio</div>
+          <h2 id="authTitle" style="color: var(--fg); font-size: 1rem;">Sign In to Your Workspace</h2>
+          <p id="authSub" style="color: var(--fg-dim); font-size: 0.8rem;">Access your projects, run conversions, and download CSV files.</p>
+        </div>
+      </div>
+
+      <form id="authForm">
+        <div class="auth-fields">
+          <input type="email" id="authEmail" placeholder="Email Address" required autocomplete="username">
+          <input type="password" id="authPass" placeholder="Password" required autocomplete="current-password">
+          <input type="password" id="authPassConfirm" class="hidden" placeholder="Confirm Password"
+            autocomplete="new-password">
+        </div>
+
+        <button type="submit" class="btn btn-primary auth-submit-btn" id="btnAuthAction">Sign In</button>
+      </form>
+
+      <div class="auth-toggle">
+        <span id="toggleText">Need an account?</span>
+        <a href="#" id="btnToggleAuth">Create Free Account</a>
+      </div>
+
+      <div class="auth-footer-links">
+        <a href="/login" class="auth-inline-link">Sign In</a>
+        <a href="#" id="btnResetPass" class="auth-inline-link">Forgot password?</a>
+      </div>
+    </div>
+  </div>
+
   <!-- Navigation -->
   <header class="public-nav">
     <div class="public-nav-bar">
