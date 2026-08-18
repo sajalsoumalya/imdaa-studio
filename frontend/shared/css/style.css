@@ -1462,6 +1462,36 @@ html[data-theme="dark"] .public-membership-panel {
   color: var(--green);
 }
 
+.why-icon.time {
+  background: rgba(93, 173, 226, 0.1);
+  color: var(--blue);
+}
+
+.why-icon.science {
+  background: rgba(155, 89, 182, 0.1);
+  color: var(--purple);
+}
+
+.why-icon.flex {
+  background: rgba(230, 126, 34, 0.1);
+  color: var(--orange);
+}
+
+.why-icon.csv {
+  background: rgba(241, 196, 15, 0.1);
+  color: var(--yellow);
+}
+
+.why-icon.repro {
+  background: rgba(78, 201, 78, 0.1);
+  color: var(--green);
+}
+
+.why-icon.secure {
+  background: rgba(52, 152, 219, 0.1);
+  color: var(--blue);
+}
+
 .why-card h3 {
   font-size: 1.1rem;
   font-weight: 700;
