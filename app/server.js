@@ -7328,6 +7328,12 @@ app.get("/admin/manifest.json", (req, res) => {
   return res.sendFile(path.join(ADMIN_DIR, "manifest.json"));
 });
 
+// Serve dashboard manifest.json explicitly (browser resolves <link rel="manifest" href="manifest.json"> relative to /dashboard path)
+app.get("/dashboard/manifest.json", (req, res) => {
+  res.setHeader("Content-Type", "application/manifest+json");
+  return res.sendFile(path.join(DASHBOARD_DIR, "manifest.json"));
+});
+
 // Serve admin icons from /admin/icons/ path
 app.get("/admin/icons/:file", (req, res) => {
   const iconPath = path.join(ADMIN_DIR, "icons", req.params.file);
