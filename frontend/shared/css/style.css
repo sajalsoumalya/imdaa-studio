@@ -2667,6 +2667,12 @@ html[data-theme="dark"] .public-membership-panel {
 
 .nav-link.active span { color: inherit; }
 
+.nav-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
 /* Mobile Bottom Nav */
 @media (max-width: 768px) {
   .navbar {
