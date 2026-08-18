@@ -485,21 +485,15 @@
 <body data-app-page="public" class="public-body">
 
   <div id="authOverlay" class="auth-overlay">
+    <a href="/" id="btnAuthClose" class="auth-back-link">← Home</a>
+    <div class="auth-head">
+      <div class="brand-emblem brand-emblem-auth" aria-hidden="true">
+        <span></span><span></span><span></span>
+      </div>
+      <h2 id="authTitle">Sign In to Your Workspace</h2>
+      <p id="authSub" class="auth-sub-extra"></p>
+    </div>
     <div class="auth-card" id="authCard">
-      <div class="auth-close-row">
-        <a href="/" id="btnAuthClose" class="auth-close-link">Back to Home</a>
-      </div>
-      <div class="auth-brand">
-        <div class="brand-emblem brand-emblem-auth" aria-hidden="true">
-          <span></span><span></span><span></span>
-        </div>
-        <div class="auth-brand-copy">
-          <div class="auth-kicker">IMDAA Studio</div>
-          <h2 id="authTitle" style="color: var(--fg); font-size: 1rem;">Sign In to Your Workspace</h2>
-          <p id="authSub" style="color: var(--fg-dim); font-size: 0.8rem;">Access your projects, run conversions, and download CSV files.</p>
-        </div>
-      </div>
-
       <form id="authForm">
         <div class="auth-fields">
           <input type="email" id="authEmail" placeholder="Email Address" required autocomplete="username">
@@ -516,10 +510,7 @@
         <a href="#" id="btnToggleAuth">Create Free Account</a>
       </div>
 
-      <div class="auth-footer-links">
-        <a href="/login" class="auth-inline-link">Sign In</a>
-        <a href="#" id="btnResetPass" class="auth-inline-link">Forgot password?</a>
-      </div>
+      <a href="#" id="btnResetPass" class="auth-inline-link auth-reset-link">Forgot password?</a>
     </div>
   </div>
 
@@ -590,7 +581,6 @@
             <span class="hero-chip" role="listitem"><i class="fa-solid fa-check" aria-hidden="true"></i> Works offline</span>
             <span class="hero-chip" role="listitem"><i class="fa-solid fa-check" aria-hidden="true"></i> Free tier available</span>
           </div>
-          <p class="hero-status-copy">Used for drought monitoring, crop modeling, water resource planning, and climate research across 30+ countries.</p>
           <div class="public-btn-row" style="margin-top: 16px;">
             <a href="/signup?plan=FREE" class="btn btn-primary btn-lg" id="btnHeroCta">Get Started Free — No Credit Card</a>
           </div>
@@ -814,7 +804,7 @@
     <section class="pricing-section" id="pricing">
       <div class="section-header">
         <h2>Simple, Transparent Pricing</h2>
-        <p>All plans include full access to all correction modules. No hidden fees. Cancel anytime.</p>
+        <p>All plans include full access to all correction modules.</p>
       </div>
 
       <div class="public-membership-plan-grid" id="publicMembershipPlanGrid">
@@ -844,11 +834,11 @@
         </details>
         <details class="faq-item">
           <summary>What's the difference between Online and Offline mode?</summary>
-          <p><strong>Online mode:</strong> Upload files up to 1 GB, process on our servers, access from any device. <strong>Offline mode:</strong> Install the PWA app, process unlimited file sizes on your own computer, data never leaves your device. Both give you the same CSV output.</p>
+          <p><strong>Online mode:</strong> Upload files up to 3 GB, process on our servers, access from any device. <strong>Offline mode:</strong> Install the PWA app, process unlimited file sizes on your own computer, data never leaves your device. Both give you the same CSV output.</p>
         </details>
         <details class="faq-item">
           <summary>Can I process data for a specific region only?</summary>
-          <p>Yes. You can define a bounding box or add coordinate points to extract data only for your study area. This reduces file size and processing time.
+          <p>Yes. You can define a bounding box or add coordinate points to extract data only for your study area. This reduces file size and processing time.</p>
         </details>
         <details class="faq-item">
           <summary>What output formats are supported?</summary>
@@ -856,66 +846,8 @@
         </details>
         <details class="faq-item">
           <summary>How does the free tier work?</summary>
-          <p>Free tier includes 1 GB storage and 1 processing thread — enough for small research projects. You can upgrade anytime for more storage, parallel processing, and priority support.
+          <p>Free tier includes 1 GB storage and 1 processing thread — enough for small research projects. You can upgrade anytime for more storage, parallel processing, and priority support.</p>
 </details>
-      </div>
-    </section>
-
-    <!-- ──────────────────────────────────────────────
-         TECHNICAL SPECIFICATIONS — For AI/SEO
-     ──────────────────────────────────────────────── -->
-    <section class="card" id="tech-specs" aria-labelledby="tech-specs-heading" style="margin-bottom: 24px;">
-      <h2 id="tech-specs-heading" style="font-size: 1.5rem; margin-bottom: 16px;">Technical Specifications</h2>
-      <div style="line-height: 1.8;">
-        <h3 style="margin: 16px 0 8px;">Input Formats</h3>
-        <ul style="margin-left: 20px;">
-          <li>IMDAA NetCDF (.nc) files packaged in ZIP archives</li>
-          <li>Variables: Temperature, Humidity, Wind (U/V), Radiation, Precipitation, Soil Moisture, Pressure</li>
-          <li>Spatial resolution: 12 km (IMDAA native)</li>
-          <li>Temporal resolution: 3-hourly (8 timesteps/day)</li>
-          <li>Coordinate system: WGS84 lat/lon</li>
-        </ul>
-
-        <h3 style="margin: 16px 0 8px;">Output Format</h3>
-        <ul style="margin-left: 20px;">
-          <li>CSV (comma-separated values) — RFC 4180 compliant</li>
-          <li>Wide format: each row = one timestep at one location</li>
-          <li>Columns: lat, lon, time (ISO 8601), station, height, grid, loc_id, date + variable columns</li>
-          <li>Units: SI standard (°C, m/s, MJ/m²/day, kPa, mm, m³/m³)</li>
-          <li>Encoding: UTF-8</li>
-        </ul>
-
-        <h3 style="margin: 16px 0 8px;">Processing Modes</h3>
-        <ul style="margin-left: 20px;">
-          <li><strong>Online (Cloud):</strong> Up to 3 GB per file, server-side Python (xarray, pandas, netCDF4), real-time progress via Socket.IO</li>
-          <li><strong>Offline (PWA):</strong> Unlimited file size, local Node.js + Python, complete data privacy, no internet after install</li>
-        </ul>
-
-        <h3 style="margin: 16px 0 8px;">Scientific Standards Compliance</h3>
-        <ul style="margin-left: 20px;">
-          <li>FAO-56: Penman-Monteith evapotranspiration, vapor pressure, wind speed height adjustment</li>
-          <li>WMO: Temperature daily max/min/mean calculation standards</li>
-          <li>USLE/RUSLE: Rainfall erosivity R-factor calculation</li>
-          <li>Noah LSM: 4-layer soil moisture processing (0-10, 10-35, 35-100, 100-300 cm)</li>
-        </ul>
-
-        <h3 style="margin: 16px 0 8px;">Compatibility</h3>
-        <ul style="margin-left: 20px;">
-          <li>Excel / LibreOffice Calc / Google Sheets</li>
-          <li>Python: pandas, numpy, xarray</li>
-          <li>R: data.table, readr, tidyverse</li>
-          <li>GIS: QGIS, ArcGIS, GDAL</li>
-          <li>Statistical: MATLAB, Stata, SPSS, Julia</li>
-        </ul>
-
-        <h3 style="margin: 16px 0 8px;">System Requirements (Offline Mode)</h3>
-        <ul style="margin-left: 20px;">
-          <li>Node.js ≥ 18 LTS</li>
-          <li>Python ≥ 3.9 with xarray, pandas, netCDF4, numpy</li>
-          <li>Chrome/Edge for PWA installation (Firefox/Safari limited)</li>
-          <li>RAM: 4 GB minimum, 8 GB+ recommended for large datasets</li>
-          <li>Disk: 2 GB for installation + workspace</li>
-        </ul>
       </div>
     </section>
 
@@ -979,7 +911,6 @@
       <a href="https://doc.imdaastudio.soumalya.in">Documentation</a>
       <a href="/login">Sign In</a>
       <a href="/privacy">Privacy Policy</a>
-      <a href="/admin/">Admin</a>
     </div>
   </footer>
 

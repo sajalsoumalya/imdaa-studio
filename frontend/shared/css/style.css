@@ -225,6 +225,83 @@ body::after {
   transform: translateY(-50%);
 }
 
+/* ── Landing auth modal: logo + heading outside the box, compact card ── */
+.public-body .auth-overlay {
+  flex-direction: column;
+  gap: 18px;
+  padding: 24px;
+}
+
+.public-body .auth-head {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  text-align: center;
+}
+
+.public-body .auth-head .brand-emblem {
+  width: 52px;
+  height: 52px;
+}
+
+.public-body .auth-head h2 {
+  color: var(--fg);
+  font-size: 1.3rem;
+  font-weight: 800;
+  margin: 0;
+}
+
+.public-body .auth-sub-extra {
+  display: none;
+}
+
+.public-body .auth-back-link {
+  position: absolute;
+  top: 18px;
+  left: 18px;
+  color: var(--fg-dim);
+  font-size: 0.8rem;
+  text-decoration: none;
+  transition: var(--t);
+}
+
+.public-body .auth-back-link:hover {
+  color: var(--fg);
+}
+
+.public-body .auth-card {
+  max-width: 380px;
+  padding: 26px 26px 22px;
+}
+
+.public-body .auth-card::before,
+.public-body .auth-card.signup-mode::before {
+  content: none;
+}
+
+.public-body .auth-fields {
+  margin-top: 14px;
+  margin-bottom: 14px;
+}
+
+.public-body .auth-toggle {
+  margin-top: 14px;
+}
+
+.public-body .auth-reset-link {
+  display: inline-block;
+  margin-top: 12px;
+  font-size: 0.75rem;
+  color: var(--fg-dim);
+  text-decoration: none;
+}
+
+.public-body .auth-reset-link:hover {
+  color: var(--fg);
+  text-decoration: underline;
+}
+
 .auth-card.signup-mode {
   max-width: 460px;
   text-align: center;
