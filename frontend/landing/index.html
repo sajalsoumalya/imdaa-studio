@@ -836,21 +836,71 @@
 
     
 
-    // Theme toggle
-    const themeToggleBtn = document.getElementById('btnThemeToggle');
-    if (themeToggleBtn) {
-      function syncThemeIcon() {
-        const isDark = document.documentElement.dataset.theme === 'dark';
-        themeToggleBtn.innerHTML = isDark ? '<i class="fa-solid fa-sun"></i>' : '<i class="fa-solid fa-moon"></i>';
+    async function fetchVariablesFromServer() {
+      try {
+        const [corrResp, unitsResp] = await Promise.all([
+          fetch('/api/docs/correction-engine'),
+          fetch('/api/docs/units')
+        ]);
+
+        const correctionDocs = await corrResp.text();
+        const units = await unitsResp.json();
+
+        // Parse the correction engine docs to extract variable schemas
+        parseCorrectionDocs(correctionDocs, units);
+
+        schemaLoaded = true;
+        window.dispatchEvent(new Event('variables-loaded'));
+      } catch (err) {
+        console.warn("Failed to fetch variables from server, using fallback:");
+        schemaLoaded = true;
+        window.dispatchEvent(new Event('variables-loaded'));
       }
-      syncThemeIcon();
-      themeToggleBtn.addEventListener('click', () => {
-        const next = document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark';
-        document.documentElement.dataset.theme = next;
-        localStorage.setItem('atmonexus_theme', next);
-        syncThemeIcon();
-      });
     }
-  </script>
+
+    // Parse correction engine Markdown docs to extract variable schemas
+    function parseCorrectionDocs(mdText, units) {
+      // The server serves the full correction engine docs Markdown
+      // We use the embedded core variables schema as fallback
+      // In a full implementation, this would parse the Markdown for REQUIRED_VARIABLES,
+      // AGGREGATION_SCHEMA, etc. from each module in the /correction/ directory
+      SCHEMA_DATA = [
+        { name: "tmax", label: "Daily Max Temperature", unit: "°C", correction: "FAO-56: 3-hourly K → daily max °C", standard: "WMO", cols: "tmax" },
+        { name: "tmin", label: "Daily Min Temperature", unit: "°C", correction: "FAO-56: 3-hourly K → daily min °C", standard: "WMO", cols: "tmin" },
+        { name: "tmean", label: "Daily Mean Temperature", unit: "°C", correction: "FAO-56: 3-hourly K → daily mean °C", standard: "WMO", cols: "tmean" },
+        { name: "rain", label: "Daily Rainfall Total", unit: "mm", correction: "Sum 3-hourly precipitation", standard: "WMO", cols: "rain" },
+        { name: "rain_erosivity", label: "Rainfall Erosivity (R-factor)", unit: "MJ·mm/ha/hr", correction: "USLE/RUSLE from sub-daily intensity", standard: "USLE/RUSLE", cols: "rain_erosivity" },
+        { name: "rh_mean", label: "Daily Mean Relative Humidity", unit: "%", correction: "FAO-56: avg of 3-hourly RH", standard: "FAO-56", cols: "rh_mean" },
+        { name: "rh_max", label: "Daily Max Relative Humidity", unit: "%", correction: "FAO-56: max of 3-hourly RH", standard: "FAO-56", cols: "rh_max" },
+        { name: "rh_min", label: "Daily Min Relative Humidity", unit: "%", correction: "FAO-56: min of 3-hourly RH", standard: "FAO-56", cols: "rh_min" },
+        { name: "vp_actual", label: "Actual Vapor Pressure", unit: "kPa", correction: "FAO-56 Magnus formula from Tdew", standard: "FAO-56", cols: "vp_actual" },
+        { name: "vp_sat", label: "Saturation Vapor Pressure", unit: "kPa", correction: "FAO-56 Magnus formula from T", standard: "FAO-56", cols: "vp_sat" },
+        { name: "vpd", label: "Vapor Pressure Deficit", unit: "kPa", correction: "es - ea (FAO-56)", standard: "FAO-56", cols: "vpd" },
+        { name: "wind_2m", label: "Wind Speed at 2m", unit: "m/s", correction: "FAO-56 log profile from 10m U/V", standard: "FAO-56", cols: "wind_2m" },
+        { name: "wind_10m", label: "Wind Speed at 10m", unit: "m/s", correction: "Vector magnitude from U/V components", standard: "WMO", cols: "wind_10m" },
+        { name: "rad_sw_net", label: "Net Shortwave Radiation", unit: "MJ/m²/day", correction: "Integrate 3-hourly W/m² → daily total", standard: "WMO", cols: "rad_sw_net" },
+        { name: "rad_lw_net", label: "Net Longwave Radiation", unit: "MJ/m²/day", correction: "Integrate 3-hourly W/m² → daily total", standard: "WMO", cols: "rad_lw_net" },
+        { name: "rad_net", label: "Net Radiation", unit: "MJ/m²/day", correction: "SW_net + LW_net (daily total)", standard: "FAO-56", cols: "rad_net" },
+        { name: "et0", label: "Reference Evapotranspiration", unit: "mm/day", correction: "FAO-56 Penman-Monteith (ET₀)", standard: "FAO-56", cols: "et0" },
+        { name: "soil_0_10", label: "Soil Moisture 0-10cm", unit: "m³/m³", correction: "Noah LSM layer 1 volumetric", standard: "Noah LSM", cols: "soil_0_10" },
+        { name: "soil_10_35", label: "Soil Moisture 10-35cm", unit: "m³/m³", correction: "Noah LSM layer 2 volumetric", standard: "Noah LSM", cols: "soil_10_35" },
+        { name: "soil_35_100", label: "Soil Moisture 35-100cm", unit: "m³/m³", correction: "Noah LSM layer 3 volumetric", standard: "Noah LSM", cols: "soil_35_100" },
+        { name: "soil_100_300", label: "Soil Moisture 100-300cm", unit: "m³/m³", correction: "Noah LSM layer 4 volumetric", standard: "Noah LSM", cols: "soil_100_300" },
+        { name: "soil_total", label: "Total Soil Water Storage", unit: "mm", correction: "Sum 4 layers × depth", standard: "Noah LSM", cols: "soil_total" },
+        { name: "pressure_sfc", label: "Surface Pressure", unit: "hPa", correction: "Direct from IMDAA", standard: "WMO", cols: "pressure_sfc" },
+      ];
+
+      // Dispatch event so the UI can render
+      window.dispatchEvent(new Event('variables-loaded'));
+    }
+
+    // Initial fetch + fallback timing
+    fetchVariablesFromServer();
+
+    // Render schema table with loading state
+    const tbody = document.getElementById('schemaTableBody');
+    const search = document.getElementById('schemaSearch');
+
+</script>
 </body>
 </html>

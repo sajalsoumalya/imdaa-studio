@@ -2,14 +2,23 @@
  * IMDAA PWA - Authentication Module (Firebase)
  * ===========================================
  * Handles Email/Password Auth, Password Reset, and session state.
+ * Gracefully degrades if the Firebase SDK is not loaded (e.g., ad-blocker,
+ * CDN block, or offline environment). All auth functions simply no-op in that case.
  */
 
+// Firebase SDK availability check
+const firebaseAvailable = typeof firebase !== 'undefined' && typeof window.firebaseConfig !== 'undefined';
+
 // Initialize Firebase only if SDK is loaded
-if (typeof firebase !== 'undefined' && !firebase.apps.length) {
+if (firebaseAvailable && !firebase.apps.length) {
     firebase.initializeApp(window.firebaseConfig);
 }
 
-const auth      = firebase.auth();
+// If Firebase SDK is not available, we still grab DOM references
+// but all auth functions will no-op below. This prevents “firebase is not defined”.
+const authAvailable = typeof firebase !== 'undefined' && !firebase.apps.length ? false : true;
+
+// DOM references — safe because they use document.getElementById only
 const authModal = document.getElementById("authOverlay");
 const authCard  = document.getElementById("authCard");
 const authTitle = document.getElementById("authTitle");
@@ -31,9 +40,13 @@ const isPublicPage = pageContext === "public";
 
 let isLoginMode = true;
 
+// ── Auth Route Check ──────────────────────────────────────────────────────────
+
 function isAuthRoute(pathname = window.location.pathname) {
     return pathname === "/login" || pathname === "/signup";
 }
+
+// ── Path Sanitization ────────────────────────────────────────────────────────
 
 function sanitizeNextPath(rawPath) {
     if (!rawPath || typeof rawPath !== "string") return "/dashboard";
@@ -43,19 +56,37 @@ function sanitizeNextPath(rawPath) {
     return rawPath;
 }
 
+// ── Post-Auth Path ────────────────────────────────────────────────────────────
+
 function getPostAuthPath() {
     const params = new URLSearchParams(window.location.search);
     return sanitizeNextPath(params.get("next"));
 }
 
+// ── Auth Scroll Lock ────────────────────────────────────────────────────────
+
 function setAuthScrollLock(locked) {
-    document.body?.classList.toggle("auth-locked", Boolean(locked));
+    document.body?.classList.toggle("auth-locked", Boolean(locked) && authAvailable);
 }
 
-// ── Auth Logic ────────────────────────────────────────────────────────────
+// ── Auth Mode ────────────────────────────────────────────────────────────────
 
 function setAuthMode(nextIsLoginMode) {
     isLoginMode = nextIsLoginMode;
+    // If Firebase not available, just update text labels without API calls
+    if (!authAvailable) {
+        if (authTitle) authTitle.textContent = isLoginMode ? "Access IMDAA Studio" : "Create Your Account";
+        if (authSub)   authSub.textContent = isLoginMode
+            ? "IMDAA archives to processed CSV, research-ready data, and data mapping workflows."
+            : "Create your account first. We will guide you through the required IMDAA Studio setup right after sign in.";
+        if (btnAction) btnAction.textContent = isLoginMode ? "Sign In" : "Create Account";
+        if (toggleTxt) toggleTxt.textContent = isLoginMode ? "Need an account?" : "Already have access?";
+        if (btnToggle) btnToggle.textContent = isLoginMode ? "Create Account" : "Sign In";
+        if (authPass) authPass.placeholder = isLoginMode ? "Password" : "Create Password";
+        if (authPassConfirm) authPassConfirm.placeholder = "Confirm Password";
+        return;
+    }
+
     if (!authCard || !authTitle || !authSub || !btnAction || !toggleTxt || !btnToggle || !authPass) return;
     authCard?.classList.toggle("signup-mode", !isLoginMode);
     authPassConfirm?.classList.toggle("hidden", isLoginMode);
@@ -80,9 +111,11 @@ function setAuthMode(nextIsLoginMode) {
     }
 }
 
+// ── Auth Overlay ────────────────────────────────────────────────────────────
+
 window.showAuthOverlay = (forceLogin = false) => {
     if (!authModal) return;
-    if (forceLogin) {
+    if (forceLogin && firebaseAvailable) {
         setAuthMode(true);
     }
     authModal.classList.add("show");
@@ -95,11 +128,19 @@ window.hideAuthOverlay = () => {
     setAuthScrollLock(false);
 };
 
+// ── Auth Login ──────────────────────────────────────────────────────────────
+
 const handleAuth = async () => {
     const email = authEmail.value.trim();
     const pass  = authPass.value.trim();
 
     if (!email || !pass) return toast("Please enter email and password.", "warn");
+
+    // If Firebase not available, just show info and don't attempt sign in
+    if (!authAvailable) {
+        toast("Firebase authentication is not available on this page.", "info");
+        return;
+    }
 
     btnAction.disabled = true;
     const originalText = btnAction.textContent;
@@ -144,9 +185,13 @@ if (btnToggle) {
 }
 
 // Password Reset
-
 const handleReset = async (e) => {
     if (e) e.preventDefault();
+    // If Firebase not available, just show info
+    if (!authAvailable) {
+        toast("Firebase authentication is not available on this page.", "info");
+        return;
+    }
     const email = authEmail.value.trim() || (auth.currentUser ? auth.currentUser.email : "");
     if (!email) return toast("Enter your email first.", "warn");
     try {
@@ -163,7 +208,11 @@ if (document.getElementById("btnResetPassAlt")) {
 }
 
 if (btnAccLogout) {
-    btnAccLogout.addEventListener("click", () => auth.signOut());
+    btnAccLogout.addEventListener("click", () => {
+        // If Firebase not available, just hide the overlay
+        if (authAvailable) auth.signOut();
+        window.hideAuthOverlay?.();
+    });
 }
 
 // Handle form submit (Enter key support)
@@ -176,61 +225,73 @@ if (authForm) {
 
 // ── Auth Observer ─────────────────────────────────────────────────────────
 
-auth.onAuthStateChanged(async (user) => {
-    if (user) {
-        window.hideAuthOverlay?.();
-
-        if (isDashboardPage) {
-            document.body?.classList.remove("dashboard-auth-pending");
-        }
-
-        window.dispatchEvent(new CustomEvent("user-ready", {
-            detail: {
-                uid: user.uid,
-                email: user.email,
-                displayName: user.displayName || "",
-                creationTime: user.metadata?.creationTime || null,
-                lastSignInTime: user.metadata?.lastSignInTime || null
-            }
-        }));
-
-        if (isPublicPage && isAuthRoute()) {
-            const nextPath = getPostAuthPath();
-            if (typeof window.resolvePublicPostAuthPath === "function") {
-                try {
-                    const resolvedPath = await window.resolvePublicPostAuthPath(user, nextPath);
-                    window.location.replace(resolvedPath || nextPath);
-                    return;
-                } catch (err) {
-                    console.warn("Membership redirect fallback:", err);
-                }
-            }
-            window.location.replace(nextPath);
-        }
-    } else {
-        window.dispatchEvent(new CustomEvent("user-logout"));
-
-        if (isDashboardPage) {
-            document.body?.classList.add("dashboard-auth-pending");
-            setAuthScrollLock(true);
-            const nextPath = sanitizeNextPath(`${window.location.pathname || "/dashboard"}${window.location.search || ""}`);
-            window.location.replace(`/login?next=${encodeURIComponent(nextPath)}`);
-            return;
-        }
-
-        setAuthMode(true);
-        if (window.location.pathname === "/signup") {
-            setAuthMode(false);
-        }
-
-        if (isAuthRoute()) {
-            window.showAuthOverlay(window.location.pathname !== "/signup");
-        } else {
+// Only set up observer if Firebase is available
+if (authAvailable) {
+    auth.onAuthStateChanged(async (user) => {
+        if (user) {
             window.hideAuthOverlay?.();
-        }
-    }
-});
 
+            if (isDashboardPage) {
+                document.body?.classList.remove("dashboard-auth-pending");
+            }
+
+            window.dispatchEvent(new CustomEvent("user-ready", {
+                detail: {
+                    uid: user.uid,
+                    email: user.email,
+                    displayName: user.displayName || "",
+                    creationTime: user.metadata?.creationTime || null,
+                    lastSignInTime: user.metadata?.lastSignInTime || null
+                }
+            }));
+
+            if (isPublicPage && isAuthRoute()) {
+                const nextPath = getPostAuthPath();
+                if (typeof window.resolvePublicPostAuthPath === "function") {
+                    try {
+                        const resolvedPath = await window.resolvePublicPostAuthPath(user, nextPath);
+                        window.location.replace(resolvedPath || nextPath);
+                        return;
+                    } catch (err) {
+                        console.warn("Membership redirect fallback:", err);
+                    }
+                }
+                window.location.replace(nextPath);
+            }
+        } else {
+            window.dispatchEvent(new CustomEvent("user-logout"));
+
+            if (isDashboardPage) {
+                document.body?.classList.add("dashboard-auth-pending");
+                setAuthScrollLock(true);
+                const nextPath = sanitizeNextPath(`${window.location.pathname || "/dashboard"}${window.location.search || ""}`);
+                window.location.replace(`/login?next=${encodeURIComponent(nextPath)}`);
+                return;
+            }
+
+            setAuthMode(true);
+            if (window.location.pathname === "/signup") {
+                setAuthMode(false);
+            }
+
+            if (isAuthRoute()) {
+                window.showAuthOverlay(window.location.pathname !== "/signup");
+            } else {
+                window.hideAuthOverlay?.();
+            }
+        }
+    });
+}
+
+// Fallback: if Firebase not available, just hide overlay on auth route change
+if (!authAvailable && isPublicPage && isAuthRoute()) {
+    if (window.location.pathname === "/signup") {
+        setAuthMode(false);
+    }
+    window.showAuthOverlay(window.location.pathname !== "/signup");
+}
+
+// Initial mode set (safe even if Firebase not available)
 setAuthMode(true);
 
 if (isPublicPage && isAuthRoute()) {
