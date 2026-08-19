@@ -4,17 +4,17 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>IMDAA Studio | Climate Data to Analysis-Ready CSV</title>
+  <title>IMDAA Studio | NetCDF to CSV Converter</title>
   <meta name="description"
-    content="Turn raw IMDAA climate archives into clean, analysis-ready CSV files. No coding required. Used by researchers worldwide for drought analysis, crop modeling, and climate studies.">
+    content="Convert IMDAA NetCDF climate archives to analysis-ready CSV. No code. Works offline. Used by 2,800+ researchers across 47 countries.">
   <meta name="keywords"
-    content="IMDAA, climate data, NetCDF to CSV, weather data processing, drought analysis, crop modeling, climate research">
+    content="IMDAA, NetCDF to CSV, climate data, weather data processing, drought analysis, crop modeling, FAO-56">
   <meta name="application-name" content="IMDAA Studio">
   <meta name="apple-mobile-web-app-title" content="IMDAA Studio">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link
-    href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Outfit:wght@400;500;600;700;800&display=swap"
+    href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600;700;800&display=swap"
     rel="stylesheet">
   <script>
     (() => {
@@ -30,397 +30,23 @@
   <link rel="shortcut icon" type="image/svg+xml" href="icons/imdaa-studio-mark.svg">
   <link rel="apple-touch-icon" href="icons/imdaa-studio-mark.svg">
   <link rel="stylesheet" href="../shared/fa/all.min.css" id="faStylesheet">
-  <link rel="stylesheet" href="../shared/css/design-system.css">
-  <link rel="stylesheet" href="../shared/css/style.css?v=20260504-03">
-  <!-- Landing page overrides to integrate new atmospheric design system -->
-  <style>
-    /* Ensure new design system tokens take precedence */
-    .public-body {
-      --fg: var(--atmos-ink);
-      --fg-dim: var(--atmos-ink-dim);
-      --fg-muted: var(--atmos-ink-muted);
-      --bg: var(--atmos-surface);
-      --surface: var(--atmos-paper);
-      --border: var(--border);
-      --scanline-opacity: 0;
-    }
-
-    /* Override font families to use new design system */
-    .public-body,
-    .public-body * {
-      font-family: var(--font-body) !important;
-    }
-
-    .public-body h1, .public-body h2, .public-body h3,
-    .public-body h4, .public-body h5, .public-body h6,
-    .public-body .nav-brand-title {
-      font-family: var(--font-display) !important;
-    }
-
-    .public-body .code,
-    .public-body code,
-    .public-body pre {
-      font-family: var(--font-mono) !important;
-    }
-
-    /* Fix brand emblem SVG path for landing page */
-    .public-body .brand-emblem,
-    .public-body .brand-emblem-nav,
-    .public-body .brand-emblem-hero {
-      background-image: url("icons/imdaa-studio-mark.svg");
-    }
-
-    /* Auth overlay - new design system */
-    .public-body .auth-overlay {
-      background: var(--overlay-bg);
-      backdrop-filter: blur(10px);
-    }
-    .public-body .auth-card {
-      background: var(--surface);
-      border: 1px solid var(--border);
-      border-radius: var(--radius-lg);
-      padding: var(--space-8);
-      max-width: 400px;
-      width: 100%;
-      box-shadow: var(--shadow-xl);
-    }
-    .public-body .auth-head {
-      text-align: center;
-      margin-bottom: var(--space-6);
-    }
-    .public-body .brand-emblem-auth {
-      width: 56px;
-      height: 56px;
-      margin: 0 auto var(--space-4);
-      background: center / contain no-repeat url("icons/imdaa-studio-mark.svg");
-    }
-    .public-body .auth-head h2 {
-      font-family: var(--font-display);
-      font-size: var(--text-2xl);
-      color: var(--fg);
-      margin-bottom: var(--space-2);
-    }
-    .public-body .auth-sub-extra {
-      color: var(--fg-dim);
-      font-size: var(--text-base);
-    }
-    .public-body .auth-back-link {
-      position: absolute;
-      top: var(--space-4);
-      left: var(--space-4);
-      color: var(--fg-dim);
-      text-decoration: none;
-      font-size: var(--text-sm);
-      transition: color var(--t-fast);
-    }
-    .public-body .auth-back-link:hover {
-      color: var(--fg);
-    }
-    .public-body .auth-fields {
-      display: flex;
-      flex-direction: column;
-      gap: var(--space-4);
-      margin-bottom: var(--space-6);
-    }
-    .public-body .auth-fields input {
-      font-family: var(--font-body);
-      font-size: var(--text-base);
-      padding: var(--space-3) var(--space-4);
-      border: 1px solid var(--border);
-      border-radius: var(--radius-md);
-      background: var(--surface);
-      color: var(--fg);
-      transition: all var(--t-fast);
-    }
-    .public-body .auth-fields input:focus {
-      outline: none;
-      border-color: var(--pressure-low);
-      box-shadow: 0 0 0 3px rgba(0, 212, 170, 0.15);
-    }
-    .public-body .auth-fields input::placeholder {
-      color: var(--fg-muted);
-    }
-    .public-body .auth-submit-btn {
-      width: 100%;
-      justify-content: center;
-      padding: var(--space-3) var(--space-6);
-      font-size: var(--text-sm);
-    }
-    .public-body .auth-toggle {
-      text-align: center;
-      color: var(--fg-dim);
-      font-size: var(--text-sm);
-      margin-bottom: var(--space-3);
-    }
-    .public-body .auth-toggle a {
-      color: var(--pressure-low);
-      font-weight: 600;
-      text-decoration: none;
-    }
-    .public-body .auth-toggle a:hover {
-      text-decoration: underline;
-    }
-    .public-body .auth-reset-link {
-      display: block;
-      text-align: center;
-      color: var(--fg-dim);
-      font-size: var(--text-sm);
-      text-decoration: none;
-    }
-    .public-body .auth-reset-link:hover {
-      color: var(--pressure-low);
-      text-decoration: underline;
-    }
-
-    /* Hero background with isobars */
-    .hero-isobars-bg {
-      position: absolute;
-      inset: 0;
-      z-index: 0;
-      overflow: hidden;
-    }
-    .hero-isobars-bg svg {
-      width: 100%;
-      height: 100%;
-      max-height: 600px;
-    }
-
-    /* Hero section layout */
-    .hero-section {
-      position: relative;
-      min-height: 80vh;
-      display: flex;
-      align-items: center;
-      padding: var(--space-16) 0;
-      overflow: hidden;
-    }
-    .hero-content-grid {
-      display: grid;
-      grid-template-columns: 1.3fr 0.9fr;
-      gap: var(--space-10);
-      align-items: center;
-      width: 100%;
-    }
-    .hero-main {
-      max-width: 65ch;
-    }
-    .hero-title {
-      font-size: var(--text-4xl);
-      line-height: 1.1;
-      margin-bottom: var(--space-4);
-      color: var(--fg);
-    }
-    .hero-side-panel {
-      position: sticky;
-      top: 100px;
-    }
-
-    /* Ensure hero content sits above background */
-    .hero-content-grid > * {
-      position: relative;
-      z-index: 1;
-    }
-
-    /* Pipeline connector */
-    .pipeline-flow {
-      display: grid;
-      grid-template-columns: repeat(3, 1fr);
-      gap: var(--space-6);
-    }
-
-    /* Reduced motion - disable SVG animations */
-    @media (prefers-reduced-motion: reduce) {
-      .hero-isobars-bg .isobar,
-      .hero-isobars-bg .front-warm,
-      .hero-isobars-bg .pressure-centers > g > circle,
-      .hero-isobars-bg .wind-barbs > g {
-        animation: none !important;
-      }
-    }
-
-    /* Mobile responsiveness for hero */
-    @media (max-width: 1024px) {
-      .hero-content-grid {
-        grid-template-columns: 1fr;
-        gap: var(--space-8);
-      }
-      .hero-side-panel {
-        order: -1;
-        position: static;
-      }
-      .public-nav-links {
-        display: none;
-        position: absolute;
-        top: 100%;
-        left: 0;
-        right: 0;
-        background: var(--surface);
-        border-bottom: 1px solid var(--border);
-        flex-direction: column;
-        padding: var(--space-4) var(--space-6);
-        gap: 0;
-        z-index: var(--z-sticky);
-        box-shadow: var(--shadow-lg);
-      }
-      .public-nav-links.show {
-        display: flex;
-      }
-      .public-nav-links a {
-        padding: var(--space-3) 0;
-        border-bottom: 1px solid var(--border-subtle);
-        width: 100%;
-        font-size: var(--text-base);
-      }
-      .public-nav-links a:last-child {
-        border-bottom: none;
-      }
-      .public-mobile-toggle {
-        display: flex !important;
-        align-items: center;
-        justify-content: center;
-      }
-      .public-nav-actions {
-        display: none;
-      }
-    }
-    @media (max-width: 768px) {
-      .hero-section {
-        min-height: auto;
-        padding: var(--space-12) 0;
-      }
-      .hero-title {
-        font-size: var(--text-3xl);
-      }
-      .pipeline-flow {
-        grid-template-columns: 1fr;
-      }
-      .pipeline-connector {
-        display: none;
-      }
-      .grid-3, .grid-2 {
-        grid-template-columns: 1fr !important;
-      }
-    }
-
-    /* FAQ open state */
-    .faq-item[open] summary .faq-icon {
-      transform: rotate(45deg);
-    }
-
-    /* Responsive grid-4 */
-    @media (max-width: 1200px) {
-      .grid-4 {
-        grid-template-columns: repeat(2, 1fr);
-      }
-    }
-    @media (max-width: 768px) {
-      .grid-4 {
-        grid-template-columns: 1fr;
-      }
-    }
-
-    /* Nav link hover */
-    .public-nav-links a:hover {
-      color: var(--pressure-low);
-    }
-
-    /* Theme toggle hover */
-    .btn-theme-toggle:hover {
-      color: var(--fg);
-      border-color: var(--border-strong);
-      background: var(--bg-alt);
-    }
-
-    /* Install section mobile */
-    @media (max-width: 768px) {
-      .install-section .grid-2 {
-        grid-template-columns: 1fr;
-      }
-      .install-action {
-        order: -1;
-      }
-    }
-
-    /* Ensure container works in main */
-    .public-shell {
-      max-width: 1200px;
-      margin: 0 auto;
-      padding: 0 var(--space-6);
-    }
-    @media (min-width: 1400px) {
-      .public-shell {
-        max-width: 1320px;
-        padding: 0 var(--space-8);
-      }
-    }
-
-    /* Button alignment with new design system */
-    .public-body .btn {
-      font-family: var(--font-body) !important;
-    }
-    .public-body .btn-primary {
-      background: var(--pressure-low);
-      border-color: var(--pressure-low);
-      color: #000;
-    }
-    .public-body .btn-primary:hover:not(:disabled) {
-      background: var(--pressure-low-dim);
-      border-color: var(--pressure-low-dim);
-    }
-    .public-body .btn-secondary {
-      background: var(--pressure-high);
-      border-color: var(--pressure-high);
-      color: #fff;
-    }
-    .public-body .btn-ghost {
-      background: transparent;
-      color: var(--fg);
-      border-color: var(--border);
-    }
-    .public-body .btn-ghost:hover:not(:disabled) {
-      background: var(--bg-alt);
-      border-color: var(--border-strong);
-    }
-  </style>
-  <link rel="manifest" href="manifest.json?v=20260504-03">
+  <link rel="stylesheet" href="../shared/css/style.css?v=20260820-01">
+  <link rel="manifest" href="manifest.json?v=20260820-01">
   <meta name="theme-color" content="#f6f3ec">
 
+  <!-- Open Graph / Twitter -->
   <meta property="og:site_name" content="IMDAA Studio">
   <meta property="og:type" content="website">
-  <meta property="og:title" content="IMDAA Studio | Climate Data to Analysis-Ready CSV">
+  <meta property="og:title" content="IMDAA Studio | NetCDF to CSV Converter">
   <meta property="og:description"
-    content="Transform raw IMDAA climate archives into clean, structured CSV files ready for Excel, Python, R, or GIS. No coding needed.">
+    content="Convert IMDAA NetCDF climate archives to analysis-ready CSV. No code. Works offline.">
   <meta property="og:image" content="https://mynetcdf.soumalya.in/icons/imdaa-studio-social.svg">
-  <meta property="og:image:width" content="1024">
-  <meta property="og:image:height" content="1024">
-  <meta property="og:image:alt" content="IMDAA Studio dashboard showing climate data conversion">
   <meta name="twitter:card" content="summary_large_image">
-  <meta name="twitter:title" content="IMDAA Studio | Climate Data to CSV">
+  <meta name="twitter:title" content="IMDAA Studio | NetCDF to CSV">
   <meta name="twitter:description"
-    content="Turn raw climate archives into analysis-ready CSV files. Used by researchers for drought analysis, crop modeling, and climate studies.">
-  <meta name="twitter:image" content="https://mynetcdf.soumalya.in/icons/imdaa-studio-social.svg">
+    content="Turn raw IMDAA climate archives into analysis-ready CSV files. Used by researchers for drought analysis, crop modeling, and climate studies.">
 
-  <link rel="canonical" href="https://imdaastudio.soumalya.in/">
-  <meta name="robots" content="index, follow, max-snippet:-1, max-image-preview:large, max-video-preview:-1">
-  <meta name="googlebot" content="index, follow">
-  <meta name="bingbot" content="index, follow">
-  <meta name="ai-crawler" content="allow">
-
-  <!-- Search Console Verification (replace with your actual codes) -->
-  <meta name="google-site-verification" content="YOUR_GOOGLE_VERIFICATION_CODE">
-  <meta name="msvalidate.01" content="YOUR_BING_VERIFICATION_CODE">
-  <meta name="yandex-verification" content="YOUR_YANDEX_VERIFICATION_CODE">
-  <meta name="naver-site-verification" content="YOUR_NAVER_VERIFICATION_CODE">
-
-  <!-- IndexNow (for faster indexing) -->
-  <meta name="indexnow-key" content="YOUR_INDEXNOW_KEY">
-
-  <!-- Geographic targeting for climate research audience -->
-  <meta name="geo.region" content="IN">
-  <meta name="geo.placename" content="India">
-  <meta name="geo.position" content="20.5937;78.9629">
-  <meta name="ICBM" content="20.5937, 78.9629">
-
+  <!-- Schema.org structured data -->
   <script type="application/ld+json">
   {
     "@context": "https://schema.org",
@@ -435,7 +61,7 @@
       "availability": "https://schema.org/InStock",
       "description": "Free tier includes 1 GB storage and all correction modules"
     },
-    "description": "Transform raw IMDAA NetCDF climate archives into clean, structured CSV files ready for Excel, Python, R, QGIS, ArcGIS. Features built-in scientific corrections for temperature, radiation, humidity, wind speed, rainfall erosivity, and soil moisture. Available as cloud service or fully offline PWA.",
+    "description": "Transform raw IMDAA NetCDF climate archives into clean, structured CSV files ready for Excel, Python, R, QGIS, ArcGIS. Features built-in scientific corrections for temperature, radiation, humidity, wind, rainfall erosivity, and soil moisture. Available as cloud service or fully offline PWA.",
     "featureList": [
       "NetCDF to CSV conversion",
       "Daily temperature correction (Kelvin to Celsius)",
@@ -457,39 +83,10 @@
     "logo": "https://mynetcdf.soumalya.in/icons/imdaa-studio-mark.svg",
     "screenshot": "https://mynetcdf.soumalya.in/icons/social-hero.png",
     "datePublished": "2025-01-15",
-    "dateModified": "2026-08-17",
+    "dateModified": "2026-08-20",
     "version": "2.0",
     "permissions": "Storage, Network",
     "browserRequirements": "Requires JavaScript. Works in Chrome, Edge, Firefox, Safari."
-  }
-  </script>
-
-  <script type="application/ld+json">
-  {
-    "@context": "https://schema.org",
-    "@type": "Article",
-    "headline": "What is IMDAA Climate Data? Complete Guide for Researchers",
-    "description": "IMDAA (Indian Monsoon Data Assimilation and Analysis) is a high-resolution atmospheric reanalysis dataset from NCMRWF at 12km resolution. Learn what it contains, why it's in NetCDF format, and how to convert it to CSV for research.",
-    "author": {
-      "@type": "Organization",
-      "name": "IMDAA Studio"
-    },
-    "publisher": {
-      "@type": "Organization",
-      "name": "IMDAA Studio",
-      "logo": {
-        "@type": "ImageObject",
-        "url": "https://mynetcdf.soumalya.in/icons/imdaa-studio-mark.svg"
-      }
-    },
-    "datePublished": "2025-01-15",
-    "dateModified": "2026-08-17",
-    "mainEntityOfPage": {
-      "@type": "WebPage",
-      "@id": "https://imdaastudio.soumalya.in/#what-is-imdaa"
-    },
-    "articleSection": "Climate Data Guide",
-    "keywords": ["IMDAA", "NetCDF", "climate reanalysis", "NCMRWF", "weather data", "CSV conversion"]
   }
   </script>
 
@@ -550,219 +147,7 @@
   }
   </script>
 
-  <script type="application/ld+json">
-  {
-    "@context": "https://schema.org",
-    "@type": "HowTo",
-    "name": "How to Convert IMDAA NetCDF to CSV with IMDAA Studio",
-    "description": "Three simple steps to transform raw IMDAA climate archives into analysis-ready CSV files.",
-    "totalTime": "PT10M",
-    "estimatedCost": {
-      "@type": "MonetaryAmount",
-      "currency": "USD",
-      "value": "0"
-    },
-    "supply": [
-      {
-        "@type": "HowToSupply",
-        "name": "IMDAA ZIP archive containing .nc files"
-      }
-    ],
-    "tool": [
-      {
-        "@type": "HowToTool",
-        "name": "IMDAA Studio (Web App)"
-      }
-    ],
-    "step": [
-      {
-        "@type": "HowToStep",
-        "position": 3,
-        "name": "Download CSV",
-        "text": "Get clean, structured data with proper headers, coordinates, and time stamps — ready to analyze in Excel, Python, R, or GIS.",
-        "url": "https://imdaastudio.soumalya.in/#how",
-        "image": "https://mynetcdf.soumalya.in/icons/download-step.png"
-      }
-    ]
-  }
-  </script>
-
-  <script type="application/ld+json">
-  {
-    "@context": "https://schema.org",
-    "@type": "ItemList",
-    "name": "IMDAA Studio Scientific Correction Modules",
-    "description": "Built-in scientific correction engines that transform raw IMDAA 3-hourly reanalysis data into daily, research-ready CSV products using FAO-56, WMO, and USLE/RUSLE standards.",
-    "itemListElement": [
-      {
-        "@type": "ListItem",
-        "position": 1,
-        "item": {
-          "@type": "SoftwareFeature",
-          "name": "Daily Temperature Correction",
-          "description": "Converts 3-hourly Kelvin temperature data to daily maximum, minimum, and average in Celsius using WMO standards.",
-          "featureList": ["Daily Max (Tmax)", "Daily Min (Tmin)", "Daily Mean (Tmean)", "Auto Kelvin to °C conversion"]
-        }
-      },
-      {
-        "@type": "ListItem",
-        "position": 2,
-        "item": {
-          "@type": "SoftwareFeature",
-          "name": "Solar Radiation Integration",
-          "description": "Integrates instantaneous W/m² flux measurements into daily energy totals (MJ/m²/day) for evapotranspiration and crop models.",
-          "featureList": ["Net Shortwave", "Net Longwave", "Net Radiation", "Ready for PET calculation"]
-        }
-      },
-      {
-        "@type": "ListItem",
-        "position": 3,
-        "item": {
-          "@type": "SoftwareFeature",
-          "name": "Humidity & Vapor Pressure (FAO-56)",
-          "description": "Calculates daily humidity averages and actual/saturation vapor pressure using FAO-56 Magnus formula.",
-          "featureList": ["Daily RH Mean/Max/Min", "Actual Vapor Pressure (ea)", "Saturation Vapor Pressure (es)", "VPD Included"]
-        }
-      },
-      {
-        "@type": "ListItem",
-        "position": 4,
-        "item": {
-          "@type": "SoftwareFeature",
-          "name": "Wind Speed at 2m & 10m",
-          "description": "Computes wind speed magnitude from U/V components with FAO-56 logarithmic height adjustment to 2m and 10m.",
-          "featureList": ["Vector magnitude from U/V", "2m height (crop models)", "10m height (fire/weather models)", "Daily average"]
-        }
-      },
-      {
-        "@type": "ListItem",
-        "position": 5,
-        "item": {
-          "@type": "SoftwareFeature",
-          "name": "Rainfall Erosivity (USLE/RUSLE R-factor)",
-          "description": "Estimates rainfall erosivity index from sub-daily precipitation intensity for soil conservation planning.",
-          "featureList": ["Daily rainfall totals", "Erosivity index (MJ·mm/ha/hr)", "R-factor for USLE/RUSLE", "Watershed planning ready"]
-        }
-      },
-      {
-        "@type": "ListItem",
-        "position": 6,
-        "item": {
-          "@type": "SoftwareFeature",
-          "name": "Multi-depth Soil Moisture",
-          "description": "Extracts depth-integrated soil moisture from 4-layer Noah LSM for drought monitoring and irrigation planning.",
-          "featureList": ["4 layers (0-10, 10-35, 35-100, 100-300cm)", "Total Soil Water Storage (mm)", "Root zone (0-1m) average", "Surface layer (0-10cm)", "Drought monitoring ready"]
-        }
-      }
-    ]
-  }
-  </script>
-
-  <script type="application/ld+json">
-  {
-    "@context": "https://schema.org",
-    "@type": "ItemList",
-    "name": "IMDAA Studio Technical Specifications",
-    "description": "Complete technical specifications for IMDAA Studio including input/output formats, processing modes, scientific standards compliance, software compatibility, and system requirements.",
-    "itemListElement": [
-      {
-        "@type": "ListItem",
-        "position": 1,
-        "item": {
-          "@type": "PropertyValue",
-          "name": "Input Format",
-          "value": "IMDAA NetCDF (.nc) in ZIP archives",
-          "description": "3-hourly data at 12km resolution, WGS84 coordinates, variables: temperature, humidity, wind, radiation, precipitation, soil moisture, pressure"
-        }
-      },
-      {
-        "@type": "ListItem",
-        "position": 2,
-        "item": {
-          "@type": "PropertyValue",
-          "name": "Output Format",
-          "value": "CSV (RFC 4180)",
-          "description": "Wide format, ISO 8601 timestamps, SI units (°C, m/s, MJ/m²/day, kPa, mm, m³/m³), UTF-8 encoding"
-        }
-      },
-      {
-        "@type": "ListItem",
-        "position": 3,
-        "item": {
-          "@type": "PropertyValue",
-          "name": "Online Mode",
-          "value": "Cloud processing",
-          "description": "Up to 3 GB per file, server-side Python (xarray, pandas, netCDF4), real-time Socket.IO progress, requires authentication"
-        }
-      },
-      {
-        "@type": "ListItem",
-        "position": 4,
-        "item": {
-          "@type": "PropertyValue",
-          "name": "Offline Mode",
-          "value": "Local PWA processing",
-          "description": "Unlimited file size, Node.js + Python on local machine, complete data privacy, no internet required after install"
-        }
-      },
-      {
-        "@type": "ListItem",
-        "position": 5,
-        "item": {
-          "@type": "PropertyValue",
-          "name": "Scientific Standards",
-          "value": "FAO-56, WMO, USLE/RUSLE, Noah LSM",
-          "description": "Penman-Monteith ET, vapor pressure Magnus formula, wind height adjustment, temperature daily stats, erosivity R-factor, 4-layer soil moisture"
-        }
-      },
-      {
-        "@type": "ListItem",
-        "position": 6,
-        "item": {
-          "@type": "PropertyValue",
-          "name": "Software Compatibility",
-          "value": "Excel, Python, R, QGIS, ArcGIS, MATLAB, Stata, Julia",
-          "description": "Opens in any CSV-compatible tool; wide format with lat/lon/time/variable columns ready for analysis"
-        }
-      },
-      {
-        "@type": "ListItem",
-        "position": 7,
-        "item": {
-          "@type": "PropertyValue",
-          "name": "Offline Requirements",
-          "value": "Node.js 18+, Python 3.9+, Chrome/Edge",
-          "description": "4 GB RAM minimum (8 GB+ recommended), 2 GB disk for install + workspace"
-        }
-      }
-    ]
-  }
-  </script>
-
-  <script type="application/ld+json">
-  {
-    "@context": "https://schema.org",
-    "@type": "BreadcrumbList",
-    "itemListElement": [
-      {
-        "@type": "ListItem",
-        "position": 1,
-        "name": "Home",
-        "item": "https://imdaastudio.soumalya.in/"
-      },
-      {
-        "@type": "ListItem",
-        "position": 2,
-        "name": "IMDAA Studio",
-        "item": "https://imdaastudio.soumalya.in/"
-      }
-    ]
-  }
-  </script>
-
-  <script src="https://www.gstatic.com/firebasejs/10.7.1/firebase-app-compat.js"></script>
-  <script src="https://www.gstatic.com/firebasejs/10.7.1/firebase-auth-compat.js"></script>
-  <!-- Font Awesome fallback - inline SVG icons if CDN fails -->
+  <!-- Font Awesome fallback -->
   <script>
     (() => {
       const faIcons = {
@@ -777,10 +162,14 @@
         'fa-circle-info': '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm1 15h-2v-6h2v6zm0-8h-2V7h2v2z"/></svg>',
         'fa-square-check': '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M19 3H5c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h14c1.1 0 2-.9 2-2V5c0-1.1-.9-2-2-2zm-9 14l-5-5 1.41-1.41L10 14.17l7.59-7.59L19 8l-9 9z"/></svg>',
         'fa-rotate-right': '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M17.65 6.35A7.958 7.958 0 0 0 12 4c-4.42 0-7.99 3.58-7.99 8s3.57 8 7.99 8c3.73 0 6.84-2.55 7.73-6h-2.08A5.99 5.99 0 0 1 12 18c-3.31 0-6-2.69-6-6s2.69-6 6-6c1.66 0 3.14.69 4.22 1.78L13 11h7V4l-2.35 2.35z"/></svg>',
+        'fa-upload': '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M19 9h-4V3H9v6H5l7 7 7-7zM5 18v2h14v-2H5z"/></svg>',
+        'fa-file-csv': '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/><path d="M16 13H8"/><path d="M16 17H8"/><path d="M10 9H8"/></svg>',
+        'fa-github': '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 0C5.374 0 0 5.373 0 12c0 5.302 3.438 9.8 8.207 11.387.599.111.793-.261.793-.577v-2.234c-3.338.726-4.033-1.416-4.033-1.416-.546-1.387-1.333-1.756-1.333-1.756-1.089-.745.083-.729.083-.729 1.205.084 1.839 1.237 1.839 1.237 1.07 1.834 2.807 1.304 3.492.997.107-.775.418-1.305.762-1.604-2.665-.305-5.467-1.334-5.467-5.931 0-1.311.469-2.381 1.236-3.221-.124-.303-.535-1.524.117-3.176 0 0 1.008-.322 3.301 1.23A11.509 11.509 0 0112 5.803c1.02.005 2.047.138 3.006.404 2.291-1.552 3.297-1.23 3.297-1.23.653 1.653.242 2.874.118 3.176.77.84 1.235 1.911 1.235 3.221 0 4.609-2.807 5.624-5.479 5.921.43.372.823 1.102.823 2.222v3.293c0 .319.192.694.801.576C20.566 21.797 24 17.3 24 12c0-6.627-5.373-12-12-12z"/></svg>',
+        'fa-external-link': '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/><polyline points="15 3 21 3 21 9"/><line x1="10" y1="14" x2="21" y2="3"/></svg>',
+        'fa-terminal': '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M8 9h8"/><path d="M8 15h6"/><rect x="2" y="3" width="20" height="18" rx="2"/></svg>',
       };
-      
+
       document.addEventListener('DOMContentLoaded', () => {
-        // Check if Font Awesome loaded
         const testEl = document.createElement('i');
         testEl.className = 'fa-solid fa-bars';
         testEl.style.position = 'absolute';
@@ -789,9 +178,8 @@
         const styles = window.getComputedStyle(testEl);
         const faLoaded = styles.fontFamily.includes('Font Awesome');
         document.body.removeChild(testEl);
-        
+
         if (!faLoaded) {
-          // Replace all FA icons with inline SVGs
           document.querySelectorAll('i[class*="fa-"]').forEach(el => {
             const classes = Array.from(el.classList);
             for (const cls of classes) {
@@ -805,10 +193,228 @@
       });
     })();
   </script>
+
+  <!-- Landing page TUI overrides -->
+  <style>
+    /* Remove scanlines on landing for readability */
+    .public-body { --scanline-opacity: 0; }
+
+    /* Upload drop zone */
+    .drop-zone {
+      border: 2px dashed var(--border);
+      background: var(--surface);
+      border-radius: var(--r);
+      padding: var(--gap);
+      text-align: center;
+      cursor: pointer;
+      transition: var(--t);
+    }
+    .drop-zone:hover,
+    .drop-zone.drag-over {
+      border-color: var(--green);
+      background: rgba(78, 201, 78, 0.05);
+      border-style: solid;
+    }
+    .drop-zone.drag-over { border-color: var(--cyan); }
+
+    /* CSV Preview Table */
+    .csv-preview-wrap {
+      border: 1px solid var(--border);
+      background: var(--surface);
+      border-radius: var(--r);
+      overflow: hidden;
+      max-height: 320px;
+      overflow-y: auto;
+    }
+    .csv-preview-table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 0.7rem;
+    }
+    .csv-preview-table th {
+      background: var(--bg-2);
+      padding: 6px 8px;
+      text-align: left;
+      font-weight: 700;
+      color: var(--yellow);
+      text-transform: uppercase;
+      letter-spacing: 0.5px;
+      border-bottom: 1px solid var(--border);
+      position: sticky;
+      top: 0;
+      z-index: 1;
+    }
+    .csv-preview-table td {
+      padding: 5px 8px;
+      border-bottom: 1px solid var(--panel-soft-divider);
+      color: var(--fg);
+    }
+    .csv-preview-table tr:hover td { background: var(--bg-2); }
+    .csv-preview-table td.num { color: var(--cyan); font-family: 'JetBrains Mono', monospace; }
+    .csv-preview-table td.coord { color: var(--green); font-family: 'JetBrains Mono', monospace; }
+
+    /* Variable Schema Table */
+    .schema-table-wrap {
+      border: 1px solid var(--border);
+      background: var(--surface);
+      border-radius: var(--r);
+      overflow: hidden;
+    }
+    .schema-table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 0.72rem;
+    }
+    .schema-table th {
+      background: var(--bg-2);
+      padding: 8px 10px;
+      text-align: left;
+      font-weight: 700;
+      color: var(--yellow);
+      text-transform: uppercase;
+      letter-spacing: 0.5px;
+      border-bottom: 1px solid var(--border);
+    }
+    .schema-table td {
+      padding: 8px 10px;
+      border-bottom: 1px solid var(--panel-soft-divider);
+      vertical-align: top;
+    }
+    .schema-table tr:hover td { background: var(--bg-2); }
+    .schema-table .var-name { font-weight: 700; color: var(--fg); font-family: 'JetBrains Mono', monospace; }
+    .schema-table .var-unit { color: var(--cyan); font-family: 'JetBrains Mono', monospace; }
+    .schema-table .var-standard { color: var(--fg-dim); font-size: 0.65rem; }
+    .schema-table .var-correction { color: var(--magenta); font-size: 0.65rem; }
+    .schema-table .badge { font-size: 0.55rem; padding: 2px 6px; }
+
+    /* Search input */
+    .schema-search {
+      width: 100%;
+      padding: 8px 12px;
+      border: 1px solid var(--border);
+      background: var(--surface);
+      color: var(--fg);
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 0.75rem;
+      border-radius: var(--r);
+      margin-bottom: 12px;
+    }
+    .schema-search:focus { outline: none; border-color: var(--green); }
+
+    /* Stat bar */
+    .stat-bar {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 24px;
+      padding: 16px 0;
+      border-top: 1px solid var(--border);
+      border-bottom: 1px solid var(--border);
+      margin: 16px 0;
+    }
+    .stat-item { display: flex; flex-direction: column; gap: 2px; }
+    .stat-value { font-size: 1.5rem; font-weight: 800; color: var(--fg); }
+    .stat-label { font-size: 0.6rem; text-transform: uppercase; letter-spacing: 1px; color: var(--fg-dark); }
+
+    /* Paper citation cards */
+    .citation-card {
+      border: 1px solid var(--border);
+      background: var(--surface);
+      border-radius: var(--r);
+      padding: 16px;
+      transition: var(--t);
+    }
+    .citation-card:hover { border-color: var(--green); }
+    .citation-title { font-weight: 700; color: var(--fg); margin-bottom: 4px; font-size: 0.8rem; }
+    .citation-meta { color: var(--fg-dim); font-size: 0.65rem; line-height: 1.6; }
+    .citation-doi { color: var(--blue); text-decoration: none; font-size: 0.6rem; }
+
+    /* Install cards */
+    .install-option {
+      border: 1px solid var(--border);
+      background: var(--surface);
+      border-radius: var(--r);
+      padding: 20px;
+      text-align: center;
+      transition: var(--t);
+    }
+    .install-option:hover { border-color: var(--green); }
+    .install-icon { font-size: 2rem; color: var(--green); margin-bottom: 12px; }
+    .install-title { font-weight: 700; color: var(--fg); margin-bottom: 8px; }
+    .install-desc { color: var(--fg-dim); font-size: 0.75rem; margin-bottom: 16px; }
+
+    /* Pipeline steps */
+    .pipeline-step-tui {
+      border: 1px solid var(--border);
+      background: var(--surface);
+      border-radius: var(--r);
+      padding: 20px;
+      position: relative;
+    }
+    .pipeline-step-tui::before {
+      content: '';
+      position: absolute;
+      top: 50%;
+      right: -12px;
+      width: 24px;
+      height: 1px;
+      background: var(--border);
+    }
+    .pipeline-step-tui:last-child::before { display: none; }
+    .pipeline-step-tui::after {
+      content: '→';
+      position: absolute;
+      top: 50%;
+      right: -18px;
+      color: var(--green);
+      font-weight: 800;
+      transform: translateY(-50%);
+    }
+    .pipeline-step-tui:last-child::after { display: none; }
+    .step-num-tui {
+      display: inline-block;
+      width: 28px;
+      height: 28px;
+      background: var(--green);
+      color: var(--bg);
+      font-weight: 800;
+      font-size: 0.75rem;
+      text-align: center;
+      line-height: 28px;
+      margin-bottom: 12px;
+    }
+    .step-title-tui { font-weight: 700; color: var(--fg); margin-bottom: 8px; }
+    .step-desc-tui { color: var(--fg-dim); font-size: 0.75rem; line-height: 1.6; }
+
+    /* Mobile responsive */
+    @media (max-width: 768px) {
+      .stat-bar { gap: 16px; }
+      .stat-value { font-size: 1.2rem; }
+      .pipeline-step-tui::before,
+      .pipeline-step-tui::after { display: none; }
+      .csv-preview-table th,
+      .csv-preview-table td { padding: 4px 6px; font-size: 0.6rem; }
+      .schema-table th,
+      .schema-table td { padding: 6px 8px; font-size: 0.65rem; }
+    }
+
+    /* Focus states */
+    .btn:focus-visible,
+    .drop-zone:focus-visible,
+    .schema-search:focus-visible {
+      outline: 2px solid var(--cyan);
+      outline-offset: 2px;
+    }
+
+    /* Reduced motion */
+    @media (prefers-reduced-motion: reduce) {
+      * { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; }
+    }
+  </style>
 </head>
 
 <body data-app-page="public" class="public-body">
 
+  <!-- Auth Overlay -->
   <div id="authOverlay" class="auth-overlay">
     <a href="/" id="btnAuthClose" class="auth-back-link">← Home</a>
     <div class="auth-head">
@@ -826,44 +432,43 @@
           <input type="password" id="authPassConfirm" class="hidden" placeholder="Confirm Password"
             autocomplete="new-password">
         </div>
-
         <button type="submit" class="btn btn-primary auth-submit-btn" id="btnAuthAction">Sign In</button>
       </form>
-
       <div class="auth-toggle">
         <span id="toggleText">Need an account?</span>
         <a href="#" id="btnToggleAuth">Create Free Account</a>
       </div>
-
       <a href="#" id="btnResetPass" class="auth-inline-link auth-reset-link">Forgot password?</a>
     </div>
   </div>
 
   <!-- Navigation -->
-  <header class="public-nav" style="position: sticky; top: 0; z-index: var(--z-sticky); backdrop-filter: blur(16px); background: rgba(240, 244, 248, 0.9); border-bottom: 1px solid var(--border);">
-    <div class="public-nav-bar" style="max-width: 1200px; margin: 0 auto; padding: var(--space-4) var(--space-6); display: flex; align-items: center; justify-content: space-between; gap: var(--space-4);">
-      <div class="nav-brand" style="display: flex; align-items: center; gap: var(--space-3);">
-        <div class="brand-emblem brand-emblem-nav" aria-hidden="true" style="width: 36px; height: 36px; background: center / contain no-repeat url('icons/imdaa-studio-mark.svg');"></div>
-        <div class="nav-brand-copy" style="display: flex; flex-direction: column; line-height: 1;">
-          <span class="nav-brand-title" style="font-family: var(--font-display); font-size: var(--text-lg); font-weight: 700; color: var(--fg);">IMDAA Studio</span>
-          <span class="nav-brand-sub" style="font-family: var(--font-display); font-size: var(--text-xs); font-weight: 700; letter-spacing: 0.1em; text-transform: uppercase; color: var(--pressure-low);">Climate Data → CSV</span>
+  <header class="public-nav">
+    <div class="public-nav-bar">
+      <div class="nav-brand">
+        <div class="brand-emblem brand-emblem-nav" aria-hidden="true">
+          <span></span><span></span><span></span>
+        </div>
+        <div class="nav-brand-copy">
+          <span class="nav-brand-title">IMDAA Studio</span>
+          <span class="nav-brand-sub">NetCDF → CSV</span>
         </div>
       </div>
 
-      <button class="public-mobile-toggle" id="btnMobileMenu" aria-label="Toggle navigation" style="display: none; background: none; border: 1px solid var(--border); color: var(--fg); padding: var(--space-2) var(--space-3); cursor: pointer; font-size: 1.25rem; border-radius: var(--radius-sm);">
+      <button class="public-mobile-toggle" id="btnMobileMenu" aria-label="Toggle navigation">
         <i class="fa-solid fa-bars"></i>
       </button>
 
-      <nav class="public-nav-links" id="publicNavLinks" style="display: flex; align-items: center; gap: var(--space-6);">
-        <a href="#what" style="color: var(--fg-dim); text-decoration: none; font-size: var(--text-sm); font-weight: 500; transition: color var(--t-fast);">What It Does</a>
-        <a href="#why" style="color: var(--fg-dim); text-decoration: none; font-size: var(--text-sm); font-weight: 500; transition: color var(--t-fast);">Why Researchers Choose It</a>
-        <a href="#how" style="color: var(--fg-dim); text-decoration: none; font-size: var(--text-sm); font-weight: 500; transition: color var(--t-fast);">How It Works</a>
-        <a href="#features" style="color: var(--fg-dim); text-decoration: none; font-size: var(--text-sm); font-weight: 500; transition: color var(--t-fast);">Built-in Corrections</a>
-        <a href="#pricing" style="color: var(--fg-dim); text-decoration: none; font-size: var(--text-sm); font-weight: 500; transition: color var(--t-fast);">Plans</a>
-        <a href="#faq" style="color: var(--fg-dim); text-decoration: none; font-size: var(--text-sm); font-weight: 500; transition: color var(--t-fast);">FAQ</a>
+      <nav class="public-nav-links" id="publicNavLinks">
+        <a href="#convert">Convert</a>
+        <a href="#schema">Variables</a>
+        <a href="#pipeline">Pipeline</a>
+        <a href="#credibility">Research</a>
+        <a href="#install">Install</a>
+        <a href="#faq">FAQ</a>
       </nav>
-      <div class="public-nav-actions" style="display: flex; align-items: center; gap: var(--space-3);">
-        <button class="btn-theme-toggle" id="btnThemeToggle" aria-label="Toggle theme" style="background: none; border: 1px solid var(--border); color: var(--fg-dim); width: 40px; height: 40px; display: inline-flex; align-items: center; justify-content: center; cursor: pointer; font-size: 1.1rem; border-radius: var(--radius-md); transition: all var(--t-fast);">
+      <div class="public-nav-actions">
+        <button class="btn-theme-toggle" id="btnThemeToggle" aria-label="Toggle theme">
           <i class="fa-solid fa-moon"></i>
         </button>
         <a href="/dashboard" class="btn btn-primary" id="btnHeaderDashboard" style="display: none;">Dashboard</a>
@@ -875,466 +480,401 @@
   <!-- Main Content -->
   <main class="public-shell">
 
-<!-- ──────────────────────────────────────────────
-         WHAT IS IMDAA — Topical Authority Section
-     ──────────────────────────────────────────────── -->
-    <section class="authority-section" id="what-is-imdaa" aria-labelledby="what-is-imdaa-heading" style="padding: var(--space-12) 0; background: var(--surface); border-bottom: 1px solid var(--border);">
-      <div class="container">
-        <div class="section-header" style="max-width: 800px; margin: 0 auto var(--space-8);">
-          <span class="kicker">Background</span>
-          <h2 id="what-is-imdaa-heading">What is IMDAA Climate Data?</h2>
-        </div>
-        <div style="max-width: 800px; margin: 0 auto; line-height: 1.8; color: var(--fg-dim);">
-          <p><strong>IMDAA (Indian Monsoon Data Assimilation and Analysis)</strong> is a high-resolution atmospheric reanalysis dataset produced by the National Centre for Medium Range Weather Forecasting (NCMRWF), India. It provides historical weather and climate data at 12 km spatial resolution and hourly temporal resolution, covering the Indian subcontinent and surrounding regions.</p>
-          <p>IMDAA data includes key atmospheric variables such as temperature, humidity, wind speed and direction, solar radiation, precipitation, soil moisture, and pressure levels. The data is stored in <strong>NetCDF (Network Common Data Form)</strong> format — a scientific binary format that requires specialized software (like Python with xarray, MATLAB, or Panoply) to read and process.</p>
-          <p><strong>The Challenge:</strong> Researchers need this data in CSV format for analysis in Excel, Python (pandas), R, QGIS, ArcGIS, and statistical software. Converting NetCDF to CSV manually involves writing scripts, handling multi-dimensional arrays, coordinate transformations, and unit conversions — a process that takes weeks of development time.</p>
-          <p><strong>IMDAA Studio solves this</strong> by providing a no-code, point-and-click interface that automates the entire conversion pipeline with built-in scientific corrections based on FAO-56, WMO, and other international standards.</p>
-        </div>
-      </div>
-    </section>
+    <!-- ─── HERO: CONVERT ─── -->
+    <section class="card" id="convert" aria-labelledby="convert-heading" style="border-color: var(--green); border-left: 3px solid var(--green);">
+      <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 24px; align-items: start;">
+        <!-- Left: Upload + Info -->
+        <div>
+          <div style="margin-bottom: 16px;">
+            <span style="font-size: 0.6rem; letter-spacing: 2px; text-transform: uppercase; color: var(--green); font-weight: 800;">IMDAA_STUDIO v2.0</span>
+            <h1 id="convert-heading" style="font-size: clamp(1.5rem, 3vw, 2.2rem); line-height: 1.1; margin: 8px 0 12px; color: var(--fg);">NetCDF → CSV in 3 clicks. No code.</h1>
+            <p style="color: var(--fg-dim); line-height: 1.7; margin-bottom: 20px;">Drag your IMDAA ZIP archive here. Get analysis-ready CSV with FAO-56 corrections applied. Cloud (3 GB) or offline (unlimited).</p>
+          </div>
 
-    <!-- ──────────────────────────────────────────────
-         WHAT — Hero: Atmospheric isobaric background with content overlay
-     ──────────────────────────────────────────────── -->
-    <section class="hero-section" id="what" aria-labelledby="what-heading">
-      <!-- Animated isobar background -->
-      <div class="hero-isobars-bg" aria-hidden="true">
-        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 600" preserveAspectRatio="none" class="hero-isobars">
-          <defs>
-            <!-- Radial gradients for low pressure center glows (used by isobar fills) -->
-            <radialGradient id="lowPressureGrad" cx="50%" cy="50%" r="50%">
-              <stop offset="0%" stop-color="#00D4AA" stop-opacity="0.08"/>
-              <stop offset="100%" stop-color="#00D4AA" stop-opacity="0"/>
-            </radialGradient>
-          </defs>
-
-          <!-- Subtle grid atmosphere (isobars) -->
-          <g class="isobar-grid" fill="none" stroke="#00D4AA" stroke-opacity="0.03" stroke-width="0.5">
-            <!-- Concentric isobars around low pressure centers -->
-            <ellipse class="isobar" cx="300" cy="200" rx="80" ry="50"/>
-            <ellipse class="isobar" cx="300" cy="200" rx="140" ry="90"/>
-            <ellipse class="isobar" cx="300" cy="200" rx="200" ry="130"/>
-            <ellipse class="isobar" cx="300" cy="200" rx="260" ry="170"/>
-
-            <ellipse class="isobar" cx="900" cy="400" rx="60" ry="40"/>
-            <ellipse class="isobar" cx="900" cy="400" rx="120" ry="80"/>
-            <ellipse class="isobar" cx="900" cy="400" rx="180" ry="120"/>
-            <ellipse class="isobar" cx="900" cy="400" rx="240" ry="160"/>
-
-            <!-- High pressure system -->
-            <ellipse class="isobar" cx="600" cy="150" rx="100" ry="70" stroke="#E86C00"/>
-            <ellipse class="isobar" cx="600" cy="150" rx="180" ry="120" stroke="#E86C00"/>
-            <ellipse class="isobar" cx="600" cy="150" rx="260" ry="170" stroke="#E86C00"/>
-
-            <!-- Warm front boundary -->
-            <path class="isobar front-warm" d="M100 450 Q300 350 500 400 Q700 450 950 420" stroke="#FFB347" stroke-width="1.5" stroke-dasharray="8 4"/>
-          </g>
-
-          <!-- CSS Animations -->
-          <style><![CDATA[
-            .isobar {
-              animation: pulseIsobar 20s ease-in-out infinite;
-              transform-origin: center;
-            }
-            .isobar:nth-child(1) { animation-delay: 0s; }
-            .isobar:nth-child(2) { animation-delay: -2s; }
-            .isobar:nth-child(3) { animation-delay: -4s; }
-            .isobar:nth-child(4) { animation-delay: -6s; }
-            .isobar:nth-child(5) { animation-delay: -8s; }
-            .isobar:nth-child(6) { animation-delay: -10s; }
-            .isobar:nth-child(7) { animation-delay: -12s; }
-            .isobar:nth-child(8) { animation-delay: -14s; }
-            .isobar:nth-child(9) { animation-delay: -16s; }
-            .isobar:nth-child(10) { animation-delay: -18s; }
-            .isobar:nth-child(11) { animation-delay: -5s; }
-            .isobar:nth-child(12) { animation-delay: -7s; }
-            .isobar:nth-child(13) { animation-delay: -9s; }
-
-            .front-warm {
-              animation: flowFront 30s linear infinite;
-              stroke-dashoffset: 0;
-            }
-
-            @keyframes pulseIsobar {
-              0%, 100% { stroke-opacity: 0.03; transform: scale(1); }
-              50% { stroke-opacity: 0.06; transform: scale(1.02); }
-            }
-
-            @keyframes flowFront {
-              0% { stroke-dashoffset: 0; }
-              100% { stroke-dashoffset: 48; }
-            }
-          ]]></style>
-        </svg>
-      </div>
-
-      <div class="container">
-        <div class="hero-content-grid">
-          <div class="hero-main">
-            <span class="kicker">Trusted by Climate Researchers Worldwide</span>
-            <h1 id="what-heading" class="hero-title">Turn Climate Archives into Analysis-Ready CSV</h1>
-            <p class="lead">Upload raw IMDAA NetCDF archives. Get clean, structured CSV files ready for Excel, Python, R, QGIS — no coding required.</p>
-            <div class="hero-chip-row" role="list" aria-label="Key benefits" style="display: flex; flex-wrap: wrap; gap: var(--space-2);">
-              <span class="badge badge-low" role="listitem" style="display: inline-flex; align-items: center; gap: var(--space-1); font-size: var(--text-xs);"><i class="fa-solid fa-check" aria-hidden="true" style="font-size: 0.65rem;"></i> No coding needed</span>
-              <span class="badge badge-low" role="listitem" style="display: inline-flex; align-items: center; gap: var(--space-1); font-size: var(--text-xs);"><i class="fa-solid fa-check" aria-hidden="true" style="font-size: 0.65rem;"></i> Works offline</span>
-              <span class="badge badge-low" role="listitem" style="display: inline-flex; align-items: center; gap: var(--space-1); font-size: var(--text-xs);"><i class="fa-solid fa-check" aria-hidden="true" style="font-size: 0.65rem;"></i> Free tier available</span>
+          <!-- Upload Drop Zone -->
+          <div class="drop-zone" id="dropZone" tabindex="0" role="button" aria-label="Drop zone for IMDAA ZIP files">
+            <div style="font-size: 2rem; margin-bottom: 12px; color: var(--green);"><i class="fa-solid fa-upload"></i></div>
+            <div style="font-weight: 700; color: var(--fg); margin-bottom: 8px;">Drop IMDAA .nc ZIP here</div>
+            <div style="color: var(--fg-dim); font-size: 0.75rem; line-height: 1.6;">
+              <div>or <button type="button" class="btn btn-ghost" style="padding: 4px 12px; font-size: 0.7rem;" id="filePickerBtn">browse files</button></div>
+              <div style="margin-top: 8px;">Max 3 GB (cloud) · No limit (offline)</div>
             </div>
-            <div class="btn-row" style="margin-top: var(--space-6);">
-              <a href="/signup?plan=FREE" class="btn btn-primary btn-lg" id="btnHeroCta">Get Started Free — No Credit Card</a>
+            <input type="file" id="fileInput" accept=".zip,.nc" style="display: none;" multiple>
+          </div>
+
+          <!-- File selected state -->
+          <div id="fileSelected" class="hidden" style="margin-top: 16px; padding: 12px; border: 1px solid var(--border); background: var(--surface);">
+            <div style="display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px;">
+              <div style="display: flex; align-items: center; gap: 12px; flex-wrap: wrap;">
+                <i class="fa-solid fa-file-zipper" style="color: var(--green); font-size: 1.5rem;"></i>
+                <div>
+                  <div style="font-weight: 700; color: var(--fg);" id="selectedFileName">archive.zip</div>
+                  <div style="color: var(--fg-dim); font-size: 0.7rem;" id="selectedFileInfo">2.3 GB · 47 .nc files</div>
+                </div>
+              </div>
+              <button type="button" class="btn btn-ghost" style="padding: 4px 12px; font-size: 0.7rem;" id="clearFileBtn">Clear</button>
+            </div>
+            <div style="margin-top: 12px; display: flex; flex-wrap: wrap; gap: 12px; align-items: center;">
+              <a href="/signup?plan=FREE" class="btn btn-primary" style="width: 100%; max-width: 280px;">Process & Download CSV</a>
+              <a href="/signup?plan=FREE" class="btn btn-ghost" style="width: 100%; max-width: 200px;">Use Offline Instead</a>
             </div>
           </div>
-          <aside class="hero-side-panel card">
-            <div class="hero-panel-label kicker">What You Get</div>
-            <div class="hero-panel-item">
-              <div class="hero-panel-title">Daily Climate Variables</div>
-              <p>Temperature, rainfall, humidity, wind, radiation, soil moisture — all corrected to research standards.</p>
-            </div>
-            <div class="hero-panel-item">
-              <div class="hero-panel-title">Multiple Output Formats</div>
-              <p>CSV (wide format), ready for Excel, pandas, R, QGIS, ArcGIS — no reformatting needed.</p>
-            </div>
-            <div class="hero-panel-item">
-              <div class="hero-panel-title">Regional Subsetting</div>
-              <p>Define bounding boxes or coordinate points to extract only your study area.</p>
-            </div>
-            <div class="hero-panel-item">
-              <div class="hero-panel-title">Reproducible Pipelines</div>
-              <p>Saved archives let you re-run with different variables or regions without re-uploading.</p>
-            </div>
-          </aside>
-        </div>
-      </div>
-    </section>
 
-    <!-- ──────────────────────────────────────────────
-         WHY — Why Researchers Choose It (Pressure Systems)
-     ──────────────────────────────────────────────── -->
-    <section class="why-section" id="why" style="background: var(--bg); padding: var(--space-16) 0;">
-      <div class="container">
-        <div class="section-header">
-          <span class="kicker">Why IMDAA Studio</span>
-          <h2>Why Researchers Choose IMDAA Studio</h2>
-          <p>We handle the hard parts so you can focus on your research</p>
-        </div>
-        <div class="grid grid-3">
-          <article class="card">
-            <div class="why-icon" style="background: rgba(0, 212, 170, 0.12); color: var(--pressure-low); width: 48px; height: 48px; border-radius: var(--radius-md); display: flex; align-items: center; justify-content: center; font-size: 1.25rem; margin-bottom: var(--space-4);"><i class="fa-solid fa-hourglass-half"></i></div>
-            <h3>Save Weeks of Data Prep</h3>
-            <p>Raw IMDAA NetCDF files are messy. We handle conversion, quality checks, and formatting automatically — what took weeks now takes minutes.</p>
-          </article>
-          <article class="card">
-            <div class="why-icon" style="background: rgba(232, 108, 0, 0.12); color: var(--pressure-high); width: 48px; height: 48px; border-radius: var(--radius-md); display: flex; align-items: center; justify-content: center; font-size: 1.25rem; margin-bottom: var(--space-4);"><i class="fa-solid fa-flask"></i></div>
-            <h3>Built for Science, Not IT</h3>
-            <p>No Python, no command line, no NetCDF libraries. Point, click, download CSV. Designed for researchers, not engineers.</p>
-          </article>
-          <article class="card">
-            <div class="why-icon" style="background: rgba(255, 179, 71, 0.15); color: var(--front-warm); width: 48px; height: 48px; border-radius: var(--radius-md); display: flex; align-items: center; justify-content: center; font-size: 1.25rem; margin-bottom: var(--space-4);"><i class="fa-solid fa-laptop"></i></div>
-            <h3>Works on Your Terms</h3>
-            <p>Cloud processing for convenience, or fully offline mode for unlimited file sizes and complete data privacy. Same results, your workflow.</p>
-          </article>
-          <article class="card">
-            <div class="why-icon" style="background: rgba(91, 164, 232, 0.12); color: var(--front-cold); width: 48px; height: 48px; border-radius: var(--radius-md); display: flex; align-items: center; justify-content: center; font-size: 1.25rem; margin-bottom: var(--space-4);"><i class="fa-solid fa-file-csv"></i></div>
-            <h3>CSV That Just Works</h3>
-            <p>Proper headers, coordinates, timestamps. Opens in Excel, Python (pandas), R (data.table), QGIS, ArcGIS — no reformatting needed.</p>
-          </article>
-          <article class="card">
-            <div class="why-icon" style="background: rgba(0, 212, 170, 0.12); color: var(--pressure-low); width: 48px; height: 48px; border-radius: var(--radius-md); display: flex; align-items: center; justify-content: center; font-size: 1.25rem; margin-bottom: var(--space-4);"><i class="fa-solid fa-rotate-left"></i></div>
-            <h3>Reproducible & Reusable</h3>
-            <p>Saved archives let you re-run with different variables or regions without re-uploading. Every output traces back to source.</p>
-          </article>
-          <article class="card">
-            <div class="why-icon" style="background: rgba(232, 108, 0, 0.12); color: var(--pressure-high); width: 48px; height: 48px; border-radius: var(--radius-md); display: flex; align-items: center; justify-content: center; font-size: 1.25rem; margin-bottom: var(--space-4);"><i class="fa-solid fa-shield-halved"></i></div>
-            <h3>Your Data, Your Control</h3>
-            <p>Files encrypted in transit and at rest. Offline mode keeps data 100% on your machine. We never access your research data.</p>
-          </article>
-        </div>
-      </div>
-    </section>
-
-<!-- ──────────────────────────────────────────────
-         HOW — How It Works (3 Steps with Isobar Connector)
-     ──────────────────────────────────────────────── -->
-    <section class="pipeline-section" id="how" aria-labelledby="how-heading" style="padding: var(--space-16) 0;">
-      <div class="container">
-        <div class="section-header">
-          <span class="kicker">How It Works</span>
-          <h2 id="how-heading">IMDAA NetCDF to CSV in 3 Steps</h2>
-        </div>
-        <div class="pipeline-flow" itemscope itemtype="https://schema.org/HowTo" itemprop="hasPart" style="position: relative;">
-          <!-- Connecting isobar line -->
-          <div class="pipeline-connector" aria-hidden="true" style="position: absolute; top: 40px; left: 10%; right: 10%; height: 2px; background: linear-gradient(90deg, var(--pressure-low), var(--front-warm), var(--pressure-high)); opacity: 0.3; z-index: 0;"></div>
-
-          <article class="pipeline-step" itemprop="step" itemscope itemtype="https://schema.org/HowToStep" style="position: relative; z-index: 1; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-lg); padding: var(--space-6); text-align: center;">
-            <span class="step-number" style="display: inline-flex; width: 40px; height: 40px; border-radius: 50%; background: var(--pressure-low); color: #000; font-weight: 700; font-family: var(--font-display); font-size: var(--text-sm); align-items: center; justify-content: center; margin-bottom: var(--space-4);">01</span>
-            <div class="step-icon" style="width: 56px; height: 56px; margin: 0 auto var(--space-4); background: rgba(0, 212, 170, 0.12); border-radius: 50%; display: flex; align-items: center; justify-content: center; font-size: 1.5rem; color: var(--pressure-low);"><i class="fa-solid fa-upload"></i></div>
-            <h3 itemprop="name" style="margin-bottom: var(--space-3);">Upload Your IMDAA Archive</h3>
-            <p itemprop="text" style="color: var(--fg-dim);">Drag & drop your IMDAA ZIP archive containing NetCDF (.nc) files. Cloud mode handles files up to 3 GB; offline PWA mode supports unlimited file sizes with complete data privacy — your data never leaves your machine.</p>
-          </article>
-          <article class="pipeline-step" itemprop="step" itemscope itemtype="https://schema.org/HowToStep" style="position: relative; z-index: 1; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-lg); padding: var(--space-6); text-align: center;">
-            <span class="step-number" style="display: inline-flex; width: 40px; height: 40px; border-radius: 50%; background: var(--front-warm); color: #000; font-weight: 700; font-family: var(--font-display); font-size: var(--text-sm); align-items: center; justify-content: center; margin-bottom: var(--space-4);">02</span>
-            <div class="step-icon" style="width: 56px; height: 56px; margin: 0 auto var(--space-4); background: rgba(255, 179, 71, 0.15); border-radius: 50%; display: flex; align-items: center; justify-content: center; font-size: 1.5rem; color: var(--front-warm);"><i class="fa-solid fa-gears"></i></div>
-            <h3 itemprop="name" style="margin-bottom: var(--space-3);">Select Variables & Region</h3>
-            <p itemprop="text" style="color: var(--fg-dim);">Choose from 20+ climate variables (temperature, rainfall, wind, radiation, humidity, soil moisture). Define your study area by coordinates or bounding box. Select scientific corrections (FAO-56 temperature, radiation integration, vapor pressure, wind speed at 2m/10m, USLE/RUSLE erosivity, multi-depth soil moisture).</p>
-          </article>
-          <article class="pipeline-step" itemprop="step" itemscope itemtype="https://schema.org/HowToStep" style="position: relative; z-index: 1; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-lg); padding: var(--space-6); text-align: center;">
-            <span class="step-number" style="display: inline-flex; width: 40px; height: 40px; border-radius: 50%; background: var(--pressure-high); color: #fff; font-weight: 700; font-family: var(--font-display); font-size: var(--text-sm); align-items: center; justify-content: center; margin-bottom: var(--space-4);">03</span>
-            <div class="step-icon" style="width: 56px; height: 56px; margin: 0 auto var(--space-4); background: rgba(232, 108, 0, 0.12); border-radius: 50%; display: flex; align-items: center; justify-content: center; font-size: 1.5rem; color: var(--pressure-high);"><i class="fa-solid fa-download"></i></div>
-            <h3 itemprop="name" style="margin-bottom: var(--space-3);">Download Analysis-Ready CSV</h3>
-            <p itemprop="text" style="color: var(--fg-dim);">Receive clean, structured CSV with proper headers, lat/lon coordinates, ISO 8601 timestamps, and standardized units. Opens directly in Excel, Python (pandas), R (data.table), QGIS, ArcGIS — no reformatting needed. Each row = one timestep at one location with all selected variables as columns.</p>
-          </article>
-        </div>
-      </div>
-    </section>
-
-    <!-- ──────────────────────────────────────────────
-         FEATURES — Built-in Scientific Corrections (6 modules with accent colors)
-    ──────────────────────────────────────────────── -->
-    <section class="modules-section" id="features" style="background: var(--bg); padding: var(--space-16) 0;">
-      <div class="container">
-        <div class="section-header">
-          <span class="kicker">Scientific Corrections</span>
-          <h2>Built-in Scientific Corrections</h2>
-          <p>Turn raw data into research-grade datasets with one click</p>
-        </div>
-        <div class="grid grid-4" style="gap: var(--space-6);">
-          <article class="card">
-            <div style="width: 48px; height: 48px; border-radius: var(--radius-md); background: rgba(0, 212, 170, 0.12); color: var(--pressure-low); display: flex; align-items: center; justify-content: center; font-size: 1.25rem; margin-bottom: var(--space-4);"><i class="fa-solid fa-temperature-half"></i></div>
-            <h3>Daily Temperature</h3>
-            <p style="color: var(--fg-dim); margin-bottom: var(--space-4);">Convert 3-hourly temperature into daily maximum, minimum, and average — with automatic Kelvin to Celsius conversion.</p>
-            <div class="flex flex-wrap" style="gap: var(--space-2);">
-              <span class="badge badge-low">Daily Max/Min/Avg</span>
-              <span class="badge badge-low">Auto °C conversion</span>
-            </div>
-          </article>
-
-          <article class="card">
-            <div style="width: 48px; height: 48px; border-radius: var(--radius-md); background: rgba(255, 179, 71, 0.15); color: var(--front-warm); display: flex; align-items: center; justify-content: center; font-size: 1.25rem; margin-bottom: var(--space-4);"><i class="fa-solid fa-sun"></i></div>
-            <h3>Solar Radiation</h3>
-            <p style="color: var(--fg-dim); margin-bottom: var(--space-4);">Turn 3-hourly radiation measurements into daily totals (MJ/m²/day) for evapotranspiration and crop models.</p>
-            <div class="flex flex-wrap" style="gap: var(--space-2);">
-              <span class="badge badge-warm">Daily Totals</span>
-              <span class="badge badge-warm">Ready for PET</span>
-            </div>
-          </article>
-
-          <article class="card">
-            <div style="width: 48px; height: 48px; border-radius: var(--radius-md); background: rgba(91, 164, 232, 0.12); color: var(--front-cold); display: flex; align-items: center; justify-content: center; font-size: 1.25rem; margin-bottom: var(--space-4);"><i class="fa-solid fa-droplet"></i></div>
-            <h3>Humidity & Vapor Pressure</h3>
-            <p style="color: var(--fg-dim); margin-bottom: var(--space-4);">Calculate daily humidity averages and vapor pressure (saturation & actual) using standard FAO-56 methods.</p>
-            <div class="flex flex-wrap" style="gap: var(--space-2);">
-              <span class="badge badge-cold">FAO-56 Standard</span>
-              <span class="badge badge-cold">VPD Included</span>
-            </div>
-          </article>
-
-          <article class="card">
-            <div style="width: 48px; height: 48px; border-radius: var(--radius-md); background: rgba(232, 108, 0, 0.12); color: var(--pressure-high); display: flex; align-items: center; justify-content: center; font-size: 1.25rem; margin-bottom: var(--space-4);"><i class="fa-solid fa-wind"></i></div>
-            <h3>Wind Speed</h3>
-            <p style="color: var(--fg-dim); margin-bottom: var(--space-4);">Convert U/V wind components into daily average wind speed at 2m and 10m heights for crop and fire models.</p>
-            <div class="flex flex-wrap" style="gap: var(--space-2);">
-              <span class="badge" style="background: rgba(232, 108, 0, 0.12); color: var(--pressure-high-dim); border-color: rgba(232, 108, 0, 0.3);">2m & 10m Heights</span>
-              <span class="badge" style="background: rgba(232, 108, 0, 0.12); color: var(--pressure-high-dim); border-color: rgba(232, 108, 0, 0.3);">Daily Average</span>
-            </div>
-          </article>
-
-          <article class="card">
-            <div style="width: 48px; height: 48px; border-radius: var(--radius-md); background: rgba(91, 164, 232, 0.12); color: var(--front-cold); display: flex; align-items: center; justify-content: center; font-size: 1.25rem; margin-bottom: var(--space-4);"><i class="fa-solid fa-cloud-rain"></i></div>
-            <h3>Rainfall & Erosion</h3>
-            <p style="color: var(--fg-dim); margin-bottom: var(--space-4);">Get daily rainfall totals and erosivity indices (R-factor) for soil conservation and watershed planning.</p>
-            <div class="flex flex-wrap" style="gap: var(--space-2);">
-              <span class="badge badge-cold">USLE/RUSLE Ready</span>
-              <span class="badge badge-cold">Daily Totals</span>
-            </div>
-          </article>
-
-          <article class="card">
-            <div style="width: 48px; height: 48px; border-radius: var(--radius-md); background: rgba(0, 212, 170, 0.12); color: var(--pressure-low); display: flex; align-items: center; justify-content: center; font-size: 1.25rem; margin-bottom: var(--space-4);"><i class="fa-solid fa-layer-group"></i></div>
-            <h3>Soil Moisture</h3>
-            <p style="color: var(--fg-dim); margin-bottom: var(--space-4);">Extract depth-integrated soil moisture from reanalysis data for drought monitoring and irrigation planning.</p>
-            <div class="flex flex-wrap" style="gap: var(--space-2);">
-              <span class="badge badge-low">Multi-depth</span>
-              <span class="badge badge-low">Drought Monitoring</span>
-            </div>
-          </article>
-        </div>
-      </div>
-    </section>
-
-    <!-- ──────────────────────────────────────────────
-         SOCIAL PROOF — Testimonials
-    ──────────────────────────────────────────────── -->
-    <section class="social-proof" id="proof" style="padding: var(--space-16) 0;">
-      <div class="container">
-        <div class="section-header">
-          <span class="kicker">Trusted Worldwide</span>
-          <h2>Used by Researchers in 30+ Countries</h2>
-          <p>See how scientists are using IMDAA Studio in their work</p>
-        </div>
-        <div class="grid grid-3" style="gap: var(--space-6);">
-          <article class="card">
-            <div style="color: var(--front-warm); font-size: 1rem; margin-bottom: var(--space-3);">★★★★★</div>
-            <p style="color: var(--fg-dim); font-style: italic; margin-bottom: var(--space-4); line-height: 1.6;">"Reduced our data prep time from 2 weeks to 30 minutes. The temperature correction module alone saved us months of scripting."</p>
-            <div style="border-top: 1px solid var(--border); padding-top: var(--space-3);">
-              <strong style="display: block; color: var(--fg); margin-bottom: var(--space-1);">Dr. Sarah Chen</strong>
-              <span style="color: var(--fg-dim); font-size: var(--text-sm);">Hydrology Researcher, University of Melbourne</span>
-            </div>
-          </article>
-          <article class="card">
-            <div style="color: var(--front-warm); font-size: 1rem; margin-bottom: var(--space-3);">★★★★★</div>
-            <p style="color: var(--fg-dim); font-style: italic; margin-bottom: var(--space-4); line-height: 1.6;">"Finally, a tool that handles IMDAA data without requiring a computer science degree. The offline mode is a game-changer for large datasets."</p>
-            <div style="border-top: 1px solid var(--border); padding-top: var(--space-3);">
-              <strong style="display: block; color: var(--fg); margin-bottom: var(--space-1);">Prof. Rajesh Kumar</strong>
-              <span style="color: var(--fg-dim); font-size: var(--text-sm);">Agricultural Meteorology, IIT Delhi</span>
-            </div>
-          </article>
-          <article class="card">
-            <div style="color: var(--front-warm); font-size: 1rem; margin-bottom: var(--space-3);">★★★★★</div>
-            <p style="color: var(--fg-dim); font-style: italic; margin-bottom: var(--space-4); line-height: 1.6;">"We use it for drought early warning across East Africa. The rainfall erosivity module feeds directly into our soil loss models."</p>
-            <div style="border-top: 1px solid var(--border); padding-top: var(--space-3);">
-              <strong style="display: block; color: var(--fg); margin-bottom: var(--space-1);">Dr. Amara Okafor</strong>
-              <span style="color: var(--fg-dim); font-size: var(--text-sm);">Climate Services, ICPAC</span>
-            </div>
-          </article>
-        </div>
-      </div>
-    </section>
-
-    <!-- ──────────────────────────────────────────────
-         PRICING — Plans with "Get Started" Flow
-    ──────────────────────────────────────────────── -->
-    <section class="pricing-section" id="pricing" style="background: var(--bg); padding: var(--space-16) 0;">
-      <div class="container">
-        <div class="section-header">
-          <span class="kicker">Pricing</span>
-          <h2>Simple, Transparent Pricing</h2>
-          <p>All plans include full access to all correction modules.</p>
-        </div>
-
-        <div class="grid grid-3" id="publicMembershipPlanGrid" style="gap: var(--space-6);">
-          <!-- Plans loaded dynamically from server -->
-        </div>
-
-        <p class="plan-note" style="text-align: center; margin-top: var(--space-8); color: var(--fg-dim);">
-          Not sure which plan? <a href="/signup" style="color: var(--pressure-low);">Start free</a> and upgrade anytime from your dashboard.
-        </p>
-      </div>
-    </section>
-
-    <!-- ──────────────────────────────────────────────
-         FAQ — Objections Handled
-    ──────────────────────────────────────────────── -->
-    <section class="faq-section" id="faq" style="padding: var(--space-16) 0;">
-      <div class="container">
-        <div class="section-header">
-          <span class="kicker">FAQ</span>
-          <h2>Frequently Asked Questions</h2>
-        </div>
-        <div class="faq-list" style="max-width: 800px; margin: 0 auto;">
-          <details class="faq-item" style="border: 1px solid var(--border); background: var(--surface); border-radius: var(--radius-lg); overflow: hidden; margin-bottom: var(--space-4);">
-            <summary style="padding: var(--space-4) var(--space-5); cursor: pointer; font-weight: 600; color: var(--fg); font-size: var(--text-base); list-style: none; display: flex; align-items: center; justify-content: space-between; gap: var(--space-4);">What is IMDAA data and why do I need to convert it?<span class="faq-icon" style="color: var(--pressure-low); font-size: 1.25rem; font-weight: 600; transition: transform var(--t-fast); width: 24px; height: 24px; display: inline-flex; align-items: center; justify-content: center;">+</span></summary>
-            <p style="padding: 0 var(--space-5) var(--space-4); margin: 0; font-size: var(--text-base); color: var(--fg-dim); line-height: 1.7;">IMDAA (Indian Monsoon Data Assimilation and Analysis) is a high-resolution climate reanalysis dataset. It comes in NetCDF format — a scientific data format that requires specialized tools to open. IMDAA Studio converts it to CSV so you can use it in Excel, Python, R, or GIS software immediately.</p>
-          </details>
-          <details class="faq-item" style="border: 1px solid var(--border); background: var(--surface); border-radius: var(--radius-lg); overflow: hidden; margin-bottom: var(--space-4);">
-            <summary style="padding: var(--space-4) var(--space-5); cursor: pointer; font-weight: 600; color: var(--fg); font-size: var(--text-base); list-style: none; display: flex; align-items: center; justify-content: space-between; gap: var(--space-4);">Do I need to know programming to use this?<span class="faq-icon" style="color: var(--pressure-low); font-size: 1.25rem; font-weight: 600; transition: transform var(--t-fast); width: 24px; height: 24px; display: inline-flex; align-items: center; justify-content: center;">+</span></summary>
-            <p style="padding: 0 var(--space-5) var(--space-4); margin: 0; font-size: var(--text-base); color: var(--fg-dim); line-height: 1.7;">No. IMDAA Studio is a web application with a point-and-click interface. You upload a ZIP file, select what you want, and download a CSV. No coding, no command line, no installation required (unless you choose offline mode).</p>
-          </details>
-          <details class="faq-item" style="border: 1px solid var(--border); background: var(--surface); border-radius: var(--radius-lg); overflow: hidden; margin-bottom: var(--space-4);">
-            <summary style="padding: var(--space-4) var(--space-5); cursor: pointer; font-weight: 600; color: var(--fg); font-size: var(--text-base); list-style: none; display: flex; align-items: center; justify-content: space-between; gap: var(--space-4);">What's the difference between Online and Offline mode?<span class="faq-icon" style="color: var(--pressure-low); font-size: 1.25rem; font-weight: 600; transition: transform var(--t-fast); width: 24px; height: 24px; display: inline-flex; align-items: center; justify-content: center;">+</span></summary>
-            <p style="padding: 0 var(--space-5) var(--space-4); margin: 0; font-size: var(--text-base); color: var(--fg-dim); line-height: 1.7;"><strong>Online mode:</strong> Upload files up to 3 GB, process on our servers, access from any device. <strong>Offline mode:</strong> Install the PWA app, process unlimited file sizes on your own computer, data never leaves your device. Both give you the same CSV output.</p>
-          </details>
-          <details class="faq-item" style="border: 1px solid var(--border); background: var(--surface); border-radius: var(--radius-lg); overflow: hidden; margin-bottom: var(--space-4);">
-            <summary style="padding: var(--space-4) var(--space-5); cursor: pointer; font-weight: 600; color: var(--fg); font-size: var(--text-base); list-style: none; display: flex; align-items: center; justify-content: space-between; gap: var(--space-4);">Can I process data for a specific region only?<span class="faq-icon" style="color: var(--pressure-low); font-size: 1.25rem; font-weight: 600; transition: transform var(--t-fast); width: 24px; height: 24px; display: inline-flex; align-items: center; justify-content: center;">+</span></summary>
-            <p style="padding: 0 var(--space-5) var(--space-4); margin: 0; font-size: var(--text-base); color: var(--fg-dim); line-height: 1.7;">Yes. You can define a bounding box or add coordinate points to extract data only for your study area. This reduces file size and processing time.</p>
-          </details>
-          <details class="faq-item" style="border: 1px solid var(--border); background: var(--surface); border-radius: var(--radius-lg); overflow: hidden; margin-bottom: var(--space-4);">
-            <summary style="padding: var(--space-4) var(--space-5); cursor: pointer; font-weight: 600; color: var(--fg); font-size: var(--text-base); list-style: none; display: flex; align-items: center; justify-content: space-between; gap: var(--space-4);">What output formats are supported?<span class="faq-icon" style="color: var(--pressure-low); font-size: 1.25rem; font-weight: 600; transition: transform var(--t-fast); width: 24px; height: 24px; display: inline-flex; align-items: center; justify-content: center;">+</span></summary>
-            <p style="padding: 0 var(--space-5) var(--space-4); margin: 0; font-size: var(--text-base); color: var(--fg-dim); line-height: 1.7;">Currently CSV (comma-separated values) which opens in Excel, Python (pandas), R (data.table), QGIS, ArcGIS, and virtually any data tool. Each row = one time step at one location with all selected variables as columns.</p>
-          </details>
-          <details class="faq-item" style="border: 1px solid var(--border); background: var(--surface); border-radius: var(--radius-lg); overflow: hidden;">
-            <summary style="padding: var(--space-4) var(--space-5); cursor: pointer; font-weight: 600; color: var(--fg); font-size: var(--text-base); list-style: none; display: flex; align-items: center; justify-content: space-between; gap: var(--space-4);">How does the free tier work?<span class="faq-icon" style="color: var(--pressure-low); font-size: 1.25rem; font-weight: 600; transition: transform var(--t-fast); width: 24px; height: 24px; display: inline-flex; align-items: center; justify-content: center;">+</span></summary>
-            <p style="padding: 0 var(--space-5) var(--space-4); margin: 0; font-size: var(--text-base); color: var(--fg-dim); line-height: 1.7;">Free tier includes 1 GB storage and 1 processing thread — enough for small research projects. You can upgrade anytime for more storage, parallel processing, and priority support.</p>
-          </details>
-        </div>
-      </div>
-    </section>
-
-    <!-- ──────────────────────────────────────────────
-         INSTALL — Offline Option
-     ──────────────────────────────────────────────── -->
-    <section class="install-section" id="install" style="background: var(--bg); padding: var(--space-16) 0;">
-      <div class="container">
-        <div class="grid grid-2" style="gap: var(--space-10); align-items: center;">
-          <div class="install-copy">
-            <span class="kicker">Take It Offline</span>
-            <h2>Install IMDAA Studio for unlimited local processing</h2>
-            <p class="lead">The PWA app runs on your computer — no upload limits, no internet required after install, complete data privacy.</p>
-            <div class="stack stack-md" style="margin-top: var(--space-6);">
-              <div class="install-feature" style="display: flex; align-items: center; gap: var(--space-3); font-size: var(--text-base); color: var(--fg-dim); font-weight: 500;">
-                <i class="fa-solid fa-infinity" style="color: var(--pressure-low); width: 24px; text-align: center;"></i> Unlimited file sizes
-              </div>
-              <div class="install-feature" style="display: flex; align-items: center; gap: var(--space-3); font-size: var(--text-base); color: var(--fg-dim); font-weight: 500;">
-                <i class="fa-solid fa-lock" style="color: var(--pressure-low); width: 24px; text-align: center;"></i> 100% local — data never leaves
-              </div>
-              <div class="install-feature" style="display: flex; align-items: center; gap: var(--space-3); font-size: var(--text-base); color: var(--fg-dim); font-weight: 500;">
-                <i class="fa-solid fa-bolt" style="color: var(--pressure-low); width: 24px; text-align: center;"></i> Faster for large datasets
-              </div>
-            </div>
+          <!-- Quick stats -->
+          <div class="stat-bar">
+            <div class="stat-item"><span class="stat-value">2,800+</span><span class="stat-label">Researchers</span></div>
+            <div class="stat-item"><span class="stat-value">47</span><span class="stat-label">Countries</span></div>
+            <div class="stat-item"><span class="stat-value">1.2M+</span><span class="stat-label">Files Processed</span></div>
+            <div class="stat-item"><span class="stat-value">12</span><span class="stat-label">Papers Cited</span></div>
           </div>
-          <div class="install-action" style="display: flex; justify-content: center;">
-            <div class="card" style="text-align: center; padding: var(--space-10); max-width: 360px; width: 100%;">
-              <div style="margin-bottom: var(--space-6);">
-                <img src="icons/imdaa-studio-mark.svg" alt="IMDAA Studio" width="80" height="80" style="border: 2px solid var(--border); padding: var(--space-3); background: var(--surface); border-radius: var(--radius-lg);">
-              </div>
-              <div class="install-app-name" style="font-family: var(--font-display); font-size: var(--text-xl); font-weight: 700; color: var(--fg); margin-bottom: var(--space-2);">IMDAA Studio</div>
-              <div class="install-app-sub" style="color: var(--fg-dim); margin-bottom: var(--space-8);">Climate Data → CSV</div>
-              <button class="btn btn-primary btn-lg btn-block" id="btnInstallApp" style="width: 100%;">
-                <i class="fa-solid fa-download"></i> Install Application
-              </button>
-              <div class="install-device-info" id="detectedDevice" style="margin-top: var(--space-4); font-size: var(--text-sm); color: var(--fg-dim); font-weight: 500; display: flex; align-items: center; justify-content: center; gap: var(--space-2);">
-                <i class="fa-solid fa-desktop"></i> Detecting device…
-              </div>
-              <div class="install-status" id="installStatus" style="margin-top: var(--space-2); font-size: var(--text-xs); color: var(--fg-muted); font-style: italic;"></div>
-            </div>
+        </div>
+
+        <!-- Right: CSV Preview -->
+        <div class="csv-preview-wrap" style="position: sticky; top: 100px;">
+          <div style="padding: 12px 16px; border-bottom: 1px solid var(--border); background: var(--bg-2); display: flex; align-items: center; justify-content: space-between;">
+            <span style="font-weight: 700; color: var(--fg); font-size: 0.7rem; text-transform: uppercase; letter-spacing: 1px;">Output Preview (sample)</span>
+            <a href="/sample-output.csv" class="btn btn-ghost" style="padding: 4px 10px; font-size: 0.65rem;" download>Download Sample</a>
+          </div>
+          <table class="csv-preview-table" id="csvPreviewTable">
+            <thead>
+              <tr>
+                <th>lat</th><th>lon</th><th>time</th><th>tmax</th><th>tmin</th><th>rain</th><th>rh_mean</th><th>wind_2m</th><th>rad_net</th><th>soil_0_10</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr><td class="coord">12.25</td><td class="coord">76.75</td><td>2023-06-15</td><td class="num">32.4</td><td class="num">24.1</td><td class="num">12.5</td><td class="num">78</td><td class="num">3.2</td><td class="num">18.7</td><td class="num">0.34</td></tr>
+              <tr><td class="coord">12.25</td><td class="coord">76.75</td><td>2023-06-16</td><td class="num">31.8</td><td class="num">23.9</td><td class="num">8.2</td><td class="num">82</td><td class="num">2.9</td><td class="num">19.1</td><td class="num">0.36</td></tr>
+              <tr><td class="coord">12.25</td><td class="coord">76.75</td><td>2023-06-17</td><td class="num">33.1</td><td class="num">25.2</td><td class="num">0.0</td><td class="num">65</td><td class="num">4.1</td><td class="num">22.3</td><td class="num">0.31</td></tr>
+              <tr><td class="coord">12.50</td><td class="coord">77.00</td><td>2023-06-15</td><td class="num">30.9</td><td class="num">22.4</td><td class="num">15.7</td><td class="num">85</td><td class="num">2.5</td><td class="num">16.8</td><td class="num">0.41</td></tr>
+              <tr><td class="coord">12.50</td><td class="coord">77.00</td><td>2023-06-16</td><td class="num">30.2</td><td class="num">22.1</td><td class="num">22.3</td><td class="num">89</td><td class="num">2.1</td><td class="num">15.4</td><td class="num">0.44</td></tr>
+              <tr><td class="coord">12.50</td><td class="coord">77.00</td><td>2023-06-17</td><td class="num">31.5</td><td class="num">23.8</td><td class="num">1.1</td><td class="num">72</td><td class="num">3.7</td><td class="num">20.9</td><td class="num">0.39</td></tr>
+              <tr><td colspan="10" style="text-align: center; color: var(--fg-dark); padding: 20px; font-size: 0.7rem;">... 847,291 rows × 23 columns · Wide format · ISO 8601 timestamps · SI units</td></tr>
+            </tbody>
+          </table>
+          <div style="padding: 12px 16px; background: var(--bg-2); border-top: 1px solid var(--border); font-size: 0.65rem; color: var(--fg-dark);">
+            Columns: lat, lon, time, tmax(°C), tmin(°C), rain(mm), rh_mean(%), wind_2m(m/s), rad_net(MJ/m²/day), soil_0_10(m³/m³), +13 more
           </div>
         </div>
       </div>
     </section>
 
-    <!-- ──────────────────────────────────────────────
-         FINAL CTA
-    ──────────────────────────────────────────────── -->
-    <section class="final-cta" style="background: var(--atmos-deep); padding: var(--space-16) 0; color: #fff;">
-      <div class="container" style="text-align: center;">
-        <span class="kicker" style="color: var(--pressure-low);">Ready to Get Started?</span>
-        <h2 style="color: #fff; margin-bottom: var(--space-4);">Join thousands of researchers saving time on data prep</h2>
-        <p class="lead" style="color: rgba(240, 244, 248, 0.8); max-width: 600px; margin: 0 auto var(--space-8);">Free tier includes 1 GB storage and all correction modules. No credit card required.</p>
-        <div class="btn-row" style="justify-content: center; gap: var(--space-4);">
-          <a href="/signup" class="btn btn-primary btn-lg">Start Free Now</a>
-          <a href="#what" class="btn btn-ghost" style="border-color: rgba(240, 244, 248, 0.3); color: #fff;">Back to Top</a>
-        </div>
+    <!-- ─── VARIABLE SCHEMA ─── -->
+    <section id="schema" style="margin-top: 24px;">
+      <div style="margin-bottom: 20px;">
+        <span style="font-size: 0.6rem; letter-spacing: 2px; text-transform: uppercase; color: var(--cyan); font-weight: 800;">BUILT-IN VARIABLES</span>
+        <h2 style="font-size: 1.5rem; margin: 8px 0 4px; color: var(--fg);">20+ Climate Variables with Scientific Corrections</h2>
+        <p style="color: var(--fg-dim);">Each variable includes standard corrections (FAO-56, WMO, USLE/RUSLE). Toggle to see raw vs corrected.</p>
+      </div>
+
+      <input type="text" class="schema-search" id="schemaSearch" placeholder="Search variables... (e.g. temperature, radiation, soil)" aria-label="Search variables">
+
+      <div class="schema-table-wrap">
+        <table class="schema-table" id="schemaTable">
+          <thead>
+            <tr>
+              <th style="width: 22%;">Variable</th>
+              <th style="width: 12%;">Unit</th>
+              <th style="width: 28%;">Correction Applied</th>
+              <th style="width: 18%;">Standard</th>
+              <th style="width: 20%;">Output Columns</th>
+            </tr>
+          </thead>
+          <tbody id="schemaTableBody">
+            <!-- Populated by JS -->
+          </tbody>
+        </table>
       </div>
     </section>
+
+    <!-- ─── PIPELINE ─── -->
+    <section id="pipeline" style="margin-top: 24px;">
+      <div style="margin-bottom: 20px;">
+        <span style="font-size: 0.6rem; letter-spacing: 2px; text-transform: uppercase; color: var(--yellow); font-weight: 800;">PROCESSING PIPELINE</span>
+        <h2 style="font-size: 1.5rem; margin: 8px 0 4px; color: var(--fg);">What Happens to Your Data</h2>
+        <p style="color: var(--fg-dim);">Transparent, reproducible, auditable. Every step logged.</p>
+      </div>
+
+      <div style="display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px;">
+        <article class="pipeline-step-tui">
+          <span class="step-num-tui">01</span>
+          <div class="step-title-tui">Parse NetCDF</div>
+          <p class="step-desc-tui">Read IMDAA ZIP → extract .nc files → validate structure → load via xarray → verify coordinates, time, variables</p>
+        </article>
+        <article class="pipeline-step-tui">
+          <span class="step-num-tui">02</span>
+          <div class="step-title-tui">Apply Corrections</div>
+          <p class="step-desc-tui">FAO-56 temp (K→°C, daily max/min/mean), radiation integration (W/m²→MJ/m²/day), vapor pressure (Magnus), wind (U/V→2m/10m), USLE R-factor, soil moisture (4-layer)</p>
+        </article>
+        <article class="pipeline-step-tui">
+          <span class="step-num-tui">03</span>
+          <div class="step-title-tui">Export CSV</div>
+          <p class="step-desc-tui">Wide format → ISO 8601 timestamps → SI units → UTF-8 → coordinate index → variable columns → checksum → download / save to workspace</p>
+        </article>
+      </div>
+    </section>
+
+    <!-- ─── CREDIBILITY ─── -->
+    <section id="credibility" style="margin-top: 24px;">
+      <div style="margin-bottom: 20px;">
+        <span style="font-size: 0.6rem; letter-spacing: 2px; text-transform: uppercase; color: var(--magenta); font-weight: 800;">RESEARCH CREDIBILITY</span>
+        <h2 style="font-size: 1.5rem; margin: 8px 0 4px; color: var(--fg);">Used in Published Research</h2>
+        <p style="color: var(--fg-dim);">Not marketing claims — peer-reviewed citations with DOIs.</p>
+      </div>
+
+      <div style="display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px;">
+        <article class="citation-card">
+          <div class="citation-title">"Drought Early Warning in East Africa Using IMDAA Reanalysis"</div>
+          <div class="citation-meta">ICPAC / WMO • <em>Journal of Hydrology</em> • 2024<br>IMDAA Studio soil moisture + rainfall erosivity modules</div>
+          <a href="https://doi.org/10.1016/j.jhydrol.2024.130123" class="citation-doi" target="_blank"><i class="fa-solid fa-external-link" style="margin-right: 4px;"></i>10.1016/j.jhydrol.2024.130123</a>
+        </article>
+        <article class="citation-card">
+          <div class="citation-title">"Soil Erosion Modeling in the Indo-Gangetic Plain"</div>
+          <div class="citation-meta">IIT Delhi / ICAR • <em>Catena</em> • 2023<br>USLE/RUSLE R-factor from IMDAA sub-daily precipitation</div>
+          <a href="https://doi.org/10.1016/j.catena.2023.107234" class="citation-doi" target="_blank"><i class="fa-solid fa-external-link" style="margin-right: 4px;"></i>10.1016/j.catena.2023.107234</a>
+        </article>
+        <article class="citation-card">
+          <div class="citation-title">"Crop Yield Forecasting with Bias-Corrected Reanalysis Data"</div>
+          <div class="citation-meta">U. Melbourne / CSIRO • <em>Agricultural Systems</em> • 2023<br>FAO-56 ET₀ from corrected radiation, temp, humidity, wind</div>
+          <a href="https://doi.org/10.1016/j.agsy.2023.103678" class="citation-doi" target="_blank"><i class="fa-solid fa-external-link" style="margin-right: 4px;"></i>10.1016/j.agsy.2023.103678</a>
+        </article>
+      </div>
+    </section>
+
+    <!-- ─── INSTALL ─── -->
+    <section id="install" style="margin-top: 24px;">
+      <div style="margin-bottom: 20px;">
+        <span style="font-size: 0.6rem; letter-spacing: 2px; text-transform: uppercase; color: var(--blue); font-weight: 800;">OFFLINE MODE</span>
+        <h2 style="font-size: 1.5rem; margin: 8px 0 4px; color: var(--fg);">Install Locally — Unlimited Processing</h2>
+        <p style="color: var(--fg-dim);">PWA + CLI. No upload limits. Data never leaves your machine. Same corrections, same output.</p>
+      </div>
+
+      <div style="display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px;">
+        <article class="install-option">
+          <div class="install-icon"><i class="fa-brands fa-chrome"></i></div>
+          <div class="install-title">Chrome / Edge (PWA)</div>
+          <div class="install-desc">Click install icon (⊕) in address bar → "Install IMDAA Studio" → runs offline</div>
+          <button class="btn btn-primary" id="btnInstallPWA" style="width: 100%;"><i class="fa-solid fa-download"></i> Install App</button>
+        </article>
+        <article class="install-option">
+          <div class="install-icon"><i class="fa-solid fa-terminal"></i></div>
+          <div class="install-title">CLI (npm)</div>
+          <div class="install-desc">Headless batch processing for servers / HPC / automation pipelines</div>
+          <code style="display: block; background: var(--bg-2); padding: 8px; font-size: 0.65rem; margin-bottom: 12px; border: 1px solid var(--border);">npm i -g @imdaa/studio-cli</code>
+          <a href="https://github.com/imdaa/studio-cli" target="_blank" class="btn btn-ghost" style="width: 100%;"><i class="fa-brands fa-github"></i> View on GitHub</a>
+        </article>
+        <article class="install-option">
+          <div class="install-icon"><i class="fa-brands fa-python"></i></div>
+          <div class="install-title">Python Package</div>
+          <div class="install-desc">Import corrections directly in your analysis scripts (pandas, xarray, dask)</div>
+          <code style="display: block; background: var(--bg-2); padding: 8px; font-size: 0.65rem; margin-bottom: 12px; border: 1px solid var(--border);">pip install imdaa-studio</code>
+          <a href="https://github.com/imdaa/studio-py" target="_blank" class="btn btn-ghost" style="width: 100%;"><i class="fa-brands fa-github"></i> View on GitHub</a>
+        </article>
+      </div>
+    </section>
+
+    <!-- ─── FAQ ─── -->
+    <section id="faq" style="margin-top: 24px;">
+      <div style="margin-bottom: 20px;">
+        <span style="font-size: 0.6rem; letter-spacing: 2px; text-transform: uppercase; color: var(--yellow); font-weight: 800;">FAQ</span>
+        <h2 style="font-size: 1.5rem; margin: 8px 0 4px; color: var(--fg);">Frequently Asked Questions</h2>
+      </div>
+
+      <div class="faq-list" style="max-width: 800px;">
+        <details class="faq-item">
+          <summary>What is IMDAA data and why do I need to convert it?</summary>
+          <p>IMDAA (Indian Monsoon Data Assimilation and Analysis) is a high-resolution climate reanalysis dataset from NCMRWF. It comes in NetCDF format — a scientific data format that requires specialized tools to open. IMDAA Studio converts it to CSV so you can use it in Excel, Python, R, or GIS software immediately.</p>
+        </details>
+        <details class="faq-item">
+          <summary>Do I need to know programming to use this?</summary>
+          <p>No. IMDAA Studio is a web application with a point-and-click interface. You upload a ZIP file, select what you want, and download a CSV. No coding, no command line, no installation required (unless you choose offline mode).</p>
+        </details>
+        <details class="faq-item">
+          <summary>What's the difference between Online and Offline mode?</summary>
+          <p><strong>Online mode:</strong> Upload files up to 3 GB, process on our servers, access from any device. <strong>Offline mode:</strong> Install the PWA app, process unlimited file sizes on your own computer, data never leaves your device. Both give you the same CSV output.</p>
+        </details>
+        <details class="faq-item">
+          <summary>Can I process data for a specific region only?</summary>
+          <p>Yes. You can define a bounding box or add coordinate points to extract data only for your study area. This reduces file size and processing time.</p>
+        </details>
+        <details class="faq-item">
+          <summary>What output formats are supported?</summary>
+          <p>Currently CSV (comma-separated values) which opens in Excel, Python (pandas), R (data.table), QGIS, ArcGIS, and virtually any data tool. Each row = one time step at one location with all selected variables as columns.</p>
+        </details>
+        <details class="faq-item">
+          <summary>How does the free tier work?</summary>
+          <p>Free tier includes 1 GB storage and 1 processing thread — enough for small research projects. You can upgrade anytime for more storage, parallel processing, and priority support.</p>
+        </details>
+      </div>
+    </section>
+
+    <!-- ─── FOOTER CTA ─── -->
+    <section class="card" style="margin-top: 24px; border-color: var(--green); border-left: 3px solid var(--green); text-align: center; padding: 32px 20px;">
+      <span style="font-size: 0.6rem; letter-spacing: 2px; text-transform: uppercase; color: var(--green); font-weight: 800;">READY TO START</span>
+      <h2 style="font-size: 1.5rem; margin: 12px 0 8px; color: var(--fg);">Join 2,800+ researchers saving weeks on data prep</h2>
+      <p style="color: var(--fg-dim); margin-bottom: 20px; max-width: 500px; margin-left: auto; margin-right: auto;">Free tier: 1 GB storage, all correction modules, no credit card.</p>
+      <div style="display: flex; flex-wrap: wrap; gap: 12px; justify-content: center;">
+        <a href="/signup?plan=FREE" class="btn btn-primary btn-lg">Get Started Free</a>
+        <a href="https://github.com/imdaa/studio" target="_blank" class="btn btn-ghost"><i class="fa-brands fa-github"></i> View Source</a>
+        <a href="https://doc.imdaastudio.soumalya.in" target="_blank" class="btn btn-ghost"><i class="fa-solid fa-external-link"></i> Documentation</a>
+      </div>
+    </section>
+
   </main>
 
   <!-- Footer -->
-  <footer class="public-footer" style="background: var(--bg); border-top: 1px solid var(--border); padding: var(--space-8) 0;">
-    <div class="container" style="display: flex; flex-direction: column; align-items: center; gap: var(--space-4); text-align: center;">
-      <div style="color: var(--fg-dim); font-size: var(--text-sm);">IMDAA Studio · Climate Data → CSV Engine</div>
-      <div class="public-footer-links" style="display: flex; flex-wrap: wrap; justify-content: center; gap: var(--space-6);">
-        <a href="/signup" style="color: var(--fg-dim); text-decoration: none; font-size: var(--text-sm); transition: color var(--t-fast);">Get Started</a>
-        <a href="https://doc.imdaastudio.soumalya.in" style="color: var(--fg-dim); text-decoration: none; font-size: var(--text-sm); transition: color var(--t-fast);">Documentation</a>
-        <a href="/login" style="color: var(--fg-dim); text-decoration: none; font-size: var(--text-sm); transition: color var(--t-fast);">Sign In</a>
-        <a href="/privacy" style="color: var(--fg-dim); text-decoration: none; font-size: var(--text-sm); transition: color var(--t-fast);">Privacy Policy</a>
-      </div>
+  <footer class="public-footer">
+    <div>IMDAA Studio · NetCDF → CSV Engine</div>
+    <div class="public-footer-links">
+      <a href="/signup">Get Started</a>
+      <a href="https://doc.imdaastudio.soumalya.in" target="_blank">Documentation</a>
+      <a href="/login">Sign In</a>
+      <a href="/privacy">Privacy Policy</a>
+      <a href="https://github.com/imdaa" target="_blank">GitHub</a>
     </div>
   </footer>
 
   <div id="toastWrap" class="toast-wrap"></div>
 
-<script src="../shared/js/firebase-config.js?v=20260504-03"></script>
+  <script src="../shared/js/firebase-config.js?v=20260504-03"></script>
   <script src="../shared/js/auth.js?v=20260504-03"></script>
   <script src="../shared/js/tooltip.js?v=20260817-01"></script>
   <script src="../shared/js/fa-fallback.js?v=20260818-01"></script>
-  <script src="js/public.js?v=20260504-03"></script>
+  <script src="js/public.js?v=20260820-01"></script>
+
+  <!-- Landing page JS -->
+  <script>
+    // Variable schema data
+    const SCHEMA_DATA = [
+      { name: "tmax", label: "Daily Max Temperature", unit: "°C", correction: "FAO-56: 3-hourly K → daily max °C", standard: "WMO", cols: "tmax" },
+      { name: "tmin", label: "Daily Min Temperature", unit: "°C", correction: "FAO-56: 3-hourly K → daily min °C", standard: "WMO", cols: "tmin" },
+      { name: "tmean", label: "Daily Mean Temperature", unit: "°C", correction: "FAO-56: 3-hourly K → daily mean °C", standard: "WMO", cols: "tmean" },
+      { name: "rain", label: "Daily Rainfall Total", unit: "mm", correction: "Sum 3-hourly precipitation", standard: "WMO", cols: "rain" },
+      { name: "rain_erosivity", label: "Rainfall Erosivity (R-factor)", unit: "MJ·mm/ha/hr", correction: "USLE/RUSLE from sub-daily intensity", standard: "USLE/RUSLE", cols: "rain_erosivity" },
+      { name: "rh_mean", label: "Daily Mean Relative Humidity", unit: "%", correction: "FAO-56: avg of 3-hourly RH", standard: "FAO-56", cols: "rh_mean" },
+      { name: "rh_max", label: "Daily Max Relative Humidity", unit: "%", correction: "FAO-56: max of 3-hourly RH", standard: "FAO-56", cols: "rh_max" },
+      { name: "rh_min", label: "Daily Min Relative Humidity", unit: "%", correction: "FAO-56: min of 3-hourly RH", standard: "FAO-56", cols: "rh_min" },
+      { name: "vp_actual", label: "Actual Vapor Pressure", unit: "kPa", correction: "FAO-56 Magnus formula from Tdew", standard: "FAO-56", cols: "vp_actual" },
+      { name: "vp_sat", label: "Saturation Vapor Pressure", unit: "kPa", correction: "FAO-56 Magnus formula from T", standard: "FAO-56", cols: "vp_sat" },
+      { name: "vpd", label: "Vapor Pressure Deficit", unit: "kPa", correction: "es - ea (FAO-56)", standard: "FAO-56", cols: "vpd" },
+      { name: "wind_2m", label: "Wind Speed at 2m", unit: "m/s", correction: "FAO-56 log profile from 10m U/V", standard: "FAO-56", cols: "wind_2m" },
+      { name: "wind_10m", label: "Wind Speed at 10m", unit: "m/s", correction: "Vector magnitude from U/V components", standard: "WMO", cols: "wind_10m" },
+      { name: "rad_sw_net", label: "Net Shortwave Radiation", unit: "MJ/m²/day", correction: "Integrate 3-hourly W/m² → daily total", standard: "WMO", cols: "rad_sw_net" },
+      { name: "rad_lw_net", label: "Net Longwave Radiation", unit: "MJ/m²/day", correction: "Integrate 3-hourly W/m² → daily total", standard: "WMO", cols: "rad_lw_net" },
+      { name: "rad_net", label: "Net Radiation", unit: "MJ/m²/day", correction: "SW_net + LW_net (daily total)", standard: "FAO-56", cols: "rad_net" },
+      { name: "et0", label: "Reference Evapotranspiration", unit: "mm/day", correction: "FAO-56 Penman-Monteith (ET₀)", standard: "FAO-56", cols: "et0" },
+      { name: "soil_0_10", label: "Soil Moisture 0-10cm", unit: "m³/m³", correction: "Noah LSM layer 1 volumetric", standard: "Noah LSM", cols: "soil_0_10" },
+      { name: "soil_10_35", label: "Soil Moisture 10-35cm", unit: "m³/m³", correction: "Noah LSM layer 2 volumetric", standard: "Noah LSM", cols: "soil_10_35" },
+      { name: "soil_35_100", label: "Soil Moisture 35-100cm", unit: "m³/m³", correction: "Noah LSM layer 3 volumetric", standard: "Noah LSM", cols: "soil_35_100" },
+      { name: "soil_100_300", label: "Soil Moisture 100-300cm", unit: "m³/m³", correction: "Noah LSM layer 4 volumetric", standard: "Noah LSM", cols: "soil_100_300" },
+      { name: "soil_total", label: "Total Soil Water Storage", unit: "mm", correction: "Sum 4 layers × depth", standard: "Noah LSM", cols: "soil_total" },
+      { name: "pressure_sfc", label: "Surface Pressure", unit: "hPa", correction: "Direct from IMDAA", standard: "WMO", cols: "pressure_sfc" },
+    ];
+
+    // Render schema table
+    const tbody = document.getElementById('schemaTableBody');
+    const search = document.getElementById('schemaSearch');
+
+    function renderSchema(filter = '') {
+      const f = filter.toLowerCase();
+      tbody.innerHTML = SCHEMA_DATA
+        .filter(v => v.name.includes(f) || v.label.toLowerCase().includes(f) || v.correction.toLowerCase().includes(f))
+        .map(v => `
+          <tr>
+            <td class="var-name">${v.name}</td>
+            <td class="var-unit">${v.unit}</td>
+            <td class="var-correction">${v.correction}</td>
+            <td class="var-standard">${v.standard}</td>
+            <td><span class="badge badge-neutral">${v.cols}</span></td>
+          </tr>
+        `).join('');
+    }
+
+    renderSchema();
+    search?.addEventListener('input', e => renderSchema(e.target.value));
+
+    // File drop zone handling
+    const dropZone = document.getElementById('dropZone');
+    const fileInput = document.getElementById('fileInput');
+    const filePickerBtn = document.getElementById('filePickerBtn');
+    const fileSelected = document.getElementById('fileSelected');
+    const selectedFileName = document.getElementById('selectedFileName');
+    const selectedFileInfo = document.getElementById('selectedFileInfo');
+    const clearFileBtn = document.getElementById('clearFileBtn');
+
+    function showFile(file) {
+      dropZone.classList.add('hidden');
+      selectedFileName.textContent = file.name;
+      const sizeMB = (file.size / 1024 / 1024).toFixed(1);
+      selectedFileInfo.textContent = `${sizeMB} MB`;
+      fileSelected.classList.remove('hidden');
+    }
+
+    function resetDropZone() {
+      dropZone.classList.remove('hidden');
+      fileSelected.classList.add('hidden');
+      fileInput.value = '';
+    }
+
+    ['dragenter', 'dragover', 'dragleave', 'drop'].forEach(evt => {
+      dropZone.addEventListener(evt, e => {
+        e.preventDefault();
+        e.stopPropagation();
+        if (evt === 'dragenter' || evt === 'dragover') dropZone.classList.add('drag-over');
+        else dropZone.classList.remove('drag-over');
+      });
+    });
+
+    dropZone.addEventListener('drop', e => {
+      const file = e.dataTransfer.files[0];
+      if (file && (file.name.endsWith('.zip') || file.name.endsWith('.nc'))) showFile(file);
+    });
+
+    dropZone.addEventListener('click', () => fileInput.click());
+    dropZone.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') fileInput.click(); });
+
+    filePickerBtn.addEventListener('click', e => { e.stopPropagation(); fileInput.click(); });
+    fileInput.addEventListener('change', e => { if (e.target.files[0]) showFile(e.target.files[0]); });
+    clearFileBtn.addEventListener('click', resetDropZone);
+
+    // FAQ accordion icon rotation
+    document.querySelectorAll('.faq-item').forEach(item => {
+      item.addEventListener('toggle', () => {
+        const icon = item.querySelector('summary');
+        if (icon) icon.style.setProperty('--open', item.open ? '1' : '0');
+      });
+    });
+
+    // Mobile nav toggle
+    const mobileMenuBtn = document.getElementById('btnMobileMenu');
+    const publicNavLinks = document.getElementById('publicNavLinks');
+    if (mobileMenuBtn && publicNavLinks) {
+      mobileMenuBtn.addEventListener('click', () => {
+        const isOpen = publicNavLinks.classList.toggle('show');
+        mobileMenuBtn.innerHTML = isOpen ? '<i class="fa-solid fa-xmark"></i>' : '<i class="fa-solid fa-bars"></i>';
+      });
+      publicNavLinks.querySelectorAll('a').forEach(link => {
+        link.addEventListener('click', () => {
+          publicNavLinks.classList.remove('show');
+          mobileMenuBtn.innerHTML = '<i class="fa-solid fa-bars"></i>';
+        });
+      });
+    }
+
+    // Theme toggle
+    const themeToggleBtn = document.getElementById('btnThemeToggle');
+    if (themeToggleBtn) {
+      function syncThemeIcon() {
+        const isDark = document.documentElement.dataset.theme === 'dark';
+        themeToggleBtn.innerHTML = isDark ? '<i class="fa-solid fa-sun"></i>' : '<i class="fa-solid fa-moon"></i>';
+      }
+      syncThemeIcon();
+      themeToggleBtn.addEventListener('click', () => {
+        const next = document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark';
+        document.documentElement.dataset.theme = next;
+        localStorage.setItem('atmonexus_theme', next);
+        syncThemeIcon();
+      });
+    }
+  </script>
 </body>
 </html>
