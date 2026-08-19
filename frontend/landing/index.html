@@ -265,9 +265,14 @@
     /* Correction Module Cards — master/detail layout */
     .correction-modules-layout {
       display: grid;
-      grid-template-columns: 1fr 2fr;
+      grid-template-columns: 1fr; /* closed: picker takes full width */
       gap: 16px;
       align-items: start;
+      transition: grid-template-columns 0.35s ease;
+    }
+    /* open: picker 1 column space, details 2 column space */
+    .correction-modules-layout.has-detail {
+      grid-template-columns: 1fr 2fr;
     }
     /* Left: minimized picker cards (3 per row), auto-scroll at ~3 rows */
     .correction-modules-picker {
@@ -313,11 +318,20 @@
       grid-column: 1 / -1;
     }
 
-    /* Right: detail pane of the selected module, auto-scroll */
+    /* Right: detail pane of the selected module, hidden until a card is clicked */
     .correction-modules-detail {
+      display: none;
       max-height: 300px;
       overflow-y: auto;
       padding-right: 4px;
+      opacity: 0;
+      transform: translateX(10px);
+      transition: opacity 0.3s ease, transform 0.3s ease;
+    }
+    .correction-modules-layout.has-detail .correction-modules-detail {
+      display: block;
+      opacity: 1;
+      transform: none;
     }
 
     /* Slim auto scrollbars */
@@ -367,6 +381,27 @@
       line-height: 1.5;
     }
     .correction-card-standard { white-space: nowrap; }
+    .correction-card-head-actions {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-shrink: 0;
+    }
+    .module-detail-close {
+      border: 1px solid var(--border);
+      background: var(--bg-2);
+      color: var(--fg-dim);
+      border-radius: 6px;
+      width: 26px;
+      height: 26px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      font-size: 0.75rem;
+      transition: color 0.15s, border-color 0.15s;
+    }
+    .module-detail-close:hover { color: var(--magenta); border-color: var(--magenta); }
 
     .correction-card-flow {
       display: grid;
@@ -599,7 +634,8 @@
       .pipeline-step-tui::after { display: none; }
       .csv-preview-table th,
       .csv-preview-table td { padding: 4px 6px; font-size: 0.6rem; }
-      .correction-modules-layout { grid-template-columns: 1fr; }
+      .correction-modules-layout,
+      .correction-modules-layout.has-detail { grid-template-columns: 1fr; }
       .correction-modules-picker,
       .correction-modules-detail { max-height: none; }
       .correction-card-flow {
@@ -775,7 +811,7 @@
         <p style="color: var(--fg-dim);">Each module reads its specific IMDAA inputs, applies the underlying calculation, and emits analysis-ready outputs. Unit conversions below come from the server's units registry.</p>
       </div>
       <input type="text" class="schema-search" id="schemaSearch" placeholder="Search modules... (e.g. temperature, vapor pressure, soil moisture)" aria-label="Search correction modules">
-      <div class="correction-modules-layout">
+      <div class="correction-modules-layout" id="modulesLayout">
         <div class="correction-modules-picker" id="modulePicker" role="tablist" aria-label="Correction modules">
           <!-- Minimized module cards (icon + title), rendered by JS -->
         </div>
@@ -993,9 +1029,10 @@
     const search = document.getElementById('schemaSearch');
     const modulePicker = document.getElementById('modulePicker');
     const moduleDetail = document.getElementById('moduleDetail');
+    const modulesLayout = document.getElementById('modulesLayout');
     let schemaModules = [];
     let schemaUnits = [];
-    let selectedModuleId = null;
+    let selectedModuleId = null; // null = closed, picker full width
 
     const MODULE_ICONS = {
       temperature: 'fa-temperature-half',
@@ -1188,7 +1225,10 @@
               <h3>${escHtml(m.label || moduleId)}</h3>
               ${parsed.reference ? `<p>${escHtml(parsed.reference)}</p>` : ''}
             </div>
-            <span class="badge badge-neutral correction-card-standard">${escHtml(standard)}</span>
+            <div class="correction-card-head-actions">
+              <span class="badge badge-neutral correction-card-standard">${escHtml(standard)}</span>
+              <button type="button" class="module-detail-close" aria-label="Close module details" title="Close"><i class="fa-solid fa-xmark" aria-hidden="true"></i></button>
+            </div>
           </header>
 
           <div class="correction-card-flow">
@@ -1250,10 +1290,7 @@
         return buildModuleDetail(m).searchText.includes(q);
       });
       if (selectedModuleId && !visible.some(m => String(m.id || '').toLowerCase() === selectedModuleId)) {
-        selectedModuleId = null;
-      }
-      if (!selectedModuleId && visible.length) {
-        selectedModuleId = String(visible[0].id || '').toLowerCase();
+        selectedModuleId = null; // close when the selection is filtered out
       }
       modulePicker.innerHTML = visible.length
         ? visible.map(buildModuleMini).join('')
@@ -1261,7 +1298,8 @@
       const selected = schemaModules.find(m => String(m.id || '').toLowerCase() === selectedModuleId);
       moduleDetail.innerHTML = selected
         ? buildModuleDetail(selected).html
-        : '<p class="correction-modules-empty">Select a module to view its pipeline.</p>';
+        : '';
+      modulesLayout.classList.toggle('has-detail', !!selected);
     }
 
     async function fetchModuleTheory(moduleId) {
@@ -1302,6 +1340,12 @@
       const btn = e.target.closest('.module-mini');
       if (!btn) return;
       selectedModuleId = btn.dataset.module;
+      renderCorrectionModules(search ? search.value : '');
+    });
+
+    moduleDetail.addEventListener('click', e => {
+      if (!e.target.closest('.module-detail-close')) return;
+      selectedModuleId = null;
       renderCorrectionModules(search ? search.value : '');
     });
 
