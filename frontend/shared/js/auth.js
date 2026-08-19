@@ -14,9 +14,11 @@ if (firebaseAvailable && !firebase.apps.length) {
     firebase.initializeApp(window.firebaseConfig);
 }
 
+// The compat `auth` instance — only exists when the Firebase SDK is loaded.
 // If Firebase SDK is not available, we still grab DOM references
-// but all auth functions will no-op below. This prevents “firebase is not defined”.
-const authAvailable = typeof firebase !== 'undefined' && !firebase.apps.length ? false : true;
+// but all auth functions will no-op below. This prevents “auth is not defined”.
+const auth = firebaseAvailable && typeof firebase.auth === 'function' ? firebase.auth() : null;
+const authAvailable = firebaseAvailable && !!auth;
 
 // DOM references — safe because they use document.getElementById only
 const authModal = document.getElementById("authOverlay");

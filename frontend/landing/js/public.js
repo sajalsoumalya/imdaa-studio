@@ -5,6 +5,10 @@ function escHtml(str) {
   return el.innerHTML;
 }
 
+// Safe local alias — the Firebase SDK is optional on the landing page
+// (auth.js degrades gracefully, so we must never reference a bare `firebase`).
+const firebase = typeof window.firebase !== "undefined" ? window.firebase : null;
+
 const PUBLIC_ASSET_VERSION = "20260510-01";
 const MEMBERSHIP_ROUTE = "/membership";
 const DEFAULT_DASHBOARD_NEXT = "/dashboard";

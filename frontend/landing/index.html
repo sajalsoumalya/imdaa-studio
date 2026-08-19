@@ -199,23 +199,32 @@
     /* Remove scanlines on landing for readability */
     .public-body { --scanline-opacity: 0; }
 
-    /* Upload drop zone */
-    .drop-zone {
-      border: 2px dashed var(--border);
-      background: var(--surface);
-      border-radius: var(--r);
-      padding: var(--gap);
-      text-align: center;
-      cursor: pointer;
-      transition: var(--t);
+    /* Sample Archive List */
+    .sample-archive-list { background: var(--surface); }
+    .sample-archive-folder {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 8px 16px;
+      font-size: 0.7rem;
+      font-weight: 700;
+      color: var(--fg);
+      border-bottom: 1px solid var(--panel-soft-divider);
+      font-family: 'JetBrains Mono', monospace;
     }
-    .drop-zone:hover,
-    .drop-zone.drag-over {
-      border-color: var(--green);
-      background: rgba(78, 201, 78, 0.05);
-      border-style: solid;
+    .sample-archive-file {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 5px 16px 5px 30px;
+      font-size: 0.65rem;
+      color: var(--fg-dim);
+      font-family: 'JetBrains Mono', monospace;
+      border-bottom: 1px solid var(--panel-soft-divider);
     }
-    .drop-zone.drag-over { border-color: var(--cyan); }
+    .sample-archive-file:hover { background: var(--bg-2); }
+    .sample-archive-file-name { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .sample-archive-file-size { color: var(--fg-dark); font-size: 0.6rem; }
 
     /* CSV Preview Table */
     .csv-preview-wrap {
@@ -483,76 +492,72 @@
     <!-- ─── HERO: CONVERT ─── -->
     <section class="card" id="convert" aria-labelledby="convert-heading" style="border-color: var(--green); border-left: 3px solid var(--green);">
       <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 24px; align-items: start;">
-        <!-- Left: Upload + Info -->
+        <!-- Left: Intro + CSV Sample Preview -->
         <div>
           <div style="margin-bottom: 16px;">
             <span style="font-size: 0.6rem; letter-spacing: 2px; text-transform: uppercase; color: var(--green); font-weight: 800;">IMDAA_STUDIO v2.0</span>
             <h1 id="convert-heading" style="font-size: clamp(1.5rem, 3vw, 2.2rem); line-height: 1.1; margin: 8px 0 12px; color: var(--fg);">NetCDF → CSV in 3 clicks. No code.</h1>
-            <p style="color: var(--fg-dim); line-height: 1.7; margin-bottom: 20px;">Drag your IMDAA ZIP archive here. Get analysis-ready CSV with FAO-56 corrections applied. Cloud (3 GB) or offline (unlimited).</p>
-          </div>
-
-          <!-- Upload Drop Zone -->
-          <div class="drop-zone" id="dropZone" tabindex="0" role="button" aria-label="Drop zone for IMDAA ZIP files">
-            <div style="font-size: 2rem; margin-bottom: 12px; color: var(--green);"><i class="fa-solid fa-upload"></i></div>
-            <div style="font-weight: 700; color: var(--fg); margin-bottom: 8px;">Drop IMDAA .nc ZIP here</div>
-            <div style="color: var(--fg-dim); font-size: 0.75rem; line-height: 1.6;">
-              <div>or <button type="button" class="btn btn-ghost" style="padding: 4px 12px; font-size: 0.7rem;" id="filePickerBtn">browse files</button></div>
-              <div style="margin-top: 8px;">Max 3 GB (cloud) · No limit (offline)</div>
-            </div>
-            <input type="file" id="fileInput" accept=".zip,.nc" style="display: none;" multiple>
-          </div>
-
-          <!-- File selected state -->
-          <div id="fileSelected" class="hidden" style="margin-top: 16px; padding: 12px; border: 1px solid var(--border); background: var(--surface);">
-            <div style="display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px;">
-              <div style="display: flex; align-items: center; gap: 12px; flex-wrap: wrap;">
-                <i class="fa-solid fa-file-zipper" style="color: var(--green); font-size: 1.5rem;"></i>
-                <div>
-                  <div style="font-weight: 700; color: var(--fg);" id="selectedFileName">archive.zip</div>
-                  <div style="color: var(--fg-dim); font-size: 0.7rem;" id="selectedFileInfo">2.3 GB · 47 .nc files</div>
-                </div>
-              </div>
-              <button type="button" class="btn btn-ghost" style="padding: 4px 12px; font-size: 0.7rem;" id="clearFileBtn">Clear</button>
-            </div>
-            <div style="margin-top: 12px; display: flex; flex-wrap: wrap; gap: 12px; align-items: center;">
-              <a href="/signup?plan=FREE" class="btn btn-primary" style="width: 100%; max-width: 280px;">Process & Download CSV</a>
-              <a href="/signup?plan=FREE" class="btn btn-ghost" style="width: 100%; max-width: 200px;">Use Offline Instead</a>
-            </div>
+            <p style="color: var(--fg-dim); line-height: 1.7; margin-bottom: 20px;">See the pipeline in action before you upload anything. The sample archive on the right holds raw 3-hourly IMDAA NetCDF files — the table below shows the analysis-ready CSV produced from them with FAO-56 corrections applied.</p>
           </div>
 
           <!-- Quick stats -->
-          <div class="stat-bar">
+          <div class="stat-bar" style="margin-bottom: 16px;">
             <div class="stat-item"><span class="stat-value">2,800+</span><span class="stat-label">Researchers</span></div>
             <div class="stat-item"><span class="stat-value">47</span><span class="stat-label">Countries</span></div>
             <div class="stat-item"><span class="stat-value">1.2M+</span><span class="stat-label">Files Processed</span></div>
             <div class="stat-item"><span class="stat-value">12</span><span class="stat-label">Papers Cited</span></div>
           </div>
+
+          <!-- CSV Sample Preview -->
+          <div class="csv-preview-wrap" style="border: 1px solid var(--border);">
+            <div style="padding: 12px 16px; border-bottom: 1px solid var(--border); background: var(--bg-2); display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap;">
+              <span style="font-weight: 700; color: var(--fg); font-size: 0.7rem; text-transform: uppercase; letter-spacing: 1px;">CSV Sample Output <span style="color: var(--fg-dark); font-weight: 400;">· from sample archive</span></span>
+              <a href="/sample-output.csv" class="btn btn-ghost" style="padding: 4px 10px; font-size: 0.65rem;" download>Download Sample CSV</a>
+            </div>
+            <table class="csv-preview-table" id="csvPreviewTable">
+              <thead>
+                <tr>
+                  <th>lat</th><th>lon</th><th>time</th><th>tmax</th><th>tmin</th><th>rain</th><th>rh_mean</th><th>wind_2m</th><th>rad_net</th><th>soil_0_10</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr><td class="coord">12.25</td><td class="coord">76.75</td><td>2023-06-15</td><td class="num">32.4</td><td class="num">24.1</td><td class="num">12.5</td><td class="num">78</td><td class="num">3.2</td><td class="num">18.7</td><td class="num">0.34</td></tr>
+                <tr><td class="coord">12.25</td><td class="coord">76.75</td><td>2023-06-16</td><td class="num">31.8</td><td class="num">23.9</td><td class="num">8.2</td><td class="num">82</td><td class="num">2.9</td><td class="num">19.1</td><td class="num">0.36</td></tr>
+                <tr><td class="coord">12.25</td><td class="coord">76.75</td><td>2023-06-17</td><td class="num">33.1</td><td class="num">25.2</td><td class="num">0.0</td><td class="num">65</td><td class="num">4.1</td><td class="num">22.3</td><td class="num">0.31</td></tr>
+                <tr><td class="coord">12.50</td><td class="coord">77.00</td><td>2023-06-15</td><td class="num">30.9</td><td class="num">22.4</td><td class="num">15.7</td><td class="num">85</td><td class="num">2.5</td><td class="num">16.8</td><td class="num">0.41</td></tr>
+                <tr><td class="coord">12.50</td><td class="coord">77.00</td><td>2023-06-16</td><td class="num">30.2</td><td class="num">22.1</td><td class="num">22.3</td><td class="num">89</td><td class="num">2.1</td><td class="num">15.4</td><td class="num">0.44</td></tr>
+                <tr><td class="coord">12.50</td><td class="coord">77.00</td><td>2023-06-17</td><td class="num">31.5</td><td class="num">23.8</td><td class="num">1.1</td><td class="num">72</td><td class="num">3.7</td><td class="num">20.9</td><td class="num">0.39</td></tr>
+                <tr><td colspan="10" style="text-align: center; color: var(--fg-dark); padding: 20px; font-size: 0.7rem;">... 847,291 rows × 23 columns · Wide format · ISO 8601 timestamps · SI units</td></tr>
+              </tbody>
+            </table>
+            <div style="padding: 12px 16px; background: var(--bg-2); border-top: 1px solid var(--border); font-size: 0.65rem; color: var(--fg-dark);">
+              Columns: lat, lon, time, tmax(°C), tmin(°C), rain(mm), rh_mean(%), wind_2m(m/s), rad_net(MJ/m²/day), soil_0_10(m³/m³), +13 more
+            </div>
+          </div>
         </div>
 
-        <!-- Right: CSV Preview -->
-        <div class="csv-preview-wrap" style="position: sticky; top: 100px;">
-          <div style="padding: 12px 16px; border-bottom: 1px solid var(--border); background: var(--bg-2); display: flex; align-items: center; justify-content: space-between;">
-            <span style="font-weight: 700; color: var(--fg); font-size: 0.7rem; text-transform: uppercase; letter-spacing: 1px;">Output Preview (sample)</span>
-            <a href="/sample-output.csv" class="btn btn-ghost" style="padding: 4px 10px; font-size: 0.65rem;" download>Download Sample</a>
+        <!-- Right: Sample Archive + File List -->
+        <div class="sample-archive-wrap" style="position: sticky; top: 100px; border: 1px solid var(--border); background: var(--bg-2);">
+          <div style="padding: 12px 16px; border-bottom: 1px solid var(--border); background: var(--bg-2); display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap;">
+            <span style="font-weight: 700; color: var(--fg); font-size: 0.7rem; text-transform: uppercase; letter-spacing: 1px;">Sample Archive</span>
+            <span class="badge badge-neutral">IMDAA_2023_06.zip</span>
           </div>
-          <table class="csv-preview-table" id="csvPreviewTable">
-            <thead>
-              <tr>
-                <th>lat</th><th>lon</th><th>time</th><th>tmax</th><th>tmin</th><th>rain</th><th>rh_mean</th><th>wind_2m</th><th>rad_net</th><th>soil_0_10</th>
-              </tr>
-            </thead>
-            <tbody>
-              <tr><td class="coord">12.25</td><td class="coord">76.75</td><td>2023-06-15</td><td class="num">32.4</td><td class="num">24.1</td><td class="num">12.5</td><td class="num">78</td><td class="num">3.2</td><td class="num">18.7</td><td class="num">0.34</td></tr>
-              <tr><td class="coord">12.25</td><td class="coord">76.75</td><td>2023-06-16</td><td class="num">31.8</td><td class="num">23.9</td><td class="num">8.2</td><td class="num">82</td><td class="num">2.9</td><td class="num">19.1</td><td class="num">0.36</td></tr>
-              <tr><td class="coord">12.25</td><td class="coord">76.75</td><td>2023-06-17</td><td class="num">33.1</td><td class="num">25.2</td><td class="num">0.0</td><td class="num">65</td><td class="num">4.1</td><td class="num">22.3</td><td class="num">0.31</td></tr>
-              <tr><td class="coord">12.50</td><td class="coord">77.00</td><td>2023-06-15</td><td class="num">30.9</td><td class="num">22.4</td><td class="num">15.7</td><td class="num">85</td><td class="num">2.5</td><td class="num">16.8</td><td class="num">0.41</td></tr>
-              <tr><td class="coord">12.50</td><td class="coord">77.00</td><td>2023-06-16</td><td class="num">30.2</td><td class="num">22.1</td><td class="num">22.3</td><td class="num">89</td><td class="num">2.1</td><td class="num">15.4</td><td class="num">0.44</td></tr>
-              <tr><td class="coord">12.50</td><td class="coord">77.00</td><td>2023-06-17</td><td class="num">31.5</td><td class="num">23.8</td><td class="num">1.1</td><td class="num">72</td><td class="num">3.7</td><td class="num">20.9</td><td class="num">0.39</td></tr>
-              <tr><td colspan="10" style="text-align: center; color: var(--fg-dark); padding: 20px; font-size: 0.7rem;">... 847,291 rows × 23 columns · Wide format · ISO 8601 timestamps · SI units</td></tr>
-            </tbody>
-          </table>
-          <div style="padding: 12px 16px; background: var(--bg-2); border-top: 1px solid var(--border); font-size: 0.65rem; color: var(--fg-dark);">
-            Columns: lat, lon, time, tmax(°C), tmin(°C), rain(mm), rh_mean(%), wind_2m(m/s), rad_net(MJ/m²/day), soil_0_10(m³/m³), +13 more
+          <div style="padding: 12px 16px; border-bottom: 1px solid var(--border);">
+            <div style="display: flex; align-items: center; gap: 10px; flex-wrap: wrap;">
+              <i class="fa-solid fa-file-zipper" style="color: var(--green); font-size: 1.4rem;"></i>
+              <div style="font-size: 0.75rem; color: var(--fg-dim); line-height: 1.5;">
+                <div><strong style="color: var(--fg);">IMDAA_2023_06.zip</strong> · 2.3 GB</div>
+                <div>47 raw 3-hourly NetCDF files · 6 days · grid subset (2.25°–12.50°N, 74.75°–77.00°E)</div>
+              </div>
+            </div>
+          </div>
+          <div style="padding: 4px 16px; border-bottom: 1px solid var(--border); font-size: 0.6rem; letter-spacing: 1px; text-transform: uppercase; color: var(--fg-dark); display: flex; justify-content: space-between;">
+            <span>Archive Contents</span><span>47 FILES</span>
+          </div>
+          <div id="sampleArchiveFiles" class="sample-archive-list" aria-label="Sample archive file list" style="max-height: 300px; overflow-y: auto;"></div>
+          <div style="padding: 12px 16px; background: var(--bg-2); border-top: 1px solid var(--border); font-size: 0.65rem; color: var(--fg-dark); display: flex; justify-content: space-between; gap: 8px; flex-wrap: wrap;">
+            <span>3-hourly timesteps · 2023-06-01 → 2023-06-06</span>
+            <a href="/signup?plan=FREE" class="btn btn-primary" style="padding: 4px 12px; font-size: 0.65rem;">Process Your Own Archive</a>
           </div>
         </div>
       </div>
@@ -599,31 +604,8 @@
         <p style="color: var(--fg-dim); font-size: 0.85rem; line-height: 1.6;">
           The following 20+ climate variables include built-in scientific correction modules. Each variable is processed according to its respective standard.
         </p>
-        <div style="margin-top: 20px;">
-          <details style="margin-bottom: 12px;">
-            <summary style="font-weight: 700; font-size: 1rem; color: var(--fg); cursor: pointer;">Daily Temperature</summary>
-            <p style="margin: 8px 0 0;">FAO-56: 3-hourly Kelvin → daily max/min/mean (°C). WMO standard.</p>
-          </details>
-          <details style="margin-bottom: 12px;">
-            <summary style="font-weight: 700; font-size: 1rem; color: var(--fg); cursor: pointer;">Solar Radiation</summary>
-            <p style="margin: 8px 0 0;">Integrate 3-hourly W/m² → daily totals (MJ/m²/day). WMO standard.</p>
-          </details>
-          <details style="margin-bottom: 12px;">
-            <summary style="font-weight: 700; font-size: 1rem; color: var(--fg); cursor: pointer;">Humidity & Vapor Pressure</summary>
-            <p style="margin: 8px 0 0;">FAO-56 Magnus formula → actual/saturation vapor pressure, VPD. FAO-56 standard.</p>
-          </details>
-          <details style="margin-bottom: 12px;">
-            <summary style="font-weight: 700; font-size: 1rem; color: var(--fg); cursor: pointer;">Wind Speed</summary>
-            <p style="margin: 8px 0 0;">Vector magnitude from U/V components → 2m and 10m heights via log profile. FAO-56 standard.</p>
-          </details>
-          <details style="margin-bottom: 12px;">
-            <summary style="font-weight: 700; font-size: 1rem; color: var(--fg); cursor: pointer;">Rainfall & Erosivity</summary>
-            <p style="margin: 8px 0 0;">Daily totals + USLE/RUSLE R-factor calculation. USLE/RUSLE standard.</p>
-          </details>
-          <details style="margin-bottom: 12px;">
-            <summary style="font-weight: 700; font-size: 1rem; color: var(--fg); cursor: pointer;">Soil Moisture</summary>
-            <p style="margin: 8px 0 0;">Noah LSM 4-layer model → depth-integrated moisture, total storage. Noah LSM standard.</p>
-          </details>
+        <div style="margin-top: 20px;" id="correctionsList">
+          <!-- Correction modules rendered from GET /api/settings/public (like the Correction Page) -->
         </div>
       </div>
     </section>
@@ -780,189 +762,284 @@
   <script src="../shared/js/firebase-config.js?v=20260504-03"></script>
   <script src="../shared/js/auth.js?v=20260504-03"></script>
   <script src="../shared/js/tooltip.js?v=20260817-01"></script>
+  <script src="../shared/vendor/js/marked.min.js"></script>
   <script src="../shared/js/fa-fallback.js?v=20260818-01"></script>
   <script src="js/public.js?v=20260820-01"></script>
 
   <!-- Landing page JS -->
   <script>
-    // Variable schema data
+// ── Sample Archive (static showcase) ────────────────────────────────────
+    const SAMPLE_ARCHIVE = (() => {
+      const days = ["01", "02", "03", "04", "05", "06"];
+      const hours = ["00", "03", "06", "09", "12", "15", "18", "21"];
+      const files = [];
+      for (const d of days) {
+        for (const h of hours) {
+          const dayIdx = parseInt(d, 10);
+          const hourIdx = parseInt(h, 10);
+          const sizeMB = (48 + ((dayIdx * 8 + hourIdx / 3) % 5) * 1.2 + (dayIdx % 3) * 0.4).toFixed(1);
+          files.push({ name: `IMDAA_202306${d}${h}.nc`, sizeMB });
+        }
+      }
+      files.pop(); // keep exactly 47 files
+      return { name: "IMDAA_2023_06.zip", sizeMB: 2341, files };
+    })();
 
-    async function loadVariables() {
+    function formatArchiveSize(sizeMB) {
+      return sizeMB >= 1024 ? `${(sizeMB / 1024).toFixed(2)} GB` : `${sizeMB} MB`;
+    }
+
+    function renderSampleArchive() {
+      const listEl = document.getElementById("sampleArchiveFiles");
+      if (!listEl) return;
+      const totalMB = SAMPLE_ARCHIVE.files.reduce((sum, f) => sum + parseFloat(f.sizeMB), 0);
+      listEl.innerHTML =
+        `<div class="sample-archive-folder">
+           <i class="fa-solid fa-folder" style="color: var(--yellow);"></i>
+           <span>IMDAA_2023_06/</span>
+           <span style="color: var(--fg-dark);">${SAMPLE_ARCHIVE.files.length} files · ${formatArchiveSize(totalMB)}</span>
+         </div>` +
+        SAMPLE_ARCHIVE.files.map(f => `
+          <div class="sample-archive-file">
+            <i class="fa-solid fa-file" style="color: var(--cyan);"></i>
+            <span class="sample-archive-file-name">${f.name}</span>
+            <span class="sample-archive-file-size">${f.sizeMB} MB</span>
+          </div>
+        `).join("");
+    }
+
+    renderSampleArchive();
+
+    // ── Dynamic Variable & Correction Schema ────────────────────────────────
+    // Fetched from the server exactly like the Correction Page:
+    //   GET /api/settings/public  → { units, corrections } (units.json + correction/)
+    //   GET /api/settings/theory/:id → module theory markdown (lazy-loaded)
+    const tbody = document.getElementById('schemaTableBody');
+    const search = document.getElementById('schemaSearch');
+    const correctionsList = document.getElementById('correctionsList');
+    const tabBtns = Array.from(document.querySelectorAll('.tab-btn'));
+    const tabPanels = Array.from(document.querySelectorAll('.tab-panel'));
+
+    const MODULE_UNIT_HINTS = {
+      temperature: '°C',
+      relativehumidity: '%',
+      windspeed: 'm/s',
+      rainfallerosivity: 'mm',
+      soilmoisture: 'm³/m³',
+      vaporpressure: 'kPa',
+      radiation: 'MJ/m²/day'
+    };
+
+    const MODULE_STANDARD_HINTS = {
+      temperature: 'WMO',
+      radiation: 'WMO',
+      relativehumidity: 'FAO-56',
+      vaporpressure: 'FAO-56',
+      windspeed: 'FAO-56',
+      rainfallerosivity: 'USLE/RUSLE',
+      soilmoisture: 'Noah LSM'
+    };
+
+    const UNIT_PATTERNS = [
+      [/m\s*[³3]\s*\/\s*m\s*[³3]/i, 'm³/m³'],
+      [/mj\/m\s*[²2]\s*\/\s*day/i, 'MJ/m²/day'],
+      [/mj\/m\s*[²2]/i, 'MJ/m²'],
+      [/j\/m\s*[²2]\s*\/\s*day/i, 'J/m²/day'],
+      [/j\/m\s*[²2]/i, 'J/m²'],
+      [/w\/m\s*[²2]/i, 'W/m²'],
+      [/\bmm\b/, 'mm'],
+      [/\bcm\b/, 'cm'],
+      [/\bm\/s\b/, 'm/s'],
+      [/\bkpa\b/, 'kPa'],
+      [/\bhpa\b/, 'hPa'],
+      [/\bkg\/kg\b/, 'kg/kg'],
+      [/\bg\/kg\b/, 'g/kg'],
+      [/\b°\s*c\b|deg\s*c\b|celsius/i, '°C'],
+      [/\%/, '%']
+    ];
+
+    function detectUnit(text, moduleId) {
+      for (const [re, unit] of UNIT_PATTERNS) {
+        if (re.test(String(text || ''))) return unit;
+      }
+      return MODULE_UNIT_HINTS[moduleId] || '';
+    }
+
+    function normalizeVariableName(label) {
+      return String(label || '')
+        .toLowerCase()
+        .replace(/\([^)]*\)/g, ' ')
+        .replace(/[^a-z0-9]+/g, '_')
+        .replace(/^_+|_+$/g, '');
+    }
+
+    function escHtml(str) {
+      const el = document.createElement('span');
+      el.textContent = String(str ?? '');
+      return el.innerHTML;
+    }
+
+    let schemaRows = [];
+
+    // Build Variables table rows from the modules' output schema
+    // (aggregationSchema.correctionOutputs.aggregations[].types[]).
+    function buildSchemaRows(corrections) {
+      const rows = [];
+      for (const mod of corrections || []) {
+        const moduleId = String(mod.id || '').toLowerCase();
+        const outputs = (mod.aggregationSchema?.correctionOutputs?.aggregations || [])
+          .flatMap(group => Array.isArray(group.types) ? group.types : []);
+        const note = mod.aggregationSchema?.correctionOutputs?.note || '';
+        const correction = `${mod.label || moduleId}${note ? ` — ${note}` : ''}`;
+        const standard = MODULE_STANDARD_HINTS[moduleId] || mod.label || '—';
+        const seen = new Set();
+        for (const type of outputs) {
+          if (!type || seen.has(type.id)) continue;
+          seen.add(type.id);
+          const label = type.label || type.id || '';
+          rows.push({
+            name: normalizeVariableName(label) || String(type.id || ''),
+            unit: detectUnit(label, moduleId),
+            correction,
+            standard,
+            cols: type.id || label
+          });
+        }
+      }
+      return rows;
+    }
+
+    function renderSchema(filter = '') {
+      const f = filter.toLowerCase();
+      const rows = schemaRows.filter(v =>
+        v.name.includes(f) ||
+        v.correction.toLowerCase().includes(f) ||
+        v.standard.toLowerCase().includes(f) ||
+        v.unit.toLowerCase().includes(f)
+      );
+      tbody.innerHTML = rows.map(v => `
+        <tr>
+          <td class="var-name">${v.name}</td>
+          <td class="var-unit">${v.unit}</td>
+          <td class="var-correction">${v.correction}</td>
+          <td class="var-standard">${v.standard}</td>
+          <td><span class="badge badge-neutral">${escHtml(v.cols)}</span></td>
+        </tr>
+      `).join('') || '<tr><td colspan="5" style="color: var(--fg-dim); text-align: center; padding: 16px;">No variables match your search.</td></tr>';
+    }
+
+    async function loadModuleTheory(moduleId) {
       try {
-        const res = await fetch("/api/variables");
-        const data = await res.json();
-        return data.variables || [];
+        const res = await fetch(`/api/settings/theory/${encodeURIComponent(moduleId)}`);
+        if (!res.ok) throw new Error(`Theory not found (${res.status})`);
+        const md = await res.text();
+        return window.marked && typeof window.marked.parse === 'function'
+          ? window.marked.parse(md)
+          : `<pre style="white-space: pre-wrap; color: var(--fg-dim); font-size: 0.75rem;">${escHtml(md)}</pre>`;
       } catch (err) {
-        console.warn("⚠️  Failed to load variables from API, using fallback:", err);
-        // Fallback: minimal schema data (kept in sync with server fallback)
-        return [
-          { name: "pressure_sfc", label: "Surface Pressure", unit: "hPa", correction: "Direct from IMDAA", standard: "WMO", cols: "pressure_sfc" },
-          { name: "tmax", label: "Daily Max Temperature", unit: "°C", correction: "FAO-56: 3-hourly K → daily max °C", standard: "WMO", cols: "tmax" },
-          { name: "tmin", label: "Daily Min Temperature", unit: "°C", correction: "FAO-56: 3-hourly K → daily min °C", standard: "WMO", cols: "tmin" },
-          { name: "tmean", label: "Daily Mean Temperature", unit: "°C", correction: "FAO-56: 3-hourly K → daily mean °C", standard: "WMO", cols: "tmean" },
-          { name: "rain", label: "Daily Rainfall Total", unit: "mm", correction: "Sum 3-hourly precipitation", standard: "WMO", cols: "rain" }
-        ];
+        return `<div style="color: var(--magenta); font-size: 0.75rem;">Failed to load theory: ${escHtml(err.message)}</div>`;
       }
     }
 
-    async function renderSchema(filter = '') {
-      const variables = await loadVariables();
-      const f = filter.toLowerCase();
-      tbody.innerHTML = variables
-        .filter(v => v.name.includes(f) || (v.label && v.label.toLowerCase().includes(f)) || (v.correction && v.correction.toLowerCase().includes(f)))
-        .map(v => `
-          <tr>
-            <td class="var-name">${v.name}</td>
-            <td class="var-unit">${v.unit || ''}</td>
-            <td class="var-correction">${v.correction || ''}</td>
-            <td class="var-standard">${v.standard || ''}</td>
-            <td><span class="badge badge-neutral">${v.cols || ''}</span></td>
-          </tr>
+    function renderCorrections(corrections, units) {
+      if (!correctionsList) return;
+      if (!corrections.length) {
+        correctionsList.innerHTML = '<p style="color: var(--fg-dim); font-size: 0.85rem;">No correction modules available from the server.</p>';
+        return;
+      }
+      correctionsList.innerHTML = corrections.map((mod, idx) => {
+        const moduleId = String(mod.id || '').toLowerCase();
+        const inputs = (mod.requiredVariables || []).map(escHtml).join(', ') || '—';
+        const groups = (mod.aggregationSchema?.correctionOutputs?.aggregations || []).map(group => `
+          <div style="margin: 6px 0;">
+            <strong style="color: var(--cyan); font-size: 0.65rem; letter-spacing: 1px;">${escHtml((group.label || group.temporal || '').toUpperCase())}</strong>
+            <div style="color: var(--fg-dim); font-size: 0.8rem; margin-top: 2px;">${(group.types || []).map(t => escHtml(t.label || t.id)).join(' · ')}</div>
+          </div>
         `).join('');
-    }
+        const unitChips = (units || []).map(u =>
+          `<span class="badge badge-neutral" style="margin: 2px;">${escHtml(u.label || `${u.source} → ${u.target}`)}</span>`
+        ).join('') || '—';
+        return `
+          <details class="correction-module" data-theory-loaded="false" style="margin-bottom: 12px;">
+            <summary style="font-weight: 700; font-size: 1rem; color: var(--fg); cursor: pointer;">${escHtml(mod.label || moduleId)}</summary>
+            <div style="margin: 10px 0 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 16px;">
+              <div>
+                <div style="font-size: 0.6rem; letter-spacing: 1px; text-transform: uppercase; color: var(--fg-dim); margin-bottom: 6px;">Required Variables</div>
+                <div style="color: var(--fg); font-size: 0.85rem;">${inputs}</div>
+              </div>
+              <div>
+                <div style="font-size: 0.6rem; letter-spacing: 1px; text-transform: uppercase; color: var(--fg-dim); margin-bottom: 6px;">Output Products</div>
+                ${groups || '<div style="color: var(--fg-dim); font-size: 0.8rem;">—</div>'}
+              </div>
+              <div>
+                <div style="font-size: 0.6rem; letter-spacing: 1px; text-transform: uppercase; color: var(--fg-dim); margin-bottom: 6px;">Unit Conversions</div>
+                <div style="display: flex; flex-wrap: wrap; gap: 6px;">${unitChips}</div>
+              </div>
+            </div>
+            <div class="correction-module-theory" style="margin-top: 12px;"></div>
+          </details>
+        `;
+      }).join('');
 
-    renderSchema();
-
-    // Tab switching logic
-    const tabBtns = document.querySelectorAll('.tab-btn');
-    const tabPanels = document.querySelectorAll('.tab-panel');
-    
-    function showTab(tabName) {
-      // Hide all panels
-      tabPanels.forEach(panel => panel.style.display = 'none');
-      // Remove active class from all buttons
-      tabBtns.forEach(btn => btn.classList.remove('active'));
-      // Show the selected panel and activate the button
-      document.getElementById(tabName + '-panel').style.display = 'block';
-      event.target.classList.add('active');
-    }
-    
-    tabBtns.forEach(btn => {
-      btn.addEventListener('click', (e) => showTab(e.target.dataset.tab));
-    });
-    
-    // Initialize: show Variables tab by default (already active via CSS class)
-    showTab('variables');    search?.addEventListener('input', e => renderSchema(e.target.value));
-
-    // File drop zone handling
-    const dropZone = document.getElementById('dropZone');
-    const fileInput = document.getElementById('fileInput');
-    const filePickerBtn = document.getElementById('filePickerBtn');
-    const fileSelected = document.getElementById('fileSelected');
-    const selectedFileName = document.getElementById('selectedFileName');
-    const selectedFileInfo = document.getElementById('selectedFileInfo');
-    const clearFileBtn = document.getElementById('clearFileBtn');
-
-    function showFile(file) {
-      dropZone.classList.add('hidden');
-      selectedFileName.textContent = file.name;
-      const sizeMB = (file.size / 1024 / 1024).toFixed(1);
-      selectedFileInfo.textContent = `${sizeMB} MB`;
-      fileSelected.classList.remove('hidden');
-    }
-
-    function resetDropZone() {
-      dropZone.classList.remove('hidden');
-      fileSelected.classList.add('hidden');
-      fileInput.value = '';
-    }
-
-    ['dragenter', 'dragover', 'dragleave', 'drop'].forEach(evt => {
-      dropZone.addEventListener(evt, e => {
-        e.preventDefault();
-        e.stopPropagation();
-        if (evt === 'dragenter' || evt === 'dragover') dropZone.classList.add('drag-over');
-        else dropZone.classList.remove('drag-over');
+      correctionsList.querySelectorAll('details.correction-module').forEach((details, idx) => {
+        details.addEventListener('toggle', async () => {
+          if (!details.open || details.dataset.theoryLoaded === 'true') return;
+          details.dataset.theoryLoaded = 'true';
+          const theoryEl = details.querySelector('.correction-module-theory');
+          theoryEl.innerHTML = '<div style="color: var(--cyan); font-size: 0.7rem;">⌛ LOADING_THEORY...</div>';
+          theoryEl.innerHTML = await loadModuleTheory(corrections[idx].id);
+        });
       });
+    }
+
+    async function fetchCorrectionCatalog() {
+      const res = await fetch("/api/settings/public");
+      if (!res.ok) throw new Error(`Server returned ${res.status}`);
+      const payload = await res.json().catch(() => ({}));
+      return {
+        units: Array.isArray(payload.units) ? payload.units : [],
+        corrections: Array.isArray(payload.corrections) ? payload.corrections : []
+      };
+    }
+
+    async function initSchema() {
+      try {
+        const catalog = await fetchCorrectionCatalog();
+        schemaRows = buildSchemaRows(catalog.corrections);
+        renderCorrections(catalog.corrections, catalog.units);
+      } catch (err) {
+        console.warn('Failed to load correction catalog from server:', err);
+        renderCorrections([], []);
+      }
+      renderSchema('');
+    }
+
+    // ── Tab Switching ──────────────────────────────────────────────────────
+    function showTab(tabName) {
+      tabPanels.forEach(panel => {
+        panel.style.display = panel.id === `${tabName}-panel` ? 'block' : 'none';
+      });
+      tabBtns.forEach(btn => {
+        btn.classList.toggle('active', btn.dataset.tab === tabName);
+      });
+    }
+
+    tabBtns.forEach(btn => {
+      btn.addEventListener('click', e => showTab(e.currentTarget.dataset.tab));
     });
 
-    dropZone.addEventListener('drop', e => {
-      const file = e.dataTransfer.files[0];
-      if (file && (file.name.endsWith('.zip') || file.name.endsWith('.nc'))) showFile(file);
-    });
+    // Initialize: Variables tab active by default (matches the HTML)
+    showTab('variables');
+    if (search) search.addEventListener('input', e => renderSchema(e.target.value));
+    initSchema();
 
-    dropZone.addEventListener('click', () => fileInput.click());
-    dropZone.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') fileInput.click(); });
-
-    filePickerBtn.addEventListener('click', e => { e.stopPropagation(); fileInput.click(); });
-    fileInput.addEventListener('change', e => { if (e.target.files[0]) showFile(e.target.files[0]); });
-    clearFileBtn.addEventListener('click', resetDropZone);
-
-    // FAQ accordion icon rotation
+    // ── FAQ Accordion Icon Rotation ────────────────────────────────────────
     document.querySelectorAll('.faq-item').forEach(item => {
       item.addEventListener('toggle', () => {
         const icon = item.querySelector('summary');
         if (icon) icon.style.setProperty('--open', item.open ? '1' : '0');
       });
     });
-
-    
-
-    async function fetchVariablesFromServer() {
-      try {
-        const [corrResp, unitsResp] = await Promise.all([
-          fetch('/api/docs/correction-engine'),
-          fetch('/api/docs/units')
-        ]);
-
-        const correctionDocs = await corrResp.text();
-        const units = await unitsResp.json();
-
-        // Parse the correction engine docs to extract variable schemas
-        parseCorrectionDocs(correctionDocs, units);
-
-        schemaLoaded = true;
-        window.dispatchEvent(new Event('variables-loaded'));
-      } catch (err) {
-        console.warn("Failed to fetch variables from server, using fallback:");
-        schemaLoaded = true;
-        window.dispatchEvent(new Event('variables-loaded'));
-      }
-    }
-
-    // Parse correction engine Markdown docs to extract variable schemas
-    function parseCorrectionDocs(mdText, units) {
-      // The server serves the full correction engine docs Markdown
-      // We use the embedded core variables schema as fallback
-      // In a full implementation, this would parse the Markdown for REQUIRED_VARIABLES,
-      // AGGREGATION_SCHEMA, etc. from each module in the /correction/ directory
-      SCHEMA_DATA = [
-        { name: "tmax", label: "Daily Max Temperature", unit: "°C", correction: "FAO-56: 3-hourly K → daily max °C", standard: "WMO", cols: "tmax" },
-        { name: "tmin", label: "Daily Min Temperature", unit: "°C", correction: "FAO-56: 3-hourly K → daily min °C", standard: "WMO", cols: "tmin" },
-        { name: "tmean", label: "Daily Mean Temperature", unit: "°C", correction: "FAO-56: 3-hourly K → daily mean °C", standard: "WMO", cols: "tmean" },
-        { name: "rain", label: "Daily Rainfall Total", unit: "mm", correction: "Sum 3-hourly precipitation", standard: "WMO", cols: "rain" },
-        { name: "rain_erosivity", label: "Rainfall Erosivity (R-factor)", unit: "MJ·mm/ha/hr", correction: "USLE/RUSLE from sub-daily intensity", standard: "USLE/RUSLE", cols: "rain_erosivity" },
-        { name: "rh_mean", label: "Daily Mean Relative Humidity", unit: "%", correction: "FAO-56: avg of 3-hourly RH", standard: "FAO-56", cols: "rh_mean" },
-        { name: "rh_max", label: "Daily Max Relative Humidity", unit: "%", correction: "FAO-56: max of 3-hourly RH", standard: "FAO-56", cols: "rh_max" },
-        { name: "rh_min", label: "Daily Min Relative Humidity", unit: "%", correction: "FAO-56: min of 3-hourly RH", standard: "FAO-56", cols: "rh_min" },
-        { name: "vp_actual", label: "Actual Vapor Pressure", unit: "kPa", correction: "FAO-56 Magnus formula from Tdew", standard: "FAO-56", cols: "vp_actual" },
-        { name: "vp_sat", label: "Saturation Vapor Pressure", unit: "kPa", correction: "FAO-56 Magnus formula from T", standard: "FAO-56", cols: "vp_sat" },
-        { name: "vpd", label: "Vapor Pressure Deficit", unit: "kPa", correction: "es - ea (FAO-56)", standard: "FAO-56", cols: "vpd" },
-        { name: "wind_2m", label: "Wind Speed at 2m", unit: "m/s", correction: "FAO-56 log profile from 10m U/V", standard: "FAO-56", cols: "wind_2m" },
-        { name: "wind_10m", label: "Wind Speed at 10m", unit: "m/s", correction: "Vector magnitude from U/V components", standard: "WMO", cols: "wind_10m" },
-        { name: "rad_sw_net", label: "Net Shortwave Radiation", unit: "MJ/m²/day", correction: "Integrate 3-hourly W/m² → daily total", standard: "WMO", cols: "rad_sw_net" },
-        { name: "rad_lw_net", label: "Net Longwave Radiation", unit: "MJ/m²/day", correction: "Integrate 3-hourly W/m² → daily total", standard: "WMO", cols: "rad_lw_net" },
-        { name: "rad_net", label: "Net Radiation", unit: "MJ/m²/day", correction: "SW_net + LW_net (daily total)", standard: "FAO-56", cols: "rad_net" },
-        { name: "et0", label: "Reference Evapotranspiration", unit: "mm/day", correction: "FAO-56 Penman-Monteith (ET₀)", standard: "FAO-56", cols: "et0" },
-        { name: "soil_0_10", label: "Soil Moisture 0-10cm", unit: "m³/m³", correction: "Noah LSM layer 1 volumetric", standard: "Noah LSM", cols: "soil_0_10" },
-        { name: "soil_10_35", label: "Soil Moisture 10-35cm", unit: "m³/m³", correction: "Noah LSM layer 2 volumetric", standard: "Noah LSM", cols: "soil_10_35" },
-        { name: "soil_35_100", label: "Soil Moisture 35-100cm", unit: "m³/m³", correction: "Noah LSM layer 3 volumetric", standard: "Noah LSM", cols: "soil_35_100" },
-        { name: "soil_100_300", label: "Soil Moisture 100-300cm", unit: "m³/m³", correction: "Noah LSM layer 4 volumetric", standard: "Noah LSM", cols: "soil_100_300" },
-        { name: "soil_total", label: "Total Soil Water Storage", unit: "mm", correction: "Sum 4 layers × depth", standard: "Noah LSM", cols: "soil_total" },
-        { name: "pressure_sfc", label: "Surface Pressure", unit: "hPa", correction: "Direct from IMDAA", standard: "WMO", cols: "pressure_sfc" },
-      ];
-
-      // Dispatch event so the UI can render
-      window.dispatchEvent(new Event('variables-loaded'));
-    }
-
-    // Initial fetch + fallback timing
-    fetchVariablesFromServer();
-
-    // Render schema table with loading state
-    const tbody = document.getElementById('schemaTableBody');
-    const search = document.getElementById('schemaSearch');
-
 </script>
 </body>
 </html>
