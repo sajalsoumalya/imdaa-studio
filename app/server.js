@@ -1,5 +1,445 @@
 /**
- * IMDAA Converter — Express API Server
+ * IMDAA
+// ░░ Enhanced Variables API ──────────────────────────────────────────────────────────
+// Returns climate variables with units, corrections, and standards
+// Reads from units.json and correction folder if available, falls back to hardcoded
+app.get("/api/variables", async (req, res) => {
+  try {
+    let variables = [];
+    // Try to read units.json for unit conversion standards
+    try {
+      const unitsRes = await fetch('/units.json');
+      const unitsData = await unitsRes.json();
+      // Build a map of unit conversion IDs
+      const unitMap = new Map();
+      unitsData.forEach(u => unitMap.set(u.id, u));
+      // We'll use unit IDs in the variable data later
+      variables.unitMap = unitMap;
+    } catch (err) {
+      console.warn('⚠️  Could not fetch units.json, using fallback');
+    }
+    // Try to read correction folder structure
+    try {
+      const correctionResp = await fetch('/api/correction-modules');
+      const correctionData = await correctionResp.json();
+      if (correctionData && correctionData.modules) {
+        variables.modules = correctionData.modules;
+      }
+    } catch (err) {
+      console.warn('⚠️  Could not fetch correction modules, using fallback');
+    }
+    // Fallback: hardcoded schema data (kept in sync with HTML)
+    if (!variables.length) {
+      variables = [
+        {
+          name: "pressure_sfc",
+          label: "Surface Pressure",
+          unit: "hPa",
+          correction: "Direct from IMDAA",
+          standard: "WMO",
+          cols: "pressure_sfc"
+        },
+        {
+          name: "tmax",
+          label: "Daily Max Temperature",
+          unit: "°C",
+          correction: "FAO-56: 3-hourly K → daily max °C",
+          standard: "WMO",
+          cols: "tmax"
+        },
+        {
+          name: "tmin",
+          label: "Daily Min Temperature",
+          unit: "°C",
+          correction: "FAO-56: 3-hourly K → daily min °C",
+          standard: "WMO",
+          cols: "tmin"
+        },
+        {
+          name: "tmean",
+          label: "Daily Mean Temperature",
+          unit: "°C",
+          correction: "FAO-56: 3-hourly K → daily mean °C",
+          standard: "WMO",
+          cols: "tmean"
+        },
+        {
+          name: "rain",
+          label: "Daily Rainfall Total",
+          unit: "mm",
+          correction: "Sum 3-hourly precipitation",
+          standard: "WMO",
+          cols: "rain"
+        },
+        {
+          name: "rh_mean",
+          label: "Mean Relative Humidity",
+          unit: "%",
+          correction: "FAO-56: hourly average",
+          standard: "FAO-56",
+          cols: "rh_mean"
+        },
+        {
+          name: "rh_max",
+          label: "Max Relative Humidity",
+          unit: "%",
+          correction: "FAO-56: hourly maximum",
+          standard: "FAO-56",
+          cols: "rh_max"
+        },
+        {
+          name: "rh_min",
+          label: "Min Relative Humidity",
+          unit: "%",
+          correction: "FAO-56: hourly minimum",
+          standard: "FAO-56",
+          cols: "rh_min"
+        },
+        {
+          name: "vp_actual",
+          label: "Actual Vapor Pressure",
+          unit: "kPa",
+          correction: "Magnus formula from temperature",
+          standard: "FAO-56",
+          cols: "vp_actual"
+        },
+        {
+          name: "vp_sat",
+          label: "Saturation Vapor Pressure",
+          unit: "kPa",
+          correction: "Magnus formula from temperature",
+          standard: "FAO-56",
+          cols: "vp_sat"
+        },
+        {
+          name: "vpd",
+          label: "Vapor Pressure Deficit",
+          unit: "kPa",
+          correction: "vp_sat - vp_actual",
+          standard: "FAO-56",
+          cols: "vpd"
+        },
+        {
+          name: "wind_2m",
+          label: "Wind Speed at 2m",
+          unit: "m/s",
+          correction: "Log-profile adjustment from 10m U/V",
+          standard: "FAO-56",
+          cols: "wind_2m"
+        },
+        {
+          name: "wind_10m",
+          label: "Wind Speed at 10m",
+          unit: "m/s",
+          correction: "Raw 10m U/V vector magnitude",
+          standard: "FAO-56",
+          cols: "wind_10m"
+        },
+        {
+          name: "rad_sw_net",
+          label: "Net Shortwave Radiation",
+          unit: "MJ/m²/day",
+          correction: "Integrate shortwave W/m²",
+          standard: "WMO",
+          cols: "rad_sw_net"
+        },
+        {
+          name: "rad_lw_net",
+          label: "Net Longwave Radiation",
+          unit: "MJ/m²/day",
+          correction: "Integrate longwave W/m²",
+          standard: "WMO",
+          cols: "rad_lw_net"
+        },
+        {
+          name: "rad_net",
+          label: "Net Radiation",
+          unit: "MJ/m²/day",
+          correction: "rad_sw_net + rad_lw_net",
+          standard: "WMO",
+          cols: "rad_net"
+        },
+        {
+          name: "et0",
+          label: "Reference Evapotranspiration",
+          unit: "mm/day",
+          correction: "FAO-56 Penman-Monteith",
+          standard: "FAO-56",
+          cols: "et0"
+        },
+        {
+          name: "soil_0_10",
+          label: "Soil Moisture (0-10cm)",
+          unit: "m³/m³",
+          correction: "Noah LSM 4-layer model",
+          standard: "Noah LSM",
+          cols: "soil_0_10"
+        },
+        {
+          name: "soil_10_35",
+          label: "Soil Moisture (10-35cm)",
+          unit: "m³/m³",
+          correction: "Noah LSM 4-layer model",
+          standard: "Noah LSM",
+          cols: "soil_10_35"
+        },
+        {
+          name: "soil_35_100",
+          label: "Soil Moisture (35-100cm)",
+          unit: "m³/m³",
+          correction: "Noah LSM 4-layer model",
+          standard: "Noah LSM",
+          cols: "soil_35_100"
+        },
+        {
+          name: "soil_total",
+          label: "Total Soil Moisture",
+          unit: "mm",
+          correction: "Sum of 4 layers × depth",
+          standard: "Noah LSM",
+          cols: "soil_total"
+        },
+        {
+          name: "pressure_sfc",
+          label: "Surface Pressure",
+          unit: "hPa",
+          correction: "Direct from reanalysis",
+          standard: "WMO",
+          cols: "pressure_sfc"
+        }
+      ];
+    }
+    res.json({ variables });
+  } catch (err) {
+    console.warn('⚠️  Variables API error, falling back to hardcoded data:', err);
+    // Fallback: return the hardcoded schema data
+    const fallback = [
+      {
+        name: "pressure_sfc",
+        label: "Surface Pressure",
+        unit: "hPa",
+        correction: "Direct from IMDAA",
+        standard: "WMO",
+        cols: "pressure_sfc"
+      },
+      {
+        name: "tmax",
+        label: "Daily Max Temperature",
+        unit: "°C",
+        correction: "FAO-56: 3-hourly K → daily max °C",
+        standard: "WMO",
+        cols: "tmax"
+      },
+      {
+        name: "tmin",
+        label: "Daily Min Temperature",
+        unit: "°C",
+        correction: "FAO-56: 3-hourly K → daily min °C",
+        standard: "WMO",
+        cols: "tmin"
+      },
+      {
+        name: "tmean",
+        label: "Daily Mean Temperature",
+        unit: "°C",
+        correction: "FAO-56: 3-hourly K → daily mean °C",
+        standard: "WMO",
+        cols: "tmean"
+      },
+      {
+        name: "rain",
+        label: "Daily Rainfall Total",
+        unit: "mm",
+        correction: "Sum 3-hourly precipitation",
+        standard: "WMO",
+        cols: "rain"
+      },
+      {
+        name: "rh_mean",
+        label: "Mean Relative Humidity",
+        unit: "%",
+        correction: "FAO-56: hourly average",
+        standard: "FAO-56",
+        cols: "rh_mean"
+      },
+      {
+        name: "rh_max",
+        label: "Max Relative Humidity",
+        unit: "%",
+        correction: "FAO-56: hourly maximum",
+        standard: "FAO-56",
+        cols: "rh_max"
+      },
+      {
+        name: "rh_min",
+        label: "Min Relative Humidity",
+        unit: "%",
+        correction: "FAO-56: hourly minimum",
+        standard: "FAO-56",
+        cols: "rh_min"
+      },
+      {
+        name: "vp_actual",
+        label: "Actual Vapor Pressure",
+        unit: "kPa",
+        correction: "Magnus formula from temperature",
+        standard: "FAO-56",
+        cols: "vp_actual"
+      },
+      {
+        name: "vp_sat",
+        label: "Saturation Vapor Pressure",
+        unit: "kPa",
+        correction: "Magnus formula from temperature",
+        standard: "FAO-56",
+        cols: "vp_sat"
+      },
+      {
+        name: "vpd",
+        label: "Vapor Pressure Deficit",
+        unit: "kPa",
+        correction: "vp_sat - vp_actual",
+        standard: "FAO-56",
+        cols: "vpd"
+      },
+      {
+        name: "wind_2m",
+        label: "Wind Speed at 2m",
+        unit: "m/s",
+        correction: "Log-profile adjustment from 10m U/V",
+        standard: "FAO-56",
+        cols: "wind_2m"
+      },
+      {
+        name: "wind_10m",
+        label: "Wind Speed at 10m",
+        unit: "m/s",
+        correction: "Raw 10m U/V vector magnitude",
+        standard: "FAO-56",
+        cols: "wind_10m"
+      },
+      {
+        name: "rad_sw_net",
+        label: "Net Shortwave Radiation",
+        unit: "MJ/m²/day",
+        correction: "Integrate shortwave W/m²",
+        standard: "WMO",
+        cols: "rad_sw_net"
+      },
+      {
+        name: "rad_lw_net",
+        label: "Net Longwave Radiation",
+        unit: "MJ/m²/day",
+        correction: "Integrate longwave W/m²",
+        standard: "WMO",
+        cols: "rad_lw_net"
+      },
+      {
+        name: "rad_net",
+        label: "Net Radiation",
+        unit: "MJ/m²/day",
+        correction: "rad_sw_net + rad_lw_net",
+        standard: "WMO",
+        cols: "rad_net"
+      },
+      {
+        name: "et0",
+        label: "Reference Evapotranspiration",
+        unit: "mm/day",
+        correction: "FAO-56 Penman-Monteith",
+        standard: "FAO-56",
+        cols: "et0"
+      },
+      {
+        name: "soil_0_10",
+        label: "Soil Moisture (0-10cm)",
+        unit: "m³/m³",
+        correction: "Noah LSM 4-layer model",
+        standard: "Noah LSM",
+        cols: "soil_0_10"
+      },
+      {
+        name: "soil_10_35",
+        label: "Soil Moisture (10-35cm)",
+        unit: "m³/m³",
+        correction: "Noah LSM 4-layer model",
+        standard: "Noah LSM",
+        cols: "soil_10_35"
+      },
+      {
+        name: "soil_35_100",
+        label: "Soil Moisture (35-100cm)",
+        unit: "m³/m³",
+        correction: "Noah LSM 4-layer model",
+        standard: "Noah LSM",
+        cols: "soil_35_100"
+      },
+      {
+        name: "soil_total",
+        label: "Total Soil Moisture",
+        unit: "mm",
+        correction: "Sum of 4 layers × depth",
+        standard: "Noah LSM",
+        cols: "soil_total"
+      },
+      {
+        name: "pressure_sfc",
+        label: "Surface Pressure",
+        unit: "hPa",
+        correction: "Direct from reanalysis",
+        standard: "WMO",
+        cols: "pressure_sfc"
+      }
+    ];
+    res.json({ variables: fallback });
+  }
+});
+
+// ░░ Correction Modules API ──────────────────────────────────────────────────────────
+// Returns the list of correction modules from the correction folder
+// Each module includes the scientific theory and input/output details
+app.get('/api/correction-modules', async (req, res) => {
+  try {
+    const modules = [];
+    const correctionFolders = ['Temperature', 'WindSpeed', 'VaporPressure', 'RainfallErosivity', 'RelativeHumidity', 'SoilMoisture'];
+    for (const folder of correctionFolders) {
+      const folderPath = path.join('correction', folder);
+      try {
+        const fs = require('fs');
+        const files = fs.readdirSync(folderPath);
+        // Read .md theory files for module description
+        let theoryContent = '';
+        let correctionScript = '';
+        for (const file of files) {
+          if (file.endsWith('.md')) {
+            const mdContent = fs.readFileSync(path.join(folderPath, file), 'utf8');
+            theoryContent += mdContent + '\n';
+          }
+          if (file.endsWith('.py')) {
+            const pyContent = fs.readFileSync(path.join(folderPath, file), 'utf8');
+            correctionScript += pyContent + '\n';
+          }
+        }
+        // Extract module name from folder name
+        const moduleName = folder.replace(/([A-Z])/g, ' $1').trim();
+        modules.push({
+          name: moduleName,
+          theory: theoryContent || 'Theory description not available',
+          script: correctionScript || 'Correction script not available',
+          folder: folder
+        });
+      } catch (e) {
+        console.warn('⚠️  Could not read correction folder:', folder, e);
+      }
+    }
+    res.json({ modules });
+  } catch (err) {
+    console.warn('⚠️  Correction modules API error:', err);
+    res.json({ modules: [] });
+  }
+});
+
+// ░░ Settings API ─────────────────────────────────────────────────────────── Converter — Express API Server
  * =====================================
  * Browser PWA → Express API → Python worker
  *
