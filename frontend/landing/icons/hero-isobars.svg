@@ -1,0 +1,152 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 600" preserveAspectRatio="none" class="hero-isobars">
+  <defs>
+    <!-- Gradient for low pressure centers -->
+    <radialGradient id="lowPressureGrad" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#00D4AA" stop-opacity="0.08"/>
+      <stop offset="100%" stop-color="#00D4AA" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="highPressureGrad" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#E86C00" stop-opacity="0.06"/>
+      <stop offset="100%" stop-color="#E86C00" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="warmFrontGrad" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#FFB347" stop-opacity="0.05"/>
+      <stop offset="100%" stop-color="#FFB347" stop-opacity="0"/>
+    </radialGradient>
+  </defs>
+
+  <!-- Subtle grid atmosphere (isobars) -->
+  <g class="isobar-grid" fill="none" stroke="#00D4AA" stroke-opacity="0.03" stroke-width="0.5">
+    <!-- Concentric isobars around low pressure centers -->
+    <ellipse class="isobar" cx="300" cy="200" rx="80" ry="50"/>
+    <ellipse class="isobar" cx="300" cy="200" rx="140" ry="90"/>
+    <ellipse class="isobar" cx="300" cy="200" rx="200" ry="130"/>
+    <ellipse class="isobar" cx="300" cy="200" rx="260" ry="170"/>
+
+    <ellipse class="isobar" cx="900" cy="400" rx="60" ry="40"/>
+    <ellipse class="isobar" cx="900" cy="400" rx="120" ry="80"/>
+    <ellipse class="isobar" cx="900" cy="400" rx="180" ry="120"/>
+    <ellipse class="isobar" cx="900" cy="400" rx="240" ry="160"/>
+
+    <!-- High pressure system -->
+    <ellipse class="isobar" cx="600" cy="150" rx="100" ry="70" stroke="#E86C00"/>
+    <ellipse class="isobar" cx="600" cy="150" rx="180" ry="120" stroke="#E86C00"/>
+    <ellipse class="isobar" cx="600" cy="150" rx="260" ry="170" stroke="#E86C00"/>
+
+    <!-- Warm front boundary -->
+    <path class="isobar front-warm" d="M100 450 Q300 350 500 400 Q700 450 950 420" stroke="#FFB347" stroke-width="1.5" stroke-dasharray="8 4"/>
+  </g>
+
+  <!-- Pressure center markers -->
+  <g class="pressure-centers" font-family="Space Grotesk, sans-serif" font-size="10" font-weight="700" text-anchor="middle">
+    <!-- Low pressure L -->
+    <circle cx="300" cy="200" r="22" fill="url(#lowPressureGrad)" stroke="#00D4AA" stroke-width="1.5" stroke-opacity="0.4"/>
+    <text x="300" y="204" fill="#00D4AA" fill-opacity="0.6">L</text>
+    <text x="300" y="228" fill="#00D4AA" fill-opacity="0.3" font-size="8">992</text>
+
+    <circle cx="900" cy="400" r="18" fill="url(#lowPressureGrad)" stroke="#00D4AA" stroke-width="1.5" stroke-opacity="0.4"/>
+    <text x="900" y="404" fill="#00D4AA" fill-opacity="0.6">L</text>
+    <text x="900" y="426" fill="#00D4AA" fill-opacity="0.3" font-size="8">998</text>
+
+    <!-- High pressure H -->
+    <circle cx="600" cy="150" r="24" fill="url(#highPressureGrad)" stroke="#E86C00" stroke-width="1.5" stroke-opacity="0.4"/>
+    <text x="600" y="154" fill="#E86C00" fill-opacity="0.6">H</text>
+    <text x="600" y="178" fill="#E86C00" fill-opacity="0.3" font-size="8">1024</text>
+
+    <!-- Warm front symbols -->
+    <g class="front-symbols" fill="#FFB347" fill-opacity="0.5">
+      <g transform="translate(180, 410)">
+        <polygon points="0,0 8,-5 8,5"/>
+        <polygon points="24,0 32,-5 32,5"/>
+        <polygon points="48,0 56,-5 56,5"/>
+      </g>
+      <g transform="translate(420, 370)">
+        <polygon points="0,0 8,-5 8,5"/>
+        <polygon points="24,0 32,-5 32,5"/>
+        <polygon points="48,0 56,-5 56,5"/>
+      </g>
+      <g transform="translate(780, 390)">
+        <polygon points="0,0 8,-5 8,5"/>
+        <polygon points="24,0 32,-5 32,5"/>
+      </g>
+    </g>
+  </g>
+
+  <!-- Subtle wind barbs -->
+  <g class="wind-barbs" stroke="#00D4AA" stroke-opacity="0.04" stroke-width="0.5">
+    <g transform="translate(150, 100)"><line x1="0" y1="-15" x2="0" y2="15"/><line x1="0" y1="-10" x2="8" y2="-5"/><line x1="0" y1="0" x2="6" y2="0"/><line x1="0" y1="10" x2="8" y2="5"/></g>
+    <g transform="translate(450, 80)"><line x1="0" y1="-15" x2="0" y2="15"/><line x1="0" y1="-10" x2="8" y2="-5"/><line x1="0" y1="0" x2="6" y2="0"/><line x1="0" y1="10" x2="8" y2="5"/></g>
+    <g transform="translate(750, 120)"><line x1="0" y1="-15" x2="0" y2="15"/><line x1="0" y1="-10" x2="8" y2="-5"/><line x1="0" y1="0" x2="6" y2="0"/><line x1="0" y1="10" x2="8" y2="5"/></g>
+    <g transform="translate(1050, 200)"><line x1="0" y1="-15" x2="0" y2="15"/><line x1="0" y1="-10" x2="8" y2="-5"/><line x1="0" y1="0" x2="6" y2="0"/><line x1="0" y1="10" x2="8" y2="5"/></g>
+    <g transform="translate(200, 500)"><line x1="0" y1="-15" x2="0" y2="15"/><line x1="0" y1="-10" x2="8" y2="-5"/><line x1="0" y1="0" x2="6" y2="0"/><line x1="0" y1="10" x2="8" y2="5"/></g>
+    <g transform="translate(550, 520)"><line x1="0" y1="-15" x2="0" y2="15"/><line x1="0" y1="-10" x2="8" y2="-5"/><line x1="0" y1="0" x2="6" y2="0"/><line x1="0" y1="10" x2="8" y2="5"/></g>
+    <g transform="translate(950, 550)"><line x1="0" y1="-15" x2="0" y2="15"/><line x1="0" y1="-10" x2="8" y2="-5"/><line x1="0" y1="0" x2="6" y2="0"/><line x1="0" y1="10" x2="8" y2="5"/></g>
+  </g>
+
+  <!-- CSS Animations (for browsers that support SMIL) -->
+  <style><![CDATA[
+    .isobar {
+      animation: pulseIsobar 20s ease-in-out infinite;
+      transform-origin: center;
+    }
+    .isobar:nth-child(1) { animation-delay: 0s; }
+    .isobar:nth-child(2) { animation-delay: -2s; }
+    .isobar:nth-child(3) { animation-delay: -4s; }
+    .isobar:nth-child(4) { animation-delay: -6s; }
+    .isobar:nth-child(5) { animation-delay: -8s; }
+    .isobar:nth-child(6) { animation-delay: -10s; }
+    .isobar:nth-child(7) { animation-delay: -12s; }
+    .isobar:nth-child(8) { animation-delay: -14s; }
+    .isobar:nth-child(9) { animation-delay: -16s; }
+    .isobar:nth-child(10) { animation-delay: -18s; }
+    .isobar:nth-child(11) { animation-delay: -5s; }
+    .isobar:nth-child(12) { animation-delay: -7s; }
+    .isobar:nth-child(13) { animation-delay: -9s; }
+
+    .front-warm {
+      animation: flowFront 30s linear infinite;
+      stroke-dashoffset: 0;
+    }
+
+    .pressure-centers > g > circle {
+      animation: breatheCenter 8s ease-in-out infinite;
+      transform-origin: center;
+    }
+    .pressure-centers > g:nth-child(1) > circle { animation-delay: 0s; }
+    .pressure-centers > g:nth-child(2) > circle { animation-delay: -2.5s; }
+    .pressure-centers > g:nth-child(3) > circle { animation-delay: -5s; }
+
+    .wind-barbs > g {
+      animation: driftWind 25s linear infinite;
+      transform-origin: center;
+    }
+    .wind-barbs > g:nth-child(1) { animation-delay: 0s; }
+    .wind-barbs > g:nth-child(2) { animation-delay: -4s; }
+    .wind-barbs > g:nth-child(3) { animation-delay: -8s; }
+    .wind-barbs > g:nth-child(4) { animation-delay: -12s; }
+    .wind-barbs > g:nth-child(5) { animation-delay: -16s; }
+    .wind-barbs > g:nth-child(6) { animation-delay: -20s; }
+    .wind-barbs > g:nth-child(7) { animation-delay: -3s; }
+
+    @keyframes pulseIsobar {
+      0%, 100% { stroke-opacity: 0.03; transform: scale(1); }
+      50% { stroke-opacity: 0.06; transform: scale(1.02); }
+    }
+
+    @keyframes flowFront {
+      0% { stroke-dashoffset: 0; }
+      100% { stroke-dashoffset: 48; }
+    }
+
+    @keyframes breatheCenter {
+      0%, 100% { transform: scale(1); opacity: 0.4; }
+      50% { transform: scale(1.08); opacity: 0.6; }
+    }
+
+    @keyframes driftWind {
+      0% { transform: translateX(0); opacity: 0.04; }
+      50% { transform: translateX(30px); opacity: 0.08; }
+      100% { transform: translateX(0); opacity: 0.04; }
+    }
+  ]]></style>
+</svg>
