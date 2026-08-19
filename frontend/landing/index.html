@@ -262,12 +262,75 @@
     .csv-preview-table td.num { color: var(--cyan); font-family: 'JetBrains Mono', monospace; }
     .csv-preview-table td.coord { color: var(--green); font-family: 'JetBrains Mono', monospace; }
 
-    /* Correction Module Cards */
-    .correction-cards {
+    /* Correction Module Cards — master/detail layout */
+    .correction-modules-layout {
       display: grid;
-      grid-template-columns: repeat(2, 1fr);
+      grid-template-columns: 1fr 2fr;
       gap: 16px;
+      align-items: start;
     }
+    /* Left: minimized picker cards (3 per row), auto-scroll at ~3 rows */
+    .correction-modules-picker {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 10px;
+      max-height: 300px;
+      overflow-y: auto;
+      align-content: start;
+    }
+    .module-mini {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      padding: 12px 8px;
+      border: 1px solid var(--border);
+      background: var(--surface);
+      border-radius: var(--r);
+      color: var(--fg);
+      cursor: pointer;
+      font: inherit;
+      text-align: center;
+      transition: border-color 0.15s, background 0.15s, transform 0.15s;
+    }
+    .module-mini:hover { border-color: var(--cyan); transform: translateY(-1px); }
+    .module-mini.active {
+      border-color: var(--green);
+      background: rgba(78, 201, 78, 0.08);
+    }
+    .module-mini i { font-size: 1.15rem; color: var(--cyan); }
+    .module-mini.active i { color: var(--green); }
+    .module-mini-title {
+      font-size: 0.65rem;
+      font-weight: 700;
+      color: var(--fg);
+      line-height: 1.3;
+    }
+    .correction-modules-empty {
+      color: var(--fg-dim);
+      font-size: 0.8rem;
+      grid-column: 1 / -1;
+    }
+
+    /* Right: detail pane of the selected module, auto-scroll */
+    .correction-modules-detail {
+      max-height: 300px;
+      overflow-y: auto;
+      padding-right: 4px;
+    }
+
+    /* Slim auto scrollbars */
+    .correction-modules-picker::-webkit-scrollbar,
+    .correction-modules-detail::-webkit-scrollbar { width: 5px; }
+    .correction-modules-picker::-webkit-scrollbar-track,
+    .correction-modules-detail::-webkit-scrollbar-track { background: transparent; }
+    .correction-modules-picker::-webkit-scrollbar-thumb,
+    .correction-modules-detail::-webkit-scrollbar-thumb {
+      background: var(--border);
+      border-radius: 3px;
+    }
+
     .correction-card {
       border: 1px solid var(--border);
       background: var(--surface);
@@ -536,7 +599,9 @@
       .pipeline-step-tui::after { display: none; }
       .csv-preview-table th,
       .csv-preview-table td { padding: 4px 6px; font-size: 0.6rem; }
-      .correction-cards { grid-template-columns: 1fr; }
+      .correction-modules-layout { grid-template-columns: 1fr; }
+      .correction-modules-picker,
+      .correction-modules-detail { max-height: none; }
       .correction-card-flow {
         grid-template-columns: 1fr;
       }
@@ -710,8 +775,13 @@
         <p style="color: var(--fg-dim);">Each module reads its specific IMDAA inputs, applies the underlying calculation, and emits analysis-ready outputs. Unit conversions below come from the server's units registry.</p>
       </div>
       <input type="text" class="schema-search" id="schemaSearch" placeholder="Search modules... (e.g. temperature, vapor pressure, soil moisture)" aria-label="Search correction modules">
-      <div id="correctionCards" class="correction-cards">
-        <!-- Cards rendered from GET /api/settings/public + GET /api/settings/theory/:id (like the Correction Page) -->
+      <div class="correction-modules-layout">
+        <div class="correction-modules-picker" id="modulePicker" role="tablist" aria-label="Correction modules">
+          <!-- Minimized module cards (icon + title), rendered by JS -->
+        </div>
+        <div class="correction-modules-detail" id="moduleDetail">
+          <!-- Details of the selected module, rendered by JS -->
+        </div>
       </div>
     </section>
 
@@ -915,15 +985,28 @@
 
     renderSampleArchive();
 
-    // ── Correction Module Cards ───────────────────────────────────────────
+    // ── Correction Module Cards (master/detail) ───────────────────────────────────────────
     // Fetched from the server exactly like the Correction Page:
     //   GET /api/settings/public  → { units, corrections } (units.json + correction/)
     //   GET /api/settings/theory/:id → module theory markdown (parsed into
     //                                  inputs / calculation steps / outputs)
     const search = document.getElementById('schemaSearch');
-    const correctionCards = document.getElementById('correctionCards');
+    const modulePicker = document.getElementById('modulePicker');
+    const moduleDetail = document.getElementById('moduleDetail');
     let schemaModules = [];
     let schemaUnits = [];
+    let selectedModuleId = null;
+
+    const MODULE_ICONS = {
+      temperature: 'fa-temperature-half',
+      radiation: 'fa-sun',
+      relativehumidity: 'fa-droplet',
+      vaporpressure: 'fa-gauge-high',
+      windspeed: 'fa-wind',
+      rainfallerosivity: 'fa-cloud-rain',
+      soilmoisture: 'fa-seedling'
+    };
+    const MODULE_ICON_FALLBACK = 'fa-cube';
 
     const MODULE_STANDARD_HINTS = {
       temperature: 'WMO',
@@ -1043,7 +1126,7 @@
       });
     }
 
-    function buildModuleCard(m) {
+    function buildModuleDetail(m) {
       const moduleId = String(m.id || '').toLowerCase();
       const parsed = parseTheory(m.theory || '');
       const inputs = parsed.inputs.length
@@ -1148,14 +1231,37 @@
       `};
     }
 
-    function renderCorrectionCards(filter = '') {
+    function buildModuleMini(m) {
+      const moduleId = String(m.id || '').toLowerCase();
+      const icon = MODULE_ICONS[moduleId] || MODULE_ICON_FALLBACK;
+      const active = selectedModuleId === moduleId;
+      return `
+        <button type="button" class="module-mini${active ? ' active' : ''}" data-module="${escHtml(moduleId)}" role="tab" aria-selected="${active ? 'true' : 'false'}" aria-controls="moduleDetail" title="${escHtml(m.label || moduleId)}">
+          <i class="fa-solid ${icon}" aria-hidden="true"></i>
+          <span class="module-mini-title">${escHtml(m.label || moduleId)}</span>
+        </button>
+      `;
+    }
+
+    function renderCorrectionModules(filter = '') {
       const q = filter.toLowerCase();
-      const cards = schemaModules
-        .map(buildModuleCard)
-        .filter(c => !q || c.searchText.includes(q));
-      correctionCards.innerHTML = cards.length
-        ? cards.map(c => c.html).join('')
-        : '<p style="color: var(--fg-dim); font-size: 0.85rem; grid-column: 1 / -1;">No modules match your search.</p>';
+      const visible = schemaModules.filter(m => {
+        if (!q) return true;
+        return buildModuleDetail(m).searchText.includes(q);
+      });
+      if (selectedModuleId && !visible.some(m => String(m.id || '').toLowerCase() === selectedModuleId)) {
+        selectedModuleId = null;
+      }
+      if (!selectedModuleId && visible.length) {
+        selectedModuleId = String(visible[0].id || '').toLowerCase();
+      }
+      modulePicker.innerHTML = visible.length
+        ? visible.map(buildModuleMini).join('')
+        : '<p class="correction-modules-empty">No modules match your search.</p>';
+      const selected = schemaModules.find(m => String(m.id || '').toLowerCase() === selectedModuleId);
+      moduleDetail.innerHTML = selected
+        ? buildModuleDetail(selected).html
+        : '<p class="correction-modules-empty">Select a module to view its pipeline.</p>';
     }
 
     async function fetchModuleTheory(moduleId) {
@@ -1189,10 +1295,17 @@
         console.warn('Failed to load correction catalog from server:', err);
         schemaModules = [];
       }
-      renderCorrectionCards('');
+      renderCorrectionModules('');
     }
 
-    if (search) search.addEventListener('input', e => renderCorrectionCards(e.target.value));
+    modulePicker.addEventListener('click', e => {
+      const btn = e.target.closest('.module-mini');
+      if (!btn) return;
+      selectedModuleId = btn.dataset.module;
+      renderCorrectionModules(search ? search.value : '');
+    });
+
+    if (search) search.addEventListener('input', e => renderCorrectionModules(e.target.value));
     initSchema();
 
     // ── FAQ Accordion Icon Rotation ────────────────────────────────────────
