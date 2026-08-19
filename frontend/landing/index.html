@@ -262,39 +262,173 @@
     .csv-preview-table td.num { color: var(--cyan); font-family: 'JetBrains Mono', monospace; }
     .csv-preview-table td.coord { color: var(--green); font-family: 'JetBrains Mono', monospace; }
 
-    /* Variable Schema Table */
-    .schema-table-wrap {
+    /* Correction Module Cards */
+    .correction-cards {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 16px;
+    }
+    .correction-card {
       border: 1px solid var(--border);
       background: var(--surface);
       border-radius: var(--r);
-      overflow: hidden;
+      padding: 18px 20px;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
     }
-    .schema-table {
+    .correction-card-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      gap: 12px;
+      border-bottom: 1px solid var(--panel-soft-divider);
+      padding-bottom: 12px;
+    }
+    .correction-card-kicker {
+      font-size: 0.55rem;
+      letter-spacing: 2px;
+      text-transform: uppercase;
+      color: var(--yellow);
+      font-weight: 800;
+    }
+    .correction-card-head h3 {
+      font-size: 1.15rem;
+      margin: 4px 0 2px;
+      color: var(--fg);
+    }
+    .correction-card-head p {
+      font-size: 0.7rem;
+      color: var(--fg-dim);
+      margin: 0;
+      line-height: 1.5;
+    }
+    .correction-card-standard { white-space: nowrap; }
+
+    .correction-card-flow {
+      display: grid;
+      grid-template-columns: 1fr auto 1.35fr auto 1fr;
+      gap: 10px;
+      align-items: stretch;
+    }
+    .correction-card-col {
+      border: 1px solid var(--border);
+      background: var(--bg-2);
+      border-radius: 6px;
+      padding: 10px 12px;
+    }
+    .correction-card-col-title {
+      font-size: 0.55rem;
+      letter-spacing: 1.5px;
+      text-transform: uppercase;
+      color: var(--magenta);
+      font-weight: 800;
+      margin-bottom: 8px;
+    }
+    .correction-card-col-calc .correction-card-col-title { color: var(--cyan); }
+    .correction-card-col ul,
+    .correction-card-col ol {
+      margin: 0;
+      padding-left: 16px;
+      font-size: 0.72rem;
+      color: var(--fg);
+    }
+    .correction-card-col li { margin-bottom: 5px; line-height: 1.45; }
+    .correction-card-unit {
+      display: inline-block;
+      margin-left: 4px;
+      color: var(--cyan);
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 0.65rem;
+      white-space: nowrap;
+    }
+    .correction-card-col-note {
+      margin-top: 8px;
+      font-size: 0.55rem;
+      color: var(--fg-dark);
+      text-transform: uppercase;
+      letter-spacing: 1px;
+    }
+    .correction-card-arrow {
+      display: flex;
+      align-items: center;
+      color: var(--green);
+      font-size: 0.9rem;
+    }
+    .correction-formula {
+      margin-top: 10px;
+      padding: 6px 8px;
+      background: rgba(78, 201, 78, 0.08);
+      border: 1px solid rgba(78, 201, 78, 0.25);
+      border-radius: 6px;
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 0.68rem;
+      color: var(--green);
+      text-align: center;
+      word-break: break-word;
+    }
+
+    .correction-card-units {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      align-items: center;
+      border-top: 1px solid var(--panel-soft-divider);
+      padding-top: 12px;
+    }
+    .correction-card-units-label {
+      font-size: 0.55rem;
+      letter-spacing: 1.5px;
+      text-transform: uppercase;
+      color: var(--fg-dark);
+      font-weight: 800;
+      margin-right: 4px;
+    }
+
+    .correction-card-theory summary {
+      cursor: pointer;
+      font-size: 0.7rem;
+      color: var(--cyan);
+      font-weight: 700;
+      user-select: none;
+    }
+    .correction-card-theory-body {
+      margin-top: 10px;
+      font-size: 0.78rem;
+      color: var(--fg-dim);
+      line-height: 1.7;
+      border-top: 1px dashed var(--border);
+      padding-top: 10px;
+    }
+    .correction-card-theory-body h3,
+    .correction-card-theory-body h4 {
+      color: var(--fg);
+      margin: 12px 0 6px;
+    }
+    .correction-card-theory-body table {
       width: 100%;
       border-collapse: collapse;
-      font-size: 0.72rem;
+      font-size: 0.68rem;
+      margin: 8px 0;
     }
-    .schema-table th {
-      background: var(--bg-2);
-      padding: 8px 10px;
+    .correction-card-theory-body th,
+    .correction-card-theory-body td {
+      border: 1px solid var(--border);
+      padding: 4px 8px;
       text-align: left;
-      font-weight: 700;
-      color: var(--yellow);
-      text-transform: uppercase;
-      letter-spacing: 0.5px;
-      border-bottom: 1px solid var(--border);
     }
-    .schema-table td {
-      padding: 8px 10px;
-      border-bottom: 1px solid var(--panel-soft-divider);
-      vertical-align: top;
+    .correction-card-theory-body code {
+      background: var(--bg-2);
+      padding: 1px 4px;
+      border-radius: 4px;
     }
-    .schema-table tr:hover td { background: var(--bg-2); }
-    .schema-table .var-name { font-weight: 700; color: var(--fg); font-family: 'JetBrains Mono', monospace; }
-    .schema-table .var-unit { color: var(--cyan); font-family: 'JetBrains Mono', monospace; }
-    .schema-table .var-standard { color: var(--fg-dim); font-size: 0.65rem; }
-    .schema-table .var-correction { color: var(--magenta); font-size: 0.65rem; }
-    .schema-table .badge { font-size: 0.55rem; padding: 2px 6px; }
+    .correction-card-theory-body blockquote {
+      margin: 8px 0;
+      padding: 6px 12px;
+      border-left: 3px solid var(--yellow);
+      background: var(--bg-2);
+      color: var(--fg-dim);
+    }
 
     /* Search input */
     .schema-search {
@@ -402,13 +536,18 @@
       .pipeline-step-tui::after { display: none; }
       .csv-preview-table th,
       .csv-preview-table td { padding: 4px 6px; font-size: 0.6rem; }
-      .schema-table th,
-      .schema-table td { padding: 6px 8px; font-size: 0.65rem; }
+      .correction-cards { grid-template-columns: 1fr; }
+      .correction-card-flow {
+        grid-template-columns: 1fr;
+      }
+      .correction-card-arrow {
+        justify-content: center;
+        transform: rotate(90deg);
+      }
     }
 
     /* Focus states */
     .btn:focus-visible,
-    .drop-zone:focus-visible,
     .schema-search:focus-visible {
       outline: 2px solid var(--cyan);
       outline-offset: 2px;
@@ -563,50 +702,16 @@
       </div>
     </section>
 
-    <!-- ─── VARIABLE SCHEMA ─── -->
-    <!-- ─── VARIABLE SCHEMA ─── -->
+    <!-- ─── CORRECTION MODULES ─── -->
     <section id="schema" style="margin-top: 24px;">
-      <!-- Tabs navigation -->
-      <div class="schema-tabs" style="display: flex; gap: 12px; margin-bottom: 20px; align-items: center; flex-wrap: wrap;">
-        <button class="tab-btn active" data-tab="variables" style="font-size: 0.7rem; padding: 6px 12px; border: 1px solid var(--border); background: var(--surface); color: var(--fg); border-radius: var(--r);">
-          Variables
-        </button>
-        <button class="tab-btn" data-tab="corrections" style="font-size: 0.7rem; padding: 6px 12px; border: 1px solid var(--border); background: var(--surface); color: var(--fg-dim); border-radius: var(--r);">
-          Corrections
-        </button>
+      <div style="margin-bottom: 20px;">
+        <span style="font-size: 0.6rem; letter-spacing: 2px; text-transform: uppercase; color: var(--yellow); font-weight: 800;">SCIENTIFIC CORRECTION ENGINE</span>
+        <h2 style="font-size: 1.5rem; margin: 8px 0 4px; color: var(--fg);">Correction Modules</h2>
+        <p style="color: var(--fg-dim);">Each module reads its specific IMDAA inputs, applies the underlying calculation, and emits analysis-ready outputs. Unit conversions below come from the server's units registry.</p>
       </div>
-      
-      <!-- Variables panel -->
-      <div class="tab-panel active" id="variables-panel">
-        <div style="margin-bottom: 12px;">
-          <input type="text" class="schema-search" id="schemaSearch" placeholder="Search variables... (e.g. temperature, radiation, soil)" aria-label="Search variables">
-        </div>
-        <div class="schema-table-wrap">
-          <table class="schema-table" id="schemaTable">
-            <thead>
-              <tr>
-                <th style="width: 22%;">Variable</th>
-                <th style="width: 12%;">Unit</th>
-                <th style="width: 28%;">Correction Applied</th>
-                <th style="width: 18%;">Standard</th>
-                <th style="width: 20%;">Output Columns</th>
-              </tr>
-            </thead>
-            <tbody id="schemaTableBody">
-              <!-- Populated by JS -->
-            </tbody>
-          </table>
-        </div>
-      </div>
-      
-      <!-- Corrections panel -->
-      <div class="tab-panel" id="corrections-panel" style="display: none;">
-        <p style="color: var(--fg-dim); font-size: 0.85rem; line-height: 1.6;">
-          The following 20+ climate variables include built-in scientific correction modules. Each variable is processed according to its respective standard.
-        </p>
-        <div style="margin-top: 20px;" id="correctionsList">
-          <!-- Correction modules rendered from GET /api/settings/public (like the Correction Page) -->
-        </div>
+      <input type="text" class="schema-search" id="schemaSearch" placeholder="Search modules... (e.g. temperature, vapor pressure, soil moisture)" aria-label="Search correction modules">
+      <div id="correctionCards" class="correction-cards">
+        <!-- Cards rendered from GET /api/settings/public + GET /api/settings/theory/:id (like the Correction Page) -->
       </div>
     </section>
 
@@ -810,25 +915,15 @@
 
     renderSampleArchive();
 
-    // ── Dynamic Variable & Correction Schema ────────────────────────────────
+    // ── Correction Module Cards ───────────────────────────────────────────
     // Fetched from the server exactly like the Correction Page:
     //   GET /api/settings/public  → { units, corrections } (units.json + correction/)
-    //   GET /api/settings/theory/:id → module theory markdown (lazy-loaded)
-    const tbody = document.getElementById('schemaTableBody');
+    //   GET /api/settings/theory/:id → module theory markdown (parsed into
+    //                                  inputs / calculation steps / outputs)
     const search = document.getElementById('schemaSearch');
-    const correctionsList = document.getElementById('correctionsList');
-    const tabBtns = Array.from(document.querySelectorAll('.tab-btn'));
-    const tabPanels = Array.from(document.querySelectorAll('.tab-panel'));
-
-    const MODULE_UNIT_HINTS = {
-      temperature: '°C',
-      relativehumidity: '%',
-      windspeed: 'm/s',
-      rainfallerosivity: 'mm',
-      soilmoisture: 'm³/m³',
-      vaporpressure: 'kPa',
-      radiation: 'MJ/m²/day'
-    };
+    const correctionCards = document.getElementById('correctionCards');
+    let schemaModules = [];
+    let schemaUnits = [];
 
     const MODULE_STANDARD_HINTS = {
       temperature: 'WMO',
@@ -840,38 +935,17 @@
       soilmoisture: 'Noah LSM'
     };
 
-    const UNIT_PATTERNS = [
-      [/m\s*[³3]\s*\/\s*m\s*[³3]/i, 'm³/m³'],
-      [/mj\/m\s*[²2]\s*\/\s*day/i, 'MJ/m²/day'],
-      [/mj\/m\s*[²2]/i, 'MJ/m²'],
-      [/j\/m\s*[²2]\s*\/\s*day/i, 'J/m²/day'],
-      [/j\/m\s*[²2]/i, 'J/m²'],
-      [/w\/m\s*[²2]/i, 'W/m²'],
-      [/\bmm\b/, 'mm'],
-      [/\bcm\b/, 'cm'],
-      [/\bm\/s\b/, 'm/s'],
-      [/\bkpa\b/, 'kPa'],
-      [/\bhpa\b/, 'hPa'],
-      [/\bkg\/kg\b/, 'kg/kg'],
-      [/\bg\/kg\b/, 'g/kg'],
-      [/\b°\s*c\b|deg\s*c\b|celsius/i, '°C'],
-      [/\%/, '%']
-    ];
-
-    function detectUnit(text, moduleId) {
-      for (const [re, unit] of UNIT_PATTERNS) {
-        if (re.test(String(text || ''))) return unit;
-      }
-      return MODULE_UNIT_HINTS[moduleId] || '';
-    }
-
-    function normalizeVariableName(label) {
-      return String(label || '')
-        .toLowerCase()
-        .replace(/\([^)]*\)/g, ' ')
-        .replace(/[^a-z0-9]+/g, '_')
-        .replace(/^_+|_+$/g, '');
-    }
+    // Module-specific unit conversions, matched against the server's units
+    // registry by (source → target) pairs so they stay in sync with units.json.
+    const MODULE_UNIT_PAIRS = {
+      temperature: [['K', 'Celsius'], ['K', 'Fahrenheit'], ['Celsius', 'Fahrenheit']],
+      windspeed: [['m/s', 'km/h'], ['m/s', 'knots'], ['m/s', 'mph']],
+      rainfallerosivity: [['m', 'mm'], ['m', 'cm']],
+      soilmoisture: [['m', 'mm'], ['m', 'cm']],
+      vaporpressure: [['Pa', 'hPa'], ['Pa', 'inHg']],
+      relativehumidity: [['fraction', '%']],
+      radiation: [['W/m²', 'J/m²'], ['J/m²', 'MJ/m²']]
+    };
 
     function escHtml(str) {
       const el = document.createElement('span');
@@ -879,117 +953,215 @@
       return el.innerHTML;
     }
 
-    let schemaRows = [];
+    function cleanMdInline(str) {
+      return String(str || '').replace(/\*\*/g, '').replace(/`/g, '').trim();
+    }
 
-    // Build Variables table rows from the modules' output schema
-    // (aggregationSchema.correctionOutputs.aggregations[].types[]).
-    function buildSchemaRows(corrections) {
+    // ── Markdown table parser (GFM) ───────────────────────────────────────
+    function parseMarkdownTable(md, heading) {
+      const esc = heading.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+      const re = new RegExp(`#{1,4}\\s+${esc}\\s*\\n((?:\\|[^\\n]*\\n)+)`, 'i');
+      const match = md.match(re);
+      if (!match) return [];
+      const lines = match[1].split('\n').filter(l => l.trim().startsWith('|'));
+      if (lines.length < 3) return [];
+      const cols = lines[0].split('|').slice(1, -1).map(s => cleanMdInline(s));
+      return lines.slice(2).map(row => {
+        const cells = row.split('|').slice(1, -1).map(s => cleanMdInline(s));
+        const obj = {};
+        cols.forEach((c, i) => { obj[c] = cells[i] || ''; });
+        return obj;
+      });
+    }
+
+    function pickInputUnit(row) {
+      if (row['Source Unit'] && row['Target Unit']) return `${row['Source Unit']} → ${row['Target Unit']}`;
+      if (row['Unit']) return row['Unit'];
+      return '';
+    }
+
+    function parseTheorySteps(md) {
+      const steps = [];
+      let current = null;
+      for (const line of String(md || '').split('\n')) {
+        const stepMatch = line.match(/^#{2,4}\s+Step\s*\d+\s*[:\-—]?\s*(.+)$/i);
+        if (stepMatch) {
+          if (current) steps.push(current);
+          current = { title: cleanMdInline(stepMatch[1]).replace(/\$/g, ''), formula: '' };
+          continue;
+        }
+        if (current && !current.formula) {
+          const formulaMatch = line.match(/\$\$(.+)\$\$/);
+          if (formulaMatch) {
+            const raw = formulaMatch[1].trim();
+            // Only show plain formulas; skip raw LaTeX commands (renders poorly
+            // without KaTeX). The full theory is available via "View Full Theory".
+            if (!/\\[a-zA-Z{}]/.test(raw)) current.formula = raw;
+          }
+        }
+      }
+      if (current) steps.push(current);
+      return steps;
+    }
+
+    // Some theories split outputs into "### Daily Products" / "### Monthly Products".
+    function parseTheoryOutputs(md) {
       const rows = [];
-      for (const mod of corrections || []) {
-        const moduleId = String(mod.id || '').toLowerCase();
-        const outputs = (mod.aggregationSchema?.correctionOutputs?.aggregations || [])
-          .flatMap(group => Array.isArray(group.types) ? group.types : []);
-        const note = mod.aggregationSchema?.correctionOutputs?.note || '';
-        const correction = `${mod.label || moduleId}${note ? ` — ${note}` : ''}`;
-        const standard = MODULE_STANDARD_HINTS[moduleId] || mod.label || '—';
-        const seen = new Set();
-        for (const type of outputs) {
-          if (!type || seen.has(type.id)) continue;
-          seen.add(type.id);
-          const label = type.label || type.id || '';
-          rows.push({
-            name: normalizeVariableName(label) || String(type.id || ''),
-            unit: detectUnit(label, moduleId),
-            correction,
-            standard,
-            cols: type.id || label
-          });
+      for (const heading of ['Outputs', 'Daily Products', 'Monthly Products']) {
+        for (const row of parseMarkdownTable(md, heading)) {
+          if (row.Product) rows.push(row);
         }
       }
       return rows;
     }
 
-    function renderSchema(filter = '') {
-      const f = filter.toLowerCase();
-      const rows = schemaRows.filter(v =>
-        v.name.includes(f) ||
-        v.correction.toLowerCase().includes(f) ||
-        v.standard.toLowerCase().includes(f) ||
-        v.unit.toLowerCase().includes(f)
-      );
-      tbody.innerHTML = rows.map(v => `
-        <tr>
-          <td class="var-name">${v.name}</td>
-          <td class="var-unit">${v.unit}</td>
-          <td class="var-correction">${v.correction}</td>
-          <td class="var-standard">${v.standard}</td>
-          <td><span class="badge badge-neutral">${escHtml(v.cols)}</span></td>
-        </tr>
-      `).join('') || '<tr><td colspan="5" style="color: var(--fg-dim); text-align: center; padding: 16px;">No variables match your search.</td></tr>';
+    function parseTheoryReference(md) {
+      const match = String(md || '').match(/\*\*Reference\*\*[:\-]?\s*([^\n]+)/i);
+      return match ? cleanMdInline(match[1]) : '';
     }
 
-    async function loadModuleTheory(moduleId) {
-      try {
-        const res = await fetch(`/api/settings/theory/${encodeURIComponent(moduleId)}`);
-        if (!res.ok) throw new Error(`Theory not found (${res.status})`);
-        const md = await res.text();
-        return window.marked && typeof window.marked.parse === 'function'
-          ? window.marked.parse(md)
-          : `<pre style="white-space: pre-wrap; color: var(--fg-dim); font-size: 0.75rem;">${escHtml(md)}</pre>`;
-      } catch (err) {
-        return `<div style="color: var(--magenta); font-size: 0.75rem;">Failed to load theory: ${escHtml(err.message)}</div>`;
-      }
+    function parseTheory(md) {
+      return {
+        inputs: parseMarkdownTable(md, 'Input Parameters'),
+        outputs: parseTheoryOutputs(md),
+        steps: parseTheorySteps(md),
+        reference: parseTheoryReference(md)
+      };
     }
 
-    function renderCorrections(corrections, units) {
-      if (!correctionsList) return;
-      if (!corrections.length) {
-        correctionsList.innerHTML = '<p style="color: var(--fg-dim); font-size: 0.85rem;">No correction modules available from the server.</p>';
-        return;
-      }
-      correctionsList.innerHTML = corrections.map((mod, idx) => {
-        const moduleId = String(mod.id || '').toLowerCase();
-        const inputs = (mod.requiredVariables || []).map(escHtml).join(', ') || '—';
-        const groups = (mod.aggregationSchema?.correctionOutputs?.aggregations || []).map(group => `
-          <div style="margin: 6px 0;">
-            <strong style="color: var(--cyan); font-size: 0.65rem; letter-spacing: 1px;">${escHtml((group.label || group.temporal || '').toUpperCase())}</strong>
-            <div style="color: var(--fg-dim); font-size: 0.8rem; margin-top: 2px;">${(group.types || []).map(t => escHtml(t.label || t.id)).join(' · ')}</div>
-          </div>
-        `).join('');
-        const unitChips = (units || []).map(u =>
-          `<span class="badge badge-neutral" style="margin: 2px;">${escHtml(u.label || `${u.source} → ${u.target}`)}</span>`
-        ).join('') || '—';
-        return `
-          <details class="correction-module" data-theory-loaded="false" style="margin-bottom: 12px;">
-            <summary style="font-weight: 700; font-size: 1rem; color: var(--fg); cursor: pointer;">${escHtml(mod.label || moduleId)}</summary>
-            <div style="margin: 10px 0 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 16px;">
-              <div>
-                <div style="font-size: 0.6rem; letter-spacing: 1px; text-transform: uppercase; color: var(--fg-dim); margin-bottom: 6px;">Required Variables</div>
-                <div style="color: var(--fg); font-size: 0.85rem;">${inputs}</div>
-              </div>
-              <div>
-                <div style="font-size: 0.6rem; letter-spacing: 1px; text-transform: uppercase; color: var(--fg-dim); margin-bottom: 6px;">Output Products</div>
-                ${groups || '<div style="color: var(--fg-dim); font-size: 0.8rem;">—</div>'}
-              </div>
-              <div>
-                <div style="font-size: 0.6rem; letter-spacing: 1px; text-transform: uppercase; color: var(--fg-dim); margin-bottom: 6px;">Unit Conversions</div>
-                <div style="display: flex; flex-wrap: wrap; gap: 6px;">${unitChips}</div>
-              </div>
-            </div>
-            <div class="correction-module-theory" style="margin-top: 12px;"></div>
-          </details>
-        `;
-      }).join('');
+    function normalizeUnitToken(t) {
+      return String(t || '').toLowerCase().replace(/[^a-z0-9]/g, '');
+    }
 
-      correctionsList.querySelectorAll('details.correction-module').forEach((details, idx) => {
-        details.addEventListener('toggle', async () => {
-          if (!details.open || details.dataset.theoryLoaded === 'true') return;
-          details.dataset.theoryLoaded = 'true';
-          const theoryEl = details.querySelector('.correction-module-theory');
-          theoryEl.innerHTML = '<div style="color: var(--cyan); font-size: 0.7rem;">⌛ LOADING_THEORY...</div>';
-          theoryEl.innerHTML = await loadModuleTheory(corrections[idx].id);
-        });
+    // Pick the unit conversions that belong to a module (matched by source → target).
+    function matchModuleUnits(moduleId, units) {
+      const pairs = MODULE_UNIT_PAIRS[moduleId] || [];
+      return (units || []).filter(u => {
+        const src = normalizeUnitToken(u.source);
+        const tgt = normalizeUnitToken(u.target);
+        return pairs.some(([s, t]) => normalizeUnitToken(s) === src && normalizeUnitToken(t) === tgt);
       });
+    }
+
+    function buildModuleCard(m) {
+      const moduleId = String(m.id || '').toLowerCase();
+      const parsed = parseTheory(m.theory || '');
+      const inputs = parsed.inputs.length
+        ? parsed.inputs.map(row => ({
+            name: row.Parameter || row['Variable'] || '',
+            unit: pickInputUnit(row)
+          }))
+        : (m.requiredVariables || []).map(v => ({ name: v, unit: '' }));
+
+      const outputSeen = new Set();
+      const outputs = parsed.outputs.length
+        ? parsed.outputs
+            .filter(row => {
+              const key = `${row.Product}|${row.Unit}`;
+              if (!row.Product || outputSeen.has(key)) return false;
+              outputSeen.add(key);
+              return true;
+            })
+            .map(row => ({ name: row.Product, unit: row.Unit }))
+        : (m.aggregationSchema?.correctionOutputs?.aggregations || [])
+            .flatMap(g => Array.isArray(g.types) ? g.types : [])
+            .map(t => ({ name: t.label || t.id, unit: '' }));
+
+      const steps = parsed.steps.length
+        ? parsed.steps
+        : [{ title: 'See theory below for the full calculation.', formula: '' }];
+
+      const unitChips = matchModuleUnits(moduleId, schemaUnits);
+      const standard = MODULE_STANDARD_HINTS[moduleId] ||
+        (parsed.reference || m.label || moduleId);
+
+      const inputItems = inputs.map(i => `
+        <li>
+          <strong>${escHtml(i.name)}</strong>
+          ${i.unit ? `<span class="correction-card-unit">${escHtml(i.unit)}</span>` : ''}
+        </li>`).join('');
+      const outputItems = outputs.map(o => `
+        <li>
+          <strong>${escHtml(o.name)}</strong>
+          ${o.unit ? `<span class="correction-card-unit">${escHtml(o.unit)}</span>` : ''}
+        </li>`).join('');
+      const stepItems = steps.map(s => `<li>${escHtml(s.title)}</li>`).join('');
+      const firstFormula = steps.find(s => s.formula);
+
+      const searchText = [
+        m.label,
+        standard,
+        ...inputs.map(i => i.name),
+        ...outputs.map(o => o.name),
+        ...unitChips.map(u => u.label || `${u.source} → ${u.target}`),
+        ...steps.map(s => s.title)
+      ].join(' ').toLowerCase();
+
+      return { moduleId, searchText, html: `
+        <article class="correction-card" data-module="${escHtml(moduleId)}">
+          <header class="correction-card-head">
+            <div class="correction-card-head-copy">
+              <span class="correction-card-kicker">CORRECTION MODULE</span>
+              <h3>${escHtml(m.label || moduleId)}</h3>
+              ${parsed.reference ? `<p>${escHtml(parsed.reference)}</p>` : ''}
+            </div>
+            <span class="badge badge-neutral correction-card-standard">${escHtml(standard)}</span>
+          </header>
+
+          <div class="correction-card-flow">
+            <div class="correction-card-col">
+              <div class="correction-card-col-title">Input</div>
+              <ul>${inputItems || '<li style="color: var(--fg-dark);">—</li>'}</ul>
+              <div class="correction-card-col-note">from raw IMDAA NetCDF</div>
+            </div>
+            <div class="correction-card-arrow" aria-hidden="true"><i class="fa-solid fa-arrow-right-long"></i></div>
+            <div class="correction-card-col correction-card-col-calc">
+              <div class="correction-card-col-title">Calculation</div>
+              <ol>${stepItems}</ol>
+              ${firstFormula ? `<div class="correction-formula">${escHtml(firstFormula.formula)}</div>` : ''}
+            </div>
+            <div class="correction-card-arrow" aria-hidden="true"><i class="fa-solid fa-arrow-right-long"></i></div>
+            <div class="correction-card-col">
+              <div class="correction-card-col-title">Output</div>
+              <ul>${outputItems || '<li style="color: var(--fg-dark);">—</li>'}</ul>
+              <div class="correction-card-col-note">analysis-ready CSV</div>
+            </div>
+          </div>
+
+          <div class="correction-card-units">
+            <span class="correction-card-units-label">Unit Conversions</span>
+            ${unitChips.length
+              ? unitChips.map(u => `<span class="badge badge-neutral">${escHtml(u.label || `${u.source} → ${u.target}`)}</span>`).join('')
+              : '<span class="badge badge-neutral" style="opacity: 0.55;">none exposed</span>'}
+          </div>
+
+          ${m.theory ? `
+          <details class="correction-card-theory">
+            <summary>View Full Theory <i class="fa-solid fa-chevron-down" style="margin-left: 6px; font-size: 0.6rem;"></i></summary>
+            <div class="correction-card-theory-body">${
+              window.marked && typeof window.marked.parse === 'function'
+                ? window.marked.parse(m.theory)
+                : `<pre style="white-space: pre-wrap; color: var(--fg-dim); font-size: 0.75rem;">${escHtml(m.theory)}</pre>`
+            }</div>
+          </details>` : ''}
+        </article>
+      `};
+    }
+
+    function renderCorrectionCards(filter = '') {
+      const q = filter.toLowerCase();
+      const cards = schemaModules
+        .map(buildModuleCard)
+        .filter(c => !q || c.searchText.includes(q));
+      correctionCards.innerHTML = cards.length
+        ? cards.map(c => c.html).join('')
+        : '<p style="color: var(--fg-dim); font-size: 0.85rem; grid-column: 1 / -1;">No modules match your search.</p>';
+    }
+
+    async function fetchModuleTheory(moduleId) {
+      const res = await fetch(`/api/settings/theory/${encodeURIComponent(moduleId)}`);
+      if (!res.ok) throw new Error(`Theory not found (${res.status})`);
+      return res.text();
     }
 
     async function fetchCorrectionCatalog() {
@@ -1005,32 +1177,22 @@
     async function initSchema() {
       try {
         const catalog = await fetchCorrectionCatalog();
-        schemaRows = buildSchemaRows(catalog.corrections);
-        renderCorrections(catalog.corrections, catalog.units);
+        schemaUnits = catalog.units;
+        const theoryResults = await Promise.allSettled(
+          catalog.corrections.map(m => fetchModuleTheory(m.id))
+        );
+        schemaModules = catalog.corrections.map((m, i) => ({
+          ...m,
+          theory: theoryResults[i].status === 'fulfilled' ? theoryResults[i].value : ''
+        }));
       } catch (err) {
         console.warn('Failed to load correction catalog from server:', err);
-        renderCorrections([], []);
+        schemaModules = [];
       }
-      renderSchema('');
+      renderCorrectionCards('');
     }
 
-    // ── Tab Switching ──────────────────────────────────────────────────────
-    function showTab(tabName) {
-      tabPanels.forEach(panel => {
-        panel.style.display = panel.id === `${tabName}-panel` ? 'block' : 'none';
-      });
-      tabBtns.forEach(btn => {
-        btn.classList.toggle('active', btn.dataset.tab === tabName);
-      });
-    }
-
-    tabBtns.forEach(btn => {
-      btn.addEventListener('click', e => showTab(e.currentTarget.dataset.tab));
-    });
-
-    // Initialize: Variables tab active by default (matches the HTML)
-    showTab('variables');
-    if (search) search.addEventListener('input', e => renderSchema(e.target.value));
+    if (search) search.addEventListener('input', e => renderCorrectionCards(e.target.value));
     initSchema();
 
     // ── FAQ Accordion Icon Rotation ────────────────────────────────────────
