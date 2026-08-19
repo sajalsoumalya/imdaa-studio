@@ -559,30 +559,72 @@
     </section>
 
     <!-- ─── VARIABLE SCHEMA ─── -->
+    <!-- ─── VARIABLE SCHEMA ─── -->
     <section id="schema" style="margin-top: 24px;">
-      <div style="margin-bottom: 20px;">
-        <span style="font-size: 0.6rem; letter-spacing: 2px; text-transform: uppercase; color: var(--cyan); font-weight: 800;">BUILT-IN VARIABLES</span>
-        <h2 style="font-size: 1.5rem; margin: 8px 0 4px; color: var(--fg);">20+ Climate Variables with Scientific Corrections</h2>
-        <p style="color: var(--fg-dim);">Each variable includes standard corrections (FAO-56, WMO, USLE/RUSLE). Toggle to see raw vs corrected.</p>
+      <!-- Tabs navigation -->
+      <div class="schema-tabs" style="display: flex; gap: 12px; margin-bottom: 20px; align-items: center; flex-wrap: wrap;">
+        <button class="tab-btn active" data-tab="variables" style="font-size: 0.7rem; padding: 6px 12px; border: 1px solid var(--border); background: var(--surface); color: var(--fg); border-radius: var(--r);">
+          Variables
+        </button>
+        <button class="tab-btn" data-tab="corrections" style="font-size: 0.7rem; padding: 6px 12px; border: 1px solid var(--border); background: var(--surface); color: var(--fg-dim); border-radius: var(--r);">
+          Corrections
+        </button>
       </div>
-
-      <input type="text" class="schema-search" id="schemaSearch" placeholder="Search variables... (e.g. temperature, radiation, soil)" aria-label="Search variables">
-
-      <div class="schema-table-wrap">
-        <table class="schema-table" id="schemaTable">
-          <thead>
-            <tr>
-              <th style="width: 22%;">Variable</th>
-              <th style="width: 12%;">Unit</th>
-              <th style="width: 28%;">Correction Applied</th>
-              <th style="width: 18%;">Standard</th>
-              <th style="width: 20%;">Output Columns</th>
-            </tr>
-          </thead>
-          <tbody id="schemaTableBody">
-            <!-- Populated by JS -->
-          </tbody>
-        </table>
+      
+      <!-- Variables panel -->
+      <div class="tab-panel active" id="variables-panel">
+        <div style="margin-bottom: 12px;">
+          <input type="text" class="schema-search" id="schemaSearch" placeholder="Search variables... (e.g. temperature, radiation, soil)" aria-label="Search variables">
+        </div>
+        <div class="schema-table-wrap">
+          <table class="schema-table" id="schemaTable">
+            <thead>
+              <tr>
+                <th style="width: 22%;">Variable</th>
+                <th style="width: 12%;">Unit</th>
+                <th style="width: 28%;">Correction Applied</th>
+                <th style="width: 18%;">Standard</th>
+                <th style="width: 20%;">Output Columns</th>
+              </tr>
+            </thead>
+            <tbody id="schemaTableBody">
+              <!-- Populated by JS -->
+            </tbody>
+          </table>
+        </div>
+      </div>
+      
+      <!-- Corrections panel -->
+      <div class="tab-panel" id="corrections-panel" style="display: none;">
+        <p style="color: var(--fg-dim); font-size: 0.85rem; line-height: 1.6;">
+          The following 20+ climate variables include built-in scientific correction modules. Each variable is processed according to its respective standard.
+        </p>
+        <div style="margin-top: 20px;">
+          <details style="margin-bottom: 12px;">
+            <summary style="font-weight: 700; font-size: 1rem; color: var(--fg); cursor: pointer;">Daily Temperature</summary>
+            <p style="margin: 8px 0 0;">FAO-56: 3-hourly Kelvin → daily max/min/mean (°C). WMO standard.</p>
+          </details>
+          <details style="margin-bottom: 12px;">
+            <summary style="font-weight: 700; font-size: 1rem; color: var(--fg); cursor: pointer;">Solar Radiation</summary>
+            <p style="margin: 8px 0 0;">Integrate 3-hourly W/m² → daily totals (MJ/m²/day). WMO standard.</p>
+          </details>
+          <details style="margin-bottom: 12px;">
+            <summary style="font-weight: 700; font-size: 1rem; color: var(--fg); cursor: pointer;">Humidity & Vapor Pressure</summary>
+            <p style="margin: 8px 0 0;">FAO-56 Magnus formula → actual/saturation vapor pressure, VPD. FAO-56 standard.</p>
+          </details>
+          <details style="margin-bottom: 12px;">
+            <summary style="font-weight: 700; font-size: 1rem; color: var(--fg); cursor: pointer;">Wind Speed</summary>
+            <p style="margin: 8px 0 0;">Vector magnitude from U/V components → 2m and 10m heights via log profile. FAO-56 standard.</p>
+          </details>
+          <details style="margin-bottom: 12px;">
+            <summary style="font-weight: 700; font-size: 1rem; color: var(--fg); cursor: pointer;">Rainfall & Erosivity</summary>
+            <p style="margin: 8px 0 0;">Daily totals + USLE/RUSLE R-factor calculation. USLE/RUSLE standard.</p>
+          </details>
+          <details style="margin-bottom: 12px;">
+            <summary style="font-weight: 700; font-size: 1rem; color: var(--fg); cursor: pointer;">Soil Moisture</summary>
+            <p style="margin: 8px 0 0;">Noah LSM 4-layer model → depth-integrated moisture, total storage. Noah LSM standard.</p>
+          </details>
+        </div>
       </div>
     </section>
 
@@ -780,7 +822,27 @@
     }
 
     renderSchema();
-    search?.addEventListener('input', e => renderSchema(e.target.value));
+
+    // Tab switching logic
+    const tabBtns = document.querySelectorAll('.tab-btn');
+    const tabPanels = document.querySelectorAll('.tab-panel');
+    
+    function showTab(tabName) {
+      // Hide all panels
+      tabPanels.forEach(panel => panel.style.display = 'none');
+      // Remove active class from all buttons
+      tabBtns.forEach(btn => btn.classList.remove('active'));
+      // Show the selected panel and activate the button
+      document.getElementById(tabName + '-panel').style.display = 'block';
+      event.target.classList.add('active');
+    }
+    
+    tabBtns.forEach(btn => {
+      btn.addEventListener('click', (e) => showTab(e.target.dataset.tab));
+    });
+    
+    // Initialize: show Variables tab by default (already active via CSS class)
+    showTab('variables');    search?.addEventListener('input', e => renderSchema(e.target.value));
 
     // File drop zone handling
     const dropZone = document.getElementById('dropZone');
