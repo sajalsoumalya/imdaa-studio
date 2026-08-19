@@ -4,8 +4,8 @@
  * Handles Email/Password Auth, Password Reset, and session state.
  */
 
-// Initialize Firebase
-if (!firebase.apps.length) {
+// Initialize Firebase only if SDK is loaded
+if (typeof firebase !== 'undefined' && !firebase.apps.length) {
     firebase.initializeApp(window.firebaseConfig);
 }
 
