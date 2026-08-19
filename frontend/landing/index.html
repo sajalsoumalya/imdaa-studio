@@ -303,8 +303,20 @@
     }
 
     /* FAQ open state */
-    .faq-item[open] summary span {
+    .faq-item[open] summary .faq-icon {
       transform: rotate(45deg);
+    }
+
+    /* Responsive grid-4 */
+    @media (max-width: 1200px) {
+      .grid-4 {
+        grid-template-columns: repeat(2, 1fr);
+      }
+    }
+    @media (max-width: 768px) {
+      .grid-4 {
+        grid-template-columns: 1fr;
+      }
     }
 
     /* Nav link hover */
@@ -962,10 +974,10 @@
             <span class="kicker">Trusted by Climate Researchers Worldwide</span>
             <h1 id="what-heading" class="hero-title">Turn Climate Archives into Analysis-Ready CSV</h1>
             <p class="lead">Upload raw IMDAA NetCDF archives. Get clean, structured CSV files ready for Excel, Python, R, QGIS — no coding required.</p>
-            <div class="hero-chip-row" role="list" aria-label="Key benefits">
-              <span class="badge badge-low" role="listitem"><i class="fa-solid fa-check" aria-hidden="true"></i> No coding needed</span>
-              <span class="badge badge-low" role="listitem"><i class="fa-solid fa-check" aria-hidden="true"></i> Works offline</span>
-              <span class="badge badge-low" role="listitem"><i class="fa-solid fa-check" aria-hidden="true"></i> Free tier available</span>
+            <div class="hero-chip-row" role="list" aria-label="Key benefits" style="display: flex; flex-wrap: wrap; gap: var(--space-2);">
+              <span class="badge badge-low" role="listitem" style="display: inline-flex; align-items: center; gap: var(--space-1); font-size: var(--text-xs);"><i class="fa-solid fa-check" aria-hidden="true" style="font-size: 0.65rem;"></i> No coding needed</span>
+              <span class="badge badge-low" role="listitem" style="display: inline-flex; align-items: center; gap: var(--space-1); font-size: var(--text-xs);"><i class="fa-solid fa-check" aria-hidden="true" style="font-size: 0.65rem;"></i> Works offline</span>
+              <span class="badge badge-low" role="listitem" style="display: inline-flex; align-items: center; gap: var(--space-1); font-size: var(--text-xs);"><i class="fa-solid fa-check" aria-hidden="true" style="font-size: 0.65rem;"></i> Free tier available</span>
             </div>
             <div class="btn-row" style="margin-top: var(--space-6);">
               <a href="/signup?plan=FREE" class="btn btn-primary btn-lg" id="btnHeroCta">Get Started Free — No Credit Card</a>
@@ -1047,7 +1059,6 @@
         <div class="section-header">
           <span class="kicker">How It Works</span>
           <h2 id="how-heading">IMDAA NetCDF to CSV in 3 Steps</h2>
-          <p>Transform raw IMDAA climate archives into analysis-ready CSV files in minutes — no coding required</p>
         </div>
         <div class="pipeline-flow" itemscope itemtype="https://schema.org/HowTo" itemprop="hasPart" style="position: relative;">
           <!-- Connecting isobar line -->
@@ -1085,7 +1096,7 @@
           <h2>Built-in Scientific Corrections</h2>
           <p>Turn raw data into research-grade datasets with one click</p>
         </div>
-        <div class="grid grid-3" style="gap: var(--space-6);">
+        <div class="grid grid-4" style="gap: var(--space-6);">
           <article class="card">
             <div style="width: 48px; height: 48px; border-radius: var(--radius-md); background: rgba(0, 212, 170, 0.12); color: var(--pressure-low); display: flex; align-items: center; justify-content: center; font-size: 1.25rem; margin-bottom: var(--space-4);"><i class="fa-solid fa-temperature-half"></i></div>
             <h3>Daily Temperature</h3>
@@ -1220,27 +1231,27 @@
         </div>
         <div class="faq-list" style="max-width: 800px; margin: 0 auto;">
           <details class="faq-item" style="border: 1px solid var(--border); background: var(--surface); border-radius: var(--radius-lg); overflow: hidden; margin-bottom: var(--space-4);">
-            <summary style="padding: var(--space-4) var(--space-5); cursor: pointer; font-weight: 600; color: var(--fg); font-size: var(--text-base); list-style: none; display: flex; align-items: center; justify-content: space-between; gap: var(--space-4);">What is IMDAA data and why do I need to convert it?<span style="color: var(--pressure-low); font-size: 1.5rem; font-weight: 600; transition: transform var(--t-fast);">+</span></summary>
+            <summary style="padding: var(--space-4) var(--space-5); cursor: pointer; font-weight: 600; color: var(--fg); font-size: var(--text-base); list-style: none; display: flex; align-items: center; justify-content: space-between; gap: var(--space-4);">What is IMDAA data and why do I need to convert it?<span class="faq-icon" style="color: var(--pressure-low); font-size: 1.25rem; font-weight: 600; transition: transform var(--t-fast); width: 24px; height: 24px; display: inline-flex; align-items: center; justify-content: center;">+</span></summary>
             <p style="padding: 0 var(--space-5) var(--space-4); margin: 0; font-size: var(--text-base); color: var(--fg-dim); line-height: 1.7;">IMDAA (Indian Monsoon Data Assimilation and Analysis) is a high-resolution climate reanalysis dataset. It comes in NetCDF format — a scientific data format that requires specialized tools to open. IMDAA Studio converts it to CSV so you can use it in Excel, Python, R, or GIS software immediately.</p>
           </details>
           <details class="faq-item" style="border: 1px solid var(--border); background: var(--surface); border-radius: var(--radius-lg); overflow: hidden; margin-bottom: var(--space-4);">
-            <summary style="padding: var(--space-4) var(--space-5); cursor: pointer; font-weight: 600; color: var(--fg); font-size: var(--text-base); list-style: none; display: flex; align-items: center; justify-content: space-between; gap: var(--space-4);">Do I need to know programming to use this?<span style="color: var(--pressure-low); font-size: 1.5rem; font-weight: 600; transition: transform var(--t-fast);">+</span></summary>
+            <summary style="padding: var(--space-4) var(--space-5); cursor: pointer; font-weight: 600; color: var(--fg); font-size: var(--text-base); list-style: none; display: flex; align-items: center; justify-content: space-between; gap: var(--space-4);">Do I need to know programming to use this?<span class="faq-icon" style="color: var(--pressure-low); font-size: 1.25rem; font-weight: 600; transition: transform var(--t-fast); width: 24px; height: 24px; display: inline-flex; align-items: center; justify-content: center;">+</span></summary>
             <p style="padding: 0 var(--space-5) var(--space-4); margin: 0; font-size: var(--text-base); color: var(--fg-dim); line-height: 1.7;">No. IMDAA Studio is a web application with a point-and-click interface. You upload a ZIP file, select what you want, and download a CSV. No coding, no command line, no installation required (unless you choose offline mode).</p>
           </details>
           <details class="faq-item" style="border: 1px solid var(--border); background: var(--surface); border-radius: var(--radius-lg); overflow: hidden; margin-bottom: var(--space-4);">
-            <summary style="padding: var(--space-4) var(--space-5); cursor: pointer; font-weight: 600; color: var(--fg); font-size: var(--text-base); list-style: none; display: flex; align-items: center; justify-content: space-between; gap: var(--space-4);">What's the difference between Online and Offline mode?<span style="color: var(--pressure-low); font-size: 1.5rem; font-weight: 600; transition: transform var(--t-fast);">+</span></summary>
+            <summary style="padding: var(--space-4) var(--space-5); cursor: pointer; font-weight: 600; color: var(--fg); font-size: var(--text-base); list-style: none; display: flex; align-items: center; justify-content: space-between; gap: var(--space-4);">What's the difference between Online and Offline mode?<span class="faq-icon" style="color: var(--pressure-low); font-size: 1.25rem; font-weight: 600; transition: transform var(--t-fast); width: 24px; height: 24px; display: inline-flex; align-items: center; justify-content: center;">+</span></summary>
             <p style="padding: 0 var(--space-5) var(--space-4); margin: 0; font-size: var(--text-base); color: var(--fg-dim); line-height: 1.7;"><strong>Online mode:</strong> Upload files up to 3 GB, process on our servers, access from any device. <strong>Offline mode:</strong> Install the PWA app, process unlimited file sizes on your own computer, data never leaves your device. Both give you the same CSV output.</p>
           </details>
           <details class="faq-item" style="border: 1px solid var(--border); background: var(--surface); border-radius: var(--radius-lg); overflow: hidden; margin-bottom: var(--space-4);">
-            <summary style="padding: var(--space-4) var(--space-5); cursor: pointer; font-weight: 600; color: var(--fg); font-size: var(--text-base); list-style: none; display: flex; align-items: center; justify-content: space-between; gap: var(--space-4);">Can I process data for a specific region only?<span style="color: var(--pressure-low); font-size: 1.5rem; font-weight: 600; transition: transform var(--t-fast);">+</span></summary>
+            <summary style="padding: var(--space-4) var(--space-5); cursor: pointer; font-weight: 600; color: var(--fg); font-size: var(--text-base); list-style: none; display: flex; align-items: center; justify-content: space-between; gap: var(--space-4);">Can I process data for a specific region only?<span class="faq-icon" style="color: var(--pressure-low); font-size: 1.25rem; font-weight: 600; transition: transform var(--t-fast); width: 24px; height: 24px; display: inline-flex; align-items: center; justify-content: center;">+</span></summary>
             <p style="padding: 0 var(--space-5) var(--space-4); margin: 0; font-size: var(--text-base); color: var(--fg-dim); line-height: 1.7;">Yes. You can define a bounding box or add coordinate points to extract data only for your study area. This reduces file size and processing time.</p>
           </details>
           <details class="faq-item" style="border: 1px solid var(--border); background: var(--surface); border-radius: var(--radius-lg); overflow: hidden; margin-bottom: var(--space-4);">
-            <summary style="padding: var(--space-4) var(--space-5); cursor: pointer; font-weight: 600; color: var(--fg); font-size: var(--text-base); list-style: none; display: flex; align-items: center; justify-content: space-between; gap: var(--space-4);">What output formats are supported?<span style="color: var(--pressure-low); font-size: 1.5rem; font-weight: 600; transition: transform var(--t-fast);">+</span></summary>
+            <summary style="padding: var(--space-4) var(--space-5); cursor: pointer; font-weight: 600; color: var(--fg); font-size: var(--text-base); list-style: none; display: flex; align-items: center; justify-content: space-between; gap: var(--space-4);">What output formats are supported?<span class="faq-icon" style="color: var(--pressure-low); font-size: 1.25rem; font-weight: 600; transition: transform var(--t-fast); width: 24px; height: 24px; display: inline-flex; align-items: center; justify-content: center;">+</span></summary>
             <p style="padding: 0 var(--space-5) var(--space-4); margin: 0; font-size: var(--text-base); color: var(--fg-dim); line-height: 1.7;">Currently CSV (comma-separated values) which opens in Excel, Python (pandas), R (data.table), QGIS, ArcGIS, and virtually any data tool. Each row = one time step at one location with all selected variables as columns.</p>
           </details>
           <details class="faq-item" style="border: 1px solid var(--border); background: var(--surface); border-radius: var(--radius-lg); overflow: hidden;">
-            <summary style="padding: var(--space-4) var(--space-5); cursor: pointer; font-weight: 600; color: var(--fg); font-size: var(--text-base); list-style: none; display: flex; align-items: center; justify-content: space-between; gap: var(--space-4);">How does the free tier work?<span style="color: var(--pressure-low); font-size: 1.5rem; font-weight: 600; transition: transform var(--t-fast);">+</span></summary>
+            <summary style="padding: var(--space-4) var(--space-5); cursor: pointer; font-weight: 600; color: var(--fg); font-size: var(--text-base); list-style: none; display: flex; align-items: center; justify-content: space-between; gap: var(--space-4);">How does the free tier work?<span class="faq-icon" style="color: var(--pressure-low); font-size: 1.25rem; font-weight: 600; transition: transform var(--t-fast); width: 24px; height: 24px; display: inline-flex; align-items: center; justify-content: center;">+</span></summary>
             <p style="padding: 0 var(--space-5) var(--space-4); margin: 0; font-size: var(--text-base); color: var(--fg-dim); line-height: 1.7;">Free tier includes 1 GB storage and 1 processing thread — enough for small research projects. You can upgrade anytime for more storage, parallel processing, and priority support.</p>
           </details>
         </div>
