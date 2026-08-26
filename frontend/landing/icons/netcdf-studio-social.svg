@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 630" role="img" aria-labelledby="title desc">
-  <title id="title">IMDAA Studio social card</title>
-  <desc id="desc">IMDAA Studio processes IMDAA archives into structured CSV, research-ready data, and mapping-ready outputs.</desc>
+  <title id="title">NetCDF Studio social card</title>
+  <desc id="desc">NetCDF Studio processes IMDAA archives into structured CSV, research-ready data, and mapping-ready outputs.</desc>
   <defs>
     <linearGradient id="bg" x1="0%" y1="0%" x2="100%" y2="100%">
       <stop offset="0%" stop-color="#fbf8f2"/>
@@ -56,14 +56,14 @@
     </g>
 
     <rect x="34" y="194" width="182" height="26" rx="13" fill="#121212"/>
-    <text x="125" y="212" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-size="11" font-weight="700" fill="#fffdf7" letter-spacing="2">IMDAA STUDIO</text>
+    <text x="125" y="212" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-size="11" font-weight="700" fill="#fffdf7" letter-spacing="2">NETCDF STUDIO</text>
   </g>
 
   <text x="390" y="154" font-family="Arial, Helvetica, sans-serif" font-size="22" font-weight="700" fill="#2a5580" letter-spacing="3.2">
     IMDAA ARCHIVES • PROCESSED CSV • RESEARCH-READY DATA • MAPPING
   </text>
   <text x="390" y="258" font-family="Arial, Helvetica, sans-serif" font-size="78" font-weight="800" fill="#121212" letter-spacing="1.2">
-    IMDAA Studio
+    NetCDF Studio
   </text>
   <text x="390" y="332" font-family="Arial, Helvetica, sans-serif" font-size="31" fill="#2f2b26">
     Process large IMDAA archives into structured CSV,

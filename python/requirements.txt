@@ -1,5 +1,35 @@
+# Python dependencies for the IMDAA conversion workers.
+#
+# This file is the single source of truth — the Dockerfile installs from it
+# directly. Do not add packages inline in the Dockerfile; they will drift.
+#
+# Version floors, not exact pins, for everything except xarray: the base image
+# is Debian bullseye (Python 3.9), and pip resolves the newest release that
+# still supports the interpreter. Pinning exact versions here would silently
+# break the build the next time the base image's Python moves.
+
+# ── Core conversion pipeline ─────────────────────────────────────────────────
 xarray==2024.2.0
 pandas>=2.0.0
 numpy>=1.24.0
 netCDF4>=1.6.0
 scipy>=1.10.0
+
+# ── Region masking (python/region.py) ────────────────────────────────────────
+# shapely 2.x is required, not optional: region.py uses the vectorised
+# shapely.contains() fast path, which does not exist in 1.8. The prepared-
+# geometry fallback works but runs the polygon test one point at a time.
+# Wheels bundle GEOS, so no apt-get libgeos-dev is needed.
+shapely>=2.0.4
+
+# Reads zipped ESRI shapefiles. Chosen over geopandas because it is a thin
+# GDAL binding with no pandas/pyproj/fiona stack behind it — roughly 10x
+# smaller in the image for exactly the one call we make (read_dataframe).
+# Wheels bundle GDAL.
+pyogrio>=0.8.0
+
+# ── ERA5 downloads (python/sources/era5.py) ──────────────────────────────────
+# Copernicus Climate Data Store client. 0.7.0 is the floor because it targets
+# the CDS-Beta / ADS backend that the legacy endpoint was retired in favour of;
+# older clients authenticate against a URL that no longer accepts requests.
+cdsapi>=0.7.0

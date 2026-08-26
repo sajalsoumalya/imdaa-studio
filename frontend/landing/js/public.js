@@ -574,7 +574,7 @@ window.addEventListener("beforeinstallprompt", e => {
 window.addEventListener("appinstalled", () => {
   deferredInstallPrompt = null;
   updateInstallUI();
-  toast("IMDAA Studio installed successfully!", "success");
+  toast("NetCDF Studio installed successfully!", "success");
 });
 
 function updateInstallUI() {
@@ -594,7 +594,7 @@ function updateInstallUI() {
   if (isStandalone) {
     btnInstall.disabled = true;
     btnInstall.innerHTML = '<i class="fa-solid fa-check"></i> Already Installed';
-    if (installStatus) installStatus.textContent = "IMDAA Studio is running as an installed application.";
+    if (installStatus) installStatus.textContent = "NetCDF Studio is running as an installed application.";
     return;
   }
 

@@ -45,7 +45,7 @@
  * @property {string|null} deviceId
  * @property {string} filename
  * @property {string} outputFilename
- * @property {string} status - uploaded | peeking | peeked | converting | done | error | cancelled | interrupted
+ * @property {string} status - uploaded | queued | peeking | peeked | converting | done | error | cancelled | interrupted
  * @property {string} mode - online | offline
  * @property {number} timestamp
  * @property {number} updatedAt
@@ -189,6 +189,15 @@ if (!deviceId) {
 let spatialFilters = [];
 let distanceThreshold = 50;
 
+// Region selection for the next conversion. `spatialFilters`/`distanceThreshold`
+// above are kept as the POINTS-mode source of truth so nothing that already
+// reads them has to change; buildRegionPayload() folds them in at submit time.
+let regionMode = "all";
+let regionBbox = { north: null, south: null, east: null, west: null };
+let regionGridStepDeg = null;
+let uploadedRegion = null; // { regionId, info } from POST /api/region/upload
+let datasetGrid = null;    // grid summary from the last peek, or null
+
 // ── DOM refs ──────────────────────────────────────────────────────────────
 const $ = id => document.getElementById(id);
 
@@ -302,6 +311,82 @@ const setupBackground = $("setupBackground");
 const setupPurpose = $("setupPurpose");
 
 // ── Wizard Logic ─────────────────────────────────────────────────────────
+/**
+ * Named step ids for the home wizard, in DOM order.
+ *
+ * Numeric indices were used directly in goTo()/validate()/onStepChange, which
+ * works right up until a step is inserted — at which point every literal is off
+ * by one, silently, in three different files. The ERA5 source step inserts one
+ * ahead of "upload", so names go in now.
+ */
+// The two data sources share this wizard and diverge after "source":
+//   upload → upload, variables, outputs, region, review
+//   era5   → era5, region, review
+// "variables" and "outputs" describe an uploaded archive's contents, which an
+// ERA5 request does not have — its variables are chosen from the CDS catalog on
+// the era5 step instead. Both paths rejoin at "region" and "review".
+const HOME_STEP_IDS = ["source", "upload", "era5", "variables", "outputs", "region", "review"];
+
+// Which source the user picked on the first step. Drives step skipping and
+// which endpoint the Convert button posts to.
+let selectedSource = "upload";
+
+/**
+ * Whether a home-wizard step applies to the currently selected source.
+ *
+ * A named top-level function rather than an inline config closure so the
+ * navigation rules can be tested directly — an off-by-one here strands the
+ * user on a blank step with a dead Next arrow.
+ */
+function homeStepEnabled(step) {
+  if (step === "upload" || step === "variables" || step === "outputs") {
+    return selectedSource === "upload";
+  }
+  if (step === "era5") return selectedSource === "era5";
+  return true;
+}
+
+/**
+ * A curated slice of the ERA5 catalog, not the whole thing.
+ *
+ * CDS publishes hundreds of variables; listing them all would make this step
+ * unusable and most are irrelevant to the researchers this tool serves. Names
+ * are the exact CDS API identifiers — they are sent verbatim, so a typo here
+ * surfaces as a CDS rejection after a queue wait, not as a local error.
+ */
+const ERA5_SINGLE_LEVEL_VARS = [
+  { id: "2m_temperature", label: "2m Temperature" },
+  { id: "2m_dewpoint_temperature", label: "2m Dewpoint" },
+  { id: "total_precipitation", label: "Total Precipitation" },
+  { id: "mean_sea_level_pressure", label: "Mean Sea Level Pressure" },
+  { id: "surface_pressure", label: "Surface Pressure" },
+  { id: "10m_u_component_of_wind", label: "10m U Wind" },
+  { id: "10m_v_component_of_wind", label: "10m V Wind" },
+  { id: "total_cloud_cover", label: "Total Cloud Cover" },
+  { id: "surface_solar_radiation_downwards", label: "Surface Solar Radiation" },
+  { id: "snowfall", label: "Snowfall" },
+  { id: "evaporation", label: "Evaporation" },
+  { id: "sea_surface_temperature", label: "Sea Surface Temperature" },
+  { id: "skin_temperature", label: "Skin Temperature" },
+  { id: "soil_temperature_level_1", label: "Soil Temperature L1" },
+  { id: "volumetric_soil_water_layer_1", label: "Soil Moisture L1" },
+];
+
+const ERA5_PRESSURE_LEVEL_VARS = [
+  { id: "temperature", label: "Temperature" },
+  { id: "geopotential", label: "Geopotential" },
+  { id: "u_component_of_wind", label: "U Wind" },
+  { id: "v_component_of_wind", label: "V Wind" },
+  { id: "relative_humidity", label: "Relative Humidity" },
+  { id: "specific_humidity", label: "Specific Humidity" },
+  { id: "vertical_velocity", label: "Vertical Velocity" },
+];
+
+// The standard ERA5 pressure levels, in hPa.
+const ERA5_PRESSURE_LEVELS = [
+  1000, 925, 850, 700, 600, 500, 400, 300, 250, 200, 150, 100, 70, 50, 30, 20, 10,
+];
+
 class Wizard {
   constructor(config) {
     this.id = config.id;
@@ -311,11 +396,29 @@ class Wizard {
     this.btnPrev = document.getElementById(config.btnPrev);
     this.btnNext = document.getElementById(config.btnNext);
     this.titles = config.titles || [];
+    this.stepIds = config.stepIds || [];
     this.currentIndex = 0;
     this.onStepChange = config.onStepChange || (() => { });
     this.validate = config.validate || (() => true);
+    // Steps that do not apply to the current selection are stepped OVER rather
+    // than removed, so indices, titles and the step markup all stay stable.
+    // The upload and ERA5 flows diverge after the source step and rejoin at
+    // the region step; this is what lets them share one wizard.
+    this.isEnabled = config.isEnabled || (() => true);
 
     this.init();
+  }
+
+  /**
+   * First enabled step at or after `from`, walking in `direction`.
+   * Returns -1 when there is none, which is how next()/prev() and updateUI()
+   * decide whether an arrow is live.
+   */
+  seek(from, direction) {
+    for (let i = from; i >= 0 && i < this.steps.length; i += direction) {
+      if (this.isEnabled(this.idAt(i), i)) return i;
+    }
+    return -1;
   }
 
   init() {
@@ -324,7 +427,23 @@ class Wizard {
     this.updateUI();
   }
 
-  goTo(index) {
+  /** Resolve a step name or index to an index. Returns -1 for an unknown name. */
+  indexOf(step) {
+    if (typeof step === "number") return step;
+    return this.stepIds.indexOf(step);
+  }
+
+  /** Name of the step at `index`, or the index itself when unnamed. */
+  idAt(index) {
+    return this.stepIds[index] ?? index;
+  }
+
+  get currentId() {
+    return this.idAt(this.currentIndex);
+  }
+
+  goTo(step) {
+    const index = this.indexOf(step);
     if (index < 0 || index >= this.steps.length) return;
 
     // Deactivate current
@@ -339,19 +458,20 @@ class Wizard {
     if (numEls[this.currentIndex]) numEls[this.currentIndex].classList.add("current");
 
     this.updateUI();
-    this.onStepChange(this.currentIndex);
+    // Handlers receive the NAME, so they keep working when steps are inserted.
+    this.onStepChange(this.idAt(this.currentIndex), this.currentIndex);
   }
 
   next() {
-    if (this.currentIndex < this.steps.length - 1 && this.validate(this.currentIndex)) {
-      this.goTo(this.currentIndex + 1);
+    const target = this.seek(this.currentIndex + 1, 1);
+    if (target !== -1 && this.validate(this.currentId, this.currentIndex)) {
+      this.goTo(target);
     }
   }
 
   prev() {
-    if (this.currentIndex > 0) {
-      this.goTo(this.currentIndex - 1);
-    }
+    const target = this.seek(this.currentIndex - 1, -1);
+    if (target !== -1) this.goTo(target);
   }
 
   updateUI() {
@@ -362,15 +482,20 @@ class Wizard {
       this.titleEl.textContent = this.titles[this.currentIndex];
     }
 
-    // Update Arrows
+    // Update Arrows. "Is there a step either side" is asked of seek(), not of
+    // the raw index, so a skipped trailing step does not leave Next live with
+    // nowhere to go.
+    const hasPrev = this.seek(this.currentIndex - 1, -1) !== -1;
+    const hasNext = this.seek(this.currentIndex + 1, 1) !== -1;
+
     if (this.btnPrev) {
-      this.btnPrev.classList.toggle("disabled", this.currentIndex === 0);
+      this.btnPrev.classList.toggle("disabled", !hasPrev);
     }
 
     if (this.btnNext) {
-      const isValid = this.validate(this.currentIndex);
-      this.btnNext.classList.toggle("disabled", this.currentIndex === this.steps.length - 1 || !isValid);
-      this.btnNext.classList.toggle("active", isValid && this.currentIndex < this.steps.length - 1);
+      const isValid = this.validate(this.currentId, this.currentIndex);
+      this.btnNext.classList.toggle("disabled", !hasNext || !isValid);
+      this.btnNext.classList.toggle("active", isValid && hasNext);
     }
 
     // Update numbers (mark previous as valid)
@@ -576,6 +701,7 @@ function normalizeMembershipPolicy(membership = {}) {
 
 function normalizeUserPolicy(policy = {}) {
   const parsedStorageLimit = Number(policy.storageLimit);
+  const parsedUploadLimit = Number(policy.uploadLimit);
   const parsedThreadLimit = Number(policy.threadLimit);
   const normalizedMembership = normalizeMembershipPolicy(policy.membership || {});
 
@@ -586,6 +712,12 @@ function normalizeUserPolicy(policy = {}) {
     storageLimit: Number.isFinite(parsedStorageLimit) && parsedStorageLimit >= 0
       ? Math.round(parsedStorageLimit)
       : userPolicy.storageLimit || QUOTA_LIMIT,
+    // Per-upload cap, distinct from the account total. Server-enforced; carried
+    // here only so the drop zone can state the real number instead of a
+    // hardcoded one that was wrong on every tier.
+    uploadLimit: Number.isFinite(parsedUploadLimit) && parsedUploadLimit >= 0
+      ? Math.round(parsedUploadLimit)
+      : userPolicy.uploadLimit || 0,
     threadLimit: Number.isFinite(parsedThreadLimit) && parsedThreadLimit >= 0
       ? Math.max(0, Math.min(32, Math.round(parsedThreadLimit)))
       : userPolicy.threadLimit || 0,
@@ -593,9 +725,35 @@ function normalizeUserPolicy(policy = {}) {
   };
 }
 
+/**
+ * State the real per-upload cap on the drop zone.
+ *
+ * This used to read a hardcoded "3GB_UPLOAD_LIMIT", which matched no plan the
+ * server actually enforced — a user on the free tier was told 3 GB and rejected
+ * at 500 MB. The number now comes from the same policy the server enforces.
+ */
+function renderUploadLimitHint() {
+  if (!dzLimit) return;
+  const bytes = Number(userPolicy.uploadLimit);
+  if (!Number.isFinite(bytes) || bytes <= 0) {
+    // No membership: uploads are refused entirely, so promising a size would
+    // be misleading.
+    dzLimit.textContent = "[ MEMBERSHIP_REQUIRED ]";
+    return;
+  }
+  const gb = bytes / (1024 ** 3);
+  const label = gb >= 1
+    ? `${Number.isInteger(gb) ? gb : gb.toFixed(1)}GB`
+    : `${Math.round(bytes / (1024 ** 2))}MB`;
+  dzLimit.textContent = `[ ${label}_UPLOAD_LIMIT ]`;
+}
+
 function updateMembershipAccessUi() {
   const canProcess = Boolean(userPolicy.membership?.canProcess);
   const hasSelection = !userPolicy.membership?.needsSelection;
+
+  // The cap moves with the plan, so refresh it whenever membership state does.
+  renderUploadLimitHint();
 
   if (threadRange) threadRange.disabled = !canProcess;
   if (btnLoadArchives) btnLoadArchives.disabled = !canProcess;
@@ -753,7 +911,7 @@ function getReusableArchives() {
   const result = [];
   for (const job of getJobList()) {
     if (job.sourceJobId) continue;
-    if (["peeking", "converting"].includes(job.status)) continue;
+    if (["queued", "peeking", "converting"].includes(job.status)) continue;
     const hasUpload = job.hasZip || (job.uploadSize > 0) || (Array.isArray(job.allZips) && job.allZips.length > 0);
     if (!hasUpload) continue;
 
@@ -1135,7 +1293,7 @@ function validateSetupWizardStep(index, { showFeedback = true } = {}) {
   }
 
   if (!message && showFeedback) {
-    setSetupWizardNotice("These details are required to unlock IMDAA Studio.");
+    setSetupWizardNotice("These details are required to unlock NetCDF Studio.");
   }
 
   return !message;
@@ -1147,7 +1305,7 @@ function renderSetupWizard() {
   const titles = [
     {
       heading: "Complete your research profile",
-      sub: "Step 1 of 3. Tell us who is using IMDAA Studio."
+      sub: "Step 1 of 3. Tell us who is using NetCDF Studio."
     },
     {
       heading: "Choose your background",
@@ -1155,7 +1313,7 @@ function renderSetupWizard() {
     },
     {
       heading: "Describe your purpose",
-      sub: "Step 3 of 3. This is required before you can use IMDAA Studio."
+      sub: "Step 3 of 3. This is required before you can use NetCDF Studio."
     }
   ];
   const currentCopy = titles[setupWizardIndex] || titles[0];
@@ -1193,7 +1351,7 @@ function openSetupWizard() {
   syncSetupWizardWithProfile(profile);
   setupWizardIndex = getFirstIncompleteSetupStep(profile);
   renderSetupWizard();
-  setSetupWizardNotice("These details are required to unlock IMDAA Studio.");
+  setSetupWizardNotice("These details are required to unlock NetCDF Studio.");
   setupWizardOverlay.classList.remove("hidden");
 }
 
@@ -1209,7 +1367,7 @@ function ensureResearchProfileSetup() {
   }
 
   openSetupWizard();
-  setProfileSaveStatus("Finish the required setup wizard to unlock IMDAA Studio.", "error");
+  setProfileSaveStatus("Finish the required setup wizard to unlock NetCDF Studio.", "error");
   return false;
 }
 
@@ -1254,7 +1412,7 @@ function getModePresentation() {
 
   return {
     badge: "ONLINE",
-    heroStatus: "IMDAA Studio is ready for secure archive upload, live progress, processed CSV generation, and shared access.",
+    heroStatus: "NetCDF Studio is ready for secure archive upload, live progress, processed CSV generation, and shared access.",
     workspaceSummary: "Online mode keeps request history, processed CSV files, previews, correction outputs, and research-ready data flow available in your signed-in studio.",
     workspaceDetail: "Switch to offline mode when the local engine is better for exceptionally large IMDAA archives, mapping-heavy extractions, or long-running local jobs.",
   };
@@ -1277,8 +1435,8 @@ function renderThemeState() {
 
   if (workspaceThemeDetail) {
     workspaceThemeDetail.textContent = currentTheme === "dark"
-      ? "Dark mode restores the higher-contrast IMDAA Studio console view for late-night review or console-heavy sessions."
-      : "Light mode uses the off-white IMDAA Studio canvas by default. Switch to dark mode for the higher-contrast terminal view.";
+      ? "Dark mode restores the higher-contrast NetCDF Studio console view for late-night review or console-heavy sessions."
+      : "Light mode uses the off-white NetCDF Studio canvas by default. Switch to dark mode for the higher-contrast terminal view.";
   }
 }
 
@@ -1485,7 +1643,7 @@ async function saveUserProfileToServer(payload, { quiet = false, showToast = tru
       writeLocalProfileFallback(data.profile);
     }
     applyLoadedUserProfile(data.profile || null);
-    setProfileSaveStatus("Profile saved. Your IMDAA Studio context is up to date.", "success");
+    setProfileSaveStatus("Profile saved. Your NetCDF Studio context is up to date.", "success");
     if (showToast) {
       toast("Profile updated.", "success");
     }
@@ -1785,7 +1943,7 @@ function startJobsPolling() {
   if (jobsPollTimer) clearInterval(jobsPollTimer);
   jobsPollTimer = setInterval(() => {
     const hasActiveJobs = getJobList().some(job =>
-      ["uploaded", "peeking", "peeked", "converting"].includes(job.status)
+      ["queued", "uploaded", "peeking", "peeked", "converting"].includes(job.status)
     );
     if (hasActiveJobs) {
       refreshJobs({ quiet: true });
@@ -1859,7 +2017,7 @@ window.addEventListener("user-logout", () => {
   }
   closeSetupWizard();
   applyLoadedUserProfile(null);
-  setProfileSaveStatus("Complete this profile so IMDAA Studio keeps the right research context.");
+  setProfileSaveStatus("Complete this profile so NetCDF Studio keeps the right research context.");
   refreshJobViews();
 });
 
@@ -1956,7 +2114,7 @@ async function setMode(m) {
       if (guide) guide.style.display = "";
       renderWorkspaceState();
       if (localStatus) {
-        localStatus.textContent = "Offline mode requires the installed PWA application. Please install IMDAA Studio first, or run on localhost.";
+        localStatus.textContent = "Offline mode requires the installed PWA application. Please install NetCDF Studio first, or run on localhost.";
       }
       return;
     }
@@ -1986,7 +2144,7 @@ async function setMode(m) {
     cardSetup.classList.add("hidden");
     cardPerf.classList.add("hidden");
     cardUpload.classList.remove("hidden");
-    if (dzLimit) dzLimit.textContent = "[ 3GB_UPLOAD_LIMIT ]";
+    renderUploadLimitHint();
     addLog("CONNECTED TO CLOUD STATION", "info");
   }
 
@@ -2051,14 +2209,14 @@ if (!isPwaInstalled && modeOffline) {
   modeOffline.disabled = true;
   modeOffline.style.opacity = "0.4";
   modeOffline.style.cursor = "not-allowed";
-  modeOffline.title = "Install the IMDAA Studio PWA app to unlock offline mode";
+  modeOffline.title = "Install the NetCDF Studio PWA app to unlock offline mode";
 }
 
 btnCheckAgain.addEventListener("click", () => setMode("offline"));
 modeOnline.addEventListener("click", () => setMode("online"));
 modeOffline.addEventListener("click", () => {
   if (!isPwaInstalled) {
-    toast("Install the IMDAA Studio app first to use offline mode.", "warn");
+    toast("Install the NetCDF Studio app first to use offline mode.", "warn");
     return;
   }
   setMode("offline");
@@ -2078,7 +2236,7 @@ if (btnHeaderLogout) {
     btnHeaderLogout.onclick = () => {
         window.showConfirm({
             title: "[ LOGOUT_CONFIRMATION ]",
-            body: "Are you sure you want to sign out of your IMDAA Studio session?",
+            body: "Are you sure you want to sign out of your NetCDF Studio session?",
             okText: "SIGN_OUT",
             isDestructive: true,
             onOk: () => {
@@ -2094,7 +2252,7 @@ if (btnHeaderLogout) {
 const btnCopyCitation = $("btnCopyCitation");
 if (btnCopyCitation) {
     btnCopyCitation.onclick = () => {
-        const text = "Chowdhury, S. (2026). IMDAA Studio: A scientific correction and conversion pipeline for NCMRWF archives. https://doi.org/10.5281/imdaa-studio.v2.0";
+        const text = "Chowdhury, S. (2026). NetCDF Studio: A scientific correction and conversion pipeline for NCMRWF archives. https://doi.org/10.5281/netcdf-studio.v2.0";
         navigator.clipboard.writeText(text).then(() => {
             window.toast?.("Citation copied to clipboard", "success");
         });
@@ -2142,7 +2300,7 @@ if (setupWizardPrev) {
   setupWizardPrev.addEventListener("click", () => {
     if (setupWizardIndex === 0) return;
     setupWizardIndex -= 1;
-    setSetupWizardNotice("These details are required to unlock IMDAA Studio.");
+    setSetupWizardNotice("These details are required to unlock NetCDF Studio.");
     renderSetupWizard();
   });
 }
@@ -2152,7 +2310,7 @@ if (setupWizardNext) {
     if (!validateSetupWizardStep(setupWizardIndex)) return;
     const maxStep = Math.max(0, getSetupWizardSteps().length - 1);
     setupWizardIndex = Math.min(maxStep, setupWizardIndex + 1);
-    setSetupWizardNotice("These details are required to unlock IMDAA Studio.");
+    setSetupWizardNotice("These details are required to unlock NetCDF Studio.");
     renderSetupWizard();
   });
 }
@@ -2171,7 +2329,7 @@ if (setupWizardSubmit) {
         showToast: true,
       });
       if (isProfileComplete(savedProfile || userProfile)) {
-        setSetupWizardNotice("Setup complete. IMDAA Studio is unlocked.", "success");
+        setSetupWizardNotice("Setup complete. NetCDF Studio is unlocked.", "success");
         closeSetupWizard();
       } else {
         ensureResearchProfileSetup();
@@ -2264,6 +2422,9 @@ async function connectSocket(id) {
   });
 
   localSocket.on("peek_result", evt => {
+    // Grid before rows: renderPeekTable advances the wizard, and the region step
+    // reads datasetGrid when it opens.
+    if (evt?.grid !== undefined) setDatasetGrid(evt.grid);
     if (evt?.rows) renderPeekTable(evt.rows);
   });
 
@@ -2550,7 +2711,7 @@ function renderPeekTable(rows) {
   // homeWizard transition
   if (homeWizard) {
     homeWizard.updateUI();
-    homeWizard.goTo(1);
+    homeWizard.goTo("variables");
     document.getElementById("btnSkipPeek").classList.remove("hidden");
   }
   buildVariantChips([...variants]);
@@ -2623,33 +2784,694 @@ window.applyCoordPreset = (presetName = "KANGSABATI") => {
   if (typeof addLog === "function") addLog(`>> SPATIAL_PRESET_LOADED: ${presetName} [${coords.length} POINTS]`, "info");
 };
 
+// ── Region picker (wizard step 4) ─────────────────────────────────────────
+// One region object goes to the server; points are just one of its modes. The
+// legacy `spatialFilters`/`distanceThreshold` globals stay the source of truth
+// for POINTS so the existing table code is untouched — buildRegionPayload()
+// reads them back out at submit time.
+
+const REGION_BBOX_EDGES = ["north", "south", "east", "west"];
+
+/**
+ * Record the peeked archive's horizontal grid.
+ *
+ * Re-validated client-side even though the server already sanitized it, because
+ * this feeds a size estimate the user makes decisions on — and an old persisted
+ * job may carry a grid from before the server-side check existed.
+ */
+function setDatasetGrid(grid) {
+  const nLat = Number(grid?.nLat);
+  const nLon = Number(grid?.nLon);
+  datasetGrid = (Number.isFinite(nLat) && Number.isFinite(nLon) && nLat > 0 && nLon > 0)
+    ? grid
+    : null;
+  renderRegionGridSummary();
+  if (regionMode === "bbox") updateBboxEstimate();
+}
+
+function resetRegionSelection() {
+  regionMode = "all";
+  regionBbox = { north: null, south: null, east: null, west: null };
+  regionGridStepDeg = null;
+  uploadedRegion = null;
+  // datasetGrid is intentionally NOT cleared here — it belongs to the peeked
+  // archive, and a new job re-peeks and overwrites it. Clearing it would only
+  // blank the estimate between peek and the region step.
+
+  const north = $("inputBboxNorth"), south = $("inputBboxSouth");
+  const east = $("inputBboxEast"), west = $("inputBboxWest");
+  const step = $("inputGridStep"), file = $("inputRegionFile");
+  [north, south, east, west, step].forEach((el) => { if (el) el.value = ""; });
+  if (file) file.value = "";
+
+  const status = $("regionUploadStatus");
+  if (status) { status.textContent = "No boundary uploaded."; status.style.color = "var(--fg-dim)"; }
+
+  setRegionTab("all", { silent: true });
+}
+
+function setRegionTab(mode, { silent = false } = {}) {
+  regionMode = mode;
+  document.querySelectorAll("[data-region-tab]").forEach((btn) => {
+    const active = btn.dataset.regionTab === mode;
+    btn.classList.toggle("active", active);
+    btn.setAttribute("aria-selected", active ? "true" : "false");
+  });
+  const panes = {
+    all: "regionPaneAll",
+    points: "regionPanePoints",
+    bbox: "regionPaneBbox",
+    geojson: "regionPaneUpload",
+  };
+  Object.entries(panes).forEach(([m, id]) => {
+    const el = document.getElementById(id);
+    if (el) el.classList.toggle("hidden", m !== mode);
+  });
+  if (!silent && homeWizard) homeWizard.updateUI();
+  if (mode === "bbox") updateBboxEstimate();
+}
+
+/** Read the four bbox inputs into regionBbox, coercing blanks to null. */
+function readBboxInputs() {
+  const num = (id) => {
+    const raw = ($(id)?.value ?? "").trim();
+    if (raw === "") return null;
+    const n = Number(raw);
+    return Number.isFinite(n) ? n : NaN; // NaN marks "present but not a number"
+  };
+  regionBbox = {
+    north: num("inputBboxNorth"),
+    south: num("inputBboxSouth"),
+    east: num("inputBboxEast"),
+    west: num("inputBboxWest"),
+  };
+  const stepRaw = ($("inputGridStep")?.value ?? "").trim();
+  regionGridStepDeg = stepRaw === "" ? null : Number(stepRaw);
+}
+
+/**
+ * Human-readable reasons the current region selection cannot be submitted.
+ * Empty array = ready. Mirrors validateRegion() on the server so the user is
+ * told at the step, not after a rejected convert.
+ */
+function regionSelectionErrors() {
+  if (regionMode === "all") return [];
+
+  if (regionMode === "points") {
+    // Points mode is optional-empty by long-standing behaviour: no points just
+    // means the whole grid, exactly as before this picker existed.
+    return [];
+  }
+
+  if (regionMode === "bbox") {
+    readBboxInputs();
+    const { north, south, east, west } = regionBbox;
+    const vals = [north, south, east, west];
+    if (vals.every((v) => v === null)) return ["Enter the bounding box edges."];
+    if (vals.some((v) => v === null)) return ["All four bounding box edges are required."];
+    if (vals.some((v) => Number.isNaN(v))) return ["Bounding box edges must be numbers."];
+    const errs = [];
+    if (south >= north) errs.push("South must be less than north.");
+    if (east === west) errs.push("East and west must differ.");
+    if (south < -90 || north > 90) errs.push("Latitudes must be between -90 and 90.");
+    if ([east, west].some((v) => v < -180 || v > 180)) errs.push("Longitudes must be between -180 and 180.");
+    if (regionGridStepDeg !== null && (!Number.isFinite(regionGridStepDeg) || regionGridStepDeg < 0)) {
+      errs.push("Grid step must be a positive number of degrees.");
+    }
+    return errs;
+  }
+
+  if (regionMode === "geojson") {
+    if (!uploadedRegion?.regionId) return ["Upload a boundary file first."];
+    return [];
+  }
+
+  return [];
+}
+
+/**
+ * Build the region object for the convert payload, or null to send none
+ * (whole grid / legacy points). Points mode returns null on purpose: the
+ * server still receives spatialFilters/distanceThreshold and synthesizes the
+ * identical points region, keeping legacy CSVs byte-identical.
+ */
+function buildRegionPayload() {
+  if (regionMode === "all" || regionMode === "points") return null;
+
+  if (regionMode === "bbox") {
+    readBboxInputs();
+    const region = { mode: "bbox", bbox: { ...regionBbox } };
+    if (regionGridStepDeg && regionGridStepDeg > 0) region.gridStepDeg = regionGridStepDeg;
+    return region;
+  }
+
+  if (regionMode === "geojson" && uploadedRegion?.regionId) {
+    const region = { mode: "geojson", regionId: uploadedRegion.regionId };
+    if (regionGridStepDeg && regionGridStepDeg > 0) region.gridStepDeg = regionGridStepDeg;
+    return region;
+  }
+
+  return null;
+}
+
+/** Distinct latitudes/longitudes a bbox keeps against the peeked grid. */
+function bboxCellCounts(bbox, grid) {
+  if (!grid || !Number.isFinite(grid.resLatDeg) || !Number.isFinite(grid.resLonDeg)) return null;
+  if (grid.resLatDeg <= 0 || grid.resLonDeg <= 0) return null;
+
+  const latSpan = Math.max(0, bbox.north - bbox.south);
+  // Width the way the box is actually walked west→east, so a dateline-crossing
+  // box is charged for what it covers, not 360 minus it.
+  const lonSpan = bbox.east >= bbox.west ? bbox.east - bbox.west : 360 - bbox.west + bbox.east;
+
+  const step = (regionGridStepDeg && regionGridStepDeg > 0) ? regionGridStepDeg : null;
+  const latRes = step ? Math.max(grid.resLatDeg, step) : grid.resLatDeg;
+  const lonRes = step ? Math.max(grid.resLonDeg, step) : grid.resLonDeg;
+
+  // +1 because both endpoints of the span carry a cell (fencepost).
+  const nLat = Math.min(grid.nLat, Math.floor(latSpan / latRes) + 1);
+  const nLon = Math.min(grid.nLon, Math.floor(lonSpan / lonRes) + 1);
+  return { nLat: Math.max(0, nLat), nLon: Math.max(0, nLon) };
+}
+
+// ERA5's published grid. Fixed and known, so an ERA5 bounding box can be sized
+// without peeking anything — there is no archive to peek in that flow.
+const ERA5_TARGET_GRID = {
+  nLat: 721,
+  nLon: 1440,
+  resLatDeg: 0.25,
+  resLonDeg: 0.25,
+  lonConvention: "-180-180",
+  nTime: null,
+  south: -90,
+  north: 90,
+  west: -180,
+  east: 180,
+};
+
+/** The grid a region selection is being sized against, whichever source it is. */
+function effectiveRegionGrid() {
+  return selectedSource === "era5" ? ERA5_TARGET_GRID : datasetGrid;
+}
+
+function updateBboxEstimate() {
+  const box = $("bboxEstimate");
+  if (!box) return;
+
+  const errs = regionSelectionErrors();
+  if (regionMode === "bbox" && errs.length) {
+    box.innerHTML = `<span style="color:var(--fg-dark)">${errs[0]}</span>`;
+    return;
+  }
+
+  const grid = effectiveRegionGrid();
+  if (!grid) {
+    box.innerHTML = `Peek the archive first to estimate output size, or continue — the box still applies.`;
+    return;
+  }
+
+  const counts = bboxCellCounts(regionBbox, grid);
+  if (!counts) {
+    box.innerHTML = `Grid resolution unavailable for this archive; the box still applies, size cannot be estimated.`;
+    return;
+  }
+
+  const cells = counts.nLat * counts.nLon;
+  const nTime = Number.isFinite(grid.nTime) && grid.nTime > 0 ? grid.nTime : null;
+  const rows = nTime ? cells * nTime : null;
+  // ~24 bytes per numeric CSV cell is a deliberately rough order-of-magnitude
+  // figure, labelled as such — one variable column, comma, typical float width.
+  const approxBytes = rows ? rows * 24 : null;
+
+  const label = selectedSource === "era5" ? "ERA5 grid" : "archive grid";
+  const bits = [
+    `≈ ${counts.nLat.toLocaleString()} × ${counts.nLon.toLocaleString()} = <b>${cells.toLocaleString()}</b> grid cells`,
+    rows ? `≈ <b>${rows.toLocaleString()}</b> rows across ${nTime.toLocaleString()} timestep${nTime === 1 ? "" : "s"}` : null,
+    approxBytes ? `≈ <b>${formatBytesRough(approxBytes)}</b> per variable (rough)` : null,
+    `${label}: ${grid.nLat}×${grid.nLon} @ ${grid.resLatDeg}°×${grid.resLonDeg}°, lon ${grid.lonConvention}`,
+    // ERA5 sizing lives on the ERA5 step, where the timestep count is known.
+    selectedSource === "era5"
+      ? `<span style="color:var(--fg-dark)">Full output size is shown on the ERA5 request step.</span>`
+      : null,
+  ].filter(Boolean);
+
+  box.innerHTML = bits.join("<br>");
+}
+
+function formatBytesRough(bytes) {
+  if (bytes < 1024) return `${Math.round(bytes)} B`;
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(0)} KB`;
+  if (bytes < 1024 * 1024 * 1024) return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+  return `${(bytes / (1024 * 1024 * 1024)).toFixed(2)} GB`;
+}
+
+/** Refresh the whole step-4 UI from current state (called on entry). */
+function refreshRegionUI() {
+  renderRegionGridSummary();
+  if (regionMode === "bbox") updateBboxEstimate();
+  if (homeWizard) homeWizard.updateUI();
+}
+
+function renderRegionGridSummary() {
+  const el = $("regionGridSummary");
+  if (!el) return;
+  const g = effectiveRegionGrid();
+  if (!g) { el.textContent = ""; return; }
+  const res = (Number.isFinite(g.resLatDeg) && Number.isFinite(g.resLonDeg))
+    ? ` at ${g.resLatDeg}°×${g.resLonDeg}° resolution` : "";
+  const lead = selectedSource === "era5" ? "ERA5 grid" : "Detected grid";
+  el.textContent = `${lead}: ${g.nLat}×${g.nLon} cells${res}, covering `
+    + `lat ${g.south}…${g.north}, lon ${g.west}…${g.east}.`;
+}
+
+async function uploadRegionBoundary() {
+  const fileEl = $("inputRegionFile");
+  const status = $("regionUploadStatus");
+  const file = fileEl?.files?.[0];
+  if (!file) {
+    if (status) { status.textContent = "Choose a .geojson, .json, or .zip file first."; status.style.color = "var(--fg-dark)"; }
+    return;
+  }
+
+  const btn = $("btnRegionUpload");
+  if (btn) { btn.disabled = true; btn.textContent = "UPLOADING…"; }
+  if (status) { status.textContent = "Uploading and inspecting boundary…"; status.style.color = "var(--fg-dim)"; }
+
+  try {
+    const form = new FormData();
+    form.append("region", file);
+    // Note: no Content-Type header — the browser sets the multipart boundary.
+    const res = await apiFetch("/api/region/upload", { method: "POST", body: form });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(data.error || data.message || "Upload failed.");
+
+    uploadedRegion = { regionId: data.region?.regionId, info: data.info || null };
+    const info = data.info || {};
+    const bb = info.bbox || {};
+    if (status) {
+      status.style.color = "var(--green)";
+      status.innerHTML = [
+        `✓ ${escapeHtml(info.originalName || file.name)} accepted`,
+        `${info.geometryType || "geometry"}, ${info.featureCount ?? "?"} feature(s)`,
+        `extent: lat ${round4(bb.south)}…${round4(bb.north)}, lon ${round4(bb.west)}…${round4(bb.east)}`,
+        `Only cells inside this boundary will be written.`,
+      ].join("<br>");
+    }
+    if (homeWizard) homeWizard.updateUI();
+    window.toast && window.toast("Boundary uploaded.", "success");
+  } catch (err) {
+    uploadedRegion = null;
+    if (status) { status.style.color = "var(--error)"; status.textContent = `✗ ${err.message}`; }
+    window.toast && window.toast(err.message, "error");
+  } finally {
+    if (btn) { btn.disabled = false; btn.textContent = "UPLOAD_BOUNDARY"; }
+  }
+}
+
+function round4(v) {
+  return Number.isFinite(Number(v)) ? Number(v).toFixed(4) : "?";
+}
+
+// ── ERA5 request builder (wizard step "era5") ─────────────────────────────
+// The size estimate comes from the SERVER, not from arithmetic repeated here.
+// It has to agree exactly with the number the submit route rejects against,
+// and two copies of that formula would eventually disagree — at which point a
+// user sees "fits" and then "too large" for the same request.
+
+let era5LevelType = "single";          // "single" | "pressure"
+let era5SelectedVars = new Set();
+let era5SelectedLevels = new Set();
+let era5SelectedHours = new Set();
+let era5TokenReady = false;
+let era5EstimateTimer = null;
+let era5LastEstimate = null;
+
+const ERA5_HOURS = Array.from({ length: 24 }, (_, h) => `${String(h).padStart(2, "0")}:00`);
+
+/** Build a chip grid. Mirrors the variant-chip markup used by the outputs step. */
+function renderChipGrid(container, items, selectedSet, onToggle, icon) {
+  if (!container) return;
+  container.innerHTML = "";
+  items.forEach(({ id, label }) => {
+    const chip = document.createElement("div");
+    const isOn = selectedSet.has(id);
+    chip.className = `variant-chip${isOn ? " selected" : ""}`;
+    chip.dataset.value = id;
+    chip.setAttribute("aria-label", `${label}, click to toggle`);
+    chip.innerHTML = `
+      <span class="vc-icon">${icon}</span>
+      <span>${label}</span>
+      <span class="vc-check">✓</span>
+    `;
+    chip.addEventListener("click", () => {
+      if (selectedSet.has(id)) selectedSet.delete(id);
+      else selectedSet.add(id);
+      chip.classList.toggle("selected");
+      onToggle();
+    });
+    container.appendChild(chip);
+  });
+}
+
+function era5VariableCatalog() {
+  return era5LevelType === "pressure" ? ERA5_PRESSURE_LEVEL_VARS : ERA5_SINGLE_LEVEL_VARS;
+}
+
+function renderEra5Controls() {
+  renderChipGrid(
+    document.getElementById("era5VarGrid"),
+    era5VariableCatalog(),
+    era5SelectedVars,
+    onEra5SelectionChanged,
+    "🌡️"
+  );
+  renderChipGrid(
+    document.getElementById("era5LevelGrid"),
+    ERA5_PRESSURE_LEVELS.map((hPa) => ({ id: String(hPa), label: `${hPa}` })),
+    era5SelectedLevels,
+    onEra5SelectionChanged,
+    "📏"
+  );
+  renderChipGrid(
+    document.getElementById("era5HourGrid"),
+    ERA5_HOURS.map((h) => ({ id: h, label: h })),
+    era5SelectedHours,
+    onEra5SelectionChanged,
+    "🕐"
+  );
+
+  const levelsWrap = document.getElementById("era5LevelsWrap");
+  if (levelsWrap) levelsWrap.classList.toggle("hidden", era5LevelType !== "pressure");
+}
+
+function setEra5LevelType(type) {
+  if (type === era5LevelType) return;
+  era5LevelType = type;
+  // Variable ids do not overlap between the two catalogs (`temperature` is a
+  // pressure-level name, `2m_temperature` a single-level one), so a stale
+  // selection would silently submit a variable the chosen dataset rejects.
+  era5SelectedVars.clear();
+  if (type === "single") era5SelectedLevels.clear();
+
+  document.querySelectorAll("[data-era5-level]").forEach((btn) => {
+    const on = btn.dataset.era5Level === type;
+    btn.classList.toggle("active", on);
+    btn.setAttribute("aria-selected", on ? "true" : "false");
+  });
+
+  renderEra5Controls();
+  onEra5SelectionChanged();
+}
+
+/** The spec sent to the server; also what the estimate is computed from. */
+function buildEra5Spec() {
+  const spec = {
+    variables: [...era5SelectedVars],
+    dateStart: document.getElementById("inputEra5Start")?.value || "",
+    dateEnd: document.getElementById("inputEra5End")?.value || "",
+  };
+  // Omitted rather than sent empty: the server reads `null` as "all 24 hours"
+  // and an empty array as an error, and those must not be confused.
+  const hours = [...era5SelectedHours].sort();
+  if (hours.length) spec.hours = hours;
+  if (era5LevelType === "pressure" && era5SelectedLevels.size) {
+    spec.levels = [...era5SelectedLevels].map(Number).sort((a, b) => b - a);
+  }
+  const region = buildRegionPayload();
+  if (region) spec.region = region;
+  return spec;
+}
+
+/** Client-side gate. Deliberately loose — the server is the real authority. */
+function era5SelectionErrors() {
+  const errors = [];
+  if (!era5TokenReady) {
+    errors.push("Add your Copernicus CDS token in Settings before requesting ERA5 data.");
+  }
+  if (!era5SelectedVars.size) errors.push("Select at least one ERA5 variable.");
+  if (era5LevelType === "pressure" && !era5SelectedLevels.size) {
+    errors.push("Select at least one pressure level.");
+  }
+  const start = document.getElementById("inputEra5Start")?.value || "";
+  const end = document.getElementById("inputEra5End")?.value || "";
+  if (!start || !end) errors.push("Choose a start and end date.");
+  else if (end < start) errors.push("The end date is before the start date.");
+  return errors;
+}
+
+function onEra5SelectionChanged() {
+  const errors = era5SelectionErrors();
+  const box = document.getElementById("era5Estimate");
+  if (box && errors.length) {
+    box.textContent = errors[0];
+    era5LastEstimate = null;
+  }
+  refreshConvertButton();
+  if (homeWizard) homeWizard.updateUI();
+  if (!errors.length) scheduleEra5Estimate();
+}
+
+/**
+ * Debounced because it is a network call on every keystroke and chip click.
+ * 350ms is long enough to coalesce a burst of chip clicks and short enough
+ * that the number feels live.
+ */
+function scheduleEra5Estimate() {
+  clearTimeout(era5EstimateTimer);
+  era5EstimateTimer = setTimeout(fetchEra5Estimate, 350);
+}
+
+async function fetchEra5Estimate() {
+  const box = document.getElementById("era5Estimate");
+  if (!box) return;
+  const spec = buildEra5Spec();
+
+  try {
+    const res = await apiFetch("/api/sources/era5/estimate", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(spec),
+    });
+    const data = await res.json();
+    if (!res.ok) {
+      box.textContent = data?.error || "Could not estimate this request.";
+      era5LastEstimate = null;
+      return;
+    }
+
+    era5LastEstimate = data.estimate;
+    const e = data.estimate;
+    const overBudget = Number.isFinite(data.available) && e.csvBytes > data.available;
+    // The absolute ceiling applies even when there is no storage limit to
+    // compare against, so it is checked separately from `available`.
+    const overCeiling = Number.isFinite(data.ceiling) && e.csvBytes > data.ceiling;
+
+    box.innerHTML = `
+      <div>≈ <strong>${e.rows.toLocaleString()}</strong> rows
+        (${e.timesteps.toLocaleString()} timesteps × ${e.cells.toLocaleString()} grid cells)</div>
+      <div>${e.columns} data column(s) · ≈ <strong>${formatBytesRough(e.csvBytes)}</strong> CSV</div>
+      ${Number.isFinite(data.available)
+        ? `<div style="color: var(--${overBudget ? "error" : "fg-dark"})">
+             ${overBudget ? "Exceeds" : "Within"} your available storage
+             (${formatBytesRough(data.available)})
+           </div>`
+        : ""}
+      ${overCeiling
+        ? `<div style="color: var(--error)">
+             Above the ${formatBytesRough(data.ceiling)} per-request ceiling — this will be rejected.
+           </div>`
+        : ""}
+      <div style="color: var(--fg-dark)">
+        Copernicus queue time is outside our control and can be tens of minutes.
+      </div>
+    `;
+
+    if (data.attribution) {
+      const attr = document.getElementById("era5Attribution");
+      if (attr) attr.textContent = data.attribution;
+    }
+  } catch (err) {
+    box.textContent = `Could not reach the estimate service: ${err.message}`;
+    era5LastEstimate = null;
+  }
+}
+
+/** Report whether a CDS token is on file. Never receives the token itself. */
+async function refreshEra5TokenStatus() {
+  const box = document.getElementById("era5TokenStatus");
+  if (!box) return;
+  try {
+    const res = await apiFetch("/api/credentials/cds");
+    const data = await res.json();
+
+    // A failed request is NOT the same as "no token on file". Reporting it as
+    // one sends the user to Settings to re-enter a token that is already there
+    // and was never the problem.
+    if (!res.ok) {
+      era5TokenReady = false;
+      box.innerHTML = `<span style="color: var(--error)">✗</span> Could not check your Copernicus credentials: ${escapeHtml(data?.error || res.status)}`;
+      if (homeWizard) homeWizard.updateUI();
+      return;
+    }
+
+    era5TokenReady = Boolean(data?.hasToken);
+
+    if (data?.hasToken) {
+      box.innerHTML = `<span style="color: var(--success)">✓</span> Copernicus token on file (ending ${data.last4 || "????"}).`;
+    } else if (data?.stale) {
+      // The blob is on disk but no longer decryptable — almost always a
+      // SERVER_SECRET rotation. Say what to do, not just that it failed.
+      era5TokenReady = false;
+      box.innerHTML = `<span style="color: var(--error)">✗</span> Your stored Copernicus token can no longer be read and must be re-entered in Settings.`;
+    } else {
+      box.innerHTML = `<span style="color: var(--error)">✗</span> No Copernicus token on file. Add one in Settings — ERA5 downloads use <em>your</em> CDS account.`;
+    }
+  } catch (err) {
+    era5TokenReady = false;
+    box.textContent = `Could not check your Copernicus credentials: ${err.message}`;
+  }
+  if (homeWizard) homeWizard.updateUI();
+}
+
+function setSelectedSource(source) {
+  selectedSource = source === "era5" ? "era5" : "upload";
+
+  document.querySelectorAll("[data-source]").forEach((btn) => {
+    btn.classList.toggle("active", btn.dataset.source === selectedSource);
+  });
+
+  const note = document.getElementById("sourceNote");
+  if (note) {
+    note.textContent = selectedSource === "era5"
+      ? "ERA5 is fetched from the Copernicus Climate Data Store using your own CDS token. Licensed under Copernicus Licence v1.2, which permits redistribution with attribution."
+      : "Archive conversion runs entirely on data you supply.";
+  }
+
+  if (selectedSource === "era5") {
+    renderEra5Controls();
+    void refreshEra5TokenStatus();
+    onEra5SelectionChanged();
+  }
+
+  if (homeWizard) homeWizard.updateUI();
+}
+
 function generateJobSummary() {
   const area = document.getElementById("jobSummaryArea");
   if (!area) return;
 
   const thresholdVal = document.getElementById("inputThreshold")?.value || 50;
-  const vars = [...variantGrid.querySelectorAll(".variant-chip.selected")].map(c => c.dataset.fv);
-  const filterText = spatialFilters.length > 0
-    ? `${spatialFilters.length} points within ${thresholdVal}km`
-    : "None (Global)";
+
+  // The two sources describe themselves differently: an upload job's variables
+  // come from the peeked archive, an ERA5 job's from the CDS catalog.
+  const isEra5 = selectedSource === "era5";
+  const vars = isEra5
+    ? [...era5SelectedVars]
+    : [...variantGrid.querySelectorAll(".variant-chip.selected")].map(c => c.dataset.fv);
+
+  let sourceLine;
+  if (isEra5) {
+    const start = document.getElementById("inputEra5Start")?.value || "?";
+    const end = document.getElementById("inputEra5End")?.value || "?";
+    const hours = era5SelectedHours.size || 24;
+    sourceLine = `ERA5 via Copernicus CDS · ${start} → ${end} · ${hours} hour(s)/day`;
+  } else if (selectedFiles.length) {
+    sourceLine = selectedFiles.length > 1 ? `${selectedFiles.length} Archives` : selectedFiles[0].name;
+  } else {
+    sourceLine = selectedRemoteArchives.length > 1
+      ? `${selectedRemoteArchives.length} Archives`
+      : (selectedRemoteArchives[0]?.filename || "None selected");
+  }
+
+  const levelsLine = (isEra5 && era5LevelType === "pressure")
+    ? `<div style="margin-top:10px; color:var(--fg-dim);">PRESSURE LEVELS:</div>
+       <div style="padding-left:12px; color:var(--fg-dark);">${[...era5SelectedLevels].map(Number).sort((a, b) => b - a).join(", ") || "None selected"} hPa</div>`
+    : "";
+
+  const estimateLine = (isEra5 && era5LastEstimate)
+    ? `<div style="margin-top:10px; color:var(--fg-dim);">ESTIMATE:</div>
+       <div style="padding-left:12px; color:var(--fg-dark);">≈ ${era5LastEstimate.rows.toLocaleString()} rows, ≈ ${formatBytesRough(era5LastEstimate.csvBytes)} CSV</div>`
+    : "";
+
+  // Copernicus Licence v1.2 requires attribution wherever the data is shown.
+  const attributionLine = isEra5
+    ? `<div style="margin-top:10px; color:var(--fg-dark); font-size:0.62rem; line-height:1.7;">
+         Generated using Copernicus Climate Change Service information. Neither the European
+         Commission nor ECMWF is responsible for any use of the Copernicus information or data it contains.
+       </div>`
+    : "";
 
   area.innerHTML = `
         <div style="color:var(--cyan); margin-bottom:10px;">[ JOB_MANIFEST ]</div>
-        <div>SOURCE: ${selectedFiles.length ? (selectedFiles.length > 1 ? `${selectedFiles.length} Archives` : selectedFiles[0].name) : (selectedRemoteArchives.length > 1 ? `${selectedRemoteArchives.length} Archives` : selectedRemoteArchives[0]?.filename)}</div>
-        <div>OUTPUT: ${outputNameInput.value || "auto_generated.csv"}</div>
+        <div>SOURCE: ${escapeHtml(sourceLine)}</div>
+        <div>OUTPUT: ${escapeHtml(outputNameInput.value || "auto_generated.csv")}</div>
         <div style="margin-top:10px; color:var(--fg-dim);">VARIABLES:</div>
-        <div style="padding-left:12px; color:var(--fg-dark);">${vars.join(", ") || "None selected"}</div>
-        <div style="margin-top:10px; color:var(--fg-dim);">SPATIAL_FILTER:</div>
-        <div style="padding-left:12px; color:var(--fg-dark);">${filterText}</div>
+        <div style="padding-left:12px; color:var(--fg-dark);">${escapeHtml(vars.join(", ")) || "None selected"}</div>
+        ${levelsLine}
+        <div style="margin-top:10px; color:var(--fg-dim);">REGION:</div>
+        <div style="padding-left:12px; color:var(--fg-dark);">${describeRegionSelection(thresholdVal)}</div>
+        ${estimateLine}
         <div style="margin-top:10px; color:var(--fg-dim);">SYSTEM:</div>
         <div style="padding-left:12px; color:var(--fg-dark);">THREADS=${threadRange.value} | MODE=${currentMode}</div>
+        ${attributionLine}
     `;
+}
+
+/** One-line description of the region selection for the job manifest. */
+function describeRegionSelection(thresholdVal) {
+  if (regionMode === "points" || regionMode === "all") {
+    // Points still describes itself even in "all" mode, because a user who added
+    // points and then switched tabs is still sending them — the server keeps
+    // honouring spatialFilters for backwards compatibility.
+    return spatialFilters.length > 0
+      ? `${spatialFilters.length} point${spatialFilters.length === 1 ? "" : "s"} within ${escapeHtml(thresholdVal)} km`
+      : "Whole grid (no spatial restriction)";
+  }
+
+  if (regionMode === "bbox") {
+    readBboxInputs();
+    const { north, south, east, west } = regionBbox;
+    if ([north, south, east, west].some((v) => v === null || Number.isNaN(v))) {
+      return "Bounding box — incomplete";
+    }
+    const step = (regionGridStepDeg && regionGridStepDeg > 0)
+      ? `, coarsened to ${regionGridStepDeg}°` : "";
+    return `Bounding box lat ${south}…${north}, lon ${west}…${east}${step}`;
+  }
+
+  if (regionMode === "geojson") {
+    if (!uploadedRegion?.regionId) return "Uploaded boundary — none uploaded";
+    const info = uploadedRegion.info || {};
+    const name = escapeHtml(info.originalName || "boundary");
+    return `Inside ${name} (${escapeHtml(info.geometryType || "geometry")}, ${info.featureCount ?? "?"} feature(s))`;
+  }
+
+  return "Whole grid (no spatial restriction)";
+}
+
+/**
+ * Enable Convert when the chosen source has everything it needs.
+ *
+ * The two sources gate on different things: an upload needs at least one
+ * variant chip selected from the peeked archive, an ERA5 request needs a
+ * token, variables and dates. Keying this off the variant chips alone left
+ * Convert permanently disabled for ERA5, which has no chips.
+ */
+function refreshConvertButton() {
+  if (!btnConvert) return;
+  if (!hasWorkspaceMembershipAccess()) {
+    btnConvert.disabled = true;
+    return;
+  }
+  btnConvert.disabled = selectedSource === "era5"
+    ? era5SelectionErrors().length > 0 || !buildRegionPayload()
+    : [...variantGrid.querySelectorAll(".variant-chip.selected")].length === 0;
 }
 
 function updateSelCount() {
   const n = [...variantGrid.querySelectorAll(".variant-chip.selected")].length;
   selCount.textContent = `${n} selected`;
-  btnConvert.disabled = n === 0 || !hasWorkspaceMembershipAccess();
+  refreshConvertButton();
   if (homeWizard) homeWizard.updateUI();
 }
 
@@ -2662,6 +3484,84 @@ btnSelNone.addEventListener("click", () => {
   updateSelCount();
 });
 
+/**
+ * Submit an ERA5 request.
+ *
+ * Unlike the upload flow this does NOT reuse the page's `jobId`: there is no
+ * upload, so the server mints the job and returns its id. The socket is
+ * therefore connected after the response, not before.
+ */
+async function submitEra5Request() {
+  const errors = era5SelectionErrors();
+  if (errors.length) {
+    toast(errors[0], "warn");
+    if (homeWizard) homeWizard.goTo("era5");
+    return;
+  }
+
+  const region = buildRegionPayload();
+  if (!region) {
+    // CDS subsets by rectangle: "no region" would download the whole globe.
+    toast("Choose a bounding box or upload a boundary — ERA5 needs a region.", "warn");
+    if (homeWizard) homeWizard.goTo("region");
+    return;
+  }
+
+  const spec = buildEra5Spec();
+  const outputName = normalizeOutputName(
+    outputNameInput?.value,
+    `era5_${spec.dateStart}_${spec.dateEnd}.zip`
+  );
+  if (outputNameInput) outputNameInput.value = outputName;
+
+  btnConvert.disabled = true;
+  if (convertSpinner) convertSpinner.style.display = "inline-block";
+
+  try {
+    const res = await apiFetch("/api/sources/era5/request", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ ...spec, outputName, threads: parseInt(threadRange.value) }),
+    });
+    const payload = await res.json().catch(() => ({}));
+
+    if (!res.ok) {
+      if (res.status === 409 && payload.error === "FILE_EXISTS") {
+        throw new Error(`⚠️ A file named "${outputName}" already exists in your processed directory. Please choose a different output name.`);
+      }
+      // 413 carries the computed size, which is the useful part of the message.
+      throw new Error(payload.error || payload.message || "ERA5 request failed.");
+    }
+
+    if (payload.job) upsertJob(payload.job);
+    if (payload.jobId) await connectSocket(payload.jobId);
+
+    addLog(`ERA5_REQUEST [ID:${String(payload.jobId || "").slice(0, 8)}]`, "info");
+    addLog(`VARIABLES: ${spec.variables.join(", ")}`, "info");
+    if (payload.estimate) addLog(`EST_OUTPUT: ${payload.estimate.csvBytesHuman}`, "info");
+
+    if (homeWizard) homeWizard.container.classList.add("hidden");
+    if (cardConvStarted) {
+      cardConvStarted.classList.remove("hidden");
+      cardConvStarted.classList.add("conversion-started");
+    }
+
+    toast("🛰️ ERA5 request submitted. Copernicus queue time varies.", "success", 6000);
+
+    setTimeout(() => {
+      cardConvStarted.classList.add("hidden");
+      resetHomeForNewJob();
+      addLog("SYSTEM_IDLE", "info");
+      navigateTo("pageRequests", "/requests");
+    }, 2500);
+    refreshJobs({ quiet: true });
+  } catch (err) {
+    toast(err.message, "error");
+    refreshConvertButton();
+    if (convertSpinner) convertSpinner.style.display = "none";
+  }
+}
+
 // ── Convert (Auto-Background) ─────────────────────────────────────────────
 btnConvert.addEventListener("click", async () => {
   if (!hasWorkspaceMembershipAccess()) {
@@ -2669,9 +3569,24 @@ btnConvert.addEventListener("click", async () => {
     navigateTo("pageAccount", "/profile");
     return;
   }
+  // Catch a half-filled bbox or an unuploaded boundary here too, not only in the
+  // wizard: Convert is reachable without stepping through the region tab.
+  const regionErrors = regionSelectionErrors();
+  if (regionErrors.length) {
+    toast(regionErrors[0], "warn");
+    if (homeWizard) homeWizard.goTo("region");
+    return;
+  }
+
+  if (selectedSource === "era5") {
+    await submitEra5Request();
+    return;
+  }
+
   const selectedVariants = [...variantGrid.querySelectorAll(".variant-chip.selected")]
     .map(c => c.dataset.fv);
   if (!selectedVariants.length) { toast("Select at least one variant.", "warn"); return; }
+
   const sourceNameForOutput = (selectedRemoteArchives.length > 0 ? selectedRemoteArchives[0]?.filename : null) || (selectedFiles.length === 1 ? selectedFiles[0].name : (selectedFiles.length > 1 ? "combined_dataset.zip" : null)) || fcName.textContent || "output.zip";
   const outputName = normalizeOutputName(outputNameInput?.value, sourceNameForOutput);
   if (outputNameInput) outputNameInput.value = outputName;
@@ -2682,6 +3597,7 @@ btnConvert.addEventListener("click", async () => {
   await connectSocket(jobId);
 
   try {
+    const region = buildRegionPayload();
     const res = await apiFetch(`/api/convert/${jobId}`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -2689,8 +3605,12 @@ btnConvert.addEventListener("click", async () => {
         variants: selectedVariants,
         threads: parseInt(threadRange.value),
         outputName,
+        // spatialFilters/distanceThreshold stay on the wire unconditionally. The
+        // server synthesizes a points region from them when `region` is absent,
+        // so legacy jobs and legacy clients produce byte-identical CSVs.
         spatialFilters,
-        distanceThreshold: parseInt(document.getElementById("inputThreshold")?.value || 50)
+        distanceThreshold: parseInt(document.getElementById("inputThreshold")?.value || 50),
+        ...(region ? { region } : {})
       })
     });
     if (!res.ok) {
@@ -2746,9 +3666,19 @@ function resetHomeForNewJob() {
   if (convertSpinner) convertSpinner.style.display = "none";
   spatialFilters = [];
   renderFilterTable();
+  resetRegionSelection();
+
+  // Back to the source choice, and back to upload as the default. goTo("upload")
+  // would be wrong here: after an ERA5 job that step is skipped, so a fresh run
+  // has to start from the step that decides which path is live.
+  era5SelectedVars = new Set();
+  era5SelectedLevels = new Set();
+  era5LastEstimate = null;
+  setSelectedSource("upload");
+
   if (homeWizard) {
     homeWizard.container.classList.remove("hidden");
-    homeWizard.goTo(0);
+    homeWizard.goTo("source");
     document.getElementById("btnSkipPeek").classList.add("hidden");
   }
 }
@@ -2757,13 +3687,16 @@ function resetHomeForNewJob() {
 function updateTrackBanner(jobsData) {
   if (!jobsData || !trackBanner) return;
 
-  const activeJobs = Object.entries(jobsData)
-    .filter(([, j]) => j.status === "converting")
-    .length;
+  const entries = Object.entries(jobsData);
+  const activeJobs = entries.filter(([, j]) => j.status === "converting").length;
+  const queuedJobs = entries.filter(([, j]) => j.status === "queued").length;
 
-  if (activeJobs > 0) {
+  if (activeJobs > 0 || queuedJobs > 0) {
     trackBanner.classList.remove("hidden");
-    trackBannerSub.textContent = `${activeJobs} active job${activeJobs > 1 ? "s" : ""} currently processing.`;
+    const bits = [];
+    if (activeJobs > 0) bits.push(`${activeJobs} active job${activeJobs > 1 ? "s" : ""} currently processing`);
+    if (queuedJobs > 0) bits.push(`${queuedJobs} waiting in queue`);
+    trackBannerSub.textContent = `${bits.join(", ")}.`;
   } else {
     trackBanner.classList.add("hidden");
   }
@@ -2896,6 +3829,49 @@ function getEffectiveQuotaBytes() {
 }
 
 // ── Dashboard (Requests Page) ─────────────────────────────────────────────
+
+// Compact human string for a remaining-time estimate: 45s / 4m 10s / 1h 12m.
+// Mirrors formatEta() in app/eta.js — the server sends etaSeconds, we format it
+// here so the wire stays numeric.
+function formatEtaSeconds(etaSeconds) {
+  // Guard null/""/undefined explicitly: Number(null) is 0, which would render a
+  // confident "~0s remaining" for every job the server has not yet estimated.
+  if (etaSeconds === null || etaSeconds === undefined || etaSeconds === "") return null;
+  const secs = Number(etaSeconds);
+  if (!Number.isFinite(secs) || secs < 0) return null;
+  if (secs < 60) return `${Math.round(secs)}s`;
+
+  const minutes = Math.floor(secs / 60);
+  const seconds = Math.round(secs % 60);
+  if (minutes < 60) return seconds ? `${minutes}m ${seconds}s` : `${minutes}m`;
+
+  const hours = Math.floor(minutes / 60);
+  const remMinutes = minutes % 60;
+  return remMinutes ? `${hours}h ${remMinutes}m` : `${hours}h`;
+}
+
+// One status line: queue position while waiting, phase + ETA while running.
+// Returns "" when there is nothing trustworthy to say — an early-run ETA is
+// deliberately withheld by the server rather than shown as a wild guess.
+function formatJobPhaseLine(job) {
+  if (!job) return "";
+
+  if (job.status === "queued") {
+    const pos = Number(job.queuePosition);
+    return Number.isFinite(pos) && pos > 0
+      ? `Queued · position ${pos}`
+      : "Queued · waiting for a free slot";
+  }
+
+  const parts = [];
+  if (job.phase && job.phase !== job.status) parts.push(`Phase: ${job.phase}`);
+
+  const eta = formatEtaSeconds(job.etaSeconds);
+  if (eta) parts.push(`~${eta} remaining`);
+
+  return parts.join(" · ");
+}
+
 function renderDashboard(jobsData) {
   updateQuotaBar(getEffectiveQuotaBytes());
   if (!globalJobFeed) return;
@@ -2918,6 +3894,7 @@ function renderDashboard(jobsData) {
     const isConverting = job.status === "converting";
     const isPeeking = job.status === "peeking";
     const isPeeked = job.status === "peeked";
+    const isQueued = job.status === "queued";
     const isActive = isConverting || isPeeking;
     const isUploaded = job.status === "uploaded";
     const isOffline = job.mode === "offline";
@@ -2927,6 +3904,7 @@ function renderDashboard(jobsData) {
     const statusIcon = isComplete ? "✅" : isConverting ? "⚙️" : isPeeking ? "🔍" : isPeeked ? "🧪" : isCancelled ? "❌" : isError ? "⚠️" : isInterrupted ? "🕒" : isUploaded ? "📦" : "⏳";
     const statusBadge = isComplete ? "badge-green" : isActive ? "badge-blue" : (isCancelled || isError || isInterrupted) ? "badge-red" : "badge-orange";
     const progressLabel = isPeeking ? "ANALYZING" : isConverting ? "CONVERTING" : "UPLOADED";
+    const phaseLine = formatJobPhaseLine(job);
     const detailItems = formatRequestDetails(job);
     const outputName = job.outputFilename || defaultOutputName(job.filename || `Job_${id}.zip`);
 
@@ -2954,6 +3932,12 @@ function renderDashboard(jobsData) {
           <div style="display: flex; justify-content: space-between; font-size: 0.65rem; font-weight: 600; color: var(--text-3); margin-bottom: 4px;">
             <span style="letter-spacing: 0.5px;">${progressLabel}</span>
             <span style="color: var(--fg);">${job.total ? `${job.percent || 0}%` : "INITIALIZING"}</span>
+          </div>
+        ` : ""}
+
+        ${phaseLine ? `
+          <div style="font-size: 0.65rem; color: var(--fg-dim); margin: ${isActive ? "0 0 6px 0" : "12px 0 4px 0"}; letter-spacing: 0.3px;">
+            ${escapeHtml(phaseLine)}
           </div>
         ` : ""}
 
@@ -2985,7 +3969,7 @@ function renderDashboard(jobsData) {
         <div class="job-controls" style="margin-top: 14px; border-top: 1px solid rgba(255,255,255,0.03); padding-top: 12px;">
           <button class="btn-detail-toggle" onclick="toggleJobDetails('${id}')" style="font-size: 0.6rem; letter-spacing: 1px;">📋 SHOW REQUEST DETAILS</button>
           <div style="margin-left: auto; display: flex; gap: 8px;">
-            ${isActive ? `<button class="btn-icon cancel" title="Cancel Job" onclick="controlJob('${id}', 'cancel')" style="padding:5px 9px;font-size:0.9rem;line-height:1;"><i class="fa-solid fa-xmark"></i></button>` : ""}
+            ${isActive || isQueued ? `<button class="btn-icon cancel" title="Cancel Job" onclick="controlJob('${id}', 'cancel')" style="padding:5px 9px;font-size:0.9rem;line-height:1;"><i class="fa-solid fa-xmark"></i></button>` : ""}
             ${canRestart ? `<button class="btn-icon" title="Restart Job" onclick="restartJob('${id}')" style="padding:5px 9px;font-size:0.9rem;line-height:1;color:var(--cyan);border-color:var(--cyan);"><i class="fa-solid fa-rotate-right"></i></button>` : ""}
             ${isPeeked ? `<button class="btn-icon cancel" title="Cancel Job" onclick="controlJob('${id}', 'cancel')" style="padding:5px 9px;font-size:0.9rem;line-height:1;"><i class="fa-solid fa-xmark"></i></button>` : ""}
             ${isPeeked ? `<button class="btn-icon" title="Continue to Conversion Setup" onclick="resumePeekedJob('${id}')" style="padding:5px 12px;font-size:0.9rem;line-height:1;color:var(--accent);border-color:var(--accent);font-weight:700;"><i class="fa-solid fa-arrow-right"></i></button>` : ""}
@@ -3037,6 +4021,7 @@ window.resumePeekedJob = async (id) => {
 
   // If job has saved peekRows, restore the variable table immediately
   if (Array.isArray(job.peekRows) && job.peekRows.length > 0) {
+    setDatasetGrid(job.grid);
     renderPeekTable(job.peekRows);
     addLog("Peek data restored — choose variables and settings below.", "info");
   } else {
@@ -3046,6 +4031,7 @@ window.resumePeekedJob = async (id) => {
       if (res.ok) {
         const data = await res.json();
         if (Array.isArray(data.rows) && data.rows.length > 0) {
+          setDatasetGrid(data.grid);
           renderPeekTable(data.rows);
           addLog("Peek data restored from server.", "info");
         }
@@ -3831,15 +4817,42 @@ init().then(async () => {
     titleId: "homeStepTitle",
     btnPrev: "btnPrevHome",
     btnNext: "btnNextHome",
-    titles: ["UPLOAD_DATA", "REVIEW_VARIABLES", "SELECT_OUTPUTS", "FILTER_LOCATION", "REVIEW_JOB"],
-    onStepChange: (idx) => {
-      if (idx === 4) generateJobSummary();
+    titles: [
+      "DATA_SOURCE",
+      "UPLOAD_DATA",
+      "ERA5_REQUEST",
+      "REVIEW_VARIABLES",
+      "SELECT_OUTPUTS",
+      "SELECT_REGION",
+      "REVIEW_JOB",
+    ],
+    stepIds: HOME_STEP_IDS,
+    // The archive steps and the ERA5 step are mutually exclusive; whichever
+    // does not match the chosen source is stepped over rather than shown empty.
+    isEnabled: homeStepEnabled,
+    onStepChange: (step) => {
+      if (step === "review") generateJobSummary();
+      if (step === "region") refreshRegionUI();
+      if (step === "era5") {
+        renderEra5Controls();
+        void refreshEra5TokenStatus();
+        onEra5SelectionChanged();
+      }
     },
-    validate: (idx) => {
-      if (idx === 0) return !!(selectedFiles.length || selectedRemoteArchives.length);
-      if (idx === 1) return true;
-      if (idx === 2) return [...variantGrid.querySelectorAll(".variant-chip.selected")].length > 0;
-      if (idx === 3) return true; // Optional
+    validate: (step) => {
+      if (step === "upload") return !!(selectedFiles.length || selectedRemoteArchives.length);
+      if (step === "era5") return era5SelectionErrors().length === 0;
+      if (step === "outputs") return [...variantGrid.querySelectorAll(".variant-chip.selected")].length > 0;
+      // "region" is optional but must not be half-filled: an incomplete bbox or
+      // an unuploaded boundary would silently submit as the whole grid.
+      //
+      // ERA5 is the exception — CDS subsets by rectangle, so "no region" means
+      // downloading the entire globe. Require a real scope there.
+      if (step === "region") {
+        if (regionSelectionErrors().length) return false;
+        if (selectedSource === "era5" && !buildRegionPayload()) return false;
+        return true;
+      }
       return true;
     }
   });
@@ -3870,9 +4883,103 @@ init().then(async () => {
   const btnSkipPeek = document.getElementById("btnSkipPeek");
   if (btnSkipPeek) {
     btnSkipPeek.addEventListener("click", () => {
-      if (homeWizard) homeWizard.goTo(2);
+      if (homeWizard) homeWizard.goTo("outputs");
     });
   }
+
+  // ── Region picker wiring ────────────────────────────────────────────────
+  document.querySelectorAll("[data-region-tab]").forEach((btn) => {
+    btn.addEventListener("click", () => setRegionTab(btn.dataset.regionTab));
+  });
+
+  // "input" rather than "change" so the estimate and the Next button track
+  // typing — a bbox typed and not blurred would otherwise look invalid.
+  REGION_BBOX_EDGES.forEach((edge) => {
+    const el = document.getElementById(
+      "inputBbox" + edge.charAt(0).toUpperCase() + edge.slice(1)
+    );
+    if (el) el.addEventListener("input", () => {
+      updateBboxEstimate();
+      if (homeWizard) homeWizard.updateUI();
+    });
+  });
+
+  const gridStepEl = document.getElementById("inputGridStep");
+  if (gridStepEl) gridStepEl.addEventListener("input", () => {
+    updateBboxEstimate();
+    if (homeWizard) homeWizard.updateUI();
+  });
+
+  const btnBboxFromGrid = document.getElementById("btnBboxFromGrid");
+  if (btnBboxFromGrid) btnBboxFromGrid.addEventListener("click", () => {
+    const grid = effectiveRegionGrid();
+    if (!grid) {
+      window.toast && window.toast("Peek an archive first — no grid extent known yet.", "warn");
+      return;
+    }
+    // Echo the dataset's own numbers verbatim, including a 0-360 longitude
+    // convention, so the box the user sees is the box the file uses.
+    document.getElementById("inputBboxNorth").value = grid.north;
+    document.getElementById("inputBboxSouth").value = grid.south;
+    document.getElementById("inputBboxWest").value = grid.west;
+    document.getElementById("inputBboxEast").value = grid.east;
+    updateBboxEstimate();
+    if (homeWizard) homeWizard.updateUI();
+  });
+
+  const btnBboxClear = document.getElementById("btnBboxClear");
+  if (btnBboxClear) btnBboxClear.addEventListener("click", () => {
+    REGION_BBOX_EDGES.forEach((edge) => {
+      const el = document.getElementById(
+        "inputBbox" + edge.charAt(0).toUpperCase() + edge.slice(1)
+      );
+      if (el) el.value = "";
+    });
+    regionBbox = { north: null, south: null, east: null, west: null };
+    updateBboxEstimate();
+    if (homeWizard) homeWizard.updateUI();
+  });
+
+  const btnRegionUpload = document.getElementById("btnRegionUpload");
+  if (btnRegionUpload) btnRegionUpload.addEventListener("click", uploadRegionBoundary);
+
+  // ── Source selection + ERA5 request wiring ──────────────────────────────
+  document.querySelectorAll("[data-source]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      setSelectedSource(btn.dataset.source);
+      // The region estimate is grid-dependent and the grid just changed.
+      refreshRegionUI();
+    });
+  });
+
+  document.querySelectorAll("[data-era5-level]").forEach((btn) => {
+    btn.addEventListener("click", () => setEra5LevelType(btn.dataset.era5Level));
+  });
+
+  ["inputEra5Start", "inputEra5End"].forEach((id) => {
+    const el = document.getElementById(id);
+    if (el) el.addEventListener("input", onEra5SelectionChanged);
+  });
+
+  const hourPresets = {
+    btnEra5HoursAll: ERA5_HOURS,
+    btnEra5Hours6: ["00:00", "06:00", "12:00", "18:00"],
+    btnEra5HoursNone: [],
+  };
+  Object.entries(hourPresets).forEach(([btnId, hours]) => {
+    const btn = document.getElementById(btnId);
+    if (!btn) return;
+    btn.addEventListener("click", () => {
+      era5SelectedHours = new Set(hours);
+      renderEra5Controls();
+      onEra5SelectionChanged();
+    });
+  });
+
+  // Default to every 6 hours: a full 24-hour day over any useful date range is
+  // usually far more data than a researcher actually wants, and starting at
+  // "all" makes the first estimate they see needlessly alarming.
+  era5SelectedHours = new Set(hourPresets.btnEra5Hours6);
 
   async function restartJob(id) {
     try {

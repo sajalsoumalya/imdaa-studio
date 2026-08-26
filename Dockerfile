@@ -15,11 +15,20 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     python3-pip \
     && apt-get clean && rm -rf /var/lib/apt/lists/* /tmp/* /var/tmp/*
 
-# Install Python libs with no cache
-RUN pip3 install --no-cache-dir --no-deps \
-    xarray pandas netCDF4 scipy numpy
-
 WORKDIR /app
+
+# Python libs from requirements.txt so there is one source of truth.
+# Copied on its own, before the app code, so editing a .py file does not
+# reinstall the whole scientific stack.
+#
+# NOTE: --no-deps was removed deliberately. shapely and pyogrio need their own
+# transitive dependencies (certifi, packaging) and will import-fail without
+# them. The flag was only ever safe because the previous five packages happened
+# to depend on nothing but numpy.
+COPY python/requirements.txt ./python/requirements.txt
+RUN pip3 install --no-cache-dir --upgrade pip && \
+    pip3 install --no-cache-dir -r python/requirements.txt && \
+    python3 -c "import xarray, pandas, netCDF4, scipy, numpy, shapely, pyogrio; print('python deps ok')"
 
 # Copy frontend FIRST so changes invalidate npm install cache too
 COPY frontend/ ./frontend/

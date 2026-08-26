@@ -1814,6 +1814,11 @@ async function openMembershipPlanEditor(planId) {
             <input id="planStorageInput" class="tui-input" type="number" min="0" step="1" value="${escapeHtml(String(plan.storageLimitGb ?? ""))}">
           </div>
           <div class="dialog-field">
+            <label for="planUploadInput">UPLOAD_MB</label>
+            <input id="planUploadInput" class="tui-input" type="number" min="0" step="50" value="${escapeHtml(String(plan.uploadLimitMb ?? ""))}">
+            <small style="color: var(--fg-dark); font-size: 0.62rem;">Max size of a single upload. Blank = plan default.</small>
+          </div>
+          <div class="dialog-field">
             <label for="planThreadInput">THREAD_LIMIT</label>
             <input id="planThreadInput" class="tui-input" type="number" min="0" max="32" step="1" value="${escapeHtml(String(plan.threadLimit ?? ""))}">
           </div>
@@ -1850,6 +1855,7 @@ async function openMembershipPlanEditor(planId) {
         try {
           setActionBusy(saveButton, true);
           const storageGb = Number(root.querySelector("#planStorageInput")?.value || 0);
+          const uploadMb = Number(root.querySelector("#planUploadInput")?.value || 0);
           const threadLimit = Number(root.querySelector("#planThreadInput")?.value || 0);
           const monthlyPriceInr = Number(root.querySelector("#planMonthlyPriceInput")?.value || 0);
           await fetchAdminJSON(`/api/admin/membership/plans/${encodeURIComponent(plan.id)}`, {
@@ -1861,6 +1867,7 @@ async function openMembershipPlanEditor(planId) {
               priceLabel: root.querySelector("#planPriceInput")?.value.trim() || "",
               monthlyPriceInr: monthlyPriceInr > 0 ? monthlyPriceInr : null,
               storageLimit: storageGb > 0 ? Math.round(storageGb * (1024 ** 3)) : null,
+              uploadLimit: uploadMb > 0 ? Math.round(uploadMb * (1024 ** 2)) : null,
               threadLimit: threadLimit > 0 ? threadLimit : null,
               active: root.querySelector("#planActiveInput")?.value !== "false",
               discussionRequired: root.querySelector("#planDiscussionInput")?.value === "true",

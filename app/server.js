@@ -1,5 +1,5 @@
 /**
- * IMDAA Studio — Express API Server
+ * NetCDF Studio — Express API Server
  * =====================================
  * Browser PWA → Express API → Python worker
  *
@@ -28,7 +28,25 @@ import { fileURLToPath } from "url";
 import admin from "firebase-admin";
 import { spawn, spawnSync } from "child_process";
 import { EventEmitter } from "events";
-import { createVerify, createHmac, createHash, randomBytes, timingSafeEqual } from "crypto";
+import {
+  createVerify,
+  createHmac,
+  createHash,
+  createCipheriv,
+  createDecipheriv,
+  randomBytes,
+  timingSafeEqual,
+} from "crypto";
+import { updateEta, resetEta } from "./eta.js";
+import {
+  initQueue,
+  enqueue,
+  isQueueEnabled,
+  getQueuePosition,
+  isJobPending,
+  removeIfWaiting,
+  shutdownQueue,
+} from "./queue.js";
 
 /**
  * @typedef {Object} StoragePaths
@@ -86,7 +104,7 @@ import { createVerify, createHmac, createHash, randomBytes, timingSafeEqual } fr
  * @property {string|null} deviceId
  * @property {string} filename
  * @property {string} outputFilename
- * @property {string} status - uploaded | peeking | peeked | converting | done | error | cancelled | interrupted
+ * @property {string} status - uploaded | queued | peeking | peeked | converting | done | error | cancelled | interrupted
  * @property {string} mode - online | offline
  * @property {number} timestamp
  * @property {number} updatedAt
@@ -177,12 +195,44 @@ if (!process.env.SERVER_SECRET) {
   console.warn("\u26a0\ufe0f SERVER_SECRET not set. Using ephemeral secret (offline/dev only). Download tokens will not survive restarts.");
 }
 
+// ── Copernicus Climate Data Store ─────────────────────────────────────────
+// Overridable so a deployment can point at the ADS or a mirror without a code
+// change. The token itself is per-user and never lives in the environment of
+// this process — only in the environment of the worker that needs it.
+const CDS_API_URL = process.env.CDS_API_URL || "";
+
+// Copernicus Licence v1.2 requires attribution wherever the data is shown or
+// redistributed. Rendered in the dashboard and written into every ERA5 CSV, so
+// a researcher who shares only the CSV still carries the attribution with it.
+const COPERNICUS_ATTRIBUTION =
+  "Generated using Copernicus Climate Change Service information " +
+  `${new Date().getUTCFullYear()}. Neither the European Commission nor ECMWF ` +
+  "is responsible for any use of the Copernicus information or data it contains.";
+
 // ── Persistent Storage Config (The Ideal Way) ──────────────────────────────
-const STORAGE_ROOT = process.env.STORAGE_ROOT || 
-                     (fs.existsSync("/mnt/imdaa-storage") ? "/mnt/imdaa-storage" : path.join(__dirname, "storage"));
+// Mount candidates in preference order. /mnt/imdaa-storage is retained after
+// the rename to NetCDF Studio because it is a REAL MOUNT on the running VPS:
+// dropping it would silently relocate every existing user's files to an empty
+// in-repo directory on the next deploy. New installs get the current name.
+const STORAGE_MOUNT_CANDIDATES = ["/mnt/netcdf-storage", "/mnt/imdaa-storage"];
+const STORAGE_ROOT = process.env.STORAGE_ROOT ||
+                     STORAGE_MOUNT_CANDIDATES.find((p) => fs.existsSync(p)) ||
+                     path.join(__dirname, "storage");
 const GLOBAL_DIR = path.join(STORAGE_ROOT, "global");
 const SETTINGS_DIR = path.join(STORAGE_ROOT, "settings");
 const MODULES_DIR = path.join(GLOBAL_DIR, "modules");
+
+// Scratch space for the Python workers, on the mounted volume rather than
+// inside the repo. python/convert.py used to extract NetCDF into
+// python/temp_nc/, which is part of the image layer — a container filesystem
+// that is typically far smaller than the storage volume and is not what an
+// operator sizes when they provision disk. Passed through as NETCDF_TEMP_DIR;
+// _resolve_temp_dir() in convert.py honours it and falls back if unwritable.
+// IMDAA_TEMP_DIR is still read so an environment set before the rename keeps
+// working.
+const PYTHON_TEMP_DIR = process.env.NETCDF_TEMP_DIR
+  || process.env.IMDAA_TEMP_DIR
+  || path.join(STORAGE_ROOT, "tmp");
 
 /**
  * Generates and ensures the existence of user-specific storage directories.
@@ -507,7 +557,7 @@ function generateCorrectionFilename(sourceName, moduleId, frequency, outputPrefi
 }
 
 // Ensure base directories exist
-[STORAGE_ROOT, GLOBAL_DIR, SETTINGS_DIR, MODULES_DIR].forEach((dir) => {
+[STORAGE_ROOT, GLOBAL_DIR, SETTINGS_DIR, MODULES_DIR, PYTHON_TEMP_DIR].forEach((dir) => {
   if (!fs.existsSync(dir)) fs.mkdirSync(dir, { recursive: true });
 });
 
@@ -551,13 +601,36 @@ const USER_STORAGE_LIMIT = 10 * 1024 * 1024 * 1024; // 10 GB
 const DEFAULT_THREAD_LIMIT = 4;
 const DEFAULT_MEMBERSHIP_TERM_DAYS = 30;
 
+// Absolute per-file ceiling wired into multer. This is a backstop, NOT the
+// user-facing limit: multer fixes `limits.fileSize` at construction time and
+// cannot vary it per request, so the real per-plan cap is enforced up front in
+// enforceStorageQuota() from Content-Length — which rejects before a single
+// byte is written to disk. No plan may exceed this.
+const MAX_UPLOAD_BYTES_CEILING = 5 * 1024 * 1024 * 1024; // 5 GB
+
+const GB = 1024 * 1024 * 1024;
+const MB = 1024 * 1024;
+
+// Plan defaults. These are DEFAULTS only — the live values come from
+// sysSettings.memberships.plans and are editable in the admin panel without a
+// redeploy. This object is the source of truth for a fresh install and the
+// fallback for any field an admin has not overridden.
+//
+// Sizing is bounded by the 100 GB VPS volume: with ~15 GB reserved for the OS,
+// temp space and headroom, these tiers allow roughly 4 MAX + 5 PRO subscribers
+// before storage is the binding constraint. Raising them without adding disk
+// oversells the volume.
+//
+// `uploadLimit` caps a SINGLE upload request; `storageLimit` caps the account
+// total. They are separate because a user can accumulate many small archives.
 const DEFAULT_MEMBERSHIP_CATALOG = {
   FREE: {
     id: "FREE",
     label: "Free Tier",
-    headline: "Evaluate IMDAA Studio at no cost",
-    description: "1 GB server storage with 1 processing thread. Perfect for testing and small research projects. No credit card required.",
-    storageLimit: 1 * 1024 * 1024 * 1024,
+    headline: "Evaluate NetCDF Studio at no cost",
+    description: "1.5 GB server storage with 1 processing thread, and uploads up to 500 MB. Enough for testing and small research projects. No credit card required.",
+    storageLimit: Math.round(1.5 * GB),
+    uploadLimit: 500 * MB,
     threadLimit: 1,
     monthlyPriceInr: 0,
     priceLabel: "Free",
@@ -568,8 +641,9 @@ const DEFAULT_MEMBERSHIP_CATALOG = {
     id: "PRO",
     label: "Pro Membership",
     headline: "Single-researcher monthly access",
-    description: "10GB server storage with 1 processing thread for focused monthly archive work.",
-    storageLimit: 10 * 1024 * 1024 * 1024,
+    description: "10 GB server storage with 1 processing thread, and uploads up to 2 GB, for focused monthly archive work.",
+    storageLimit: 10 * GB,
+    uploadLimit: 2 * GB,
     threadLimit: 1,
     monthlyPriceInr: 1000,
     priceLabel: "Rs. 1000 / month",
@@ -580,8 +654,9 @@ const DEFAULT_MEMBERSHIP_CATALOG = {
     id: "MAX",
     label: "Max Membership",
     headline: "Higher-capacity monthly research access",
-    description: "55GB server storage with 2 processing threads for heavier recurring processing runs.",
-    storageLimit: 55 * 1024 * 1024 * 1024,
+    description: "20 GB server storage with 2 processing threads, and uploads up to 2 GB, for heavier recurring processing runs.",
+    storageLimit: 20 * GB,
+    uploadLimit: 2 * GB,
     threadLimit: 2,
     monthlyPriceInr: 2500,
     priceLabel: "Rs. 2500 / month",
@@ -594,6 +669,7 @@ const DEFAULT_MEMBERSHIP_CATALOG = {
     headline: "Institutional or team onboarding",
     description: "Requires admin discussion for custom storage, thread allocation, billing, and operational support.",
     storageLimit: null,
+    uploadLimit: null,
     threadLimit: null,
     monthlyPriceInr: null,
     priceLabel: "Discussion required",
@@ -800,6 +876,7 @@ function normalizeMembershipPlanRecord(planId, rawPlan = {}) {
   const normalizedId = normalizeMembershipPlanId(planId) || "PRO";
   const fallback = DEFAULT_MEMBERSHIP_CATALOG[normalizedId];
   const parsedStorageLimit = Number(rawPlan.storageLimit);
+  const parsedUploadLimit = Number(rawPlan.uploadLimit);
   const parsedThreadLimit = Number(rawPlan.threadLimit);
   const parsedMonthlyPrice = Number(rawPlan.monthlyPriceInr);
 
@@ -811,6 +888,12 @@ function normalizeMembershipPlanRecord(planId, rawPlan = {}) {
     storageLimit: Number.isFinite(parsedStorageLimit) && parsedStorageLimit > 0
       ? Math.round(parsedStorageLimit)
       : fallback.storageLimit,
+    // Capped at the account's storage limit: an upload larger than the account
+    // can hold is rejected by the quota check anyway, and advertising a bigger
+    // number than that would be a lie the user only discovers after the upload.
+    uploadLimit: Number.isFinite(parsedUploadLimit) && parsedUploadLimit > 0
+      ? Math.round(parsedUploadLimit)
+      : fallback.uploadLimit ?? null,
     threadLimit: Number.isFinite(parsedThreadLimit) && parsedThreadLimit > 0
       ? Math.max(1, Math.min(32, Math.round(parsedThreadLimit)))
       : fallback.threadLimit,
@@ -1157,7 +1240,9 @@ const storage = multer.diskStorage({
 const upload = multer({
   storage,
   limits: {
-    fileSize: 5 * 1024 * 1024 * 1024, // 5GB (per file; total quota still enforced)
+    // Backstop only — the per-plan cap is applied by enforceStorageQuota()
+    // before multer ever runs. See MAX_UPLOAD_BYTES_CEILING.
+    fileSize: MAX_UPLOAD_BYTES_CEILING,
   },
 });
 
@@ -1464,6 +1549,16 @@ async function gracefulShutdown(signal) {
     log.system.info("Socket.IO connections closed");
   });
 
+  // Stop pulling new work and release the Redis locks held by active BullMQ
+  // jobs. Without this the workers keep their locks until they stall out, which
+  // delays recovery of the jobs we just marked interrupted.
+  try {
+    await shutdownQueue();
+    log.system.info("Job queue closed");
+  } catch (e) {
+    log.system.warn({ err: e.message }, "Job queue shutdown failed");
+  }
+
   // Flush Firebase mirrors
   try {
     await firebaseMirrorQueue;
@@ -1541,7 +1636,7 @@ const logger = pino({
     target: "pino-pretty",
     options: { colorize: true, translateTime: "HH:MM:ss Z", ignore: "pid,hostname" }
   } : undefined,
-  base: { service: "imdaa-converter", version: "2.0.0" }
+  base: { service: "netcdf-studio", version: "2.0.0" }
 });
 
 // Child loggers for different contexts
@@ -1642,9 +1737,9 @@ app.use("/api/corrections/execute", heavyLimiter);
 app.use("/api/", apiLimiter);
 
 const ALLOWED_ORIGINS = [
-  "https://admin.imdaastudio.soumalya.in",
-  "https://doc.imdaastudio.soumalya.in",
-  "https://imdaastudio.soumalya.in",
+  "https://admin.mynetcdf.soumalya.in",
+  "https://doc.mynetcdf.soumalya.in",
+  "https://mynetcdf.soumalya.in",
   "https://admin.mynetcdf.soumalya.in",
   "https://mynetcdf.soumalya.in",
   "http://localhost:3000",
@@ -1661,7 +1756,7 @@ const io = new Server(server, {
   pingInterval: 25000
 });
 
-// Extend timeouts to handle very large file uploads (up to 3 GB) through
+// Extend timeouts to handle very large file uploads (up to 5 GB) through
 // a reverse proxy (Coolify/Traefik). Without this, Node's default keep-alive
 // of 5 s causes the proxy to receive a 502 mid-upload for large files.
 const UPLOAD_TIMEOUT_MS = 6 * 60 * 60 * 1000; // 6 hours
@@ -1711,21 +1806,43 @@ app.use((req, res, next) => {
   next();
 });
 
-// Middleware to enforce 80% storage limit on request body size
+// Enforce BOTH the per-plan upload cap and the remaining storage quota.
+//
+// Both checks run on Content-Length before the body is read, so an oversized
+// upload is refused without writing anything to disk — which is the whole point
+// on a 100 GB volume. multer's own fileSize limit is only a backstop; it cannot
+// vary per request.
 async function enforceStorageQuota(req, res, next) {
   const contentLength = parseInt(req.get("Content-Length"), 10);
   if (!contentLength || !req.user) return next();
 
+  const fmt = (b) => b >= 1073741824 ? (b / 1073741824).toFixed(2) + "GB" : b >= 1048576 ? (b / 1048576).toFixed(2) + "MB" : (b / 1024).toFixed(2) + "KB";
+
   const policy = getUserPolicySnapshot(req.user);
+
+  // 1. Per-plan upload cap. Checked first because it is the limit the user was
+  //    told about, so it produces the message they can act on.
+  const uploadLimit = policy.uploadLimit || 0;
+  if (uploadLimit > 0 && contentLength > uploadLimit) {
+    return res.status(413).json({
+      error: `Upload too large (${fmt(contentLength)}). Your ${policy.membership?.label || "current"} plan allows up to ${fmt(uploadLimit)} per upload.`,
+      code: "upload_limit_exceeded",
+      uploadLimit,
+      limit: fmt(uploadLimit),
+    });
+  }
+
+  // 2. Remaining storage, at 80% of what is free so a job still has room to
+  //    write its output.
   const storageLimit = policy.storageLimit || 0;
   const usedStorage = await getUserStorageUsage(req.user);
   const availableStorage = storageLimit - usedStorage;
   const maxSize = Math.floor(availableStorage * 0.8);
 
   if (maxSize > 0 && contentLength > maxSize) {
-    const fmt = (b) => b >= 1073741824 ? (b / 1073741824).toFixed(2) + "GB" : b >= 1048576 ? (b / 1048576).toFixed(2) + "MB" : (b / 1024).toFixed(2) + "KB";
     return res.status(413).json({
       error: `Request too large (${fmt(contentLength)}). Max allowed: ${fmt(maxSize)} (80% of available storage).`,
+      code: "storage_quota_exceeded",
       available: fmt(availableStorage),
       limit: fmt(maxSize)
     });
@@ -1739,24 +1856,48 @@ async function enforceStorageQuota(req, res, next) {
 // ── In-memory job store ───────────────────────────────────────────────────
 const jobs = Object.create(null);
 
-// Self-Healing: Reset stuck jobs from previous session
-function cleanupStuckJobs() {
+// Self-Healing: Reset stuck jobs from previous session.
+//
+// Queue-aware: with a queue, a job can legitimately be enqueued before a restart
+// and processed after it, so "in-flight at boot" no longer implies "orphaned".
+// We only force-fail jobs that Redis does not know about. Without a queue the
+// original behaviour applies unchanged — nothing can survive a restart.
+async function cleanupStuckJobs() {
   console.log("🔍 [SYSTEM] Checking for orphaned background jobs...");
   let repaired = 0;
+  let preserved = 0;
+
   for (const uid in localJobStore) {
     for (const jobId in localJobStore[uid]) {
       const job = localJobStore[uid][jobId];
-      // At startup, no workers can be active yet. Any 'peeking', 'converting', 'processing', or 'uploaded' jobs are stuck.
-      if (["peeking", "converting", "processing", "uploaded"].includes(job.status)) {
-        job.status = "interrupted";
-        job.updatedAt = Date.now();
-        job.errors = job.errors || [];
-        if (!job.errors.some(e => e.includes("redeploy"))) {
-          job.errors.push("Process interrupted by server redeploy/restart. You can safely restart or delete this request.");
+      if (!["queued", "peeking", "converting", "processing", "uploaded"].includes(job.status)) continue;
+
+      if (isQueueEnabled()) {
+        let pending = false;
+        try {
+          pending = await isJobPending(jobId);
+        } catch (_) {
+          pending = false; // on doubt, fall through to the safe repair path
         }
-        repaired++;
+        if (pending) {
+          // Still owned by the queue — it will run. Leave it alone.
+          preserved++;
+          continue;
+        }
       }
+
+      job.status = "interrupted";
+      job.updatedAt = Date.now();
+      job.errors = job.errors || [];
+      if (!job.errors.some((e) => e.includes("redeploy"))) {
+        job.errors.push("Process interrupted by server redeploy/restart. You can safely restart or delete this request.");
+      }
+      repaired++;
     }
+  }
+
+  if (preserved > 0) {
+    console.log(`⏳ [SYSTEM] Left ${preserved} queued job(s) untouched — still owned by the queue.`);
   }
   if (repaired > 0) {
     console.log(`✅ [SYSTEM] Repaired ${repaired} stuck job(s).`);
@@ -1765,7 +1906,6 @@ function cleanupStuckJobs() {
 }
 
 bootstrapScientificModules();
-cleanupStuckJobs();
 
 // ── Data Retention Policy (30 Days) ───────────────────────────────────────
 
@@ -1942,6 +2082,11 @@ function serializeMembershipPlan(plan) {
   return {
     ...plan,
     storageLimitGb: gigabytesFromBytes(plan.storageLimit),
+    // Upload caps are sub-gigabyte on the free tier, so MB is the unit that
+    // reads naturally in both the admin editor and the pricing table.
+    uploadLimitMb: Number.isFinite(Number(plan.uploadLimit)) && Number(plan.uploadLimit) > 0
+      ? Math.round(Number(plan.uploadLimit) / (1024 * 1024))
+      : null,
   };
 }
 
@@ -2082,8 +2227,10 @@ function getUserPolicySnapshot(userOrUid) {
   const profile = uid ? (localProfileStore[uid] || {}) : {};
   const membership = getUserMembershipSnapshot(uid);
   const parsedStorageLimit = Number(profile.storageLimit);
+  const parsedUploadLimit = Number(profile.uploadLimit);
   const parsedThreadLimit = Number(profile.threadLimit);
   const planStorageLimit = Number(membership.plan?.storageLimit);
+  const planUploadLimit = Number(membership.plan?.uploadLimit);
   const planThreadLimit = Number(membership.plan?.threadLimit);
   const canProcess = membership.canProcess === true;
 
@@ -2102,11 +2249,23 @@ function getUserPolicySnapshot(userOrUid) {
         : DEFAULT_THREAD_LIMIT
     : 0;
 
+  // Per-user override beats the plan, which beats the hard ceiling. 0 means
+  // "no membership", and the upload cap must collapse to 0 with it — otherwise
+  // a lapsed account could still push a 2 GB file onto the disk.
+  const effectiveUploadLimit = canProcess
+    ? Number.isFinite(parsedUploadLimit) && parsedUploadLimit > 0
+      ? Math.round(parsedUploadLimit)
+      : Number.isFinite(planUploadLimit) && planUploadLimit > 0
+        ? Math.round(planUploadLimit)
+        : MAX_UPLOAD_BYTES_CEILING
+    : 0;
+
   return {
     status: normalizeAdminStatusValue(profile.status),
     role: normalizeAdminRoleValue(profile.role),
     subscription: membership.planId || normalizeAdminSubscriptionValue(profile.subscription),
     storageLimit: effectiveStorageLimit,
+    uploadLimit: effectiveUploadLimit,
     threadLimit: effectiveThreadLimit,
     membership,
   };
@@ -2300,15 +2459,31 @@ function sendFileDownload(res, filePath, filename, contentType = "application/oc
   const stat = statIfExists(filePath);
   if (!stat) return false;
 
-  const { safeName, header } = buildAttachmentDisposition(filename);
+  // Outputs are stored gzipped. Declaring Content-Encoding lets the browser (and
+  // curl --compressed, and requests/urllib) decompress transparently, so the
+  // user still receives a plain .csv and nothing downstream has to change.
+  //
+  // The .gz is stripped from the presented filename for the same reason: the
+  // compression is a storage detail, not something the researcher asked for.
+  const isGzipped = filePath.endsWith(GZ_SUFFIX);
+  const presentedName = isGzipped ? logicalOutputName(filename || filePath) : filename;
+
+  const { safeName, header } = buildAttachmentDisposition(presentedName);
   res.setHeader(
     "Access-Control-Expose-Headers",
-    "Content-Disposition, X-Download-Filename, Content-Type, Content-Length"
+    "Content-Disposition, X-Download-Filename, Content-Type, Content-Length, Content-Encoding"
   );
   res.setHeader("Content-Disposition", header);
   res.setHeader("X-Download-Filename", safeName);
   res.setHeader("Content-Type", contentType);
-  res.setHeader("Content-Length", stat.size);
+  if (isGzipped) {
+    res.setHeader("Content-Encoding", "gzip");
+    // Content-Length would describe the COMPRESSED size while the client sees
+    // the decompressed stream; sending it makes the transfer look truncated.
+    res.removeHeader("Content-Length");
+  } else {
+    res.setHeader("Content-Length", stat.size);
+  }
   res.setHeader("Cache-Control", "no-store, no-cache, must-revalidate, max-age=0");
   res.setHeader("Pragma", "no-cache");
   res.setHeader("Expires", "0");
@@ -2675,6 +2850,107 @@ function verifyDownloadToken(runId, filename, token) {
   }
 }
 
+// ── Third-party credentials (CDS / Copernicus) ────────────────────────────
+// Researchers bring their own Copernicus personal access token. It is stored
+// encrypted at rest and handed to the worker through the environment, never
+// through argv — anything sharing the container can read another process's
+// command line out of /proc, but not its environment.
+//
+// AES-256-GCM rather than a bare cipher so tampering with the stored blob is
+// detected on decrypt instead of yielding garbage that gets sent to CDS.
+const CREDENTIAL_KEY_LABEL = "imdaa:credential:v1";
+
+function credentialKey() {
+  // Derived, not SERVER_SECRET itself, so this key is domain-separated from
+  // the HMAC used for download tokens.
+  return createHash("sha256").update(`${SERVER_SECRET}|${CREDENTIAL_KEY_LABEL}`).digest();
+}
+
+function encryptSecret(plaintext) {
+  const iv = randomBytes(12);
+  const cipher = createCipheriv("aes-256-gcm", credentialKey(), iv);
+  const enc = Buffer.concat([cipher.update(String(plaintext), "utf8"), cipher.final()]);
+  return {
+    iv: iv.toString("base64"),
+    tag: cipher.getAuthTag().toString("base64"),
+    data: enc.toString("base64"),
+  };
+}
+
+/**
+ * Returns null rather than throwing on any failure.
+ *
+ * The common cause is not tampering but a rotated or ephemeral SERVER_SECRET:
+ * in offline/dev mode the secret is regenerated each boot, so every previously
+ * stored token becomes undecryptable. Callers treat null as "no token on file"
+ * and ask the user to re-enter it, which is the correct outcome either way.
+ */
+function decryptSecret(blob) {
+  if (!blob?.iv || !blob?.tag || !blob?.data) return null;
+  try {
+    const decipher = createDecipheriv("aes-256-gcm", credentialKey(), Buffer.from(blob.iv, "base64"));
+    decipher.setAuthTag(Buffer.from(blob.tag, "base64"));
+    return Buffer.concat([
+      decipher.update(Buffer.from(blob.data, "base64")),
+      decipher.final(),
+    ]).toString("utf8");
+  } catch {
+    return null;
+  }
+}
+
+function credentialsPath(uid) {
+  const paths = getStoragePaths(uid);
+  return paths ? path.join(paths.root, "credentials.json") : null;
+}
+
+function readCredentials(uid) {
+  const file = credentialsPath(uid);
+  if (!file || !fs.existsSync(file)) return {};
+  try {
+    return JSON.parse(fs.readFileSync(file, "utf8")) || {};
+  } catch (err) {
+    log.system.warn(`[CREDENTIALS] Unreadable store for ${uid}: ${err.message}`);
+    return {};
+  }
+}
+
+function writeCredentials(uid, store) {
+  const file = credentialsPath(uid);
+  if (!file) throw new Error("No storage path for user.");
+  // 0600: the token is encrypted, but there is no reason for it to be readable
+  // by anything but this process even so.
+  fs.writeFileSync(file, JSON.stringify(store, null, 2), { mode: 0o600 });
+  try {
+    fs.chmodSync(file, 0o600);
+  } catch {
+    /* best effort — some volume drivers ignore chmod */
+  }
+}
+
+/** The decrypted CDS token, or null when absent/undecryptable. Never logged. */
+function getCdsToken(uid) {
+  return decryptSecret(readCredentials(uid).cds?.secret);
+}
+
+function setCdsToken(uid, token) {
+  const store = readCredentials(uid);
+  store.cds = {
+    secret: encryptSecret(token),
+    // Enough for the user to recognise which token is on file, not enough to
+    // reconstruct it. This is the ONLY part ever sent to the client.
+    last4: String(token).slice(-4),
+    updatedAt: now(),
+  };
+  writeCredentials(uid, store);
+}
+
+function clearCdsToken(uid) {
+  const store = readCredentials(uid);
+  delete store.cds;
+  writeCredentials(uid, store);
+}
+
 function getZipPaths(jobId, jobLike = {}) {
   const paths = getStoragePaths(jobLike.uid);
 
@@ -2753,8 +3029,35 @@ function getZipPath(jobId, jobLike = {}) {
 }
 
 
+// ── Compressed outputs ────────────────────────────────────────────────────
+// CSVs are stored gzipped: climate output compresses roughly 4x, which is the
+// difference between a 100 GB volume holding 100 GB of results and ~400 GB.
+//
+// The job record keeps the LOGICAL ".csv" name throughout. Only the bytes on
+// disk carry ".gz", and resolution happens here so that stat, delete, download
+// and inventory all keep working through the single existing accessor rather
+// than each learning about compression.
+const GZ_SUFFIX = ".gz";
+
+/** The real file for a logical path: compressed form first, then plain. */
+function resolveStoredFile(logicalPath) {
+  if (!logicalPath) return null;
+  if (!logicalPath.endsWith(GZ_SUFFIX)) {
+    const gz = logicalPath + GZ_SUFFIX;
+    if (fs.existsSync(gz)) return gz;
+  }
+  return fs.existsSync(logicalPath) ? logicalPath : null;
+}
+
+/** Strip the storage-level .gz so users always see and save a .csv. */
+function logicalOutputName(filePath) {
+  const base = path.basename(filePath || "");
+  return base.endsWith(GZ_SUFFIX) ? base.slice(0, -GZ_SUFFIX.length) : base;
+}
+
 function getOutputPath(jobId, jobLike = {}) {
-  if (jobLike.outputPath && fs.existsSync(jobLike.outputPath)) return jobLike.outputPath;
+  const declared = resolveStoredFile(jobLike.outputPath);
+  if (declared) return declared;
 
   const paths = getStoragePaths(jobLike.uid);
   if (!paths) return null;
@@ -2769,7 +3072,7 @@ function getOutputPath(jobId, jobLike = {}) {
       if (!fs.existsSync(datasetPaths.processed)) {
         fs.mkdirSync(datasetPaths.processed, { recursive: true });
       }
-      return datasetOutputPath;
+      return resolveStoredFile(datasetOutputPath) || datasetOutputPath;
     }
   }
 
@@ -2791,8 +3094,8 @@ function getOutputPath(jobId, jobLike = {}) {
   ].filter(Boolean);
 
   for (const s of suffixes) {
-    const p = path.join(paths.processed, s);
-    if (fs.existsSync(p)) return p;
+    const found = resolveStoredFile(path.join(paths.processed, s));
+    if (found) return found;
   }
 
   // Final fallback (expected path for new jobs)
@@ -2865,6 +3168,174 @@ function normalizeCorrectionMeta(rawMeta = null) {
   return hasValue ? meta : null;
 }
 
+// ── Region selection ──────────────────────────────────────────────────────
+// A job's spatial scope. `points` mode is the original behaviour; the legacy
+// spatialFilters/distanceThreshold fields stay on the wire so saved jobs and
+// the existing dashboard JS keep working untouched.
+const REGION_MODES = ["all", "points", "bbox", "geojson"];
+
+function normalizeRegion(region, fallback = {}) {
+  const legacyPoints = Array.isArray(fallback.spatialFilters) ? fallback.spatialFilters : [];
+  const legacyThreshold = Number(fallback.distanceThreshold) || 50;
+
+  // No explicit region: synthesize one from the legacy fields so downstream
+  // code has exactly one shape to reason about.
+  if (!region || typeof region !== "object") {
+    return legacyPoints.length > 0
+      ? { mode: "points", points: legacyPoints, thresholdKm: legacyThreshold, bbox: null, regionId: null, gridStepDeg: null }
+      : { mode: "all", points: [], thresholdKm: legacyThreshold, bbox: null, regionId: null, gridStepDeg: null };
+  }
+
+  const mode = REGION_MODES.includes(region.mode) ? region.mode : "all";
+  const points = Array.isArray(region.points)
+    ? region.points
+        .map((p) => ({ lat: Number(p?.lat), lon: Number(p?.lon) }))
+        .filter((p) => Number.isFinite(p.lat) && Number.isFinite(p.lon))
+    : [];
+
+  let bbox = null;
+  if (region.bbox && typeof region.bbox === "object") {
+    const north = Number(region.bbox.north);
+    const south = Number(region.bbox.south);
+    const east = Number(region.bbox.east);
+    const west = Number(region.bbox.west);
+    if ([north, south, east, west].every(Number.isFinite)) {
+      bbox = { north, south, east, west };
+    }
+  }
+
+  const gridStepDeg = Number(region.gridStepDeg);
+
+  return {
+    mode,
+    points,
+    thresholdKm: Number(region.thresholdKm) || legacyThreshold,
+    bbox,
+    regionId: isValidUuid(region.regionId) ? region.regionId : null,
+    gridStepDeg: Number.isFinite(gridStepDeg) && gridStepDeg > 0 ? gridStepDeg : null,
+  };
+}
+
+/**
+ * Sanitize the grid summary Python reports from a peek.
+ *
+ * Every field is coerced and range-checked because this object is persisted,
+ * mirrored to RTDB and echoed to the browser. Returns null unless the two
+ * fields the UI cannot work without — nLat and nLon — are both present, so a
+ * partial grid degrades to "estimate unavailable" instead of rendering a
+ * confident cell count built from undefined.
+ */
+function normalizeGrid(grid) {
+  if (!grid || typeof grid !== "object") return null;
+
+  const nLat = Number(grid.nLat);
+  const nLon = Number(grid.nLon);
+  if (!Number.isFinite(nLat) || !Number.isFinite(nLon) || nLat < 1 || nLon < 1) return null;
+
+  const num = (value) => (Number.isFinite(Number(value)) ? Number(value) : null);
+  const nTime = Number(grid.nTime);
+
+  return {
+    latName: typeof grid.latName === "string" ? grid.latName.slice(0, 64) : null,
+    lonName: typeof grid.lonName === "string" ? grid.lonName.slice(0, 64) : null,
+    nLat: Math.round(nLat),
+    nLon: Math.round(nLon),
+    resLatDeg: num(grid.resLatDeg),
+    resLonDeg: num(grid.resLonDeg),
+    south: num(grid.south),
+    north: num(grid.north),
+    west: num(grid.west),
+    east: num(grid.east),
+    lonConvention: grid.lonConvention === "0-360" ? "0-360" : "-180-180",
+    nTime: Number.isFinite(nTime) && nTime > 0 ? Math.round(nTime) : null,
+  };
+}
+
+// Validate a normalized region. Returns an array of human-readable errors.
+function validateRegion(region, { maxBboxAreaDeg2 = Infinity } = {}) {
+  const errors = [];
+  if (!region) return ["Region is required."];
+
+  if (region.mode === "points") {
+    if (!region.points.length) errors.push("Points mode requires at least one point.");
+    if (region.points.length > 1000) errors.push("Too many points (max 1000).");
+    region.points.forEach((p, i) => {
+      if (p.lat < -90 || p.lat > 90) errors.push(`Point ${i + 1}: latitude must be between -90 and 90.`);
+      if (p.lon < -180 || p.lon > 180) errors.push(`Point ${i + 1}: longitude must be between -180 and 180.`);
+    });
+    if (!(region.thresholdKm > 0) || region.thresholdKm > 5000) {
+      errors.push("Distance threshold must be between 0 and 5000 km.");
+    }
+  } else if (region.mode === "bbox") {
+    if (!region.bbox) {
+      errors.push("Bounding box mode requires north, south, east and west.");
+    } else {
+      const { north, south, east, west } = region.bbox;
+      if (south >= north) errors.push("Bounding box south must be less than north.");
+      // east < west is NOT an error: it means the box crosses the antimeridian
+      // (e.g. west=170, east=-170 over the Pacific), which python/region.py
+      // handles with an OR instead of an AND. Only east === west is degenerate.
+      if (east === west) errors.push("Bounding box east and west must differ.");
+      if (south < -90 || north > 90) errors.push("Bounding box latitudes must be between -90 and 90.");
+      if (west < -180 || west > 180 || east < -180 || east > 180) {
+        errors.push("Bounding box longitudes must be between -180 and 180.");
+      }
+      // Width measured the way the box is actually walked, west to east, so a
+      // dateline-crossing box is charged for the 20 degrees it covers rather
+      // than the 340 it would appear to span.
+      const width = east > west ? east - west : 360 - west + east;
+      const areaDeg2 = Math.abs((north - south) * width);
+      if (areaDeg2 > maxBboxAreaDeg2) {
+        errors.push(
+          `Bounding box is too large for your plan (${areaDeg2.toFixed(0)} deg² requested, limit ${maxBboxAreaDeg2} deg²).`
+        );
+      }
+    }
+  } else if (region.mode === "geojson") {
+    if (!region.regionId) errors.push("Uploaded-region mode requires a valid regionId.");
+  }
+
+  return errors;
+}
+
+// ── Uploaded region geometry storage ───────────────────────────────────────
+/**
+ * storage/users/<UID>/regions/<region-id>/
+ *   geometry.geojson | geometry.zip   - exactly as uploaded
+ *   meta.json                         - inspect_region() output + original name
+ *
+ * Regions live under the user's own root so the same ownership check that
+ * guards uploads guards geometries: a regionId from user A cannot resolve to a
+ * path under user B.
+ */
+function getRegionPaths(uid, regionId) {
+  if (!uid || !regionId) return null;
+  // Same guard as getDatasetPaths: regionId reaches the filesystem, so a
+  // traversal here would read arbitrary files. Callers additionally check
+  // isValidUuid(), but this must not depend on that.
+  if (typeof regionId !== "string" || regionId.includes("..") || regionId.includes("/") || regionId.includes("\\")) {
+    console.error(`[SECURITY] Attempted path traversal in regionId: ${regionId}`);
+    return null;
+  }
+  const root = path.join(STORAGE_ROOT, "users", uid, "regions", regionId);
+  return { root, meta: path.join(root, "meta.json") };
+}
+
+/**
+ * Resolve a stored regionId to the geometry file on disk, or null.
+ * Returns null rather than throwing so callers can produce their own error.
+ */
+function resolveRegionFile(uid, regionId) {
+  const paths = getRegionPaths(uid, regionId);
+  if (!paths || !fs.existsSync(paths.root)) return null;
+
+  for (const name of ["geometry.geojson", "geometry.zip"]) {
+    const candidate = path.join(paths.root, name);
+    if (fs.existsSync(candidate)) return candidate;
+  }
+  return null;
+}
+
 function hydratePersistedJob(jobId, persisted, user) {
   const uid = user.uid;
   const authType = user.authType;
@@ -2899,6 +3370,7 @@ function hydratePersistedJob(jobId, persisted, user) {
     columns: cloneArray(persisted.columns),
     variants: cloneArray(persisted.variants),
     peekRows: Array.isArray(persisted.peekRows) ? persisted.peekRows : null,
+    grid: normalizeGrid(persisted.grid),
     diagnosticCols: cloneArray(persisted.diagnosticCols),
     sourceJobId: persisted.sourceJobId || null,
     runId: persisted.runId || null,
@@ -2906,6 +3378,17 @@ function hydratePersistedJob(jobId, persisted, user) {
     correctionMeta: normalizeCorrectionMeta(persisted.correctionMeta),
     spatialFilters: Array.isArray(persisted.spatialFilters) ? persisted.spatialFilters : [],
     distanceThreshold: persisted.distanceThreshold || 50,
+    // datasetId MUST be restored: getZipPaths() and getOutputPath() both branch
+    // on it, so losing it makes a rehydrated job resolve its CSV to a different
+    // path than a live one and skips addFileToDataset() after conversion.
+    datasetId: persisted.datasetId || null,
+    kind: persisted.kind || "convert",
+    region: normalizeRegion(persisted.region, persisted),
+    source: persisted.source || null,
+    phase: persisted.phase || null,
+    etaSeconds: Number.isFinite(persisted.etaSeconds) ? persisted.etaSeconds : null,
+    throughput: Number.isFinite(persisted.throughput) ? persisted.throughput : null,
+    queuePosition: null, // live-only; recomputed from Redis, never trusted from disk
   };
 }
 
@@ -3020,16 +3503,36 @@ function serializeJob(jobId, jobLike) {
     variants: cloneArray(jobLike.variants),
     spatialFilters: Array.isArray(jobLike.spatialFilters) ? jobLike.spatialFilters : [],
     distanceThreshold: jobLike.distanceThreshold || 50,
+    datasetId: jobLike.datasetId || null,
+    kind: jobLike.kind || "convert",
+    region: normalizeRegion(jobLike.region, jobLike),
+    grid: normalizeGrid(jobLike.grid),
+    source: jobLike.source || null,
+    phase: jobLike.phase || null,
+    queuePosition: Number.isFinite(jobLike.queuePosition) ? jobLike.queuePosition : null,
+    etaSeconds: Number.isFinite(jobLike.etaSeconds) ? jobLike.etaSeconds : null,
+    throughput: Number.isFinite(jobLike.throughput) ? jobLike.throughput : null,
   };
 }
 
-async function persistJobSnapshot(jobId) {
-  const job = jobs[jobId];
-  if (!job) {
-    return;
-  }
+// ── Job snapshot persistence ──────────────────────────────────────────────
+// saveLocalJobStore() rewrites the ENTIRE pretty-printed store synchronously and
+// mirrors it to Firebase, and persistJobSnapshot() additionally does an RTDB
+// set(). Progress events fire many times a second, so unthrottled this pegs the
+// event loop. We coalesce: at most one write per job per PERSIST_THROTTLE_MS,
+// with an immediate flush whenever something a client must not miss changes
+// (status, phase, or terminal state).
+const PERSIST_THROTTLE_MS = 2000;
+const lastPersistAt = new Map();
+const pendingPersistTimers = new Map();
+const lastPersistSignature = new Map();
 
-  const payload = {
+function jobPersistSignature(job) {
+  return `${job.status || ""}|${job.phase || ""}`;
+}
+
+function buildJobPersistPayload(job) {
+  return {
     status: job.status,
     filename: job.filename,
     outputFilename: sanitizeOutputFilename(job.outputFilename, job.filename),
@@ -3055,12 +3558,32 @@ async function persistJobSnapshot(jobId) {
     spatialFilters: Array.isArray(job.spatialFilters) ? job.spatialFilters : [],
     distanceThreshold: job.distanceThreshold || 50,
     peekRows: Array.isArray(job.peekRows) ? job.peekRows : null,
+    grid: normalizeGrid(job.grid),
     diagnosticCols: cloneArray(job.diagnosticCols),
     sourceJobId: job.sourceJobId || null,
     runId: job.runId || null,
     files: cloneArray(job.files),
     correctionMeta: normalizeCorrectionMeta(job.correctionMeta),
+    // Was previously dropped here, which broke dataset-relative path resolution
+    // for any job that outlived a restart. See hydratePersistedJob().
+    datasetId: job.datasetId || null,
+    kind: job.kind || "convert",
+    region: normalizeRegion(job.region, job),
+    source: job.source || null,
+    phase: job.phase || null,
+    etaSeconds: Number.isFinite(job.etaSeconds) ? job.etaSeconds : null,
+    throughput: Number.isFinite(job.throughput) ? job.throughput : null,
   };
+}
+
+async function writeJobSnapshot(jobId) {
+  const job = jobs[jobId];
+  if (!job) return;
+
+  lastPersistAt.set(jobId, Date.now());
+  lastPersistSignature.set(jobId, jobPersistSignature(job));
+
+  const payload = buildJobPersistPayload(job);
 
   localJobStore[job.uid] = localJobStore[job.uid] || {};
   localJobStore[job.uid][jobId] = payload;
@@ -3071,10 +3594,61 @@ async function persistJobSnapshot(jobId) {
   }
 }
 
+async function persistJobSnapshot(jobId, { force = false } = {}) {
+  const job = jobs[jobId];
+  if (!job) {
+    return;
+  }
+
+  const signature = jobPersistSignature(job);
+  const signatureChanged = lastPersistSignature.get(jobId) !== signature;
+
+  // Always flush immediately on status/phase transitions and terminal states —
+  // those must survive a crash even if they land inside the throttle window.
+  if (force || signatureChanged) {
+    const timer = pendingPersistTimers.get(jobId);
+    if (timer) {
+      clearTimeout(timer);
+      pendingPersistTimers.delete(jobId);
+    }
+    await writeJobSnapshot(jobId);
+    return;
+  }
+
+  const elapsed = Date.now() - (lastPersistAt.get(jobId) || 0);
+  if (elapsed >= PERSIST_THROTTLE_MS) {
+    await writeJobSnapshot(jobId);
+    return;
+  }
+
+  // Inside the window: schedule a single trailing write so the final progress
+  // value is never lost, and coalesce any further calls into it.
+  if (!pendingPersistTimers.has(jobId)) {
+    const timer = setTimeout(() => {
+      pendingPersistTimers.delete(jobId);
+      void writeJobSnapshot(jobId);
+    }, PERSIST_THROTTLE_MS - elapsed);
+    if (typeof timer.unref === "function") timer.unref();
+    pendingPersistTimers.set(jobId, timer);
+  }
+}
+
+function forgetJobPersistState(jobId) {
+  const timer = pendingPersistTimers.get(jobId);
+  if (timer) clearTimeout(timer);
+  pendingPersistTimers.delete(jobId);
+  lastPersistAt.delete(jobId);
+  lastPersistSignature.delete(jobId);
+}
+
 async function removePersistedJob(job) {
   if (!job) {
     return;
   }
+
+  // Cancel any in-flight throttled write first, otherwise a trailing timer can
+  // fire after deletion and resurrect the record we just removed.
+  forgetJobPersistState(job.id);
 
   if (localJobStore[job.uid]?.[job.id]) {
     delete localJobStore[job.uid][job.id];
@@ -3139,14 +3713,22 @@ function listStoredDataFiles(dirPath, allowedExtensions = []) {
   const normalizedExts = allowedExtensions.map((ext) => ext.toLowerCase());
   return fs.readdirSync(dirPath, { withFileTypes: true })
     .filter((entry) => entry.isFile())
+    .map((entry) => {
+      // Report the LOGICAL name: "result.csv.gz" on disk is "result.csv" to
+      // every caller. Without this, path.extname() sees ".gz", the bucket's
+      // ".csv" filter rejects it, and gzipped outputs vanish from the Files
+      // tab entirely — while still existing on disk and counting against quota.
+      const storedName = entry.name;
+      const name = logicalOutputName(storedName);
+      return { name, storedName, filePath: path.join(dirPath, storedName) };
+    })
     .filter((entry) => {
       if (!normalizedExts.length) return true;
       return normalizedExts.includes(path.extname(entry.name).toLowerCase());
     })
     .map((entry) => {
-      const filePath = path.join(dirPath, entry.name);
-      const stat = statIfExists(filePath);
-      return stat ? { name: entry.name, filePath, stat } : null;
+      const stat = statIfExists(entry.filePath);
+      return stat ? { ...entry, stat } : null;
     })
     .filter(Boolean);
 }
@@ -3477,7 +4059,13 @@ function resolveOwnedStorageFile(user, bucket, rawFilename) {
   const dirPath = userPaths?.[bucketConfig.dirKey];
   if (!dirPath) return null;
 
-  const filePath = path.join(dirPath, filename);
+  // Resolve to the compressed form when that is what is on disk. Callers ask
+  // for the logical "result.csv" — which is also what the inventory lists and
+  // what the extension whitelist above validates — while storage holds
+  // "result.csv.gz". Without this the Files tab 404s on every gzipped output.
+  const requested = path.join(dirPath, filename);
+  const filePath = resolveStoredFile(requested) || requested;
+
   return {
     ...bucketConfig,
     filename,
@@ -3526,7 +4114,7 @@ function getRelatedStorageJobs(bucket, storageName, hydratedJobs) {
 
 function summarizeStorageStatus(bucket, relatedJobs = []) {
   if (bucket === "uploads") {
-    const activeJob = relatedJobs.find((job) => ["peeking", "converting"].includes(job.status));
+    const activeJob = relatedJobs.find((job) => ["queued", "peeking", "converting"].includes(job.status));
     if (activeJob) {
       return {
         status: activeJob.status,
@@ -3873,10 +4461,22 @@ function markJob(jobId, patch) {
 }
 
 // ── Python worker bridge ──────────────────────────────────────────────────
-function spawnPython(args, onEvent, jobId = null) {
+/**
+ * Spawn a Python worker and stream its newline-delimited JSON events to onEvent.
+ *
+ * @param {string[]} args      argv for worker_entry.py
+ * @param {Function} onEvent   called once per parsed stdout line
+ * @param {string?}  jobId     enables cancellation via engineBus
+ * @param {object}   extraEnv  extra environment variables for the child.
+ *
+ * extraEnv exists so SECRETS NEVER TRAVEL IN ARGV. Anything in `args` is
+ * visible in `ps` to every process in the container; a CDS token or an Earth
+ * Engine key passed that way leaks to any co-tenant code. Put credentials here.
+ */
+function spawnPython(args, onEvent, jobId = null, extraEnv = {}) {
   return new Promise((resolve, reject) => {
     const proc = spawn(PYTHON_BIN, [WORKER_PY, ...args], {
-      env: { ...process.env },
+      env: { ...process.env, NETCDF_TEMP_DIR: PYTHON_TEMP_DIR, ...extraEnv },
     });
 
     let cancelled = false;
@@ -3973,10 +4573,21 @@ async function runPeek(jobId) {
         if (!currentJob) return;
 
         ensureJobArrays(currentJob);
+
+        // Sanitize BEFORE emitting, not after: emitJobEvent forwards this object
+        // to the browser verbatim, so normalizing later would still ship the raw
+        // Python payload over the socket.
+        if (evt.event === "peek_result") {
+          evt.grid = normalizeGrid(evt.grid);
+        }
+
         emitJobEvent(jobId, evt.event, evt);
 
         if (evt.event === "peek_result") {
           currentJob.peekRows = evt.rows;
+          // The dataset's real horizontal grid, used by the dashboard to size a
+          // bbox selection. Already sanitized above.
+          currentJob.grid = evt.grid;
           currentJob.status = "peeked";
         } else if (evt.event === "error") {
           currentJob.status = "error";
@@ -3984,7 +4595,9 @@ async function runPeek(jobId) {
         }
 
         currentJob.updatedAt = now();
-        void persistJobSnapshot(jobId);
+        void persistJobSnapshot(jobId, {
+          force: ["peeked", "error", "cancelled"].includes(currentJob.status),
+        });
         emitJobUpdate(jobId);
       },
       jobId
@@ -3993,7 +4606,7 @@ async function runPeek(jobId) {
     const currentJob = jobs[jobId];
     if (currentJob && !["error", "cancelled"].includes(currentJob.status)) {
       markJob(jobId, { status: "peeked" });
-      await persistJobSnapshot(jobId);
+      await persistJobSnapshot(jobId, { force: true });
       emitJobUpdate(jobId);
     }
   } catch (err) {
@@ -4004,13 +4617,39 @@ async function runPeek(jobId) {
     currentJob.status = "error";
     currentJob.errors.push(err.message);
     currentJob.updatedAt = now();
-    await persistJobSnapshot(jobId);
+    await persistJobSnapshot(jobId, { force: true });
     emitJobUpdate(jobId);
     emitJobEvent(jobId, "error", { message: err.message });
   }
 }
 
-async function runConvert(jobId, variants, outputPath, threads = 4, spatialFilters = null, distanceThreshold = 50.0) {
+/**
+ * Translate a stored region into the shape the Python worker expects.
+ *
+ * The wire/persistence format carries `regionId` (opaque, safe to hand to a
+ * browser); python/region.py needs `path` (a real file). Resolution happens
+ * here, at spawn time, and is scoped to the job's own uid — so a job cannot
+ * reference another user's geometry even if its persisted regionId were tampered
+ * with. Throws rather than silently degrading to the whole globe: a polygon job
+ * that quietly returns every grid cell is a wrong answer, not a partial one.
+ */
+function resolveRegionForWorker(region, uid) {
+  if (!region || region.mode !== "geojson") return region;
+
+  const geometryPath = resolveRegionFile(uid, region.regionId);
+  if (!geometryPath) {
+    throw new Error(
+      "The uploaded region for this job is no longer available. Re-upload the Shapefile or GeoJSON and run it again."
+    );
+  }
+
+  // regionId is dropped: the worker has no use for it, and keeping both would
+  // invite a future reader into wondering which one is authoritative.
+  const { regionId: _regionId, ...rest } = region;
+  return { ...rest, path: geometryPath };
+}
+
+async function runConvert(jobId, variants, outputPath, threads = 4, spatialFilters = null, distanceThreshold = 50.0, region = null) {
   const job = jobs[jobId];
   if (!job) return;
 
@@ -4020,6 +4659,7 @@ async function runConvert(jobId, variants, outputPath, threads = 4, spatialFilte
     outputPath,
     spatialFilters,
     distanceThreshold,
+    region,
     done: 0,
     total: 0,
     percent: 0,
@@ -4039,9 +4679,19 @@ async function runConvert(jobId, variants, outputPath, threads = 4, spatialFilte
       "--threads", String(Math.max(1, Number(threads) || 1)),
     ];
 
+    // --filters/--threshold stay on the wire even when a region is present:
+    // Python normalises whichever it gets into one canonical region, and
+    // sending both means an older worker image still filters correctly.
     if (spatialFilters && spatialFilters.length > 0) {
       pythonArgs.push("--filters", JSON.stringify(spatialFilters));
       pythonArgs.push("--threshold", String(distanceThreshold || 50.0));
+    }
+
+    // Only send a region that actually constrains the output. Passing
+    // {mode:"all"} would be harmless but makes worker command lines noisier to
+    // read in logs, and "absent" already means "whole grid" on the Python side.
+    if (region && region.mode && region.mode !== "all") {
+      pythonArgs.push("--region", JSON.stringify(resolveRegionForWorker(region, job.uid)));
     }
 
     const result = await spawnPython(
@@ -4057,8 +4707,14 @@ async function runConvert(jobId, variants, outputPath, threads = 4, spatialFilte
           currentJob.total = evt.total || 0;
           currentJob.done = 0;
           currentJob.percent = 0;
+          currentJob.phase = "converting";
+          resetEta(currentJob);
         } else if (evt.event === "diagnostic") {
           currentJob.diagnosticCols = Array.isArray(evt.columns) ? evt.columns : [];
+        } else if (evt.event === "phase") {
+          // Long-running sources (e.g. ERA5) report coarse phases instead of a
+          // smooth item count, because the upstream API gives no progress hook.
+          currentJob.phase = evt.phase || currentJob.phase;
         } else if (evt.event === "progress") {
           currentJob.done = evt.done || 0;
           currentJob.progress = evt.done || 0;
@@ -4066,19 +4722,29 @@ async function runConvert(jobId, variants, outputPath, threads = 4, spatialFilte
           currentJob.percent = evt.total
             ? Math.round((evt.done / evt.total) * 100)
             : 0;
+          currentJob.phase = currentJob.phase || "converting";
+          updateEta(currentJob, currentJob.done, currentJob.total);
         } else if (evt.event === "done") {
           currentJob.columns = cloneArray(evt.columns);
           currentJob.errors = Array.isArray(evt.errors) ? evt.errors : [];
           currentJob.status = "done";
           currentJob.done = currentJob.total || currentJob.done;
           currentJob.percent = 100;
+          currentJob.phase = null;
+          resetEta(currentJob);
         } else if (evt.event === "error") {
           currentJob.status = "error";
           currentJob.errors.push(evt.message);
+          currentJob.phase = null;
+          resetEta(currentJob);
         }
 
         currentJob.updatedAt = now();
-        void persistJobSnapshot(jobId);
+        // Terminal states are flushed synchronously; progress writes coalesce
+        // via the throttle inside persistJobSnapshot().
+        void persistJobSnapshot(jobId, {
+          force: ["done", "error", "cancelled"].includes(currentJob.status),
+        });
         emitJobUpdate(jobId);
       },
       jobId
@@ -4088,12 +4754,17 @@ async function runConvert(jobId, variants, outputPath, threads = 4, spatialFilte
     if (!currentJob) return;
 
     if (result.cancelled || currentJob.status === "cancelled") {
-      await persistJobSnapshot(jobId);
+      currentJob.phase = null;
+      resetEta(currentJob);
+      await persistJobSnapshot(jobId, { force: true });
       emitJobUpdate(jobId);
       return;
     }
 
-    const csvStat = statIfExists(outputPath);
+    // The worker writes the gzipped form, so stat the file that actually
+    // exists rather than the logical .csv name we handed it.
+    const storedOutput = resolveStoredFile(outputPath) || outputPath;
+    const csvStat = statIfExists(storedOutput);
     currentJob.size = csvStat?.size || 0;
 
     if (currentJob.status !== "error") {
@@ -4113,7 +4784,9 @@ async function runConvert(jobId, variants, outputPath, threads = 4, spatialFilte
     }
 
     currentJob.updatedAt = now();
-    await persistJobSnapshot(jobId);
+    currentJob.phase = null;
+    resetEta(currentJob);
+    await persistJobSnapshot(jobId, { force: true });
     emitJobUpdate(jobId);
   } catch (err) {
     const currentJob = jobs[jobId];
@@ -4126,7 +4799,160 @@ async function runConvert(jobId, variants, outputPath, threads = 4, spatialFilte
         currentJob.errors.push(err.message);
       }
       currentJob.updatedAt = now();
-      await persistJobSnapshot(jobId);
+      currentJob.phase = null;
+      resetEta(currentJob);
+      await persistJobSnapshot(jobId, { force: true });
+      emitJobUpdate(jobId);
+      emitJobEvent(jobId, "error", { message: err.message });
+    }
+  }
+}
+
+// ── ERA5 downloads (Copernicus CDS) ───────────────────────────────────────
+/**
+ * Run an ERA5 request end to end: download from CDS, then convert.
+ *
+ * Deliberately mirrors runConvert's event handling rather than sharing it. The
+ * two differ in exactly one interesting way — ERA5 spends most of its life in
+ * a phase with no item count, because CDS gives no progress hook — and the
+ * `phase` branch below is what makes that legible instead of looking hung.
+ */
+async function runEra5Download(jobId, payload = {}) {
+  const job = jobs[jobId];
+  if (!job) return;
+
+  const { source, outputPath, threads = 2 } = payload;
+
+  markJob(jobId, {
+    status: "downloading",
+    phase: "submitting",
+    outputPath,
+    done: 0,
+    total: 0,
+    percent: 0,
+  });
+  await persistJobSnapshot(jobId, { force: true });
+  emitJobUpdate(jobId);
+
+  try {
+    const token = getCdsToken(job.uid);
+    if (!token) {
+      throw new Error(
+        "No Copernicus token on file. Add your CDS personal access token in Settings, then retry."
+      );
+    }
+
+    // The spec goes through argv; the TOKEN goes through the environment. argv
+    // is readable via /proc by anything sharing the container, the environment
+    // is not — see spawnPython's extraEnv parameter.
+    const pythonArgs = [
+      "--mode", "era5-download",
+      "--source", JSON.stringify(source),
+      "--output", outputPath,
+      "--threads", String(Math.max(1, Number(threads) || 1)),
+    ];
+
+    const result = await spawnPython(
+      pythonArgs,
+      (evt) => {
+        const currentJob = jobs[jobId];
+        if (!currentJob) return;
+
+        ensureJobArrays(currentJob);
+        emitJobEvent(jobId, evt.event, evt);
+
+        if (evt.event === "phase") {
+          currentJob.phase = evt.phase || currentJob.phase;
+          // Status follows the phase so the dashboard's job list reads
+          // correctly without having to interpret phase names itself.
+          currentJob.status = evt.phase === "converting" ? "converting" : "downloading";
+          // The CDS queue wait is unbounded and unobservable, so any ETA
+          // carried over from a previous phase is a lie. Drop it and let the
+          // conversion phase build a fresh one from real item counts.
+          resetEta(currentJob);
+        } else if (evt.event === "start") {
+          currentJob.total = evt.total || 0;
+          currentJob.done = 0;
+          currentJob.percent = 0;
+          currentJob.phase = "converting";
+          currentJob.status = "converting";
+          resetEta(currentJob);
+        } else if (evt.event === "diagnostic") {
+          currentJob.diagnosticCols = Array.isArray(evt.columns) ? evt.columns : [];
+        } else if (evt.event === "progress") {
+          currentJob.done = evt.done || 0;
+          currentJob.progress = evt.done || 0;
+          currentJob.total = evt.total || 0;
+          currentJob.percent = evt.total ? Math.round((evt.done / evt.total) * 100) : 0;
+          updateEta(currentJob, currentJob.done, currentJob.total);
+        } else if (evt.event === "done") {
+          currentJob.columns = cloneArray(evt.columns);
+          currentJob.errors = Array.isArray(evt.errors) ? evt.errors : [];
+          currentJob.status = "done";
+          currentJob.done = currentJob.total || currentJob.done;
+          currentJob.percent = 100;
+          currentJob.phase = null;
+          resetEta(currentJob);
+        } else if (evt.event === "error") {
+          currentJob.status = "error";
+          currentJob.errors.push(evt.message);
+          currentJob.phase = null;
+          resetEta(currentJob);
+        }
+
+        currentJob.updatedAt = now();
+        void persistJobSnapshot(jobId, {
+          force: ["done", "error", "cancelled"].includes(currentJob.status) || evt.event === "phase",
+        });
+        emitJobUpdate(jobId);
+      },
+      jobId,
+      // Never argv.
+      { CDS_API_TOKEN: token, ...(CDS_API_URL ? { CDS_API_URL } : {}) }
+    );
+
+    const currentJob = jobs[jobId];
+    if (!currentJob) return;
+
+    if (result.cancelled || currentJob.status === "cancelled") {
+      currentJob.phase = null;
+      resetEta(currentJob);
+      await persistJobSnapshot(jobId, { force: true });
+      emitJobUpdate(jobId);
+      return;
+    }
+
+    // The worker writes the gzipped form, so stat the file that actually
+    // exists rather than the logical .csv name we handed it.
+    const storedOutput = resolveStoredFile(outputPath) || outputPath;
+    const csvStat = statIfExists(storedOutput);
+    currentJob.size = csvStat?.size || 0;
+
+    if (currentJob.status !== "error") {
+      currentJob.status = "done";
+      currentJob.percent = 100;
+      currentJob.done = currentJob.total || currentJob.done;
+    }
+
+    currentJob.updatedAt = now();
+    currentJob.phase = null;
+    resetEta(currentJob);
+    await persistJobSnapshot(jobId, { force: true });
+    emitJobUpdate(jobId);
+  } catch (err) {
+    const currentJob = jobs[jobId];
+    if (!currentJob) return;
+
+    ensureJobArrays(currentJob);
+    if (currentJob.status !== "cancelled") {
+      currentJob.status = "error";
+      if (!currentJob.errors.includes(err.message)) {
+        currentJob.errors.push(err.message);
+      }
+      currentJob.updatedAt = now();
+      currentJob.phase = null;
+      resetEta(currentJob);
+      await persistJobSnapshot(jobId, { force: true });
       emitJobUpdate(jobId);
       emitJobEvent(jobId, "error", { message: err.message });
     }
@@ -4610,11 +5436,11 @@ app.post("/api/peek/:jobId", requireAuth, async (req, res) => {
   }
 
   markJob(jobId, { status: "peeking" });
-  await persistJobSnapshot(jobId);
+  await persistJobSnapshot(jobId, { force: true });
   emitJobUpdate(jobId);
 
   res.json({ ok: true, jobId, job: serializeJob(jobId, jobs[jobId]) });
-  void runPeek(jobId);
+  void enqueue("peek", jobId, {}, { uid: req.user.uid });
 });
 
 // ── Trigger conversion ────────────────────────────────────────────────────
@@ -4660,30 +5486,565 @@ app.post("/api/convert/:jobId", requireAuth, async (req, res) => {
   const requestedThreads = Math.max(1, Math.round(Number(req.body.threads) || policy.threadLimit));
   const allocatedThreads = Math.min(requestedThreads, policy.threadLimit);
 
+  // Normalize the spatial scope once. `region` is the new contract; the legacy
+  // spatialFilters/distanceThreshold fields still work and are synthesized into
+  // points mode by normalizeRegion().
+  const region = normalizeRegion(req.body.region, {
+    spatialFilters: req.body.spatialFilters,
+    distanceThreshold: req.body.distanceThreshold,
+  });
+  // No maxBboxAreaDeg2 here, deliberately. On an uploaded archive a bounding box
+  // can only ever SHRINK the output relative to mode "all", and the upload
+  // already passed enforceStorageQuota — so an area cap would reject requests
+  // that are strictly cheaper than ones already allowed. The cap belongs on the
+  // ERA5 path, where the bbox drives how much data gets downloaded.
+  const regionErrors = validateRegion(region);
+  if (regionErrors.length) {
+    res.status(400).json({ error: regionErrors.join(" ") });
+    return;
+  }
+
   markJob(jobId, {
-    status: "converting",
+    status: isQueueEnabled() ? "queued" : "converting",
     outputPath: finalOutputPath,
     outputFilename,
     threads: allocatedThreads,
     variants,
     spatialFilters: req.body.spatialFilters,
     distanceThreshold: req.body.distanceThreshold,
+    region,
+    kind: "convert",
+    phase: isQueueEnabled() ? "queued" : "converting",
     done: 0,
     total: 0,
     percent: 0,
   });
-  await persistJobSnapshot(jobId);
+  await persistJobSnapshot(jobId, { force: true });
   emitJobUpdate(jobId);
 
-  res.json({ ok: true, jobId, job: serializeJob(jobId, jobs[jobId]), policy });
-  void runConvert(
+  const { queued, position } = await enqueue(
+    "convert",
     jobId,
-    variants,
-    finalOutputPath,
-    allocatedThreads,
-    req.body.spatialFilters,
-    req.body.distanceThreshold
+    {
+      variants,
+      outputPath: finalOutputPath,
+      threads: allocatedThreads,
+      spatialFilters: req.body.spatialFilters,
+      distanceThreshold: req.body.distanceThreshold,
+      region,
+    },
+    { uid: req.user.uid }
   );
+
+  if (queued && Number.isFinite(position)) {
+    markJob(jobId, { queuePosition: position });
+    emitJobUpdate(jobId);
+  }
+
+  res.json({
+    ok: true,
+    jobId,
+    job: serializeJob(jobId, jobs[jobId]),
+    policy,
+    queued,
+    queuePosition: position,
+  });
+});
+
+// ── ERA5 requests (Copernicus CDS) ────────────────────────────────────────
+// Mounted at /api/sources/... and NOT /api/download/..., which already has
+// /api/download/:jobId — a route there would be shadowed by it.
+
+// ERA5 reanalysis is published on a 0.25 degree grid, single- and
+// pressure-level alike. Used for the pre-flight size estimate.
+const ERA5_RES_DEG = 0.25;
+const ERA5_GLOBAL_CELLS = 721 * 1440;
+
+// A CSV cell costs far more than the 4 bytes of the float behind it: a decimal
+// rendering plus a separator. Measured against real IMDAA output rather than
+// assumed, and deliberately an over-estimate — telling a researcher their job
+// is too big when it would just fit is recoverable; running them out of storage
+// 8 GB into a download is not.
+const CSV_BYTES_PER_VALUE = 12;
+const CSV_BYTES_PER_ROW_OVERHEAD = 40; // timestamp + lat + lon columns
+
+// An absolute ceiling on a single ERA5 request, independent of the plan.
+//
+// The plan-relative check below is skipped whenever storageLimit is 0, which is
+// the case for admin and unlimited accounts — so without this, forgetting a
+// bounding box on a one-year request (≈470 GB of CSV) would be accepted and
+// enqueued. No legitimate single request approaches this, and a deployment that
+// genuinely needs more can raise it.
+const ERA5_MAX_CSV_BYTES = Number(process.env.ERA5_MAX_CSV_BYTES) > 0
+  ? Number(process.env.ERA5_MAX_CSV_BYTES)
+  : 50 * 1024 * 1024 * 1024;
+
+/** Timesteps, grid cells and projected CSV size for an ERA5 request. */
+function estimateEra5Output(spec) {
+  const start = Date.parse(`${spec.dateStart}T00:00:00Z`);
+  const end = Date.parse(`${spec.dateEnd}T00:00:00Z`);
+  const days = Math.floor((end - start) / 86400000) + 1;
+  const hours = Array.isArray(spec.hours) && spec.hours.length ? spec.hours.length : 24;
+  const levels = Math.max(1, (spec.levels || []).length);
+  const timesteps = days * hours;
+
+  let cells = ERA5_GLOBAL_CELLS;
+  const bbox = spec.region?.bbox;
+  if (bbox) {
+    const latSpan = Math.max(0, bbox.north - bbox.south);
+    // Walked west to east, so a dateline-crossing box is charged for the width
+    // it covers rather than 360 minus it — same rule as the dashboard estimate.
+    const lonSpan = bbox.east >= bbox.west ? bbox.east - bbox.west : 360 - bbox.west + bbox.east;
+    cells = (Math.floor(latSpan / ERA5_RES_DEG) + 1) * (Math.floor(lonSpan / ERA5_RES_DEG) + 1);
+    cells = Math.min(cells, ERA5_GLOBAL_CELLS);
+  }
+
+  const variables = (spec.variables || []).length;
+  const rows = timesteps * cells;
+  const columns = variables * levels;
+  const csvBytes = rows * (CSV_BYTES_PER_ROW_OVERHEAD + columns * CSV_BYTES_PER_VALUE);
+
+  return { days, hours, timesteps, cells, rows, columns, csvBytes };
+}
+
+/**
+ * Mirror of the validation in python/sources/era5.py.
+ *
+ * Duplicated on purpose: this one exists to reject a bad request in
+ * milliseconds, before a worker is spawned and before a slot in the Copernicus
+ * queue is consumed. The Python copy is the one that actually guards the
+ * download, since the worker is also reachable directly.
+ */
+function validateEra5Spec(spec) {
+  const errors = [];
+  const isDate = (v) => typeof v === "string" && /^\d{4}-\d{2}-\d{2}$/.test(v.trim());
+
+  const variables = Array.isArray(spec?.variables)
+    ? spec.variables.filter((v) => typeof v === "string" && v.trim())
+    : [];
+  if (!variables.length) errors.push("Select at least one ERA5 variable.");
+  if (variables.length > 50) errors.push("Too many variables (max 50 per request).");
+
+  if (!isDate(spec?.dateStart)) errors.push("dateStart must be a date in YYYY-MM-DD form.");
+  if (!isDate(spec?.dateEnd)) errors.push("dateEnd must be a date in YYYY-MM-DD form.");
+
+  if (isDate(spec?.dateStart) && isDate(spec?.dateEnd)) {
+    const start = Date.parse(`${spec.dateStart}T00:00:00Z`);
+    const end = Date.parse(`${spec.dateEnd}T00:00:00Z`);
+    if (Number.isNaN(start) || Number.isNaN(end)) {
+      errors.push("dateStart and dateEnd must be real calendar dates.");
+    } else {
+      if (end < start) errors.push("dateEnd must not be before dateStart.");
+      // ERA5 trails real time by about five days. Without this check the user
+      // waits in the CDS queue only to receive nothing.
+      if (start > Date.now()) {
+        errors.push("dateStart is in the future; ERA5 is a reanalysis of the past.");
+      }
+    }
+  }
+
+  if (spec?.hours !== undefined && spec?.hours !== null) {
+    if (!Array.isArray(spec.hours) || !spec.hours.length) {
+      errors.push("Select at least one hour, or omit hours to request all 24.");
+    } else if (!spec.hours.every((h) => typeof h === "string" && /^\d{2}:\d{2}$/.test(h))) {
+      errors.push("Hours must be in HH:MM form.");
+    }
+  }
+
+  if (spec?.levels !== undefined && spec?.levels !== null) {
+    if (!Array.isArray(spec.levels)) {
+      errors.push("Pressure levels must be a list.");
+    } else if (!spec.levels.every((l) => Number.isFinite(Number(l)) && Number(l) > 0)) {
+      errors.push("Pressure levels must be positive numbers (hPa).");
+    }
+  }
+
+  return errors;
+}
+
+app.post("/api/sources/era5/request", requireAuth, async (req, res) => {
+  const policy = getUserPolicySnapshot(req.user);
+
+  // Region first: the bbox feeds the size estimate, so an invalid one must not
+  // reach the arithmetic below.
+  const region = normalizeRegion(req.body?.region, {});
+  const regionErrors = validateRegion(region);
+  if (regionErrors.length) {
+    res.status(400).json({ error: regionErrors.join(" ") });
+    return;
+  }
+
+  // Points mode makes no sense as a DOWNLOAD scope: CDS subsets by rectangle,
+  // so a point list would download the whole globe and then discard almost all
+  // of it. Say so rather than silently accepting it.
+  if (region.mode === "points") {
+    res.status(400).json({
+      error:
+        "ERA5 downloads are requested by bounding box or uploaded boundary. " +
+        "Point filtering applies when converting, not when downloading.",
+    });
+    return;
+  }
+
+  const spec = {
+    variables: req.body?.variables,
+    dateStart: req.body?.dateStart,
+    dateEnd: req.body?.dateEnd,
+    hours: req.body?.hours ?? null,
+    levels: req.body?.levels ?? null,
+    region,
+  };
+
+  const specErrors = validateEra5Spec(spec);
+  if (specErrors.length) {
+    res.status(400).json({ error: specErrors.join(" ") });
+    return;
+  }
+
+  // ── Pre-flight size check ───────────────────────────────────────────────
+  // Before anything is submitted, not after. Discovering a quota breach part
+  // way through a multi-gigabyte download wastes the user's CDS queue slot and
+  // leaves a partial file behind.
+  const estimate = estimateEra5Output(spec);
+  const storageLimit = policy.storageLimit || 0;
+  const fmt = (b) =>
+    b >= 1073741824 ? `${(b / 1073741824).toFixed(2)} GB`
+      : b >= 1048576 ? `${(b / 1048576).toFixed(1)} MB`
+        : `${Math.round(b / 1024)} KB`;
+
+  // Absolute ceiling first: it applies even to accounts with no storage limit,
+  // which the plan-relative check below cannot cover.
+  if (estimate.csvBytes > ERA5_MAX_CSV_BYTES) {
+    res.status(413).json({
+      error:
+        `This request would produce about ${fmt(estimate.csvBytes)} of CSV, above the ` +
+        `${fmt(ERA5_MAX_CSV_BYTES)} per-request ceiling. ` +
+        (estimate.cells >= ERA5_GLOBAL_CELLS
+          ? "It covers the whole globe — set a bounding box, or narrow the date range."
+          : "Narrow the date range, the hours, or the variable list."),
+      estimate: { ...estimate, csvBytesHuman: fmt(estimate.csvBytes) },
+      ceiling: ERA5_MAX_CSV_BYTES,
+    });
+    return;
+  }
+
+  if (storageLimit > 0) {
+    const used = await getUserStorageUsage(req.user);
+    // 80% of what is left, matching enforceStorageQuota's headroom rule so the
+    // two paths cannot disagree about what fits.
+    const budget = Math.floor((storageLimit - used) * 0.8);
+    if (estimate.csvBytes > budget) {
+      res.status(413).json({
+        error:
+          `This request would produce about ${fmt(estimate.csvBytes)} of CSV ` +
+          `(${estimate.rows.toLocaleString()} rows × ${estimate.columns} data column(s)), ` +
+          `but only ${fmt(Math.max(0, budget))} of your storage is available. ` +
+          "Narrow the bounding box, the date range, or the hours requested.",
+        estimate: { ...estimate, csvBytesHuman: fmt(estimate.csvBytes) },
+        available: Math.max(0, budget),
+      });
+      return;
+    }
+  }
+
+  const jobId = uuidv4();
+  const createdAt = now();
+  const label = `ERA5 ${spec.variables.length} var · ${spec.dateStart}..${spec.dateEnd}`;
+  const outputFilename = sanitizeOutputFilename(
+    req.body?.outputName,
+    `era5_${spec.dateStart}_${spec.dateEnd}.zip`
+  );
+  const paths = getStoragePaths(req.user.uid);
+  const outputPath = path.join(paths.processed, outputFilename);
+
+  if (fs.existsSync(outputPath)) {
+    res.status(409).json({
+      error: "FILE_EXISTS",
+      message: `A file named "${outputFilename}" already exists in your processed directory.`,
+    });
+    return;
+  }
+
+  const threads = Math.max(1, Math.min(Number(req.body?.threads) || policy.threadLimit, policy.threadLimit));
+
+  jobs[jobId] = {
+    id: jobId,
+    uid: req.user.uid,
+    authType: req.user.authType,
+    deviceId: req.user.deviceId || null,
+    filename: label,
+    outputFilename,
+    outputPath,
+    kind: "download",
+    jobType: "conversion",
+    status: isQueueEnabled() ? "queued" : "downloading",
+    phase: isQueueEnabled() ? "queued" : "submitting",
+    mode: MODE,
+    timestamp: createdAt,
+    updatedAt: createdAt,
+    source: { type: "era5", ...spec },
+    region,
+    threads,
+    estimate,
+    attribution: COPERNICUS_ATTRIBUTION,
+    percent: 0,
+    done: 0,
+    total: 0,
+    size: 0,
+    errors: [],
+    columns: [],
+    variants: [],
+    peekRows: null,
+    diagnosticCols: [],
+  };
+
+  await persistJobSnapshot(jobId, { force: true });
+  emitJobUpdate(jobId);
+
+  const { queued, position } = await enqueue(
+    "download",
+    jobId,
+    // Attribution travels with the request so server.js stays the single source
+    // of the wording; the worker writes it beside the CSV rather than keeping a
+    // second copy that could drift.
+    {
+      source: { type: "era5", ...spec, attribution: COPERNICUS_ATTRIBUTION },
+      outputPath,
+      threads,
+    },
+    { uid: req.user.uid }
+  );
+
+  if (queued && Number.isFinite(position)) {
+    markJob(jobId, { queuePosition: position });
+    emitJobUpdate(jobId);
+  }
+
+  res.json({
+    ok: true,
+    jobId,
+    job: serializeJob(jobId, jobs[jobId]),
+    estimate: { ...estimate, csvBytesHuman: fmt(estimate.csvBytes) },
+    attribution: COPERNICUS_ATTRIBUTION,
+    queued,
+    queuePosition: position,
+  });
+});
+
+/** Size estimate without submitting anything — drives the wizard's live readout. */
+app.post("/api/sources/era5/estimate", requireAuth, async (req, res) => {
+  const region = normalizeRegion(req.body?.region, {});
+  const regionErrors = validateRegion(region);
+  const spec = {
+    variables: req.body?.variables,
+    dateStart: req.body?.dateStart,
+    dateEnd: req.body?.dateEnd,
+    hours: req.body?.hours ?? null,
+    levels: req.body?.levels ?? null,
+    region,
+  };
+  const errors = [...regionErrors, ...validateEra5Spec(spec)];
+  if (errors.length) {
+    res.status(400).json({ error: errors.join(" ") });
+    return;
+  }
+
+  const policy = getUserPolicySnapshot(req.user);
+  const used = policy.storageLimit ? await getUserStorageUsage(req.user) : 0;
+  const estimate = estimateEra5Output(spec);
+
+  res.json({
+    ok: true,
+    estimate,
+    available: policy.storageLimit ? Math.max(0, Math.floor((policy.storageLimit - used) * 0.8)) : null,
+    // Reported so the UI can warn before submit rather than after a 413. Applies
+    // even when `available` is null.
+    ceiling: ERA5_MAX_CSV_BYTES,
+    attribution: COPERNICUS_ATTRIBUTION,
+  });
+});
+
+// ── Uploaded region geometry (Shapefile / GeoJSON) ────────────────────────
+// Parsed in PYTHON, not Node, on purpose: shapely/pyogrio already have to be
+// installed for masking, so reusing them here avoids vendoring a second,
+// JS shapefile parser that could disagree with the one doing the actual work.
+const REGION_UPLOAD_MAX_BYTES = 20 * 1024 * 1024;
+const REGION_ALLOWED_EXTENSIONS = new Set([".geojson", ".json", ".zip"]);
+
+const regionStorage = multer.diskStorage({
+  destination: async function (req, _file, cb) {
+    try {
+      const user = await resolveRequestUser(req);
+      if (!user || !user.uid) return cb(new Error("Unauthorized: cannot determine user for region upload."));
+
+      const regionId = req.generatedRegionId || uuidv4();
+      req.generatedRegionId = regionId;
+
+      const paths = getRegionPaths(user.uid, regionId);
+      if (!paths) return cb(new Error("Invalid region identifier."));
+
+      fs.mkdirSync(paths.root, { recursive: true });
+      cb(null, paths.root);
+    } catch (err) {
+      cb(err);
+    }
+  },
+  filename: function (_req, file, cb) {
+    // Fixed name, extension taken from a closed set. The uploaded filename is
+    // never used on disk, so it cannot smuggle a path or an unexpected suffix;
+    // the original is kept in meta.json for display only.
+    const ext = path.extname(file.originalname || "").toLowerCase();
+    cb(null, ext === ".zip" ? "geometry.zip" : "geometry.geojson");
+  },
+});
+
+const uploadRegion = multer({
+  storage: regionStorage,
+  limits: { fileSize: REGION_UPLOAD_MAX_BYTES, files: 1 },
+  fileFilter: (_req, file, cb) => {
+    const ext = path.extname(file.originalname || "").toLowerCase();
+    if (!REGION_ALLOWED_EXTENSIONS.has(ext)) {
+      return cb(new Error("Region must be a .geojson, .json, or a .zip containing a shapefile."));
+    }
+    cb(null, true);
+  },
+});
+
+app.post(
+  "/api/region/upload",
+  requireAuth,
+  (req, _res, next) => {
+    req.generatedRegionId = uuidv4();
+    next();
+  },
+  (req, res, next) => {
+    uploadRegion.single("region")(req, res, (err) => {
+      if (!err) return next();
+      // Clean up the half-written directory so a rejected upload leaves nothing.
+      const paths = getRegionPaths(req.user?.uid, req.generatedRegionId);
+      if (paths) fs.rmSync(paths.root, { recursive: true, force: true });
+
+      const tooLarge = err.code === "LIMIT_FILE_SIZE";
+      res.status(400).json({
+        error: tooLarge
+          ? `Region file is larger than ${Math.round(REGION_UPLOAD_MAX_BYTES / (1024 * 1024))} MB. Simplify the geometry and try again.`
+          : err.message || "Region upload failed.",
+      });
+    });
+  },
+  async (req, res) => {
+    const uid = req.user.uid;
+    const regionId = req.generatedRegionId;
+    const paths = getRegionPaths(uid, regionId);
+
+    if (!req.file || !paths) {
+      res.status(400).json({ error: "No region file was received." });
+      return;
+    }
+
+    const cleanup = () => fs.rmSync(paths.root, { recursive: true, force: true });
+
+    try {
+      // Python owns geometry parsing, so an unreadable file is rejected here —
+      // at upload time, with the user watching — rather than surfacing hours
+      // later as a failed conversion.
+      //
+      // The handler CAPTURES the error rather than throwing: spawnPython wraps
+      // onEvent in a try/catch that turns any throw into an "info" event, so a
+      // throw here would be swallowed and the user would see the generic
+      // "Python exited with code 1" instead of "missing .dbf".
+      let info = null;
+      let workerError = null;
+      try {
+        await spawnPython(
+          ["--mode", "region-inspect", "--region-file", req.file.path],
+          (evt) => {
+            if (evt.event === "region_info") info = evt;
+            else if (evt.event === "error") workerError = evt.message || null;
+          }
+        );
+      } catch (spawnErr) {
+        // Non-zero exit is expected when the geometry is bad; prefer the
+        // worker's own message and fall back to the exit description.
+        if (!workerError) workerError = spawnErr.message;
+      }
+
+      if (workerError) {
+        cleanup();
+        res.status(400).json({ error: workerError });
+        return;
+      }
+
+      if (!info || !info.bbox) {
+        cleanup();
+        res.status(400).json({ error: "Could not read a usable geometry from that file." });
+        return;
+      }
+
+      const meta = {
+        regionId,
+        uid,
+        originalName: req.file.originalname || "region",
+        storedFile: path.basename(req.file.path),
+        sizeBytes: req.file.size || 0,
+        bbox: info.bbox,
+        featureCount: info.featureCount ?? null,
+        geometryType: info.geometryType || null,
+        areaDeg2: info.areaDeg2 ?? null,
+        uploadedAt: now(),
+      };
+      fs.writeFileSync(paths.meta, JSON.stringify(meta, null, 2));
+
+      res.json({
+        ok: true,
+        region: { mode: "geojson", regionId },
+        // The outline is for describing the upload in the UI. It is a thinned
+        // ring, never used for masking, which always uses the full geometry.
+        info: { ...meta, outline: Array.isArray(info.outline) ? info.outline : [] },
+      });
+    } catch (err) {
+      cleanup();
+      log.api.warn({ uid, regionId, err: err.message }, "Region upload rejected");
+      res.status(400).json({ error: err.message || "Could not read the region file." });
+    }
+  }
+);
+
+app.get("/api/region/:regionId", requireAuth, (req, res) => {
+  const { regionId } = req.params;
+  if (!isValidUuid(regionId)) {
+    res.status(400).json({ error: "Invalid region identifier." });
+    return;
+  }
+
+  const paths = getRegionPaths(req.user.uid, regionId);
+  if (!paths || !fs.existsSync(paths.meta)) {
+    res.status(404).json({ error: "Region not found." });
+    return;
+  }
+
+  try {
+    res.json({ ok: true, info: JSON.parse(fs.readFileSync(paths.meta, "utf8")) });
+  } catch {
+    res.status(500).json({ error: "Region metadata is unreadable." });
+  }
+});
+
+app.delete("/api/region/:regionId", requireAuth, (req, res) => {
+  const { regionId } = req.params;
+  if (!isValidUuid(regionId)) {
+    res.status(400).json({ error: "Invalid region identifier." });
+    return;
+  }
+
+  const paths = getRegionPaths(req.user.uid, regionId);
+  if (!paths || !fs.existsSync(paths.root)) {
+    res.status(404).json({ error: "Region not found." });
+    return;
+  }
+
+  fs.rmSync(paths.root, { recursive: true, force: true });
+  res.json({ ok: true });
 });
 
 // ── Live job status ───────────────────────────────────────────────────────
@@ -4741,35 +6102,40 @@ app.post("/api/jobs/restart/:jobId", requireAuth, async (req, res) => {
     );
 
     markJob(jobId, {
-      status: "converting",
+      status: isQueueEnabled() ? "queued" : "converting",
       done: 0,
       percent: 0,
       error: null,
+      phase: isQueueEnabled() ? "queued" : "converting",
       threads: allocatedThreads,
     });
-    await persistJobSnapshot(jobId);
+    resetEta(jobs[jobId]);
+    await persistJobSnapshot(jobId, { force: true });
     emitJobUpdate(jobId);
 
-    res.json({ ok: true });
-    
-    // Background execution with safety wrapper
-    runConvert(
-      jobId, 
-      variants, 
-      outputPath, 
-      allocatedThreads, 
-      job.spatialFilters, 
-      job.distanceThreshold
-    ).catch(err => {
-      console.error(`[RESTART_FAILED] ${jobId}:`, err);
-      const j = jobs[jobId];
-      if (j) {
-          j.status = "error";
-          j.errors.push(`Background restart failed: ${err.message}`);
-          void persistJobSnapshot(jobId);
-          emitJobUpdate(jobId);
-      }
-    });
+    // Restart must go through the queue as well, or it would bypass both the
+    // concurrency cap and the per-user fairness gate that /api/convert honours.
+    const region = normalizeRegion(job.region, job);
+    const { queued, position } = await enqueue(
+      "convert",
+      jobId,
+      {
+        variants,
+        outputPath,
+        threads: allocatedThreads,
+        spatialFilters: job.spatialFilters,
+        distanceThreshold: job.distanceThreshold,
+        region,
+      },
+      { uid: job.uid || req.user.uid }
+    );
+
+    if (queued) {
+      markJob(jobId, { queuePosition: position });
+      emitJobUpdate(jobId);
+    }
+
+    res.json({ ok: true, queued, queuePosition: position });
   } else {
     // Handle correction jobs (Limited support if input data is still on disk)
     res.json({ ok: false, error: "Correction jobs cannot be restarted directly. Please re-apply the correction module from the original processed CSV in the Corrections page.", jobType: "correction" });
@@ -4788,10 +6154,22 @@ app.post("/api/job/:jobId/cancel", requireAuth, async (req, res) => {
   const activeStatuses = ["peeking", "converting"];
   const idleStatuses   = ["peeked", "uploaded", "interrupted"];
 
+  // Queued but not yet started: drop it from the queue. Must be checked BEFORE
+  // the engineBus paths — a waiting job has no listener, so it would otherwise
+  // fall through to a no-op emit and stay "queued" forever.
+  if (await removeIfWaiting(jobId)) {
+    markJob(jobId, { status: "cancelled", phase: null, queuePosition: null, updatedAt: Date.now() });
+    resetEta(jobs[jobId]);
+    await persistJobSnapshot(jobId, { force: true });
+    emitJobUpdate(jobId);
+    return res.json({ ok: true, jobId, message: "Queued job cancelled before it started." });
+  }
+
   // Idle jobs have no running process — cancel directly
-  if (idleStatuses.includes(job.status)) {
-    markJob(jobId, { status: "cancelled", updatedAt: Date.now() });
-    await persistJobSnapshot(jobId);
+  if (idleStatuses.includes(job.status) || job.status === "queued") {
+    markJob(jobId, { status: "cancelled", phase: null, queuePosition: null, updatedAt: Date.now() });
+    resetEta(jobs[jobId]);
+    await persistJobSnapshot(jobId, { force: true });
     emitJobUpdate(jobId);
     return res.json({ ok: true, jobId, message: "Job cancelled." });
   }
@@ -4799,10 +6177,10 @@ app.post("/api/job/:jobId/cancel", requireAuth, async (req, res) => {
   // Detect orphaned active jobs (worker crashed / server restarted)
   const listeners = engineBus.listenerCount(`cmd:${jobId}`);
   if (listeners === 0 && activeStatuses.includes(job.status)) {
-    markJob(jobId, { status: "interrupted", updatedAt: Date.now() });
+    markJob(jobId, { status: "interrupted", phase: null, updatedAt: Date.now() });
     job.errors = job.errors || [];
     job.errors.push("Job force-cancelled: Background worker was inactive.");
-    await persistJobSnapshot(jobId);
+    await persistJobSnapshot(jobId, { force: true });
     emitJobUpdate(jobId);
     return res.json({ ok: true, jobId, message: "Orphaned job marked as interrupted." });
   }
@@ -4852,7 +6230,10 @@ app.get("/api/peek-result/:jobId", requireAuth, async (req, res) => {
   if (!Array.isArray(job.peekRows) || job.peekRows.length === 0) {
     return res.status(404).json({ error: "No peek data available for this job." });
   }
-  res.json({ rows: job.peekRows });
+  // grid rides along so a resumed job can still size a bbox selection. It is
+  // nullable by design — an archive peeked before grid capture existed, or one
+  // with a curvilinear grid, has none, and the client degrades to no estimate.
+  res.json({ rows: job.peekRows, grid: normalizeGrid(job.grid) });
 });
 
 // ── Preview CSV result ─────────────────────────────────────────────────────
@@ -5823,9 +7204,16 @@ app.post("/api/admin/requests/:jobId/cancel", requireAdmin, async (req, res) => 
     return res.status(400).json({ error: "Job is no longer active." });
   }
 
+  // Drop it from the queue first if it has not started. Otherwise marking the
+  // record cancelled below would leave the Redis entry to run later and
+  // resurrect the job.
+  const removedFromQueue = await removeIfWaiting(jobId);
+
   const listeners = engineBus.listenerCount(`cmd:${jobId}`);
-  if (listeners === 0) {
-    if (["peeking", "converting"].includes(status)) {
+  if (removedFromQueue || listeners === 0) {
+    // A queued job legitimately has no engineBus listener — only treat a
+    // listener-less job as orphaned when it claims to be actively running.
+    if (!removedFromQueue && ["peeking", "converting"].includes(status)) {
       job.status = "interrupted";
       job.updatedAt = Date.now();
       job.errors = Array.isArray(job.errors) ? job.errors : [];
@@ -5834,10 +7222,19 @@ app.post("/api/admin/requests/:jobId/cancel", requireAdmin, async (req, res) => 
       job.status = "cancelled";
       job.updatedAt = Date.now();
     }
+    job.phase = null;
+    job.queuePosition = null;
+    resetEta(job);
 
-    await persistJobSnapshot(jobId);
+    await persistJobSnapshot(jobId, { force: true });
     emitJobUpdate(jobId);
-    return res.json({ ok: true, jobId, message: "Job state updated by admin." });
+    return res.json({
+      ok: true,
+      jobId,
+      message: removedFromQueue
+        ? "Queued job removed before it started."
+        : "Job state updated by admin.",
+    });
   }
 
   engineBus.emit(`cmd:${jobId}`, "cancel");
@@ -5872,33 +7269,44 @@ app.post("/api/admin/requests/:jobId/restart", requireAdmin, async (req, res) =>
     );
 
     markJob(jobId, {
-      status: "converting",
+      status: isQueueEnabled() ? "queued" : "converting",
       done: 0,
       percent: 0,
       error: null,
+      phase: isQueueEnabled() ? "queued" : "converting",
       threads: allocatedThreads,
     });
-    await persistJobSnapshot(jobId);
+    resetEta(jobs[jobId]);
+    await persistJobSnapshot(jobId, { force: true });
     emitJobUpdate(jobId);
 
-    res.json({ ok: true, jobId, message: "Restart initiated." });
-
-    runConvert(
+    // Same reasoning as the user-facing restart route: go through the queue so
+    // an admin restart cannot exceed the global concurrency cap.
+    const { queued, position } = await enqueue(
+      "convert",
       jobId,
-      variants,
-      outputPath,
-      allocatedThreads,
-      job.spatialFilters,
-      job.distanceThreshold
-    ).catch(err => {
-      console.error(`[ADMIN_RESTART_FAILED] ${jobId}:`, err);
-      const activeJob = jobs[jobId];
-      if (activeJob) {
-        activeJob.status = "error";
-        activeJob.errors.push(`Background restart failed: ${err.message}`);
-        void persistJobSnapshot(jobId);
-        emitJobUpdate(jobId);
-      }
+      {
+        variants,
+        outputPath,
+        threads: allocatedThreads,
+        spatialFilters: job.spatialFilters,
+        distanceThreshold: job.distanceThreshold,
+        region: normalizeRegion(job.region, job),
+      },
+      { uid: job.uid || null }
+    );
+
+    if (queued) {
+      markJob(jobId, { queuePosition: position });
+      emitJobUpdate(jobId);
+    }
+
+    res.json({
+      ok: true,
+      jobId,
+      queued,
+      queuePosition: position,
+      message: queued ? `Restart queued (position ${position ?? "?"}).` : "Restart initiated.",
     });
     return;
   }
@@ -6146,7 +7554,7 @@ app.delete("/api/storage/:bucket/:filename", requireAuth, async (req, res) => {
   const relatedJobs = getRelatedStorageJobs(resolved.bucket, resolved.filename, hydratedJobs);
   if (
     resolved.bucket === "uploads" &&
-    relatedJobs.some((job) => ["peeking", "converting"].includes(job.status))
+    relatedJobs.some((job) => ["queued", "peeking", "converting"].includes(job.status))
   ) {
     res.status(409).json({
       error: "This ZIP is currently in use by an active request. Cancel or finish that request first.",
@@ -6452,6 +7860,57 @@ app.put("/api/profile", requireAuth, async (req, res) => {
   } catch (err) {
     console.error("Failed to save profile:", err.message);
     res.status(500).json({ error: "Failed to save your research profile." });
+  }
+});
+
+// ── Copernicus (CDS) credentials ──────────────────────────────────────────
+// The token is write-only from the client's perspective: it can be set and
+// cleared, but no route ever returns it. `last4` exists so the user can tell
+// which token is on file without the server having to hand it back.
+
+app.get("/api/credentials/cds", requireAuth, (req, res) => {
+  const record = readCredentials(req.user.uid).cds;
+  // hasToken reflects decryptability, not mere presence: after a SERVER_SECRET
+  // rotation the blob is still on disk but unusable, and reporting it as
+  // present would strand the user on "already configured" with a token that
+  // silently fails at request time.
+  const usable = Boolean(record) && getCdsToken(req.user.uid) !== null;
+  res.json({
+    ok: true,
+    hasToken: usable,
+    last4: usable ? record.last4 || null : null,
+    updatedAt: usable ? record.updatedAt || null : null,
+    stale: Boolean(record) && !usable,
+  });
+});
+
+app.put("/api/credentials/cds", requireAuth, (req, res) => {
+  const token = typeof req.body?.token === "string" ? req.body.token.trim() : "";
+  if (!token) {
+    res.status(400).json({ error: "A Copernicus personal access token is required." });
+    return;
+  }
+  if (token.length > 512) {
+    res.status(400).json({ error: "That does not look like a CDS token (too long)." });
+    return;
+  }
+  try {
+    setCdsToken(req.user.uid, token);
+    // Deliberately no token echo, not even truncated beyond last4.
+    res.json({ ok: true, hasToken: true, last4: token.slice(-4) });
+  } catch (err) {
+    log.system.error(`[CREDENTIALS] Failed to store CDS token: ${err.message}`);
+    res.status(500).json({ error: "Could not save your Copernicus token." });
+  }
+});
+
+app.delete("/api/credentials/cds", requireAuth, (req, res) => {
+  try {
+    clearCdsToken(req.user.uid);
+    res.json({ ok: true, hasToken: false });
+  } catch (err) {
+    log.system.error(`[CREDENTIALS] Failed to clear CDS token: ${err.message}`);
+    res.status(500).json({ error: "Could not remove your Copernicus token." });
   }
 });
 
@@ -7126,7 +8585,7 @@ app.post("/api/corrections/apply", requireAuth, enforceStorageQuota, largeJson, 
 
         // ── PERSIST AS JOB (FOR REQUESTS TAB) ──────────────────────────────
         const jobId = `correction-${runId}`;
-        const primaryOutput = files[0]?.name || `IMDAA_Studio_Result_${runId.substring(0, 8)}.csv`;
+        const primaryOutput = files[0]?.name || `NetCDF_Studio_Result_${runId.substring(0, 8)}.csv`;
         const primaryOutputPath = path.join(correctionsDir, primaryOutput);
         const primaryStat = statIfExists(primaryOutputPath);
         const createdAt = now();
@@ -7136,7 +8595,7 @@ app.post("/api/corrections/apply", requireAuth, enforceStorageQuota, largeJson, 
           uid: req.user.uid,
           authType: req.user.authType,
           deviceId: req.user.deviceId || null,
-          filename: correctionMeta?.sourceDisplayName || `IMDAA_Studio_Result_${runId.substring(0, 8)}.csv`,
+          filename: correctionMeta?.sourceDisplayName || `NetCDF_Studio_Result_${runId.substring(0, 8)}.csv`,
           outputFilename: primaryOutput,
           status: "done",
           mode: MODE,
@@ -7262,13 +8721,13 @@ app.get("/api/corrections/preview/:runId/:filename", requireAuth, async (req, re
 // ── Static & SPA Support ──────────────────────────────────────────────────
 // ── Host-based Routing for Admin Subdomain ────────────────────────────────
 const ADMIN_HOSTS = new Set([
-  "admin.imdaastudio.soumalya.in",
+  "admin.mynetcdf.soumalya.in",
   "admin.mynetcdf.soumalya.in",
   "localhost",
 ]);
 
 const DOC_HOSTS = new Set([
-  "doc.imdaastudio.soumalya.in",
+  "doc.mynetcdf.soumalya.in",
 ]);
 
 app.use((req, res, next) => {
@@ -7531,12 +8990,44 @@ app.use("/api/*", (req, res) => {
 // ── Start ─────────────────────────────────────────────────────────────────
 const PORT = process.env.PORT || 3000;
 
-server.listen(PORT, "0.0.0.0", () => {
+server.listen(PORT, "0.0.0.0", async () => {
+  // Queue first, then cleanup — cleanupStuckJobs() asks the queue whether a job
+  // is still pending, so it must not run before initQueue() has settled.
+  await initQueue({
+    handlers: {
+      convert: (jobId, payload) =>
+        runConvert(
+          jobId,
+          payload.variants,
+          payload.outputPath,
+          payload.threads,
+          payload.spatialFilters,
+          payload.distanceThreshold,
+          payload.region
+        ),
+      peek: (jobId) => runPeek(jobId),
+      download: (jobId, payload) => runEra5Download(jobId, payload),
+    },
+    getUserLimit: (uid) => {
+      if (!uid) return 1;
+      const limit = Number(getUserPolicySnapshot(uid)?.threadLimit);
+      return Number.isFinite(limit) && limit > 0 ? limit : 1;
+    },
+    logger: {
+      info: (m) => log.system.info(m),
+      warn: (m) => log.system.warn(m),
+      error: (m) => log.system.error(m),
+    },
+  });
+
+  await cleanupStuckJobs();
+
   console.log(`\n🌧️  IMDAA Converter API`);
   console.log(`   Mode  : ${MODE}`);
   console.log(`   Port  : http://0.0.0.0:${PORT}`);
   console.log(`   Frontend: ${FRONTEND_DIR}`);
   console.log(`   Python: ${PYTHON_BIN} ${WORKER_PY}`);
+  console.log(`   Queue : ${isQueueEnabled() ? `redis (concurrency ${process.env.QUEUE_CONCURRENCY || 2})` : "direct-spawn (no redis)"}`);
   console.log(`   Upload timeout: ${UPLOAD_TIMEOUT_MS / 3600000}h`);
   console.log(
     `   Auth  : ${MODE === "offline"

@@ -12,6 +12,7 @@ can parse and forward them over Socket.IO.
 import xarray as xr
 import pandas as pd
 import zipfile
+import gzip
 import os
 import tempfile
 import re
@@ -23,10 +24,59 @@ from pathlib import Path
 from concurrent.futures import ProcessPoolExecutor, as_completed
 import numpy as np
 
+# convert.py is imported both as a sibling module (worker_entry) and directly by
+# other tools, so make the sibling import work regardless of entry point.
+sys.path.insert(0, str(Path(__file__).parent))
+
+from region import (
+    RegionError,
+    apply_region_to_dataset,
+    describe_grid,
+    filter_dataframe_geojson,
+    normalize_region,
+)
+
 # ── Paths ────────────────────────────────────────────────────────────────────
 APP_ROOT = Path(__file__).parent.parent
-TEMP_DIR = APP_ROOT / "python" / "temp_nc"
-TEMP_DIR.mkdir(exist_ok=True)
+
+# Scratch space for extracted .nc files and pickled chunks.
+#
+# This used to be APP_ROOT/python/temp_nc — inside the repo, and inside the
+# container's own filesystem rather than the mounted volume. Downloaded
+# reanalysis is far larger than an uploaded archive, so writing it there fills
+# the container disk instead of the storage volume. NETCDF_TEMP_DIR (set by
+# server.js) points at $STORAGE_ROOT/tmp; the in-repo path stays as a
+# last-resort fallback so a bare `python worker_entry.py` still runs.
+
+
+def _resolve_temp_dir() -> Path:
+    """First writable candidate wins: NETCDF_TEMP_DIR, $STORAGE_ROOT/tmp, in-repo."""
+    candidates = []
+    # IMDAA_TEMP_DIR is still honoured: a worker image built before the rename
+    # may be paired with a newer server, or vice versa, during a rolling deploy.
+    for legacy in ("NETCDF_TEMP_DIR", "IMDAA_TEMP_DIR"):
+        if os.environ.get(legacy):
+            candidates.append(Path(os.environ[legacy]))
+    if os.environ.get("STORAGE_ROOT"):
+        candidates.append(Path(os.environ["STORAGE_ROOT"]) / "tmp")
+    candidates.append(APP_ROOT / "python" / "temp_nc")
+
+    for path in candidates:
+        try:
+            path.mkdir(parents=True, exist_ok=True)
+            probe = path / ".write_test"
+            probe.touch()
+            probe.unlink()
+            return path
+        except OSError:
+            continue  # not writable — try the next candidate
+
+    # Every candidate failed; the OS temp dir always works and is better than
+    # raising at import time.
+    return Path(tempfile.gettempdir())
+
+
+TEMP_DIR = _resolve_temp_dir()
 
 # Clean up stale temp .nc files from previous crashed runs
 for _stale in TEMP_DIR.glob("tmp*.nc"):
@@ -143,17 +193,25 @@ def haversine_vectorized(lats, lons, points):
 
 
 # ── Core file → DataFrame ────────────────────────────────────────────────────
-def nc_to_df(tmp_path: str, fv: str):
+def nc_to_df(tmp_path: str, fv: str, region: dict | None = None):
     """
     Open one .nc file.
     For each data var:
       • No height dim  →  one column  <base>
       • Has height dim →  one column per unique height  <base>_<H><units>
 
+    `region` (optional) is applied to the *dataset* before any dataframe is
+    built, so a bbox or polygon never materialises rows it is about to discard.
+    Point mode does not touch this path — see region.py for why.
+
     Returns (DataFrame | None, mapping_list).
     mapping_list: [(internal_var, col_name, height_val_or_None), ...]
     """
     ds    = xr.open_dataset(tmp_path)
+
+    if region and region.get("mode") in ("bbox", "geojson"):
+        ds = apply_region_to_dataset(ds, region)
+
     dvars = get_data_vars(ds)
 
     if not dvars:
@@ -258,10 +316,17 @@ def nc_to_df(tmp_path: str, fv: str):
 
 
 # ── Peek ─────────────────────────────────────────────────────────────────────
-def peek_components(zip_paths: list[str]) -> list:
+def peek_components(zip_paths: list[str]) -> tuple:
     """
     Scan one file per filename-variant across multiple ZIPs.
-    Returns a list of row-dicts suitable for JSON serialisation.
+
+    Returns (rows, grid): rows is a list of row-dicts suitable for JSON
+    serialisation, grid is a describe_grid() summary of the horizontal grid or
+    None when it could not be read (curvilinear grid, or every file failed).
+
+    The grid is read here because peek already opens a dataset per variant, so
+    it costs nothing extra — and without it the dashboard cannot size a bounding
+    box against the real resolution and would have to guess one.
     """
     all_nc_info = [] # list of (nc_name, zip_path)
     for zp in zip_paths:
@@ -275,7 +340,7 @@ def peek_components(zip_paths: list[str]) -> list:
 
     if not all_nc_info:
         emit("error", message="No .nc files found in any ZIP.")
-        return []
+        return ([], None)
 
     total = len(all_nc_info)
     emit("info", message=f"{total} .nc files found across {len(zip_paths)} ZIP(s).")
@@ -291,6 +356,7 @@ def peek_components(zip_paths: list[str]) -> list:
          variants=sorted(var_to_file.keys()))
 
     rows = []
+    grid = None
     for fv, (nc_name, zp) in sorted(var_to_file.items()):
         tmp_path = None
         try:
@@ -307,6 +373,16 @@ def peek_components(zip_paths: list[str]) -> list:
 
             ds    = xr.open_dataset(tmp_path)
             dvars = get_data_vars(ds)
+
+            # First variant that yields a readable 1-D grid describes the whole
+            # job. Wrapped because a bad grid must not fail the peek: the
+            # variable listing is what the user actually came here for, and the
+            # grid only feeds a size estimate that degrades to "unavailable".
+            if grid is None:
+                try:
+                    grid = describe_grid(ds)
+                except Exception as grid_exc:
+                    emit("info", message=f"Grid summary unavailable: {grid_exc}")
 
             if dvars:
                 for iv in dvars:
@@ -384,43 +460,51 @@ def peek_components(zip_paths: list[str]) -> list:
             if tmp_path and os.path.exists(tmp_path):
                 os.unlink(tmp_path)
 
-    return rows
+    return (rows, grid)
 
 
 # ── Parallel Worker ──────────────────────────────────────────────────────────
 def process_ts_chunk(ts_key: str, fv_to_nc_data: dict, sel_fvs: list,
                     spatial_filters: list | None = None,
-                    threshold: float = 50.0):
+                    threshold: float = 50.0,
+                    region: dict | None = None):
     """Worker function to process all variants for a single time-step."""
     tmp_paths = []
     variant_dfs = []
     errors = []
-    
+
+    mode = (region or {}).get("mode")
+
     try:
         for fv in sel_fvs:
             nc_info = fv_to_nc_data.get(fv)
             if not nc_info:
                 errors.append(f"ts={ts_key}: missing variant {fv}")
                 continue
-            
+
             nc_name, zp = nc_info
             with zipfile.ZipFile(zp, "r") as zf:
                 fd, tpath = tempfile.mkstemp(suffix=".nc", dir=str(TEMP_DIR))
                 with os.fdopen(fd, 'wb') as tmp:
                     with zf.open(nc_name) as f:
                         shutil.copyfileobj(f, tmp)
-                
+
                 tmp_paths.append(tpath)
 
-                chunk, _ = nc_to_df(tpath, fv)
+                chunk, _ = nc_to_df(tpath, fv, region=region)
                 if chunk is not None:
-                    # Apply Spatial Filter if requested
+                    # Points mode: the original post-materialisation haversine
+                    # filter, unchanged, so legacy jobs stay byte-identical.
                     if spatial_filters and "lat" in chunk.columns and "lon" in chunk.columns:
-                        before_cnt = len(chunk)
                         lats = chunk["lat"].values
                         lons = chunk["lon"].values
                         dists = haversine_vectorized(lats, lons, spatial_filters)
                         chunk = chunk[dists <= threshold].copy()
+
+                    # Polygon mode: the bbox subset above already trimmed to the
+                    # geometry's envelope; this drops the corners outside it.
+                    elif mode == "geojson":
+                        chunk = filter_dataframe_geojson(chunk, region)
 
                     variant_dfs.append(chunk)
 
@@ -445,15 +529,48 @@ def process_ts_chunk(ts_key: str, fv_to_nc_data: dict, sel_fvs: list,
 
 
 # ── Converter ─────────────────────────────────────────────────────────────────
+def _region_summary(region: dict) -> str:
+    """Human tail for the start event, so the log says what was actually applied."""
+    mode = region.get("mode")
+
+    if mode == "points":
+        return f" [Spatial Filter: {len(region['points'])} pts, {region['thresholdKm']}km]"
+    if mode == "bbox":
+        bb = region["bbox"]
+        return (f" [BBox: {bb['south']}..{bb['north']}N, {bb['west']}..{bb['east']}E]")
+    if mode == "geojson":
+        return f" [Region file: {Path(region['path']).name}]"
+    return ""
+
+
 def convert_imdaa(zip_paths: list[str], output_csv: str,
                   selected_fname_vars: list | None = None,
                   threads: int = 4,
                   spatial_filters: list | None = None,
-                  threshold: float = 50.0) -> dict:
+                  threshold: float = 50.0,
+                  region: dict | None = None) -> dict:
     """
     Convert multiple ZIPs of IMDAA .nc files to a wide CSV.
+
+    `region` is optional; when omitted it is derived from spatial_filters and
+    threshold so there is exactly one region shape downstream.
     """
     output_csv = Path(output_csv)
+
+    try:
+        region = normalize_region(region, spatial_filters, threshold)
+    except RegionError as exc:
+        emit("error", message=f"Invalid region: {exc}")
+        return {"success": False, "error": str(exc)}
+
+    # Points mode keeps driving the legacy haversine filter, so re-derive the
+    # legacy arguments from the canonical region rather than trusting two
+    # sources of truth to agree.
+    if region["mode"] == "points":
+        spatial_filters = region["points"]
+        threshold = region["thresholdKm"]
+    else:
+        spatial_filters = None
 
     # Group:  ts_map[ts_key][fname_var] = (nc_path_in_zip, zip_path)
     ts_map: dict = defaultdict(dict)
@@ -481,8 +598,9 @@ def convert_imdaa(zip_paths: list[str], output_csv: str,
     sel_fvs  = selected_fname_vars or sorted(all_fvs_discovered)
 
     emit("start", total=total_ts, variants=sel_fvs,
-         message=f"{total_ts} time-steps × {len(sel_fvs)} variants to process." + 
-                 (f" [Spatial Filter: {len(spatial_filters)} pts, {threshold}km]" if spatial_filters else ""))
+         region_mode=region["mode"],
+         message=f"{total_ts} time-steps × {len(sel_fvs)} variants to process." +
+                 _region_summary(region))
 
     # ── Diagnostic pass (first timestep) ─────────────────────────────────────
     first_ts    = all_ts[0]
@@ -509,7 +627,11 @@ def convert_imdaa(zip_paths: list[str], output_csv: str,
                     tmp.close()
                     tmp_path = tmp.name
 
-                _, mapping = nc_to_df(tmp_path, fv)
+                # Region is applied here too, which makes this pass double as a
+                # pre-flight check: a region that misses the grid entirely, or a
+                # geometry we cannot read, raises RegionError now — before the
+                # process pool spins up — instead of quietly writing an empty CSV.
+                _, mapping = nc_to_df(tmp_path, fv, region=region)
                 for iv, col, hval in mapping:
                     expect_cols.append(col)
                     diag_rows.append({
@@ -517,6 +639,9 @@ def convert_imdaa(zip_paths: list[str], output_csv: str,
                         "height": str(hval) if hval is not None else None,
                         "column": col,
                     })
+        except RegionError as exc:
+            emit("error", message=f"Region cannot be applied: {exc}")
+            return {"success": False, "error": str(exc)}
         except Exception as exc:
             diag_rows.append({"fv": fv, "error": str(exc)})
         finally:
@@ -539,7 +664,8 @@ def convert_imdaa(zip_paths: list[str], output_csv: str,
             future_to_ts = {
                 executor.submit(process_ts_chunk, tk, ts_map[tk], sel_fvs,
                                 spatial_filters=spatial_filters,
-                                threshold=threshold): tk
+                                threshold=threshold,
+                                region=region): tk
                 for tk in all_ts
             }
 
@@ -577,32 +703,47 @@ def convert_imdaa(zip_paths: list[str], output_csv: str,
         csv_written = False
         output_csv.parent.mkdir(parents=True, exist_ok=True)
 
-        for ts_key in all_ts:
-            chunk_path = chunk_files.get(ts_key)
-            if not chunk_path:
-                continue
+        # Written gzipped: climate CSV compresses about 4x, which is the
+        # difference between a 100 GB volume holding 100 GB of results and
+        # roughly 400 GB. The server serves it with Content-Encoding: gzip, so
+        # the researcher still downloads and opens a plain .csv, and
+        # pandas.read_csv() reads the stored file directly either way.
+        #
+        # ONE gzip handle for every chunk rather than repeated to_csv(mode="a"):
+        # appending would concatenate separate gzip members, which is legal but
+        # needlessly awkward for anything reading the file with a plain
+        # decompressor.
+        final_path = output_csv.with_name(output_csv.name + ".gz")
 
-            frame = pd.read_pickle(chunk_path)
-            frame = frame.reindex(columns=header_cols)
-            frame.to_csv(
-                output_csv,
-                index=False,
-                mode="w" if not csv_written else "a",
-                header=not csv_written,
-            )
-            csv_written = True
+        with gzip.open(final_path, "wt", newline="", encoding="utf-8", compresslevel=6) as handle:
+            for ts_key in all_ts:
+                chunk_path = chunk_files.get(ts_key)
+                if not chunk_path:
+                    continue
+
+                frame = pd.read_pickle(chunk_path)
+                frame = frame.reindex(columns=header_cols)
+                frame.to_csv(handle, index=False, header=not csv_written)
+                csv_written = True
+
+        if not csv_written:
+            # No rows: drop the empty archive rather than leaving a 20-byte
+            # gzip file that looks like a successful conversion.
+            final_path.unlink(missing_ok=True)
 
         # ── Summary ───────────────────────────────────────────────────────────
         if csv_written:
             emit("done",
-                 output=str(output_csv),
+                 output=str(final_path),
+                 compressed=True,
                  columns=header_cols,
                  expected_columns=expect_cols,
                  errors=error_log,
                  message="Conversion complete.")
             return {
                 "success": True,
-                "output": str(output_csv),
+                "output": str(final_path),
+                "compressed": True,
                 "columns": header_cols,
                 "errors": error_log,
             }

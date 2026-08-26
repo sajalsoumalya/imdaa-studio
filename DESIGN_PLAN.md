@@ -1,7 +1,7 @@
-# IMDAA Studio — Design Plan
+# NetCDF Studio — Design Plan
 
 ## Subject & Audience
-**Product**: IMDAA Studio — transforms raw IMDAA NetCDF climate archives into analysis-ready CSV for researchers  
+**Product**: NetCDF Studio — transforms raw IMDAA NetCDF climate archives into analysis-ready CSV for researchers  
 **Audience**: Climate scientists, hydrologists, agricultural researchers, drought monitors, crop modelers across 30+ countries  
 **Single Job**: Make the complexity of NetCDF → CSV feel effortless and scientifically trustworthy
 
@@ -50,7 +50,7 @@
 **ASCII Wireframe (Desktop >1200px)**
 ```
 ┌─────────────────────────────────────────────────────────────────┐
-│  NAV: [logo] IMDAA Studio  [What][Why][How][Features][Pricing]  │
+│  NAV: [logo] NetCDF Studio  [What][Why][How][Features][Pricing]  │
 ├─────────────────────────────────────────────────────────────────┤
 │  HERO:                                                          │
 │  ┌──────────────────────────┐  ┌────────────────────────────┐  │
@@ -108,7 +108,7 @@
 | Does this look like "near-black + acid green" default? | No — light mode is clean paper (`#F0F4F8`), dark mode is deep atmosphere (`#0B1D3A`) |
 | Does this look like "broadsheet newspaper" default? | No — asymmetric pressure-map layout, not rigid columns |
 | Is the type pairing distinctive? | Yes — Space Grotesk (technical) + DM Sans (human) + JetBrains Mono (data) |
-| Does the signature element serve the brief? | Yes — isobars = atmospheric data = the raw material IMDAA Studio processes |
+| Does the signature element serve the brief? | Yes — isobars = atmospheric data = the raw material NetCDF Studio processes |
 | Is complexity matched to vision? | Yes — maximalist in concept (weather map), minimal in execution (clean typography, restrained motion) |
 | Did I remove one accessory? | Yes — no numbered section markers (01/02/03), no decorative badges, no gradient text |
 

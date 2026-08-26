@@ -22,7 +22,7 @@ Python Worker (python/convert.py) ← xarray, NetCDF4, pandas (your original log
 | | 🌐 Online | 📴 Offline |
 |---|---|---|
 | **Server** | Cloud / remote | `localhost:3000` (your machine) |
-| **File size** | Up to **1 GB** | **Unlimited** |
+| **File size** | Up to **5 GB** per file | **Unlimited** |
 | **Data privacy** | Uploaded to server | Never leaves your device |
 | **Processing** | Python on server | Python on your machine |
 
@@ -39,7 +39,7 @@ Python Worker (python/convert.py) ← xarray, NetCDF4, pandas (your original log
 
 ```bash
 # Clone/open the project folder, then:
-bash start.sh             # Online mode  (1 GB max upload)
+bash start.sh             # Online mode  (5 GB max per file)
 bash start.sh offline     # Offline mode (unlimited, fully local)
 ```
 
@@ -69,7 +69,7 @@ pip install -r python/requirements.txt
 # Node deps
 cd app && npm install
 
-# Start: Online mode (1 GB limit)
+# Start: Online mode (5 GB per-file limit)
 MODE=online node server.js
 
 # Start: Offline mode (unlimited)

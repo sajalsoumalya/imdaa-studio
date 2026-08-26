@@ -24,7 +24,9 @@ services:
       UPLOAD_TIMEOUT: 7200000         # 2hrs in ms — read this in your app
       SERVER_SECRET: ${SERVER_SECRET:-}
     volumes:
-      - /mnt/imdaa-storage:/app/app/storage
+      # Host path kept as-is across the NetCDF Studio rename: this is a live
+      # mount holding user data. Override with STORAGE_MOUNT on new installs.
+      - ${STORAGE_MOUNT:-/mnt/imdaa-storage}:/app/app/storage
     depends_on:
       redis:
         condition: service_healthy
@@ -35,30 +37,30 @@ services:
       - "traefik.docker.network=coolify"
 
       # ── HTTP router (redirect public, admin, and docs domains to HTTPS) ──
-      - "traefik.http.routers.imdaa-web-http.rule=Host(`${APP_DOMAIN:-imdaastudio.soumalya.in}`) || Host(`${ADMIN_DOMAIN:-admin.imdaastudio.soumalya.in}`) || Host(`${DOC_DOMAIN:-doc.imdaastudio.soumalya.in}`)"
-      - "traefik.http.routers.imdaa-web-http.service=imdaa-api"
-      - "traefik.http.routers.imdaa-web-http.priority=100"
-      - "traefik.http.routers.imdaa-web-http.tls=false"
-      - "traefik.http.routers.imdaa-web-http.entrypoints=http"
-      - "traefik.http.routers.imdaa-web-http.middlewares=redirect-to-https"
+      - "traefik.http.routers.netcdf-web-http.rule=Host(`${APP_DOMAIN:-mynetcdf.soumalya.in}`) || Host(`${ADMIN_DOMAIN:-admin.mynetcdf.soumalya.in}`) || Host(`${DOC_DOMAIN:-doc.mynetcdf.soumalya.in}`)"
+      - "traefik.http.routers.netcdf-web-http.service=netcdf-api"
+      - "traefik.http.routers.netcdf-web-http.priority=100"
+      - "traefik.http.routers.netcdf-web-http.tls=false"
+      - "traefik.http.routers.netcdf-web-http.entrypoints=http"
+      - "traefik.http.routers.netcdf-web-http.middlewares=redirect-to-https"
       - "traefik.http.middlewares.redirect-to-https.redirectscheme.scheme=https"
       - "traefik.http.middlewares.redirect-to-https.redirectscheme.permanent=true"
 
       # ── HTTPS router (single SAN certificate for app + admin + docs) ──
-      - "traefik.http.routers.imdaa-web.rule=Host(`${APP_DOMAIN:-imdaastudio.soumalya.in}`) || Host(`${ADMIN_DOMAIN:-admin.imdaastudio.soumalya.in}`) || Host(`${DOC_DOMAIN:-doc.imdaastudio.soumalya.in}`)"
-      - "traefik.http.routers.imdaa-web.entrypoints=https"
-      - "traefik.http.routers.imdaa-web.tls=true"
-      - "traefik.http.routers.imdaa-web.tls.certresolver=${TRAEFIK_CERTRESOLVER:-letsencrypt}"
-      - "traefik.http.routers.imdaa-web.tls.domains[0].main=${APP_DOMAIN:-imdaastudio.soumalya.in}"
-      - "traefik.http.routers.imdaa-web.tls.domains[0].sans=${ADMIN_DOMAIN:-admin.imdaastudio.soumalya.in},${DOC_DOMAIN:-doc.imdaastudio.soumalya.in}"
-      - "traefik.http.routers.imdaa-web.service=imdaa-api"
-      - "traefik.http.routers.imdaa-web.priority=110"
+      - "traefik.http.routers.netcdf-web.rule=Host(`${APP_DOMAIN:-mynetcdf.soumalya.in}`) || Host(`${ADMIN_DOMAIN:-admin.mynetcdf.soumalya.in}`) || Host(`${DOC_DOMAIN:-doc.mynetcdf.soumalya.in}`)"
+      - "traefik.http.routers.netcdf-web.entrypoints=https"
+      - "traefik.http.routers.netcdf-web.tls=true"
+      - "traefik.http.routers.netcdf-web.tls.certresolver=${TRAEFIK_CERTRESOLVER:-letsencrypt}"
+      - "traefik.http.routers.netcdf-web.tls.domains[0].main=${APP_DOMAIN:-mynetcdf.soumalya.in}"
+      - "traefik.http.routers.netcdf-web.tls.domains[0].sans=${ADMIN_DOMAIN:-admin.mynetcdf.soumalya.in},${DOC_DOMAIN:-doc.mynetcdf.soumalya.in}"
+      - "traefik.http.routers.netcdf-web.service=netcdf-api"
+      - "traefik.http.routers.netcdf-web.priority=110"
 
       # ── Load Balancer Settings ──
-      - "traefik.http.services.imdaa-api.loadbalancer.server.port=3000"
-      - "traefik.http.services.imdaa-api.loadbalancer.responseForwarding.flushInterval=100ms"
-      - "traefik.http.services.imdaa-api.loadbalancer.sticky.cookie=true"
-      - "traefik.http.services.imdaa-api.loadbalancer.sticky.cookie.name=imdaa_session"
+      - "traefik.http.services.netcdf-api.loadbalancer.server.port=3000"
+      - "traefik.http.services.netcdf-api.loadbalancer.responseForwarding.flushInterval=100ms"
+      - "traefik.http.services.netcdf-api.loadbalancer.sticky.cookie=true"
+      - "traefik.http.services.netcdf-api.loadbalancer.sticky.cookie.name=netcdf_session"
 
 networks:
   coolify:

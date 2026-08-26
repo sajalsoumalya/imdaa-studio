@@ -2663,7 +2663,7 @@ html[data-theme="dark"] .public-membership-panel {
   width: 52px;
   height: 52px;
   position: relative;
-  background: center / contain no-repeat url("../icons/imdaa-studio-mark.svg");
+  background: center / contain no-repeat url("../icons/netcdf-studio-mark.svg");
   border: none;
   box-shadow: none;
   overflow: visible;
@@ -3311,6 +3311,15 @@ tr:hover td { background: var(--surface); }
 
 .variant-chip.selected .vc-check { opacity: 1; }
 .variant-chip .vc-icon { font-size: 0.9rem; }
+
+/* Data-source cards on the first wizard step. Borrows the variant-chip
+   "selected" treatment so picked-ness reads the same everywhere, rather than
+   introducing a second visual language for the same idea. */
+.source-card.active {
+  background: rgba(78, 201, 78, 0.06);
+  border-color: var(--green-dim);
+  color: var(--green);
+}
 .sel-count { font-size: 0.75rem; color: var(--fg-dim); font-weight: 600; }
 
 /* ── Job List (Requests Dashboard) ─────────────────────────────────────── */

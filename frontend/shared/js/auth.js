@@ -77,10 +77,10 @@ function setAuthMode(nextIsLoginMode) {
     isLoginMode = nextIsLoginMode;
     // If Firebase not available, just update text labels without API calls
     if (!authAvailable) {
-        if (authTitle) authTitle.textContent = isLoginMode ? "Access IMDAA Studio" : "Create Your Account";
+        if (authTitle) authTitle.textContent = isLoginMode ? "Access NetCDF Studio" : "Create Your Account";
         if (authSub)   authSub.textContent = isLoginMode
             ? "IMDAA archives to processed CSV, research-ready data, and data mapping workflows."
-            : "Create your account first. We will guide you through the required IMDAA Studio setup right after sign in.";
+            : "Create your account first. We will guide you through the required NetCDF Studio setup right after sign in.";
         if (btnAction) btnAction.textContent = isLoginMode ? "Sign In" : "Create Account";
         if (toggleTxt) toggleTxt.textContent = isLoginMode ? "Need an account?" : "Already have access?";
         if (btnToggle) btnToggle.textContent = isLoginMode ? "Create Account" : "Sign In";
@@ -100,10 +100,10 @@ function setAuthMode(nextIsLoginMode) {
         if (isLoginMode) authPassConfirm.value = "";
     }
 
-    authTitle.textContent = isLoginMode ? "Access IMDAA Studio" : "Create Your Account";
+    authTitle.textContent = isLoginMode ? "Access NetCDF Studio" : "Create Your Account";
     authSub.textContent = isLoginMode
         ? "IMDAA archives to processed CSV, research-ready data, and data mapping workflows."
-        : "Create your account first. We will guide you through the required IMDAA Studio setup right after sign in.";
+        : "Create your account first. We will guide you through the required NetCDF Studio setup right after sign in.";
     btnAction.textContent = isLoginMode ? "Sign In" : "Create Account";
     toggleTxt.textContent = isLoginMode ? "Need an account?" : "Already have access?";
     btnToggle.textContent = isLoginMode ? "Create Account" : "Sign In";
@@ -162,7 +162,7 @@ const handleAuth = async () => {
             }
 
             await auth.createUserWithEmailAndPassword(email, pass);
-            toast("Account created. Complete the setup wizard to unlock IMDAA Studio.", "success");
+            toast("Account created. Complete the setup wizard to unlock NetCDF Studio.", "success");
         }
     } catch (err) {
         toast(err.message, "error");

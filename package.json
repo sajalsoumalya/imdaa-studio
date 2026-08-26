@@ -1,18 +1,22 @@
 {
-  "name": "imdaa-studio",
+  "name": "netcdf-studio",
   "version": "0.2.0",
-  "description": "IMDAA Studio — Convert IMDAA reanalysis archives into research-ready CSV with scientific correction pipelines",
+  "description": "NetCDF Studio — Convert climate NetCDF archives (IMDAA, ERA5) into research-ready CSV with scientific correction pipelines",
   "type": "module",
   "bin": {
-    "imdaa-studio": "./offline-cli/bin/imdaa-offline.js"
+    "netcdf-studio": "./offline-cli/bin/studio.js"
   },
   "files": [
     "app/server.js",
+    "app/queue.js",
+    "app/eta.js",
     "app/package.json",
     "correction/",
     "python/convert.py",
     "python/execute_module.py",
     "python/inspect_module.py",
+    "python/region.py",
+    "python/sources/",
     "python/worker_entry.py",
     "python/requirements.txt",
     "frontend/",
@@ -20,18 +24,26 @@
     "units.json",
     "correction_engine_docs.md"
   ],
+  "scripts": {
+    "test": "npm run test:node && npm run test:python",
+    "test:node": "node --test test/*.test.js",
+    "test:python": "python3 python/test_region.py && python3 python/test_era5.py"
+  },
   "keywords": [
-    "imdaa",
+    "netcdf",
+    "netcdf-to-csv",
     "climate",
     "reanalysis",
-    "netcdf",
+    "imdaa",
+    "era5",
+    "copernicus",
     "csv",
     "offline",
     "scientific-correction"
   ],
   "repository": {
     "type": "git",
-    "url": "https://github.com/sajalsoumalya/imdaa-converter.git"
+    "url": "https://github.com/sajalsoumalya/netcdf-studio.git"
   },
   "engines": {
     "node": ">=18"

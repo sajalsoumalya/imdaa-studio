@@ -8,9 +8,15 @@ Usage:
   python worker_entry.py --mode peek   --zip /path/to.zip
   python worker_entry.py --mode convert --zip /path/to.zip \
       --variants APCP_sfc,2t,10u --output /path/to_output.csv
+  python worker_entry.py --mode region-inspect --region-file /path/to/region.geojson
+  python worker_entry.py --mode era5-download --source '<json>' --output /path/to.csv
 
 All progress/results are written as JSON lines to stdout.
 Errors are written to stderr.
+
+Credentials are NEVER passed as arguments. era5-download reads CDS_API_TOKEN
+from the environment, because argv is world-readable via /proc and the
+environment is not.
 """
 
 import argparse
@@ -23,12 +29,15 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).parent))
 
 from convert import peek_components, convert_imdaa, emit
+from region import RegionError, inspect_region
 
 
 def main():
     parser = argparse.ArgumentParser(description="IMDAA NetCDF → CSV Worker")
-    parser.add_argument("--mode",     required=True, choices=["peek", "convert"])
-    parser.add_argument("--zip",      required=True, nargs="+", help="Path to one or more ZIP files")
+    parser.add_argument("--mode",     required=True,
+                        choices=["peek", "convert", "region-inspect", "era5-download"])
+    parser.add_argument("--zip",      nargs="+", default=None,
+                        help="Path to one or more ZIP files (peek/convert modes)")
     parser.add_argument("--variants", default=None,
                         help="Comma-separated filename variants (convert mode)")
     parser.add_argument("--output",   default=None,
@@ -36,7 +45,67 @@ def main():
     parser.add_argument("--threads",  type=int, default=4)
     parser.add_argument("--filters",  default=None, help="JSON string of spatial filter points")
     parser.add_argument("--threshold", type=float, default=50.0)
+    parser.add_argument("--region",   default=None,
+                        help="JSON region object. Supersedes --filters/--threshold; "
+                             "when omitted a points region is built from them.")
+    parser.add_argument("--region-file", default=None,
+                        help="Path to a .geojson/.json or zipped shapefile (region-inspect mode)")
+    parser.add_argument("--source",   default=None,
+                        help="JSON source spec (era5-download mode): variables, "
+                             "dateStart, dateEnd, hours, levels, region")
     args = parser.parse_args()
+
+    # region-inspect needs no ZIP, so validate inputs per mode rather than
+    # forcing --zip to be required for every mode.
+    if args.mode == "region-inspect":
+        if not args.region_file:
+            emit("error", message="--region-file is required for region-inspect mode.")
+            sys.exit(1)
+        if not Path(args.region_file).exists():
+            emit("error", message=f"Region file not found: {args.region_file}")
+            sys.exit(1)
+        try:
+            emit("region_info", **inspect_region(args.region_file))
+        except RegionError as exc:
+            emit("error", message=str(exc))
+            sys.exit(1)
+        except Exception as exc:
+            emit("error", message=f"Could not read region file: {exc}")
+            sys.exit(1)
+        return
+
+    # era5-download has no ZIP either: it produces one. Handled before the --zip
+    # check for the same reason as region-inspect.
+    if args.mode == "era5-download":
+        if not args.source:
+            emit("error", message="--source is required for era5-download mode.")
+            sys.exit(1)
+        if not args.output:
+            emit("error", message="--output is required for era5-download mode.")
+            sys.exit(1)
+        try:
+            spec = json.loads(args.source)
+        except Exception as e:
+            emit("error", message=f"Invalid source JSON: {e}")
+            sys.exit(1)
+
+        # Imported here, not at module scope: era5.py pulls in cdsapi, and a
+        # peek or convert run must not fail because an ERA5-only dependency is
+        # missing from an older image.
+        try:
+            from sources.era5 import download_era5
+        except ImportError as e:
+            emit("error", message=f"ERA5 support is unavailable in this worker: {e}")
+            sys.exit(1)
+
+        result = download_era5(spec, args.output, threads=args.threads)
+        if not result["success"]:
+            sys.exit(1)
+        return
+
+    if not args.zip:
+        emit("error", message=f"--zip is required for {args.mode} mode.")
+        sys.exit(1)
 
     zip_paths = [Path(z) for z in args.zip]
     for zp in zip_paths:
@@ -45,8 +114,11 @@ def main():
             sys.exit(1)
 
     if args.mode == "peek":
-        rows = peek_components([str(z) for z in zip_paths])
-        emit("peek_result", rows=rows)
+        rows, grid = peek_components([str(z) for z in zip_paths])
+        # grid is the dataset's real horizontal resolution and extent; the
+        # dashboard uses it to size a bounding-box selection. Always present as a
+        # key so the client can distinguish "not sent" from "not readable".
+        emit("peek_result", rows=rows, grid=grid)
 
     elif args.mode == "convert":
         selected = None
@@ -66,13 +138,22 @@ def main():
                 emit("error", message=f"Invalid spatial filters JSON: {e}")
                 sys.exit(1)
 
+        region = None
+        if args.region:
+            try:
+                region = json.loads(args.region)
+            except Exception as e:
+                emit("error", message=f"Invalid region JSON: {e}")
+                sys.exit(1)
+
         result = convert_imdaa(
-            [str(z) for z in zip_paths], 
-            output, 
-            selected, 
+            [str(z) for z in zip_paths],
+            output,
+            selected,
             threads=args.threads,
             spatial_filters=spatial_filters,
-            threshold=args.threshold
+            threshold=args.threshold,
+            region=region,
         )
         if not result["success"]:
             sys.exit(1)
