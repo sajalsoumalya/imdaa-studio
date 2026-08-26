@@ -1,7 +1,7 @@
 {
   "name": "NetCDF Studio Admin",
   "short_name": "Imdaa Admin",
-  "description": "Administrative Console for IMDAA Converter & Correction Engine.",
+  "description": "Administrative Console for NetCDF Studio & Correction Engine.",
   "start_url": ".",
   "display": "standalone",
   "background_color": "#000000",

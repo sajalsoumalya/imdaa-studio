@@ -1,5 +1,5 @@
 /**
- * IMDAA Converter — Main Application Controller (Production v3)
+ * NetCDF Studio — Main Application Controller (Production v3)
  * ================================================================
  * Clean auto-background architecture:
  *   Home: Upload → Analyze → Select → Submit (auto-redirect)

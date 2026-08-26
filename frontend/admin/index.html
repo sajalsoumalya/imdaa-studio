@@ -90,6 +90,9 @@
                     <button class="nav-item" data-page="pagePolicies" data-title="POLICIES">
                         <i class="fa-solid fa-shield-halved"></i> POLICIES
                     </button>
+                    <button class="nav-item" data-page="pageNodes" data-title="NODES">
+                        <i class="fa-solid fa-network-wired"></i> NODES
+                    </button>
                 </div>
             </nav>
             
@@ -1057,6 +1060,46 @@
                                     <strong id="themeProfileValue">DARK</strong>
                                 </div>
                             </div>
+                        </div>
+                    </div>
+                </section>
+
+                <!-- Compute / Storage Nodes -->
+                <section id="pageNodes" class="admin-page hidden">
+                    <div class="card">
+                        <div class="card-header">
+                            <h2>Dispatch Policy</h2>
+                            <button class="btn btn-ghost" id="btnEnrolNode" style="padding:4px 12px; font-size:.65rem">
+                                <i class="fa-solid fa-plus"></i> ENROL_NODE
+                            </button>
+                        </div>
+                        <div id="nodeDispatchWarning"></div>
+                        <div class="policy-list" id="nodePolicyList">
+                            <div class="policy-row"><span>Loading…</span><strong>—</strong></div>
+                        </div>
+                    </div>
+
+                    <div class="card" style="margin-top:16px;">
+                        <div class="card-header">
+                            <h2>Nodes</h2>
+                        </div>
+                        <div class="table-wrap">
+                            <table class="data-table">
+                                <thead>
+                                    <tr>
+                                        <th>NAME</th>
+                                        <th>STATUS</th>
+                                        <th>PLATFORM</th>
+                                        <th>ROLES</th>
+                                        <th>LOAD</th>
+                                        <th>LAST_SEEN</th>
+                                        <th>ACTIONS</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="nodesBody">
+                                    <tr><td colspan="7" style="text-align:center; color:var(--fg-dark);">Loading…</td></tr>
+                                </tbody>
+                            </table>
                         </div>
                     </div>
                 </section>

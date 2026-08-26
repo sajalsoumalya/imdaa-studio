@@ -1,5 +1,5 @@
 /**
- * Unit Tests for IMDAA Converter - Critical Paths
+ * Unit Tests for NetCDF Studio - Critical Paths
  * Run with: node --test test/critical-paths.test.js
  */
 

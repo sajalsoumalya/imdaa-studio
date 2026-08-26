@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # ──────────────────────────────────────────────────────────────────────────────
-#  IMDAA Converter — Mac Setup Utility
+#  NetCDF Studio — Mac Setup Utility
 #  Bootstrap your local environment for Offline Mode.
 # ──────────────────────────────────────────────────────────────────────────────
 
@@ -36,7 +36,7 @@ fi
 
 # CRITICAL: If the user doesn't have the source code, we should clone it!
 if [ ! -d "app" ] || [ ! -d "python" ]; then
-  echo "  📂  Downloading IMDAA Engine source code…"
+  echo "  📂  Downloading NetCDF Studio Engine source code…"
   # This part depends on where the user should get the source from.
   # For now, I'll assume they have it, but I'll add a check.
   if [ -d "Imdaa_NCDF" ]; then
@@ -57,16 +57,16 @@ python3 -m pip install -q xarray pandas netCDF4 scipy numpy
 
 # 6. Generate Double-Click Shortcut
 echo "  📋  Creating Desktop Shortcut…"
-cat <<EOF > IMDAA_Engine.command
+cat <<EOF > NetCDF_Studio_Engine.command
 #!/usr/bin/env bash
 # Double-click to start the IMDAA Local Engine
 cd "\$(dirname "\$0")"
 bash launch.sh
 EOF
-chmod +x IMDAA_Engine.command
+chmod +x NetCDF_Studio_Engine.command
 
 echo ""
 echo "  ✅  Setup Complete!"
-echo "  🚀  You can now double-click IMDAA_Engine.command to start the engine"
+echo "  🚀  You can now double-click NetCDF_Studio_Engine.command to start the engine"
 echo "     Or run: bash launch.sh"
 echo ""

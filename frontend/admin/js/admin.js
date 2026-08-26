@@ -115,10 +115,10 @@ adminAuthUI.innerHTML = `
       </div>
       <div id="offlineLoginSection" style="display:none;">
         <label style="font-size:0.6rem; font-weight:800; color:var(--fg-dark); letter-spacing:1px; display:block; margin-bottom:4px;">ADMIN_UID</label>
-        <input type="text" id="adminUidInput" class="tui-input" placeholder="e.g. imdaa-admin" style="width:100%; box-sizing:border-box; padding:10px; margin-bottom:12px;">
+        <input type="text" id="adminUidInput" class="tui-input" placeholder="e.g. netcdf-admin" style="width:100%; box-sizing:border-box; padding:10px; margin-bottom:12px;">
         <div style="font-size:0.55rem; color:var(--fg-dark); margin-bottom:12px; line-height:1.5;">
           For offline/dev mode only. Set the same UID as your <code>ADMIN_UID</code> env var on the server.<br>
-          Example: <code>ADMIN_UID=imdaa-admin</code> when starting the server.
+          Example: <code>ADMIN_UID=netcdf-admin</code> when starting the server.
         </div>
         <button id="btnOfflineLogin" class="btn btn-primary" style="width:100%;">
           <i class="fa-solid fa-server"></i> OFFLINE_LOGIN
@@ -2624,8 +2624,142 @@ function switchPage(pageId, title, updateUrl = true) {
     try { renderMembershipConfigurations(); } catch(e) { console.error("renderMembershipConfigurations error:", e); }
   } else if (pageId === "pagePolicies") {
     void ensureUsersLoaded().then(() => { try { renderSettingsOverview(); } catch(e) { console.error("renderSettingsOverview error:", e); } }).catch(() => undefined);
+  } else if (pageId === "pageNodes") {
+    void renderNodes();
   }
 }
+
+// ── Compute / storage nodes ───────────────────────────────────────────────
+
+function formatLastSeen(ts) {
+  if (!ts) return "never";
+  const secs = Math.max(0, Math.round((Date.now() - ts) / 1000));
+  if (secs < 60) return `${secs}s ago`;
+  if (secs < 3600) return `${Math.round(secs / 60)}m ago`;
+  if (secs < 86400) return `${Math.round(secs / 3600)}h ago`;
+  return `${Math.round(secs / 86400)}d ago`;
+}
+
+async function renderNodes() {
+  const body = document.getElementById("nodesBody");
+  const policyList = document.getElementById("nodePolicyList");
+  const warning = document.getElementById("nodeDispatchWarning");
+  if (!body) return;
+
+  let data;
+  try {
+    data = await fetchAdminJSON("/api/admin/nodes");
+  } catch (err) {
+    body.innerHTML = `<tr><td colspan="7" style="text-align:center; color:var(--danger);">${escapeHtml(err.message)}</td></tr>`;
+    return;
+  }
+
+  // An enrolled node that can never be reached is a silent misconfiguration —
+  // it would sit "online" and never receive work with no explanation.
+  warning.innerHTML = data.dispatchReady
+    ? ""
+    : `<div style="padding:10px 12px; border:1px solid var(--warn, #b58900); color:var(--warn, #b58900); font-size:.7rem; margin-bottom:12px;">
+         PUBLIC_BASE_URL / APP_DOMAIN is not set, so nodes cannot fetch job input or return output.
+         Remote dispatch is disabled and every job runs on this server.
+       </div>`;
+
+  const p = data.policy || {};
+  const thresholdLabel = p.localArchiveThresholdBytes === 0
+    ? "0 (force all remote)"
+    : `${(p.localArchiveThresholdBytes / (1024 ** 3)).toFixed(2)} GB`;
+
+  policyList.innerHTML = `
+    <div class="policy-row">
+      <span>Remote Dispatch</span>
+      <strong><button class="btn btn-ghost" id="btnToggleNodePolicy" style="padding:2px 10px; font-size:.62rem">
+        ${p.enabled ? "ENABLED" : "DISABLED"}
+      </button></strong>
+    </div>
+    <div class="policy-row">
+      <span title="Uploaded archives larger than this stay on the server: shipping them to a home machine and back is usually slower than converting here. Downloads are exempt.">Local Archive Threshold</span>
+      <strong><button class="btn btn-ghost" id="btnEditNodeThreshold" style="padding:2px 10px; font-size:.62rem">${escapeHtml(thresholdLabel)}</button></strong>
+    </div>
+    <div class="policy-row"><span>Dispatchable Kinds</span><strong>${escapeHtml((p.allowedKinds || []).join(", ").toUpperCase() || "NONE")}</strong></div>
+  `;
+
+  const nodes = data.nodes || [];
+  body.innerHTML = nodes.length
+    ? nodes.map(n => {
+        const roles = Object.entries(n.roles || {}).filter(([, on]) => on).map(([r]) => r.toUpperCase()).join("+");
+        const caps = n.liveCapabilities || {};
+        return `
+        <tr>
+          <td><strong>${escapeHtml(n.name)}</strong><br><span style="font-size:.6rem;color:var(--fg-dark)">${escapeHtml(n.id)}</span></td>
+          <td><span style="color:${n.online ? "var(--ok,#26a269)" : "var(--fg-dark)"}">${n.online ? "ONLINE" : "OFFLINE"}</span>${n.enabled ? "" : '<br><span style="font-size:.6rem;color:var(--danger,#c01c28)">DISABLED</span>'}</td>
+          <td>${escapeHtml(n.platform || "—")}<br><span style="font-size:.6rem;color:var(--fg-dark)">${caps.cores ? `${caps.cores} cores` : ""}</span></td>
+          <td>${escapeHtml(roles || "—")}</td>
+          <td>${n.activeJobs}/${n.concurrency}</td>
+          <td>${escapeHtml(formatLastSeen(n.lastSeenAt))}</td>
+          <td>
+            <button class="btn btn-ghost node-toggle" data-node="${escapeHtml(n.id)}" data-enabled="${n.enabled}" style="padding:2px 8px;font-size:.6rem">${n.enabled ? "DISABLE" : "ENABLE"}</button>
+            <button class="btn btn-ghost node-delete" data-node="${escapeHtml(n.id)}" data-name="${escapeHtml(n.name)}" style="padding:2px 8px;font-size:.6rem">REVOKE</button>
+          </td>
+        </tr>`;
+      }).join("")
+    : `<tr><td colspan="7" style="text-align:center; color:var(--fg-dark);">No nodes enrolled. Use ENROL_NODE to add this machine or another.</td></tr>`;
+
+  document.getElementById("btnToggleNodePolicy")?.addEventListener("click", async () => {
+    await fetchAdminJSON("/api/admin/nodes-policy", { method: "PUT", body: { enabled: !p.enabled } });
+    void renderNodes();
+  });
+
+  document.getElementById("btnEditNodeThreshold")?.addEventListener("click", async () => {
+    const gb = window.prompt(
+      "Archives larger than this stay on the server (GB).\nUse 0 to send everything to nodes regardless of transfer cost.",
+      String(p.localArchiveThresholdBytes / (1024 ** 3))
+    );
+    if (gb === null) return;
+    const parsed = Number(gb);
+    if (!Number.isFinite(parsed) || parsed < 0) { window.toast("Enter a number of GB, or 0.", "error"); return; }
+    await fetchAdminJSON("/api/admin/nodes-policy", {
+      method: "PUT", body: { localArchiveThresholdBytes: Math.round(parsed * (1024 ** 3)) },
+    });
+    void renderNodes();
+  });
+
+  body.querySelectorAll(".node-toggle").forEach(btn => {
+    btn.addEventListener("click", async () => {
+      await fetchAdminJSON(`/api/admin/nodes/${encodeURIComponent(btn.dataset.node)}`, {
+        method: "PUT", body: { enabled: btn.dataset.enabled !== "true" },
+      });
+      void renderNodes();
+    });
+  });
+
+  body.querySelectorAll(".node-delete").forEach(btn => {
+    btn.addEventListener("click", async () => {
+      if (!window.confirm(`Revoke "${btn.dataset.name}"? Its token stops working immediately and it is disconnected.`)) return;
+      await fetchAdminJSON(`/api/admin/nodes/${encodeURIComponent(btn.dataset.node)}`, { method: "DELETE" });
+      window.toast("Node revoked.", "success");
+      void renderNodes();
+    });
+  });
+}
+
+document.getElementById("btnEnrolNode")?.addEventListener("click", async () => {
+  const name = window.prompt("Name for this node (e.g. soumalya-macbook):", "");
+  if (!name) return;
+  try {
+    const res = await fetchAdminJSON("/api/admin/nodes", {
+      method: "POST",
+      body: { name, roles: { compute: true, storage: true }, concurrency: 2 },
+    });
+    // Shown once and never recoverable, so it is presented as a command the
+    // operator can copy straight onto the machine being enrolled.
+    window.prompt(
+      `Node enrolled. This token is shown ONCE — copy it now.\n\nRun on ${name}:`,
+      `netcdf-studio-node --server ${window.location.origin} --token ${res.token}`
+    );
+    void renderNodes();
+  } catch (err) {
+    window.toast(err.message || "Failed to enrol node.", "error");
+  }
+});
 
 navItems.forEach(item => {
   item.addEventListener("click", () => {

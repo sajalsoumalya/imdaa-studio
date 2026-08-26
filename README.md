@@ -1,4 +1,4 @@
-# 🌧️ IMDAA Converter — NetCDF → CSV  (v2.0 PWA)
+# 🌧️ NetCDF Studio — NetCDF → CSV  (v2.0 PWA)
 
 Convert IMDAA `.nc` files inside a ZIP archive into a **wide-format CSV** with real-time progress in the browser.  
 Runs as a **Progressive Web App (PWA)** — installable on any device.

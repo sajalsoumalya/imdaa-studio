@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # ──────────────────────────────────────────────────────────────────────────────
-#  IMDAA Converter — Local Engine Launcher
+#  NetCDF Studio — Local Engine Launcher
 #  Starts the offline server at http://localhost:3000
 # ──────────────────────────────────────────────────────────────────────────────
 
@@ -11,7 +11,7 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 cd "$SCRIPT_DIR"
 
 echo ""
-echo "  🌧️  IMDAA Converter — Starting Local Engine"
+echo "  🌧️  NetCDF Studio — Starting Local Engine"
 echo "  ──────────────────────────────────────────"
 
 # Check for Node.js

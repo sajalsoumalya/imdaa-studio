@@ -47,6 +47,7 @@ import {
   removeIfWaiting,
   shutdownQueue,
 } from "./queue.js";
+import * as nodeRegistry from "./nodes.js";
 
 /**
  * @typedef {Object} StoragePaths
@@ -214,6 +215,14 @@ const COPERNICUS_ATTRIBUTION =
 // the rename to NetCDF Studio because it is a REAL MOUNT on the running VPS:
 // dropping it would silently relocate every existing user's files to an empty
 // in-repo directory on the next deploy. New installs get the current name.
+// Absolute origin a remote compute node can reach us on. Nodes live on other
+// machines, so a relative path is meaningless to them — without this they
+// cannot fetch job input or return output, and remote dispatch stays disabled.
+const PUBLIC_BASE_URL = String(
+  process.env.PUBLIC_BASE_URL ||
+  (process.env.APP_DOMAIN ? `https://${process.env.APP_DOMAIN}` : "")
+).replace(/\/+$/, "");
+
 const STORAGE_MOUNT_CANDIDATES = ["/mnt/netcdf-storage", "/mnt/imdaa-storage"];
 const STORAGE_ROOT = process.env.STORAGE_ROOT ||
                      STORAGE_MOUNT_CANDIDATES.find((p) => fs.existsSync(p)) ||
@@ -1756,6 +1765,15 @@ const io = new Server(server, {
   pingInterval: 25000
 });
 
+// Separate namespace for compute nodes. Namespaces have independent middleware
+// chains in Socket.IO, so agents authenticate with a node token and never touch
+// the Firebase user auth on "/" — a node is not a user and must not be able to
+// join user or job rooms.
+//
+// CORS is deliberately absent here: agents are CLI processes, not browsers, so
+// there is no Origin to allow and nothing to relax.
+const agentNamespace = io.of("/agent");
+
 // Extend timeouts to handle very large file uploads (up to 5 GB) through
 // a reverse proxy (Coolify/Traefik). Without this, Node's default keep-alive
 // of 5 s causes the proxy to receive a 502 mid-upload for large files.
@@ -2699,6 +2717,27 @@ async function resolveRequestUser(req) {
     return user;
   }
 
+  // An explicit x-uid is checked BEFORE the device identity, because it is the
+  // more specific signal: the caller named who it is, while a device id only
+  // says which browser it is.
+  //
+  // The old order broke offline admin login outright. The admin console sends
+  // x-device: admin-console alongside x-uid, so the device branch won and the
+  // caller resolved to "device:admin-console" — never an admin — and
+  // /api/admin/verify answered 403 to a correct UID.
+  //
+  // Only reachable in offline mode with insecure local auth explicitly enabled,
+  // so production auth is untouched.
+  if (ALLOW_INSECURE_LOCAL_AUTH && MODE === "offline" && insecureUid) {
+    console.warn("⚠️  Using insecure local auth fallback for UID:", insecureUid);
+    return {
+      uid: insecureUid,
+      email: null,
+      authType: "insecure",
+      deviceId,
+    };
+  }
+
   if (MODE === "offline" && deviceId) {
     return {
       uid: `device:${deviceId}`,
@@ -2706,18 +2745,6 @@ async function resolveRequestUser(req) {
       authType: "device",
       deviceId,
     };
-  }
-
-  if (ALLOW_INSECURE_LOCAL_AUTH && MODE === "offline") {
-    if (insecureUid) {
-      console.warn("⚠️  Using insecure local auth fallback for UID:", insecureUid);
-      return {
-        uid: insecureUid,
-        email: null,
-        authType: "insecure",
-        deviceId,
-      };
-    }
   }
 
   if (!token && !deviceId && !insecureUid) {
@@ -3386,6 +3413,8 @@ function hydratePersistedJob(jobId, persisted, user) {
     region: normalizeRegion(persisted.region, persisted),
     source: persisted.source || null,
     phase: persisted.phase || null,
+    executor: persisted.executor || "server",
+    executorName: persisted.executorName || null,
     etaSeconds: Number.isFinite(persisted.etaSeconds) ? persisted.etaSeconds : null,
     throughput: Number.isFinite(persisted.throughput) ? persisted.throughput : null,
     queuePosition: null, // live-only; recomputed from Redis, never trusted from disk
@@ -3512,6 +3541,10 @@ function serializeJob(jobId, jobLike) {
     queuePosition: Number.isFinite(jobLike.queuePosition) ? jobLike.queuePosition : null,
     etaSeconds: Number.isFinite(jobLike.etaSeconds) ? jobLike.etaSeconds : null,
     throughput: Number.isFinite(jobLike.throughput) ? jobLike.throughput : null,
+    // Where this ran. "server" or "node"; the name is shown so a user can tell
+    // a slow job on a laptop from a slow job here.
+    executor: jobLike.executor || "server",
+    executorName: jobLike.executorName || null,
   };
 }
 
@@ -3571,6 +3604,8 @@ function buildJobPersistPayload(job) {
     region: normalizeRegion(job.region, job),
     source: job.source || null,
     phase: job.phase || null,
+    executor: job.executor || "server",
+    executorName: job.executorName || null,
     etaSeconds: Number.isFinite(job.etaSeconds) ? job.etaSeconds : null,
     throughput: Number.isFinite(job.throughput) ? job.throughput : null,
   };
@@ -4558,6 +4593,209 @@ function spawnPython(args, onEvent, jobId = null, extraEnv = {}) {
   });
 }
 
+// ── Remote execution on compute nodes ─────────────────────────────────────
+// spawnPython() above and spawnRemote() below are two implementations of ONE
+// contract: given worker arguments, stream parsed JSON events to onEvent and
+// resolve {cancelled, code, signal}. Because the contract is identical, the
+// queue, ETA, Socket.IO and persistence layers cannot tell the difference and
+// need no changes — which is the whole reason nodes were built behind this
+// function rather than beside it.
+
+const NODE_JOB_TOKEN_TTL_MS = 6 * 60 * 60 * 1000;
+
+/** Short-lived, per-job, per-node, per-purpose credential. Same HMAC pattern as download tokens. */
+function generateNodeJobToken(jobId, nodeId, purpose) {
+  const expiry = Date.now() + NODE_JOB_TOKEN_TTL_MS;
+  const data = `${jobId}:${nodeId}:${purpose}:${expiry}`;
+  const signature = createHmac("sha256", SERVER_SECRET).update(data).digest("hex");
+  return `${expiry}.${signature}`;
+}
+
+function verifyNodeJobToken(jobId, nodeId, purpose, token) {
+  if (!token || typeof token !== "string") return false;
+  const [expiryRaw, signature] = token.split(".");
+  const expiry = Number(expiryRaw);
+  if (!Number.isFinite(expiry) || Date.now() > expiry) return false;
+
+  const expected = createHmac("sha256", SERVER_SECRET)
+    .update(`${jobId}:${nodeId}:${purpose}:${expiry}`)
+    .digest("hex");
+  const a = Buffer.from(String(signature || ""), "hex");
+  const b = Buffer.from(expected, "hex");
+  return a.length === b.length && timingSafeEqual(a, b);
+}
+
+/**
+ * Rewrite worker arguments so they refer to the NODE's filesystem, not ours.
+ *
+ * Paths are replaced with placeholders rather than sent raw, because the node
+ * stages inputs into its own temp directory and has no access to (and no
+ * business knowing) our storage layout. The node substitutes its local paths
+ * back in before exec. Anything not recognised as an input or the output is
+ * passed through untouched.
+ */
+function buildRemoteSpec(args) {
+  const remoteArgs = [...args];
+  const inputs = [];
+  let outputName = null;
+
+  for (let i = 0; i < remoteArgs.length; i++) {
+    if (remoteArgs[i] === "--zip") {
+      // --zip takes one or more paths until the next flag.
+      let j = i + 1;
+      while (j < remoteArgs.length && !String(remoteArgs[j]).startsWith("--")) {
+        inputs.push({ index: inputs.length, path: remoteArgs[j], name: path.basename(remoteArgs[j]) });
+        remoteArgs[j] = `@@INPUT${inputs.length - 1}@@`;
+        j++;
+      }
+      i = j - 1;
+    } else if (remoteArgs[i] === "--output") {
+      outputName = path.basename(remoteArgs[i + 1] || "output.csv");
+      remoteArgs[i + 1] = "@@OUTPUT@@";
+      i++;
+    }
+  }
+
+  return { remoteArgs, inputs, outputName };
+}
+
+/** Where a completed remote job's output should land locally. */
+const pendingRemoteOutputs = new Map(); // jobId -> { localPath, nodeId }
+
+function spawnRemote(nodeId, args, onEvent, jobId, extraEnv = {}) {
+  return new Promise((resolve, reject) => {
+    const socketId = nodeRegistry.getSocketId(nodeId);
+    if (!socketId) {
+      reject(new Error(`Node ${nodeId} is no longer connected.`));
+      return;
+    }
+
+    const { remoteArgs, inputs, outputName } = buildRemoteSpec(args);
+    const localOutput = args[args.indexOf("--output") + 1] || null;
+    if (localOutput) pendingRemoteOutputs.set(jobId, { localPath: localOutput, nodeId });
+
+    const base = PUBLIC_BASE_URL || "";
+    const spec = {
+      jobId,
+      args: remoteArgs,
+      // Credentials travel here, over the authenticated socket, and are held in
+      // the agent's memory only — never written to the node's disk, never in
+      // its argv. Same rule as the local path.
+      env: extraEnv,
+      inputs: inputs.map((input) => ({
+        index: input.index,
+        name: input.name,
+        url: `${base}/api/node/job/${encodeURIComponent(jobId)}/input/${input.index}` +
+             `?node=${encodeURIComponent(nodeId)}&token=${encodeURIComponent(generateNodeJobToken(jobId, nodeId, "input"))}`,
+      })),
+      output: outputName
+        ? {
+            name: outputName,
+            url: `${base}/api/node/job/${encodeURIComponent(jobId)}/output` +
+                 `?node=${encodeURIComponent(nodeId)}&token=${encodeURIComponent(generateNodeJobToken(jobId, nodeId, "output"))}`,
+          }
+        : null,
+    };
+
+    let settled = false;
+    let cancelled = false;
+
+    const finish = (fn, value) => {
+      if (settled) return;
+      settled = true;
+      engineBus.off(`cmd:${jobId}`, commandListener);
+      agentNamespace.off(`result:${jobId}`, resultListener);
+      nodeRegistry.releaseJob(nodeId, jobId);
+      pendingRemoteOutputs.delete(jobId);
+      fn(value);
+    };
+
+    function commandListener(cmd) {
+      if (cmd !== "cancel" || cancelled) return;
+      cancelled = true;
+      // Tell the node to stop; it will confirm with a result message.
+      agentNamespace.to(socketId).emit("cancel_job", { jobId });
+
+      const job = jobs[jobId];
+      if (job) {
+        markJob(jobId, { status: "cancelled" });
+        deleteIfExists(getOutputPath(jobId, job));
+        job.size = 0;
+        void persistJobSnapshot(jobId);
+        emitJobUpdate(jobId);
+      }
+      finish(resolve, { cancelled: true, code: null, signal: "SIGTERM" });
+    }
+
+    function resultListener(payload) {
+      if (payload?.type === "event") {
+        try {
+          onEvent(payload.event);
+        } catch (err) {
+          log.system.error(`[NODE] onEvent failed for ${jobId}: ${err.message}`);
+        }
+        return;
+      }
+      if (payload?.type === "complete") {
+        finish(resolve, { cancelled: Boolean(payload.cancelled), code: payload.code ?? 0, signal: null });
+        return;
+      }
+      if (payload?.type === "failed") {
+        finish(reject, new Error(payload.error || `Node ${nodeId} failed the job.`));
+      }
+    }
+
+    engineBus.on(`cmd:${jobId}`, commandListener);
+    agentNamespace.on(`result:${jobId}`, resultListener);
+
+    nodeRegistry.assignJob(nodeId, jobId);
+    agentNamespace.to(socketId).emit("run_job", spec);
+    log.system.info(`[NODE] Dispatched ${jobId} to ${nodeId}`);
+  });
+}
+
+/**
+ * Run worker arguments wherever they belong.
+ *
+ * Falling back to the VPS is always safe and is the answer whenever the remote
+ * path is unavailable or fails to start — a node going away must never turn
+ * into a failed job for the researcher.
+ */
+async function runWorker(args, onEvent, jobId = null, extraEnv = {}, opts = {}) {
+  // Without a public origin a node cannot fetch input or return output, so
+  // remote dispatch is not merely degraded — it cannot work. Stay local.
+  const canDispatchRemotely = Boolean(jobId && PUBLIC_BASE_URL);
+
+  const nodeId = canDispatchRemotely
+    ? nodeRegistry.chooseNode({
+        kind: opts.kind,
+        inputBytes: opts.inputBytes || 0,
+        transfersInput: opts.transfersInput !== false,
+      })
+    : null;
+
+  if (!nodeId) return spawnPython(args, onEvent, jobId, extraEnv);
+
+  try {
+    markJob(jobId, { executor: "node", executorNodeId: nodeId, executorName: nodeRegistry.getNode(nodeId)?.name || nodeId });
+    emitJobUpdate(jobId);
+    return await spawnRemote(nodeId, args, onEvent, jobId, extraEnv);
+  } catch (err) {
+    // The node died, refused, or never answered. Anything already emitted is
+    // superseded by the local run, which starts from scratch.
+    log.system.warn(`[NODE] ${nodeId} failed ${jobId} (${err.message}); retrying on the server.`);
+    markJob(jobId, { executor: "server", executorNodeId: null, executorName: null });
+    emitJobUpdate(jobId);
+    return spawnPython(args, onEvent, jobId, extraEnv);
+  }
+}
+
+/** Total bytes of a job's input archives — drives the remote-dispatch threshold. */
+function getZipBytes(zipPaths) {
+  if (!Array.isArray(zipPaths)) return 0;
+  return zipPaths.reduce((total, p) => total + (statIfExists(p)?.size || 0), 0);
+}
+
 async function runPeek(jobId) {
   const job = jobs[jobId];
   if (!job) return;
@@ -4566,7 +4804,7 @@ async function runPeek(jobId) {
     const zipPaths = getZipPaths(jobId, job);
     if (!zipPaths.length) throw new Error("No ZIP files found for peeking.");
 
-    await spawnPython(
+    await runWorker(
       ["--mode", "peek", "--zip", ...zipPaths],
       (evt) => {
         const currentJob = jobs[jobId];
@@ -4600,7 +4838,11 @@ async function runPeek(jobId) {
         });
         emitJobUpdate(jobId);
       },
-      jobId
+      jobId,
+      {},
+      // Peek reads the uploaded archive, so the transfer cost of shipping it to
+      // a node applies and the size threshold is enforced.
+      { kind: "peek", inputBytes: getZipBytes(zipPaths) }
     );
 
     const currentJob = jobs[jobId];
@@ -4694,7 +4936,7 @@ async function runConvert(jobId, variants, outputPath, threads = 4, spatialFilte
       pythonArgs.push("--region", JSON.stringify(resolveRegionForWorker(region, job.uid)));
     }
 
-    const result = await spawnPython(
+    const result = await runWorker(
       pythonArgs,
       (evt) => {
         const currentJob = jobs[jobId];
@@ -4747,7 +4989,9 @@ async function runConvert(jobId, variants, outputPath, threads = 4, spatialFilte
         });
         emitJobUpdate(jobId);
       },
-      jobId
+      jobId,
+      {},
+      { kind: "convert", inputBytes: getZipBytes(zipPaths) }
     );
 
     const currentJob = jobs[jobId];
@@ -4852,7 +5096,7 @@ async function runEra5Download(jobId, payload = {}) {
       "--threads", String(Math.max(1, Number(threads) || 1)),
     ];
 
-    const result = await spawnPython(
+    const result = await runWorker(
       pythonArgs,
       (evt) => {
         const currentJob = jobs[jobId];
@@ -4908,7 +5152,12 @@ async function runEra5Download(jobId, payload = {}) {
       },
       jobId,
       // Never argv.
-      { CDS_API_TOKEN: token, ...(CDS_API_URL ? { CDS_API_URL } : {}) }
+      { CDS_API_TOKEN: token, ...(CDS_API_URL ? { CDS_API_URL } : {}) },
+      // transfersInput: false — an ERA5 job pulls from Copernicus directly, so
+      // nothing crosses our uplink on the way in and only the much smaller CSV
+      // comes back. This is the case where a home machine is genuinely a win,
+      // so the archive size threshold must not veto it.
+      { kind: "download", transfersInput: false }
     );
 
     const currentJob = jobs[jobId];
@@ -7914,6 +8163,125 @@ app.delete("/api/credentials/cds", requireAuth, (req, res) => {
   }
 });
 
+// ── Node job data transfer ────────────────────────────────────────────────
+// Authenticated by a signed, short-lived, per-job/per-node/per-purpose token
+// rather than a user session: the caller is an agent process, not a browser,
+// and its access is scoped to exactly the one job it was handed.
+
+app.get("/api/node/job/:jobId/input/:index", (req, res) => {
+  const { jobId, index } = req.params;
+  const nodeId = String(req.query.node || "");
+
+  if (!verifyNodeJobToken(jobId, nodeId, "input", req.query.token)) {
+    res.status(403).json({ error: "Invalid or expired node token." });
+    return;
+  }
+
+  const job = jobs[jobId];
+  if (!job) {
+    res.status(404).json({ error: "Job not found." });
+    return;
+  }
+
+  const zipPaths = getZipPaths(jobId, job);
+  const filePath = zipPaths[Number(index)];
+  if (!filePath || !statIfExists(filePath)) {
+    res.status(404).json({ error: "Input not found." });
+    return;
+  }
+
+  res.setHeader("Content-Type", "application/zip");
+  res.setHeader("Content-Length", statIfExists(filePath).size);
+  fs.createReadStream(filePath).pipe(res);
+});
+
+app.post("/api/node/job/:jobId/output", (req, res) => {
+  const { jobId } = req.params;
+  const nodeId = String(req.query.node || "");
+
+  if (!verifyNodeJobToken(jobId, nodeId, "output", req.query.token)) {
+    res.status(403).json({ error: "Invalid or expired node token." });
+    return;
+  }
+
+  // The destination is chosen by US when the job was dispatched, never by the
+  // uploader — otherwise a node could write anywhere on the volume.
+  const pending = pendingRemoteOutputs.get(jobId);
+  if (!pending || pending.nodeId !== nodeId) {
+    res.status(409).json({ error: "No output expected for this job." });
+    return;
+  }
+
+  // The worker produces gzip; store it under the compressed name so
+  // resolveStoredFile() finds it exactly as it would a local run.
+  const target = pending.localPath.endsWith(GZ_SUFFIX)
+    ? pending.localPath
+    : pending.localPath + GZ_SUFFIX;
+
+  try {
+    fs.mkdirSync(path.dirname(target), { recursive: true });
+  } catch { /* directory may already exist */ }
+
+  const sink = fs.createWriteStream(target);
+  req.pipe(sink);
+  sink.on("finish", () => res.json({ ok: true, bytes: statIfExists(target)?.size || 0 }));
+  sink.on("error", (err) => {
+    log.system.error(`[NODE] Output write failed for ${jobId}: ${err.message}`);
+    if (!res.headersSent) res.status(500).json({ error: "Could not store node output." });
+  });
+});
+
+// ── Admin: node management ────────────────────────────────────────────────
+
+app.get("/api/admin/nodes", requireAdmin, (req, res) => {
+  res.json({
+    ok: true,
+    nodes: nodeRegistry.listNodes(),
+    policy: nodeRegistry.getPolicy(),
+    // Surfaced so the panel can explain why dispatch is off rather than just
+    // showing nodes that never receive work.
+    publicBaseUrl: PUBLIC_BASE_URL || null,
+    dispatchReady: Boolean(PUBLIC_BASE_URL),
+  });
+});
+
+app.post("/api/admin/nodes", requireAdmin, (req, res) => {
+  const { node, token } = nodeRegistry.createNode({
+    name: req.body?.name,
+    roles: req.body?.roles,
+    concurrency: req.body?.concurrency,
+    allowCustomModules: req.body?.allowCustomModules,
+  });
+  // The only time the plaintext token exists outside the agent. It is not
+  // recoverable afterwards — a lost token means enrolling the node again.
+  res.json({ ok: true, node, token, tokenShownOnce: true });
+});
+
+app.put("/api/admin/nodes/:nodeId", requireAdmin, (req, res) => {
+  const updated = nodeRegistry.updateNode(req.params.nodeId, req.body || {});
+  if (!updated) {
+    res.status(404).json({ error: "Node not found." });
+    return;
+  }
+  res.json({ ok: true, node: updated });
+});
+
+app.delete("/api/admin/nodes/:nodeId", requireAdmin, (req, res) => {
+  const socketId = nodeRegistry.getSocketId(req.params.nodeId);
+  if (!nodeRegistry.deleteNode(req.params.nodeId)) {
+    res.status(404).json({ error: "Node not found." });
+    return;
+  }
+  // Kick it now; otherwise a revoked node keeps its current connection until
+  // the socket happens to drop.
+  if (socketId) agentNamespace.sockets.get(socketId)?.disconnect(true);
+  res.json({ ok: true });
+});
+
+app.put("/api/admin/nodes-policy", requireAdmin, (req, res) => {
+  res.json({ ok: true, policy: nodeRegistry.setPolicy(req.body || {}) });
+});
+
 app.get("/api/membership/catalog", (req, res) => {
   res.json({
     ok: true,
@@ -8924,6 +9292,99 @@ io.use(async (socket, next) => {
   }
 });
 
+// ── Compute node agents ───────────────────────────────────────────────────
+// Agents dial OUT to us and hold the connection open, because a machine at home
+// is behind NAT and cannot be dialled into. Work is pushed down this socket.
+
+agentNamespace.use((socket, next) => {
+  const token = socket.handshake.auth?.token;
+  const node = nodeRegistry.authenticateNode(token);
+  if (!node) {
+    // Deliberately uninformative: a caller probing tokens learns only that this
+    // one failed, not whether the node exists or is merely disabled.
+    next(new Error("Node authentication failed."));
+    return;
+  }
+  socket.data.nodeId = node.id;
+  next();
+});
+
+agentNamespace.on("connection", (socket) => {
+  const nodeId = socket.data.nodeId;
+  const auth = socket.handshake.auth || {};
+
+  nodeRegistry.markOnline(nodeId, {
+    socketId: socket.id,
+    platform: auth.platform,
+    capabilities: auth.capabilities,
+  });
+  log.system.info(`[NODE] ${nodeId} connected (${auth.platform || "unknown"})`);
+
+  socket.emit("registered", {
+    nodeId,
+    node: nodeRegistry.getNode(nodeId),
+    // The agent refuses user-supplied correction modules unless the admin has
+    // opted this node in — running someone else's Python on a personal machine
+    // is a decision the machine's owner has to make explicitly.
+    allowCustomModules: nodeRegistry.getNode(nodeId)?.allowCustomModules === true,
+  });
+
+  socket.on("heartbeat", () => {
+    nodeRegistry.heartbeat(nodeId);
+  });
+
+  // Relay everything the node reports about a job onto the per-job channel
+  // spawnRemote() is listening on. The payloads are the SAME JSON events the
+  // local worker emits, so nothing downstream has to know this ran elsewhere.
+  socket.on("job_event", (payload) => {
+    if (!payload?.jobId) return;
+    agentNamespace.emit(`result:${payload.jobId}`, { type: "event", event: payload.event });
+  });
+
+  socket.on("job_complete", (payload) => {
+    if (!payload?.jobId) return;
+    agentNamespace.emit(`result:${payload.jobId}`, {
+      type: "complete",
+      code: payload.code ?? 0,
+      cancelled: Boolean(payload.cancelled),
+    });
+  });
+
+  socket.on("job_failed", (payload) => {
+    if (!payload?.jobId) return;
+    agentNamespace.emit(`result:${payload.jobId}`, { type: "failed", error: payload.error });
+  });
+
+  socket.on("disconnect", (reason) => {
+    // Anything this node was running is now orphaned. Re-queueing is what makes
+    // a closed laptop lid a non-event rather than a lost job.
+    const orphaned = nodeRegistry.markOffline(nodeId);
+    log.system.warn(
+      `[NODE] ${nodeId} disconnected (${reason})` +
+      (orphaned.length ? `; re-queueing ${orphaned.length} job(s)` : "")
+    );
+    for (const jobId of orphaned) {
+      agentNamespace.emit(`result:${jobId}`, {
+        type: "failed",
+        error: `Compute node went offline (${reason}).`,
+      });
+    }
+  });
+});
+
+// A node can vanish without a clean disconnect — a sleeping laptop stops
+// sending without closing the socket. Sweep for lapsed heartbeats.
+const _nodeSweepInterval = setInterval(() => {
+  for (const nodeId of nodeRegistry.findStaleNodes()) {
+    const orphaned = nodeRegistry.markOffline(nodeId);
+    log.system.warn(`[NODE] ${nodeId} heartbeat lapsed; re-queueing ${orphaned.length} job(s)`);
+    for (const jobId of orphaned) {
+      agentNamespace.emit(`result:${jobId}`, { type: "failed", error: "Compute node stopped responding." });
+    }
+  }
+}, 30_000);
+_nodeSweepInterval.unref?.();
+
 io.on("connection", (socket) => {
   const user = socket.data.user;
   socket.join(userRoom(user.uid));
@@ -8991,7 +9452,24 @@ app.use("/api/*", (req, res) => {
 const PORT = process.env.PORT || 3000;
 
 server.listen(PORT, "0.0.0.0", async () => {
-  // Queue first, then cleanup — cleanupStuckJobs() asks the queue whether a job
+  // Node registry before the queue: a handler may dispatch remotely on its very
+  // first job, and chooseNode() must not be consulted against an unloaded
+  // registry (which would silently answer "no nodes" and run everything here).
+  const nodeState = nodeRegistry.initNodes({
+    storePath: path.join(SETTINGS_DIR, "nodes.json"),
+    secret: SERVER_SECRET,
+    logger: { error: (m) => log.system.error(m), warn: (m) => log.system.warn(m), info: (m) => log.system.info(m) },
+  });
+  if (nodeState.nodeCount > 0 && !PUBLIC_BASE_URL) {
+    // Enrolled nodes that can never receive work is a silent misconfiguration,
+    // so say it once at boot rather than letting them idle unexplained.
+    log.system.warn(
+      `[NODE] ${nodeState.nodeCount} node(s) enrolled but PUBLIC_BASE_URL/APP_DOMAIN is unset — ` +
+      "remote dispatch is disabled and all jobs will run on this server."
+    );
+  }
+
+  // Queue next, then cleanup — cleanupStuckJobs() asks the queue whether a job
   // is still pending, so it must not run before initQueue() has settled.
   await initQueue({
     handlers: {
@@ -9022,7 +9500,7 @@ server.listen(PORT, "0.0.0.0", async () => {
 
   await cleanupStuckJobs();
 
-  console.log(`\n🌧️  IMDAA Converter API`);
+  console.log(`\n🌧️  NetCDF Studio API`);
   console.log(`   Mode  : ${MODE}`);
   console.log(`   Port  : http://0.0.0.0:${PORT}`);
   console.log(`   Frontend: ${FRONTEND_DIR}`);

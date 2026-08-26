@@ -1,7 +1,7 @@
 {
   "name": "netcdf-studio-api",
   "version": "1.0.0",
-  "description": "IMDAA Converter - Node.js API Server",
+  "description": "NetCDF Studio - Node.js API Server",
   "main": "server.js",
   "type": "module",
   "scripts": {

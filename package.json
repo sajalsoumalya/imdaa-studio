@@ -4,13 +4,19 @@
   "description": "NetCDF Studio — Convert climate NetCDF archives (IMDAA, ERA5) into research-ready CSV with scientific correction pipelines",
   "type": "module",
   "bin": {
-    "netcdf-studio": "./offline-cli/bin/studio.js"
+    "netcdf-studio": "./offline-cli/bin/studio.js",
+    "netcdf-studio-node": "./node-agent/agent.js"
+  },
+  "dependencies": {
+    "socket.io-client": "^4.7.4"
   },
   "files": [
     "app/server.js",
     "app/queue.js",
     "app/eta.js",
+    "app/nodes.js",
     "app/package.json",
+    "node-agent/",
     "correction/",
     "python/convert.py",
     "python/execute_module.py",

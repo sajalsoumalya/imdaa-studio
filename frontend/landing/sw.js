@@ -1,5 +1,5 @@
 /**
- * IMDAA Converter — Service Worker
+ * NetCDF Studio — Service Worker
  * ==================================
  * Strategy:
  *  - App shell documents + JS/CSS: Network-first so deploys reach users
