@@ -1,0 +1,171 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>ERA5 to CSV — Download and Convert Online | NetCDF Studio</title>
+  <meta name="description" content="Download ERA5 reanalysis from the Copernicus Climate Data Store and get it back as CSV. Pick variables, a date range and a region — no cdsapi scripting required.">
+  <meta name="keywords" content="era5 to csv, era5 download, era5 reanalysis csv, copernicus era5, cdsapi alternative, era5 data extraction">
+  <link rel="canonical" href="https://mynetcdf.soumalya.in/era5-to-csv">
+  <meta name="application-name" content="NetCDF Studio">
+
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <script>
+    (() => {
+      try {
+        const savedTheme = localStorage.getItem("atmonexus_theme");
+        document.documentElement.dataset.theme = savedTheme === "dark" ? "dark" : "light";
+      } catch (_err) {
+        document.documentElement.dataset.theme = "light";
+      }
+    })();
+  </script>
+  <link rel="icon" type="image/svg+xml" href="/icons/netcdf-studio-mark.svg">
+  <link rel="stylesheet" href="/shared/fa/all.min.css">
+  <link rel="stylesheet" href="/shared/css/style.css?v=20260820-01">
+  <meta name="theme-color" content="#f6f3ec">
+
+  <meta property="og:site_name" content="NetCDF Studio">
+  <meta property="og:type" content="article">
+  <meta property="og:url" content="https://mynetcdf.soumalya.in/era5-to-csv">
+  <meta property="og:title" content="ERA5 to CSV — Download and Convert Online | NetCDF Studio">
+  <meta property="og:description" content="Download ERA5 reanalysis from the Copernicus Climate Data Store and get it back as CSV. Pick variables, a date range and a region — no cdsapi scripting required.">
+  <meta property="og:image" content="https://mynetcdf.soumalya.in/icons/netcdf-studio-social.svg">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="ERA5 to CSV — Download and Convert Online | NetCDF Studio">
+  <meta name="twitter:description" content="Download ERA5 reanalysis from the Copernicus Climate Data Store and get it back as CSV. Pick variables, a date range and a region — no cdsapi scripting required.">
+
+  <script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "FAQPage",
+  "mainEntity": [
+    {
+      "@type": "Question",
+      "name": "Do I need a Copernicus account?",
+      "acceptedAnswer": {
+        "@type": "Answer",
+        "text": "Yes. ERA5 is distributed by Copernicus and requires your own free personal access token. You add it once in Settings; it is encrypted at rest and is never written to logs or returned by the API."
+      }
+    },
+    {
+      "@type": "Question",
+      "name": "How long does an ERA5 request take?",
+      "acceptedAnswer": {
+        "@type": "Answer",
+        "text": "Most of the wait is queue time inside the Copernicus CDS, which is outside our control and can run to tens of minutes for large requests. The job reports which stage it is in rather than showing a progress bar that cannot be accurate."
+      }
+    },
+    {
+      "@type": "Question",
+      "name": "Can I request only part of the globe?",
+      "acceptedAnswer": {
+        "@type": "Answer",
+        "text": "Yes, and you should — a bounding box is passed to Copernicus with the request, so only the region you asked for is ever downloaded. That makes the job dramatically faster and smaller."
+      }
+    }
+  ]
+}
+  </script>
+  <script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "BreadcrumbList",
+  "itemListElement": [
+    {
+      "@type": "ListItem",
+      "position": 1,
+      "name": "NetCDF Studio",
+      "item": "https://mynetcdf.soumalya.in"
+    },
+    {
+      "@type": "ListItem",
+      "position": 2,
+      "name": "Download ERA5 and convert to CSV",
+      "item": "https://mynetcdf.soumalya.in/era5-to-csv"
+    }
+  ]
+}
+  </script>
+</head>
+
+<body>
+  <header class="public-header">
+    <div class="public-header-inner">
+      <div class="nav-brand">
+        <a href="/" style="display:flex; align-items:center; gap:10px; text-decoration:none; color:inherit;">
+          <img src="/icons/netcdf-studio-mark.svg" alt="" width="28" height="28">
+          <div class="nav-brand-copy">
+            <span class="nav-brand-title">NetCDF Studio</span>
+            <span class="nav-brand-sub">NetCDF → CSV</span>
+          </div>
+        </a>
+      </div>
+      <nav class="public-nav-links">
+        <a href="/netcdf-to-csv">NetCDF</a>
+        <a href="/imdaa-to-csv">IMDAA</a>
+        <a href="/era5-to-csv">ERA5</a>
+        <a href="/cmip6-to-csv">CMIP6</a>
+        <a href="/#faq">FAQ</a>
+      </nav>
+      <div class="public-nav-actions">
+        <a href="/signup?plan=FREE" class="btn btn-primary">Get Started Free</a>
+      </div>
+    </div>
+  </header>
+
+  <main class="public-shell" style="max-width: 900px; margin: 0 auto; padding: 40px 20px;">
+    <nav aria-label="Breadcrumb" style="font-size:0.7rem; color:var(--fg-dark); margin-bottom:18px;">
+      <a href="/" style="color:inherit;">Home</a> / <span>Download ERA5 and convert to CSV</span>
+    </nav>
+
+    <h1 style="font-size:1.9rem; margin-bottom:14px;">Download ERA5 and convert to CSV</h1>
+    <p style="color:var(--fg-dim); line-height:1.8; margin-bottom:24px;">ERA5 is ECMWF's global reanalysis, distributed through the Copernicus Climate Data Store. Getting data out normally means writing a <code>cdsapi</code> script, waiting in a queue, then converting NetCDF yourself. NetCDF Studio does all three: you choose variables, dates and a region, and receive a CSV.</p>
+
+
+    <h2 style="font-size:1.1rem; margin:28px 0 12px;">At a glance</h2>
+    <div class="table-wrap">
+      <table class="data-table">
+        <tbody>
+          <tr><td style="width:190px;"><strong>Producer</strong></td><td>ECMWF, via the Copernicus Climate Data Store</td></tr>
+          <tr><td style="width:190px;"><strong>Resolution</strong></td><td>0.25° global (~31 km)</td></tr>
+          <tr><td style="width:190px;"><strong>Coverage</strong></td><td>Global, 1940 to roughly five days before present</td></tr>
+          <tr><td style="width:190px;"><strong>Levels</strong></td><td>Single-level and pressure-level variables</td></tr>
+          <tr><td style="width:190px;"><strong>Credentials</strong></td><td>Bring your own free Copernicus token — stored encrypted, never shared</td></tr>
+        </tbody>
+      </table>
+    </div>
+
+    <h2 style="font-size:1.1rem; margin:32px 0 12px;">Questions</h2>
+    <details style="border-bottom:1px solid var(--border); padding:12px 0;">
+      <summary style="cursor:pointer; font-weight:600;">Do I need a Copernicus account?</summary>
+      <p style="color:var(--fg-dim); line-height:1.8; margin-top:10px;">Yes. ERA5 is distributed by Copernicus and requires your own free personal access token. You add it once in Settings; it is encrypted at rest and is never written to logs or returned by the API.</p>
+    </details>
+    <details style="border-bottom:1px solid var(--border); padding:12px 0;">
+      <summary style="cursor:pointer; font-weight:600;">How long does an ERA5 request take?</summary>
+      <p style="color:var(--fg-dim); line-height:1.8; margin-top:10px;">Most of the wait is queue time inside the Copernicus CDS, which is outside our control and can run to tens of minutes for large requests. The job reports which stage it is in rather than showing a progress bar that cannot be accurate.</p>
+    </details>
+    <details style="border-bottom:1px solid var(--border); padding:12px 0;">
+      <summary style="cursor:pointer; font-weight:600;">Can I request only part of the globe?</summary>
+      <p style="color:var(--fg-dim); line-height:1.8; margin-top:10px;">Yes, and you should — a bounding box is passed to Copernicus with the request, so only the region you asked for is ever downloaded. That makes the job dramatically faster and smaller.</p>
+    </details>
+
+    <div style="margin-top:36px; padding-top:24px; border-top:1px solid var(--border);">
+      <a href="/signup?plan=FREE" class="btn btn-primary">Get started free</a>
+      <p style="font-size:0.7rem; color:var(--fg-dark); margin-top:12px;">
+        Free tier: 1.5 GB storage, all correction modules, no credit card.
+      </p>
+    </div>
+
+    <p style="font-size:0.65rem; color:var(--fg-dark); margin-top:28px; line-height:1.7;">
+      Generated using Copernicus Climate Change Service information. Neither the European
+      Commission nor ECMWF is responsible for any use of the Copernicus information or data
+      this service contains.
+    </p>
+  </main>
+</body>
+
+</html>

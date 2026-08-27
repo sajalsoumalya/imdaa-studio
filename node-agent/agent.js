@@ -275,6 +275,49 @@ async function main() {
     }
   });
 
+  // ── Storage role: hold cold files for the server ────────────────────────
+  // Files live under a dedicated directory keyed by the server's own key, so a
+  // machine acting as both compute and storage never mixes the two. Nothing is
+  // deleted here on shutdown: the server treats this as the cold copy, and
+  // discarding it because the agent restarted would lose a user's data.
+  const archiveDir = path.join(
+    process.env.NETCDF_NODE_STORAGE || path.join(os.homedir(), ".netcdf-studio", "archive")
+  );
+  const archivePath = (key) =>
+    path.join(archiveDir, key.replace(/[^a-zA-Z0-9._/-]/g, "_").replace(/\.\./g, "_"));
+
+  socket.on("store_file", async ({ transferId, key, url }) => {
+    try {
+      const dest = archivePath(key);
+      fs.mkdirSync(path.dirname(dest), { recursive: true });
+      log(`archiving ${key}`);
+      await download(url, dest);
+      const bytes = fs.statSync(dest).size;
+      if (!bytes) throw new Error("Received an empty file.");
+      socket.emit("archive_result", { transferId, ok: true, bytes });
+      log(`archived ${key} (${(bytes / 1048576).toFixed(1)} MB)`);
+    } catch (err) {
+      // Reporting failure matters: the server only deletes its own copy after
+      // this confirms success.
+      socket.emit("archive_result", { transferId, ok: false, error: err.message });
+      log(`archive failed for ${key} — ${err.message}`);
+    }
+  });
+
+  socket.on("fetch_file", async ({ transferId, key, url }) => {
+    try {
+      const src = archivePath(key);
+      if (!fs.existsSync(src)) throw new Error("This node does not hold that file.");
+      log(`restoring ${key}`);
+      await upload(url, src);
+      socket.emit("restore_result", { transferId, ok: true });
+      log(`restored ${key}`);
+    } catch (err) {
+      socket.emit("restore_result", { transferId, ok: false, error: err.message });
+      log(`restore failed for ${key} — ${err.message}`);
+    }
+  });
+
   const shutdown = () => {
     log("shutting down; abandoning in-flight jobs for the server to re-queue");
     for (const [, entry] of running) entry.child?.kill("SIGTERM");

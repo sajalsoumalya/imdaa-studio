@@ -3610,6 +3610,9 @@ btnConvert.addEventListener("click", async () => {
         // so legacy jobs and legacy clients produce byte-identical CSVs.
         spatialFilters,
         distanceThreshold: parseInt(document.getElementById("inputThreshold")?.value || 50),
+        // Opt-out of automatic source reclaim. Unticked (the default) lets the
+        // server free the uploaded ZIP 24 h after a successful conversion.
+        retainSource: Boolean($("inputRetainSource")?.checked),
         ...(region ? { region } : {})
       })
     });

@@ -726,6 +726,20 @@
                 </div>
               </div>
 
+              <div style="margin-top: 18px;">
+                <label style="display:flex; align-items:flex-start; gap:8px; cursor:pointer;">
+                  <input type="checkbox" id="inputRetainSource" style="margin-top:3px;">
+                  <span>
+                    <span class="input-label" style="display:block;">KEEP SOURCE ARCHIVE</span>
+                    <span style="font-size:0.65rem; color: var(--text-3);">
+                      Your uploaded ZIP is removed 24&nbsp;hours after a successful conversion to free
+                      storage. Tick this to keep it — useful if you plan to re-run with different
+                      variables. Your CSV output is never removed by this.
+                    </span>
+                  </span>
+                </label>
+              </div>
+
               <div id="homeStep3Action" class="hidden"
                 style="margin-top: 20px; border-top: 1px solid var(--border); padding-top: 20px;">
                 <button class="btn btn-primary" onclick="homeWizard.next()"

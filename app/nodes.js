@@ -52,7 +52,7 @@ export const DEFAULT_NODE_POLICY = {
   allowedKinds: ["convert", "peek", "download"],
 };
 
-let store = { nodes: {}, policy: { ...DEFAULT_NODE_POLICY } };
+let store = { nodes: {}, policy: { ...DEFAULT_NODE_POLICY }, locations: {} };
 let storePath = null;
 let secret = "";
 let logger = console;
@@ -70,7 +70,7 @@ export function initNodes({ storePath: file, secret: hmacSecret, logger: log } =
   // this an init against a fresh path would silently inherit the previous
   // registry and — worse — the previous policy, meaning a disabled-nodes
   // setting could outlive the store it came from.
-  store = { nodes: {}, policy: { ...DEFAULT_NODE_POLICY } };
+  store = { nodes: {}, policy: { ...DEFAULT_NODE_POLICY }, locations: {} };
   runtime.clear();
 
   load();
@@ -84,6 +84,9 @@ function load() {
     store = {
       nodes: raw?.nodes && typeof raw.nodes === "object" ? raw.nodes : {},
       policy: { ...DEFAULT_NODE_POLICY, ...(raw?.policy || {}) },
+      // Where offloaded files live. Persisted because losing this map would
+      // orphan every cold file — the bytes exist on a node but nothing knows.
+      locations: raw?.locations && typeof raw.locations === "object" ? raw.locations : {},
     };
   } catch (err) {
     logger.error?.(`[NODES] Unreadable registry at ${storePath}: ${err.message}`);
@@ -360,6 +363,56 @@ export function listStorageNodes() {
   return Object.values(store.nodes)
     .filter((n) => n.enabled && n.roles.storage && isOnline(n.id))
     .map(publicNode);
+}
+
+// ── Cold tier (Phase 5) ───────────────────────────────────────────────────
+// A storage node holds a COLD COPY of files the VPS has offloaded. It is never
+// the only copy of something a user can request without warning: the VPS always
+// keeps the metadata, so the file list stays complete even when every node is
+// asleep, and a request for an offline file gets an explicit "archived, node
+// offline" answer rather than a 404 that reads as data loss.
+
+/** Record where a file physically lives. Metadata always stays on the VPS. */
+export function setFileLocation(key, location) {
+  store.locations = store.locations || {};
+  if (!location || location.type === "local") {
+    delete store.locations[key];
+  } else {
+    store.locations[key] = { ...location, at: Date.now() };
+  }
+  save();
+  return getFileLocation(key);
+}
+
+/**
+ * Where a file lives.
+ *
+ * Returns a `local` record for anything unknown. That default matters: an
+ * unrecognised key must resolve to "look on this server", never to "assume it
+ * is on some node", or a bookkeeping gap would make a present file unreachable.
+ */
+export function getFileLocation(key) {
+  const rec = store.locations?.[key];
+  if (!rec) return { type: "local" };
+  const node = store.nodes[rec.nodeId];
+  return {
+    ...rec,
+    nodeName: node?.name || rec.nodeId,
+    nodeOnline: node ? isOnline(rec.nodeId) : false,
+    // A node that has been revoked cannot serve anything, and saying so is
+    // better than reporting it merely offline forever.
+    nodeMissing: !node,
+  };
+}
+
+export function listFileLocations() {
+  return Object.entries(store.locations || {}).map(([key, rec]) => ({ key, ...getFileLocation(key) }));
+}
+
+/** Pick a storage node with the storage role, online, for offloading. */
+export function chooseStorageNode() {
+  const candidates = listStorageNodes();
+  return candidates.length ? candidates[0].id : null;
 }
 
 /** Test seam: drop all in-memory connection state without touching the registry. */

@@ -259,3 +259,70 @@ describe("storage role", () => {
     assert.ok(offlineStore, "offline storage node still exists in the registry");
   });
 });
+
+describe("cold tier — file locations", () => {
+  it("treats an unknown file as local", () => {
+    // The safe default: a bookkeeping gap must mean "look on this server", not
+    // "assume it is on some node", which would make a present file unreachable.
+    assert.equal(nodes.getFileLocation("u1/processed/never-seen.csv").type, "local");
+  });
+
+  it("records and reports where an archived file lives", () => {
+    const { node } = onlineNode({ roles: { storage: true } });
+    nodes.setFileLocation("u1/processed/a.csv", { type: "node", nodeId: node.id, bytes: 100 });
+
+    const loc = nodes.getFileLocation("u1/processed/a.csv");
+    assert.equal(loc.type, "node");
+    assert.equal(loc.nodeId, node.id);
+    assert.equal(loc.nodeOnline, true);
+    assert.equal(loc.nodeName, "mac");
+  });
+
+  it("reports a sleeping node as offline rather than missing", () => {
+    // The distinction the UI depends on: "archived, node offline" is a wait,
+    // "missing" is data loss.
+    const { node } = onlineNode({ roles: { storage: true } });
+    nodes.setFileLocation("u1/processed/a.csv", { type: "node", nodeId: node.id });
+    nodes.markOffline(node.id);
+
+    const loc = nodes.getFileLocation("u1/processed/a.csv");
+    assert.equal(loc.type, "node");
+    assert.equal(loc.nodeOnline, false);
+    assert.equal(loc.nodeMissing, false);
+  });
+
+  it("flags a file whose node was revoked", () => {
+    const { node } = onlineNode({ roles: { storage: true } });
+    nodes.setFileLocation("u1/processed/a.csv", { type: "node", nodeId: node.id });
+    nodes.deleteNode(node.id);
+    assert.equal(nodes.getFileLocation("u1/processed/a.csv").nodeMissing, true);
+  });
+
+  it("clears the record when a file is restored to local", () => {
+    const { node } = onlineNode({ roles: { storage: true } });
+    nodes.setFileLocation("u1/processed/a.csv", { type: "node", nodeId: node.id });
+    nodes.setFileLocation("u1/processed/a.csv", { type: "local" });
+    assert.equal(nodes.getFileLocation("u1/processed/a.csv").type, "local");
+    assert.equal(nodes.listFileLocations().length, 0);
+  });
+
+  it("survives a reload — losing this map would orphan every cold file", () => {
+    const { node } = onlineNode({ roles: { storage: true } });
+    nodes.setFileLocation("u1/processed/a.csv", { type: "node", nodeId: node.id });
+
+    nodes.initNodes({ storePath: storeFile, secret: "test-secret", logger: { error() {} } });
+    const loc = nodes.getFileLocation("u1/processed/a.csv");
+    assert.equal(loc.type, "node");
+    assert.equal(loc.nodeId, node.id);
+    // Offline after a restart, because nothing is connected yet — but known.
+    assert.equal(loc.nodeOnline, false);
+  });
+
+  it("only offers an online storage-capable node for offload", () => {
+    assert.equal(nodes.chooseStorageNode(), null);
+    const { node } = onlineNode({ roles: { compute: true, storage: true } });
+    assert.equal(nodes.chooseStorageNode(), node.id);
+    nodes.markOffline(node.id);
+    assert.equal(nodes.chooseStorageNode(), null);
+  });
+});

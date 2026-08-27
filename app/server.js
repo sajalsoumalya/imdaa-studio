@@ -1467,56 +1467,327 @@ bootstrapScientificModules();
 cleanupStuckJobs();
 
 // ── Data Retention Policy (30 Days) ───────────────────────────────────────
-async function autoCleanupOldJobs() {
-  const RETENTION_MS = 30 * 24 * 60 * 60 * 1000;
-  const now = Date.now();
-  console.log("🧹 [SYSTEM] Running automated data retention cleanup...");
+// ── Storage maintenance ───────────────────────────────────────────────────
+// The volume is 100 GB and finite, so reclaiming space is not housekeeping —
+// it is what keeps the service running. Five sweeps, each reclaiming a
+// different kind of waste:
+//
+//   1. Source archives  — a 2 GB upload that produced a 50 MB CSV is dead
+//      weight the moment the conversion succeeds. Biggest single win.
+//   2. Expired jobs     — per-bucket retention, previously a hardcoded 30 days.
+//   3. Orphan files     — bytes on disk no job record refers to. These
+//      accumulated forever before this existed.
+//   4. Temp files       — scratch left behind by workers that were killed.
+//   5. Pressure eviction— above a disk watermark, evict oldest-first early
+//      rather than waiting for retention to catch up.
 
-  let purgedCount = 0;
-  for (const uid in localJobStore) {
-    for (const jobId in localJobStore[uid]) {
+const DEFAULT_RETENTION_POLICY = {
+  uploadsDays: 30,
+  outputsDays: 30,
+  correctionsDays: 30,
+  // Grace before a converted job's source ZIP is reclaimed, so a user can
+  // immediately re-run with different variables without re-uploading.
+  sourceGraceHours: 24,
+  tempHours: 24,
+  // Above this, evict early. Below it, retention alone governs.
+  diskWatermarkPercent: 85,
+};
+
+// A file younger than this is never treated as an orphan: it may belong to an
+// upload in flight whose job record has not been persisted yet. Deleting those
+// would corrupt live work, which is far worse than reclaiming late.
+const ORPHAN_MIN_AGE_MS = 60 * 60 * 1000;
+
+function getRetentionPolicy() {
+  return { ...DEFAULT_RETENTION_POLICY, ...(sysSettings.retention || {}) };
+}
+
+function setRetentionPolicy(patch = {}) {
+  const next = getRetentionPolicy();
+  for (const key of Object.keys(DEFAULT_RETENTION_POLICY)) {
+    if (patch[key] === undefined) continue;
+    const n = Number(patch[key]);
+    if (!Number.isFinite(n) || n < 0) continue;
+    // 0 is meaningful for the day counts ("reclaim as soon as eligible") but a
+    // 0% watermark would evict constantly, so that one has a floor.
+    next[key] = key === "diskWatermarkPercent" ? Math.min(99, Math.max(50, n)) : n;
+  }
+  sysSettings.retention = next;
+  saveSettings();
+  return next;
+}
+
+/**
+ * Is this job's source archive reclaimable?
+ *
+ * Only for a job that actually SUCCEEDED — reclaiming the input of a failed or
+ * cancelled job would destroy the only copy of data the user may still need to
+ * retry with. `retainSource` is the user's explicit opt-out.
+ */
+function shouldReclaimSource(job, policy, nowMs) {
+  if (!job || job.status !== "done") return false;
+  if (job.retainSource === true) return false;
+  if (job.sourceReclaimedAt) return false;
+  const finishedAt = Number(job.updatedAt || job.timestamp || 0);
+  if (!finishedAt) return false;
+  return nowMs - finishedAt >= policy.sourceGraceHours * 3600 * 1000;
+}
+
+/** Has the whole job aged out of its bucket's retention? */
+function isExpiredByRetention(job, policy, nowMs) {
+  if (!job) return false;
+  const age = nowMs - Number(job.updatedAt || job.timestamp || 0);
+  const days = job.runId ? policy.correctionsDays : policy.outputsDays;
+  return age > days * 24 * 3600 * 1000;
+}
+
+/**
+ * Choose files to evict under disk pressure, oldest first.
+ *
+ * Returns only as many as are needed to get back under the watermark, so a
+ * brief spike does not wipe the archive.
+ */
+function planPressureEviction(candidates, bytesToFree) {
+  if (bytesToFree <= 0) return [];
+  const ordered = [...candidates].sort((a, b) => a.mtimeMs - b.mtimeMs);
+  const chosen = [];
+  let freed = 0;
+  for (const file of ordered) {
+    if (freed >= bytesToFree) break;
+    chosen.push(file);
+    freed += file.size;
+  }
+  return chosen;
+}
+
+/** Disk usage for the storage volume, or null where statfs is unavailable. */
+function getDiskUsage(target = STORAGE_ROOT) {
+  try {
+    const st = fs.statfsSync?.(target);
+    if (!st) return null;
+    const total = st.blocks * st.bsize;
+    const free = st.bavail * st.bsize;
+    if (!total) return null;
+    return { total, free, used: total - free, usedPercent: ((total - free) / total) * 100 };
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Run every sweep and return a report of what was reclaimed.
+ *
+ * `force` means "ignore the source grace period and run regardless of
+ * schedule". It does NOT bypass retention or delete live work — the admin
+ * button asks for a sweep now, not for destruction.
+ */
+async function runStorageMaintenance({ force = false } = {}) {
+  const policy = getRetentionPolicy();
+  const nowMs = Date.now();
+  const report = {
+    startedAt: nowMs,
+    sourcesReclaimed: 0, sourceBytes: 0,
+    jobsPurged: 0, purgedBytes: 0,
+    orphansRemoved: 0, orphanBytes: 0,
+    tempRemoved: 0, tempBytes: 0,
+    evicted: 0, evictedBytes: 0,
+    diskBefore: getDiskUsage(),
+    errors: [],
+  };
+
+  const sizeOf = (p) => statIfExists(p)?.size || 0;
+  // Every path a job legitimately owns; anything else in those directories is
+  // an orphan.
+  const referenced = new Set();
+
+  // ── 1 + 2: per-job source reclaim and expiry ────────────────────────────
+  for (const uid of Object.keys(localJobStore)) {
+    for (const jobId of Object.keys(localJobStore[uid])) {
       const job = localJobStore[uid][jobId];
-      const jobTime = job.updatedAt || job.timestamp || 0;
-      
-      if (now - jobTime > RETENTION_MS) {
-        console.log(`🗑️ [PURGE] Job ${jobId} expired (Age: ${Math.round((now - jobTime) / (24 * 3600 * 1000))} days)`);
-        
-        // Use a hydrated job for delete logic compatibility
-        const hydratedJob = { ...job, id: jobId, uid };
-        
-        try {
-          // Delete physical files
-          if (hydratedJob.runId && Array.isArray(hydratedJob.files)) {
-            const userPaths = getStoragePaths(uid);
-            for (const fileName of hydratedJob.files) {
-              deleteIfExists(path.join(userPaths.corrected, fileName));
+      const hydrated = { ...job, id: jobId, uid };
+
+      try {
+        if (isExpiredByRetention(job, policy, nowMs)) {
+          const userPaths = getStoragePaths(uid);
+          if (hydrated.runId && Array.isArray(hydrated.files) && userPaths) {
+            for (const fileName of hydrated.files) {
+              const p = path.join(userPaths.corrected, fileName);
+              report.purgedBytes += sizeOf(p);
+              deleteIfExists(p);
             }
           }
-          getZipPaths(jobId, hydratedJob).forEach(p => deleteIfExists(p));
-          deleteIfExists(getOutputPath(jobId, hydratedJob));
-          
-          // Remove from store
-          delete localJobStore[uid][jobId];
-          if (Object.keys(localJobStore[uid]).length === 0) {
-            delete localJobStore[uid];
+          for (const p of getZipPaths(jobId, hydrated)) {
+            report.purgedBytes += sizeOf(p);
+            deleteIfExists(p);
           }
-          purgedCount++;
-        } catch (e) {
-          console.error(`[PURGE_ERROR] Failed to fully purge ${jobId}:`, e.message);
+          const out = getOutputPath(jobId, hydrated);
+          report.purgedBytes += sizeOf(out);
+          deleteIfExists(out);
+
+          delete localJobStore[uid][jobId];
+          if (!Object.keys(localJobStore[uid]).length) delete localJobStore[uid];
+          report.jobsPurged++;
+          continue;
         }
+
+        if (force ? job.status === "done" && !job.retainSource && !job.sourceReclaimedAt
+                  : shouldReclaimSource(job, policy, nowMs)) {
+          let reclaimed = 0;
+          for (const p of getZipPaths(jobId, hydrated)) {
+            reclaimed += sizeOf(p);
+            deleteIfExists(p);
+          }
+          if (reclaimed > 0) {
+            // Recorded so the sweep is idempotent and the UI can explain why
+            // the source is no longer downloadable.
+            job.sourceReclaimedAt = nowMs;
+            report.sourcesReclaimed++;
+            report.sourceBytes += reclaimed;
+          }
+        }
+
+        // Survivors' files are legitimate; note them before the orphan sweep.
+        for (const p of getZipPaths(jobId, hydrated)) referenced.add(path.resolve(p));
+        const outPath = getOutputPath(jobId, hydrated);
+        if (outPath) referenced.add(path.resolve(outPath));
+      } catch (err) {
+        report.errors.push(`job ${jobId}: ${err.message}`);
       }
     }
   }
 
-  if (purgedCount > 0) {
-    console.log(`✅ [SYSTEM] Successfully purged ${purgedCount} expired job records.`);
-    saveLocalJobStore();
+  // ── 3: orphan files ─────────────────────────────────────────────────────
+  // An orphan is defined by ABSENCE from `referenced`, so a reference set that
+  // failed to build completely would mark live files as garbage. If any job
+  // errored above, the set is untrustworthy and this sweep is skipped entirely:
+  // reclaiming late is recoverable, deleting a user's results is not.
+  if (report.errors.length) {
+    log.system.error(
+      `[STORAGE] Skipping orphan sweep: ${report.errors.length} job(s) failed to resolve ` +
+      `their files, so the reference set is incomplete. First: ${report.errors[0]}`
+    );
+    report.orphanSweepSkipped = true;
+  } else for (const uid of listStorageUids()) {
+    const userPaths = getStoragePaths(uid);
+    if (!userPaths) continue;
+    for (const dirKey of ["uploads", "processed", "corrected"]) {
+      const dir = userPaths[dirKey];
+      if (!dir || !fs.existsSync(dir)) continue;
+      let entries = [];
+      try { entries = fs.readdirSync(dir, { withFileTypes: true }); } catch { continue; }
+
+      for (const entry of entries) {
+        if (!entry.isFile()) continue;
+        const full = path.resolve(path.join(dir, entry.name));
+        if (referenced.has(full)) continue;
+        const stat = statIfExists(full);
+        if (!stat) continue;
+        if (nowMs - stat.mtimeMs < ORPHAN_MIN_AGE_MS) continue; // may be in flight
+        report.orphanBytes += stat.size;
+        deleteIfExists(full);
+        report.orphansRemoved++;
+      }
+    }
+  }
+
+  // ── 4: worker scratch ───────────────────────────────────────────────────
+  try {
+    if (fs.existsSync(PYTHON_TEMP_DIR)) {
+      for (const entry of fs.readdirSync(PYTHON_TEMP_DIR, { withFileTypes: true })) {
+        const full = path.join(PYTHON_TEMP_DIR, entry.name);
+        const stat = statIfExists(full);
+        if (!stat) continue;
+        if (nowMs - stat.mtimeMs < policy.tempHours * 3600 * 1000) continue;
+        report.tempBytes += stat.size;
+        try {
+          fs.rmSync(full, { recursive: true, force: true });
+          report.tempRemoved++;
+        } catch (err) {
+          report.errors.push(`temp ${entry.name}: ${err.message}`);
+        }
+      }
+    }
+  } catch (err) {
+    report.errors.push(`temp sweep: ${err.message}`);
+  }
+
+  if (report.jobsPurged || report.sourcesReclaimed) saveLocalJobStore();
+
+  // ── 5: pressure eviction ────────────────────────────────────────────────
+  const disk = getDiskUsage();
+  if (disk && disk.usedPercent > policy.diskWatermarkPercent) {
+    const targetBytes = disk.total * (policy.diskWatermarkPercent / 100);
+    const bytesToFree = disk.used - targetBytes;
+
+    const candidates = [];
+    for (const uid of listStorageUids()) {
+      const userPaths = getStoragePaths(uid);
+      if (!userPaths?.uploads || !fs.existsSync(userPaths.uploads)) continue;
+      for (const entry of fs.readdirSync(userPaths.uploads, { withFileTypes: true })) {
+        if (!entry.isFile()) continue;
+        const full = path.join(userPaths.uploads, entry.name);
+        const stat = statIfExists(full);
+        // Only uploads are evicted, never outputs: an archive can be
+        // re-uploaded, whereas a result may be hours of compute the user
+        // cannot reproduce.
+        if (stat) candidates.push({ path: full, size: stat.size, mtimeMs: stat.mtimeMs });
+      }
+    }
+
+    for (const file of planPressureEviction(candidates, bytesToFree)) {
+      deleteIfExists(file.path);
+      report.evicted++;
+      report.evictedBytes += file.size;
+    }
+    if (report.evicted) {
+      log.system.warn(
+        `[STORAGE] Disk at ${disk.usedPercent.toFixed(1)}% (watermark ${policy.diskWatermarkPercent}%); ` +
+        `evicted ${report.evicted} archive(s), ${(report.evictedBytes / 1048576).toFixed(0)} MB.`
+      );
+    }
+  }
+
+  report.diskAfter = getDiskUsage();
+  report.finishedAt = Date.now();
+  report.reclaimedBytes =
+    report.sourceBytes + report.purgedBytes + report.orphanBytes + report.tempBytes + report.evictedBytes;
+
+  if (report.reclaimedBytes > 0 || report.errors.length) {
+    log.system.info(
+      `[STORAGE] Reclaimed ${(report.reclaimedBytes / 1048576).toFixed(1)} MB ` +
+      `(sources ${report.sourcesReclaimed}, jobs ${report.jobsPurged}, orphans ${report.orphansRemoved}, ` +
+      `temp ${report.tempRemoved}, evicted ${report.evicted})`
+    );
+  }
+  return report;
+}
+
+/** UIDs that have a storage directory, whether or not they have job records. */
+function listStorageUids() {
+  const usersRoot = path.join(STORAGE_ROOT, "users");
+  if (!fs.existsSync(usersRoot)) return [];
+  try {
+    return fs.readdirSync(usersRoot, { withFileTypes: true })
+      .filter((e) => e.isDirectory())
+      .map((e) => e.name);
+  } catch {
+    return [];
   }
 }
 
-// Run cleanup at startup and then every 24 hours
-autoCleanupOldJobs();
-const _cleanupInterval = setInterval(autoCleanupOldJobs, 24 * 60 * 60 * 1000);
+// Run at startup and then every 6 hours. More often than the old 24 h because
+// the sweeps are now cheap and the disk is the binding constraint.
+// Started from server.listen(), NOT here: this function depends on consts
+// declared further down the file (GZ_SUFFIX and the output resolvers), and a
+// module-scope call runs inside their temporal dead zone — every
+// getOutputPath() throws, the reference set comes back empty, and the orphan
+// sweep then treats live outputs as garbage.
+let _cleanupInterval = null;
+function startStorageMaintenance() {
+  void runStorageMaintenance();
+  _cleanupInterval = setInterval(() => void runStorageMaintenance(), 6 * 60 * 60 * 1000);
+  _cleanupInterval.unref?.();
+}
 
 bootstrapUnits();
 syncAllPersistentStoresToFirebase();
@@ -3415,6 +3686,8 @@ function hydratePersistedJob(jobId, persisted, user) {
     phase: persisted.phase || null,
     executor: persisted.executor || "server",
     executorName: persisted.executorName || null,
+    retainSource: persisted.retainSource === true,
+    sourceReclaimedAt: persisted.sourceReclaimedAt || null,
     etaSeconds: Number.isFinite(persisted.etaSeconds) ? persisted.etaSeconds : null,
     throughput: Number.isFinite(persisted.throughput) ? persisted.throughput : null,
     queuePosition: null, // live-only; recomputed from Redis, never trusted from disk
@@ -3545,6 +3818,8 @@ function serializeJob(jobId, jobLike) {
     // a slow job on a laptop from a slow job here.
     executor: jobLike.executor || "server",
     executorName: jobLike.executorName || null,
+    retainSource: jobLike.retainSource === true,
+    sourceReclaimedAt: jobLike.sourceReclaimedAt || null,
   };
 }
 
@@ -3606,6 +3881,8 @@ function buildJobPersistPayload(job) {
     phase: job.phase || null,
     executor: job.executor || "server",
     executorName: job.executorName || null,
+    retainSource: job.retainSource === true,
+    sourceReclaimedAt: job.sourceReclaimedAt || null,
     etaSeconds: Number.isFinite(job.etaSeconds) ? job.etaSeconds : null,
     throughput: Number.isFinite(job.throughput) ? job.throughput : null,
   };
@@ -5762,6 +6039,10 @@ app.post("/api/convert/:jobId", requireAuth, async (req, res) => {
     spatialFilters: req.body.spatialFilters,
     distanceThreshold: req.body.distanceThreshold,
     region,
+    // Opt-out of source reclaim. Default false: after a successful conversion
+    // the archive is dead weight, and on a 100 GB volume keeping every one
+    // forever is what fills the disk.
+    retainSource: req.body?.retainSource === true,
     kind: "convert",
     phase: isQueueEnabled() ? "queued" : "converting",
     done: 0,
@@ -7598,8 +7879,27 @@ app.delete("/api/admin/requests/:jobId", requireAdmin, async (req, res) => {
 });
 
 app.post("/api/admin/cleanup", requireAdmin, async (req, res) => {
-  const count = await autoCleanupOldJobs({ force: true });
-  res.json({ ok: true, message: `Cleanup finished. Removed ${count} expired jobs.` });
+  // `force` now actually does something. Previously this passed {force:true} to
+  // a function that took no arguments, so pressing Cleanup did nothing unless
+  // something was already 30 days old.
+  const report = await runStorageMaintenance({ force: req.body?.force !== false });
+  const mb = (report.reclaimedBytes / 1048576).toFixed(1);
+  res.json({
+    ok: true,
+    report,
+    message:
+      `Reclaimed ${mb} MB — ${report.sourcesReclaimed} source archive(s), ` +
+      `${report.jobsPurged} expired job(s), ${report.orphansRemoved} orphan(s), ` +
+      `${report.tempRemoved} temp file(s), ${report.evicted} evicted.`,
+  });
+});
+
+app.get("/api/admin/storage/policy", requireAdmin, (req, res) => {
+  res.json({ ok: true, policy: getRetentionPolicy(), disk: getDiskUsage() });
+});
+
+app.put("/api/admin/storage/policy", requireAdmin, (req, res) => {
+  res.json({ ok: true, policy: setRetentionPolicy(req.body || {}) });
 });
 
 // ── Storage inventory actions (used by Files tab) ────────────────────────
@@ -7611,16 +7911,50 @@ app.get("/api/storage/download/:bucket/:filename", requireAuth, async (req, res)
   }
 
   if (!statIfExists(resolved.filePath)) {
-    res.status(404).json({ error: "File not found." });
-    return;
+    // Before answering "not found", check whether it was archived to a storage
+    // node. A cold file is not missing, and telling a researcher their data is
+    // gone when it is simply on a sleeping laptop is the worst possible answer.
+    const location = nodeRegistry.getFileLocation(
+      fileLocationKey(req.user.uid, req.params.bucket, resolved.filename)
+    );
+
+    if (location.type === "node") {
+      if (location.nodeOnline) {
+        try {
+          await restoreFileFromNode(req.user.uid, req.params.bucket, resolved.filename);
+        } catch (err) {
+          res.status(503).json({
+            error: `This file is archived on "${location.nodeName}" and could not be retrieved: ${err.message}`,
+            code: "archived_restore_failed",
+            nodeName: location.nodeName,
+          });
+          return;
+        }
+      } else {
+        res.status(503).json({
+          error: location.nodeMissing
+            ? "This file is archived on a storage node that has been removed."
+            : `This file is archived on "${location.nodeName}", which is currently offline. It will be retrievable when that machine reconnects.`,
+          code: "archived_node_offline",
+          nodeName: location.nodeName,
+          archived: true,
+        });
+        return;
+      }
+    } else {
+      res.status(404).json({ error: "File not found." });
+      return;
+    }
   }
 
-  const requestedName = sanitizeAttachmentFilename(req.query.name, resolved.filename);
+  // Re-resolve: a restore above will have changed what is on disk.
+  const finalResolved = resolveOwnedStorageFile(req.user, req.params.bucket, req.params.filename) || resolved;
+  const requestedName = sanitizeAttachmentFilename(req.query.name, finalResolved.filename);
   const sent = sendFileDownload(
     res,
-    resolved.filePath,
+    finalResolved.filePath,
     requestedName,
-    resolved.contentType || "application/octet-stream"
+    finalResolved.contentType || "application/octet-stream"
   );
 
   if (!sent) {
@@ -8229,6 +8563,172 @@ app.post("/api/node/job/:jobId/output", (req, res) => {
     log.system.error(`[NODE] Output write failed for ${jobId}: ${err.message}`);
     if (!res.headersSent) res.status(500).json({ error: "Could not store node output." });
   });
+});
+
+// ── Cold tier: archive to and restore from storage nodes ──────────────────
+// The VPS keeps every file's METADATA regardless of where the bytes are, so the
+// Files list is always complete. A cold file whose node is offline produces an
+// explicit "archived, node offline" state — never a bare 404, which reads to a
+// researcher as data loss.
+
+function fileLocationKey(uid, bucket, filename) {
+  return `${uid}/${bucket}/${filename}`;
+}
+
+/** Ask a node to pull a file and hold it; on success the local copy is dropped. */
+function archiveFileToNode(uid, bucket, filename, nodeId) {
+  return new Promise((resolve, reject) => {
+    const socketId = nodeRegistry.getSocketId(nodeId);
+    if (!socketId) return reject(new Error("Storage node is not connected."));
+
+    const paths = getStoragePaths(uid);
+    const bucketConfig = getStorageBucketConfig(bucket);
+    if (!paths || !bucketConfig) return reject(new Error("Unknown storage bucket."));
+
+    const requested = path.join(paths[bucketConfig.dirKey], filename);
+    const filePath = resolveStoredFile(requested);
+    if (!filePath) return reject(new Error("File not found on this server."));
+
+    const key = fileLocationKey(uid, bucket, filename);
+    const transferId = `arch_${randomBytes(8).toString("hex")}`;
+    const token = generateNodeJobToken(transferId, nodeId, "input");
+
+    const timer = setTimeout(() => {
+      agentNamespace.off(`archive:${transferId}`, onDone);
+      reject(new Error("Storage node did not confirm the transfer in time."));
+    }, 10 * 60 * 1000);
+
+    function onDone(payload) {
+      clearTimeout(timer);
+      agentNamespace.off(`archive:${transferId}`, onDone);
+      if (!payload?.ok) return reject(new Error(payload?.error || "Node refused the file."));
+
+      // Only now is the local copy removed. Deleting before the node confirms
+      // would risk destroying the only copy if the transfer failed.
+      const size = statIfExists(filePath)?.size || 0;
+      deleteIfExists(filePath);
+      nodeRegistry.setFileLocation(key, { type: "node", nodeId, storedAs: path.basename(filePath), bytes: size });
+      resolve({ key, nodeId, bytes: size });
+    }
+
+    agentNamespace.on(`archive:${transferId}`, onDone);
+    pendingArchiveReads.set(transferId, { filePath, nodeId });
+    agentNamespace.to(socketId).emit("store_file", {
+      transferId,
+      key,
+      name: path.basename(filePath),
+      url: `${PUBLIC_BASE_URL}/api/node/archive/${transferId}/read?node=${encodeURIComponent(nodeId)}&token=${encodeURIComponent(token)}`,
+    });
+  });
+}
+
+/** Ask a node to send a cold file back; it becomes local again. */
+function restoreFileFromNode(uid, bucket, filename) {
+  return new Promise((resolve, reject) => {
+    const key = fileLocationKey(uid, bucket, filename);
+    const loc = nodeRegistry.getFileLocation(key);
+    if (loc.type !== "node") return reject(new Error("File is not archived."));
+    if (loc.nodeMissing) return reject(new Error(`The storage node holding this file has been removed.`));
+    if (!loc.nodeOnline) return reject(new Error(`Storage node "${loc.nodeName}" is offline.`));
+
+    const socketId = nodeRegistry.getSocketId(loc.nodeId);
+    if (!socketId) return reject(new Error(`Storage node "${loc.nodeName}" is offline.`));
+
+    const paths = getStoragePaths(uid);
+    const bucketConfig = getStorageBucketConfig(bucket);
+    const target = path.join(paths[bucketConfig.dirKey], loc.storedAs || filename);
+
+    const transferId = `rest_${randomBytes(8).toString("hex")}`;
+    const token = generateNodeJobToken(transferId, loc.nodeId, "output");
+
+    const timer = setTimeout(() => {
+      agentNamespace.off(`restore:${transferId}`, onDone);
+      pendingRestoreWrites.delete(transferId);
+      reject(new Error("Storage node did not return the file in time."));
+    }, 10 * 60 * 1000);
+
+    function onDone(payload) {
+      clearTimeout(timer);
+      agentNamespace.off(`restore:${transferId}`, onDone);
+      pendingRestoreWrites.delete(transferId);
+      if (!payload?.ok) return reject(new Error(payload?.error || "Node could not return the file."));
+      nodeRegistry.setFileLocation(key, { type: "local" });
+      resolve({ key, path: target });
+    }
+
+    agentNamespace.on(`restore:${transferId}`, onDone);
+    pendingRestoreWrites.set(transferId, { target, nodeId: loc.nodeId });
+    agentNamespace.to(socketId).emit("fetch_file", {
+      transferId,
+      key,
+      url: `${PUBLIC_BASE_URL}/api/node/archive/${transferId}/write?node=${encodeURIComponent(loc.nodeId)}&token=${encodeURIComponent(token)}`,
+    });
+  });
+}
+
+const pendingArchiveReads = new Map();
+const pendingRestoreWrites = new Map();
+
+// Node pulls the bytes it is being asked to archive.
+app.get("/api/node/archive/:transferId/read", (req, res) => {
+  const { transferId } = req.params;
+  const nodeId = String(req.query.node || "");
+  if (!verifyNodeJobToken(transferId, nodeId, "input", req.query.token)) {
+    return res.status(403).json({ error: "Invalid or expired node token." });
+  }
+  const pending = pendingArchiveReads.get(transferId);
+  if (!pending || pending.nodeId !== nodeId) return res.status(409).json({ error: "No such transfer." });
+  if (!statIfExists(pending.filePath)) return res.status(404).json({ error: "File missing." });
+
+  res.setHeader("Content-Type", "application/octet-stream");
+  res.setHeader("Content-Length", statIfExists(pending.filePath).size);
+  fs.createReadStream(pending.filePath).pipe(res);
+});
+
+// Node pushes a restored file back.
+app.post("/api/node/archive/:transferId/write", (req, res) => {
+  const { transferId } = req.params;
+  const nodeId = String(req.query.node || "");
+  if (!verifyNodeJobToken(transferId, nodeId, "output", req.query.token)) {
+    return res.status(403).json({ error: "Invalid or expired node token." });
+  }
+  const pending = pendingRestoreWrites.get(transferId);
+  if (!pending || pending.nodeId !== nodeId) return res.status(409).json({ error: "No such transfer." });
+
+  try { fs.mkdirSync(path.dirname(pending.target), { recursive: true }); } catch { /* exists */ }
+  const sink = fs.createWriteStream(pending.target);
+  req.pipe(sink);
+  sink.on("finish", () => res.json({ ok: true, bytes: statIfExists(pending.target)?.size || 0 }));
+  sink.on("error", (err) => {
+    log.system.error(`[COLD] Restore write failed: ${err.message}`);
+    if (!res.headersSent) res.status(500).json({ error: "Could not write restored file." });
+  });
+});
+
+app.post("/api/storage/restore/:bucket/:filename", requireAuth, async (req, res) => {
+  const { bucket, filename } = req.params;
+  try {
+    await restoreFileFromNode(req.user.uid, bucket, decodeStorageFilename(filename));
+    res.json({ ok: true, restored: true });
+  } catch (err) {
+    res.status(409).json({ error: err.message });
+  }
+});
+
+app.get("/api/admin/storage/locations", requireAdmin, (req, res) => {
+  res.json({ ok: true, locations: nodeRegistry.listFileLocations() });
+});
+
+app.post("/api/admin/storage/archive", requireAdmin, async (req, res) => {
+  const { uid, bucket, filename } = req.body || {};
+  const nodeId = req.body?.nodeId || nodeRegistry.chooseStorageNode();
+  if (!uid || !bucket || !filename) return res.status(400).json({ error: "uid, bucket and filename are required." });
+  if (!nodeId) return res.status(409).json({ error: "No storage node is online." });
+  try {
+    res.json({ ok: true, result: await archiveFileToNode(uid, bucket, filename, nodeId) });
+  } catch (err) {
+    res.status(409).json({ error: err.message });
+  }
 });
 
 // ── Admin: node management ────────────────────────────────────────────────
@@ -9271,6 +9771,15 @@ app.get("*", (req, res, next) => {
     return res.sendFile(path.join(LANDING_DIR, "privacy.html"));
   }
 
+  // SEO landing cluster. Each targets a distinct search term and carries its
+  // own canonical, so they must resolve to their own file — serving index.html
+  // for these would make every URL a duplicate of the home page.
+  const SEO_PAGES = new Set(["netcdf-to-csv", "imdaa-to-csv", "era5-to-csv", "cmip6-to-csv"]);
+  const seoSlug = normalizedPath.replace(/^\//, "");
+  if (SEO_PAGES.has(seoSlug)) {
+    return res.sendFile(path.join(LANDING_DIR, "seo", `${seoSlug}.html`));
+  }
+
   if (dashboardRoutes.has(normalizedPath)) {
     return res.sendFile(path.join(DASHBOARD_DIR, "dashboard.html"));
   }
@@ -9279,7 +9788,13 @@ app.get("*", (req, res, next) => {
     return res.sendFile(path.join(LANDING_DIR, "index.html"));
   }
 
-  res.sendFile(path.join(LANDING_DIR, "index.html"));
+  // Unknown path: a real 404, not the home page with a 200.
+  //
+  // The catch-all used to serve index.html for ANY url, which is a soft 404:
+  // every typo and every crawler-invented path returned 200 with identical
+  // content, generating unbounded duplicate content and hiding genuinely broken
+  // links. Search engines treat that as a quality signal against the site.
+  res.status(404).sendFile(path.join(LANDING_DIR, "index.html"));
 });
 
 // ── Socket.IO auth + rooms ────────────────────────────────────────────────
@@ -9353,6 +9868,15 @@ agentNamespace.on("connection", (socket) => {
   socket.on("job_failed", (payload) => {
     if (!payload?.jobId) return;
     agentNamespace.emit(`result:${payload.jobId}`, { type: "failed", error: payload.error });
+  });
+
+  // Cold-tier transfer confirmations.
+  socket.on("archive_result", (payload) => {
+    if (payload?.transferId) agentNamespace.emit(`archive:${payload.transferId}`, payload);
+  });
+
+  socket.on("restore_result", (payload) => {
+    if (payload?.transferId) agentNamespace.emit(`restore:${payload.transferId}`, payload);
   });
 
   socket.on("disconnect", (reason) => {
@@ -9468,6 +9992,8 @@ server.listen(PORT, "0.0.0.0", async () => {
       "remote dispatch is disabled and all jobs will run on this server."
     );
   }
+
+  startStorageMaintenance();
 
   // Queue next, then cleanup — cleanupStuckJobs() asks the queue whether a job
   // is still pending, so it must not run before initQueue() has settled.
