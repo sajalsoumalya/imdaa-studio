@@ -363,4 +363,86 @@
         } catch (err) { alert(err.message); }
     };
 
+    // ── Copernicus (CDS) credentials ─────────────────────────────────────────
+    // The token is write-only from the client's side: it can be set and cleared,
+    // but no route ever returns it. Only the last four characters come back, so
+    // the user can confirm which token is on file.
+    const cdsStatusBox = $("cdsTokenStatus");
+    const cdsInput     = $("inputCdsToken");
+    const btnSaveCds   = $("btnSaveCdsToken");
+    const btnRemoveCds = $("btnRemoveCdsToken");
+
+    async function refreshCdsStatus() {
+        if (!cdsStatusBox) return;
+        try {
+            const res = await window.apiFetch("/api/credentials/cds");
+            const data = await res.json();
+            // A failed request is NOT "no token on file" — say what actually
+            // happened rather than sending the user to re-enter a working token.
+            if (!res.ok) {
+                cdsStatusBox.innerHTML = `<span style="color: var(--red)">✗</span> Could not check your Copernicus credentials: ${escapeHtml(data?.error || res.status)}`;
+                return;
+            }
+            if (data?.hasToken) {
+                cdsStatusBox.innerHTML = `<span style="color: var(--green)">✓</span> Token on file, ending <strong>${escapeHtml(data.last4 || "????")}</strong>. ERA5 downloads will use your Copernicus account.`;
+            } else if (data?.stale) {
+                // The blob is on disk but no longer decryptable — almost always a
+                // SERVER_SECRET rotation. Tell the user to re-enter, not just that
+                // it failed.
+                cdsStatusBox.innerHTML = `<span style="color: var(--red)">✗</span> Your stored token can no longer be read (the server key changed) and must be re-entered.`;
+            } else {
+                cdsStatusBox.innerHTML = `<span style="color: var(--fg-dark)">○</span> No token on file. Add one below to enable ERA5 downloads.`;
+            }
+        } catch (err) {
+            cdsStatusBox.textContent = `Could not check your Copernicus credentials: ${err.message}`;
+        }
+    }
+
+    function escapeHtml(s) {
+        return String(s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+    }
+
+    btnSaveCds?.addEventListener("click", async () => {
+        const token = cdsInput?.value?.trim();
+        if (!token) { window.toast?.("Paste your CDS token first.", "warn"); return; }
+        btnSaveCds.disabled = true;
+        try {
+            const res = await window.apiFetch("/api/credentials/cds", {
+                method: "PUT",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ token }),
+            });
+            const data = await res.json();
+            if (!res.ok) throw new Error(data?.error || "Could not save token.");
+            cdsInput.value = "";  // never keep the plaintext around in the DOM
+            window.toast?.("Copernicus token saved.", "success");
+            await refreshCdsStatus();
+        } catch (err) {
+            window.toast?.(err.message, "error");
+        } finally {
+            btnSaveCds.disabled = false;
+        }
+    });
+
+    btnRemoveCds?.addEventListener("click", async () => {
+        if (!confirm("Remove your stored Copernicus token? ERA5 downloads will stop working until you add it again.")) return;
+        try {
+            const res = await window.apiFetch("/api/credentials/cds", { method: "DELETE" });
+            if (!res.ok) { const d = await res.json().catch(() => ({})); throw new Error(d?.error || "Could not remove token."); }
+            window.toast?.("Copernicus token removed.", "success");
+            await refreshCdsStatus();
+        } catch (err) {
+            window.toast?.(err.message, "error");
+        }
+    });
+
+    // Load status the first time the Credentials tab is opened, not on every
+    // Settings visit — it is a network call most users never need.
+    let cdsLoaded = false;
+    document.querySelector('[data-set-tab="credentials"]')?.addEventListener("click", () => {
+        if (cdsLoaded) return;
+        cdsLoaded = true;
+        void refreshCdsStatus();
+    });
+
 })();

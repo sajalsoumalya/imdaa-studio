@@ -328,8 +328,10 @@ const setupPurpose = $("setupPurpose");
 const HOME_STEP_IDS = ["source", "upload", "era5", "variables", "outputs", "region", "review"];
 
 // Which source the user picked on the first step. Drives step skipping and
-// which endpoint the Convert button posts to.
-let selectedSource = "upload";
+// which endpoint the Convert button posts to. Starts null — nothing is
+// pre-selected, so the user makes a deliberate choice before the wizard will
+// advance past the source step.
+let selectedSource = null;
 
 /**
  * Whether a home-wizard step applies to the currently selected source.
@@ -395,6 +397,10 @@ class Wizard {
     this.titleEl = document.getElementById(config.titleId);
     this.btnPrev = document.getElementById(config.btnPrev);
     this.btnNext = document.getElementById(config.btnNext);
+    // Optional explicit "Next" button (a real <button>, not just an arrow). It
+    // shares next()'s behaviour and updateUI()'s enable/disable logic, so the
+    // two controls can never disagree about whether advancing is allowed.
+    this.btnNextCta = config.btnNextCta ? document.getElementById(config.btnNextCta) : null;
     this.titles = config.titles || [];
     this.stepIds = config.stepIds || [];
     this.currentIndex = 0;
@@ -424,6 +430,7 @@ class Wizard {
   init() {
     if (this.btnPrev) this.btnPrev.addEventListener("click", () => this.prev());
     if (this.btnNext) this.btnNext.addEventListener("click", () => this.next());
+    if (this.btnNextCta) this.btnNextCta.addEventListener("click", () => this.next());
     this.updateUI();
   }
 
@@ -492,10 +499,19 @@ class Wizard {
       this.btnPrev.classList.toggle("disabled", !hasPrev);
     }
 
+    const isValid = this.validate(this.currentId, this.currentIndex);
+
     if (this.btnNext) {
-      const isValid = this.validate(this.currentId, this.currentIndex);
       this.btnNext.classList.toggle("disabled", !hasNext || !isValid);
       this.btnNext.classList.toggle("active", isValid && hasNext);
+    }
+
+    // The explicit Next button: disabled until the step is valid, hidden on the
+    // final step where there is nowhere left to advance (the step has its own
+    // submit action). It advances the same path as the arrow.
+    if (this.btnNextCta) {
+      this.btnNextCta.style.display = hasNext ? "" : "none";
+      this.btnNextCta.disabled = !hasNext || !isValid;
     }
 
     // Update numbers (mark previous as valid)
@@ -558,6 +574,15 @@ function navigateTo(pageId, path) {
   window.history.pushState({ pageId }, "", path);
   handleRouting(path);
 }
+
+/** Open Settings and select the Credentials tab — used by the ERA5 token prompt. */
+function openCredentialsSettings() {
+  navigateTo("pageSettings", "/settings");
+  // The tab click both switches panels and lazy-loads the CDS status, so
+  // triggering it is simpler than duplicating that logic here.
+  setTimeout(() => document.querySelector('[data-set-tab="credentials"]')?.click(), 60);
+}
+window.openCredentialsSettings = openCredentialsSettings;
 
 window.addEventListener("popstate", () => handleRouting(window.location.pathname));
 
@@ -2231,23 +2256,27 @@ if (btnHeaderTheme) {
     };
 }
 
-const btnHeaderLogout = $("btnHeaderLogout");
-if (btnHeaderLogout) {
-    btnHeaderLogout.onclick = () => {
-        window.showConfirm({
-            title: "[ LOGOUT_CONFIRMATION ]",
-            body: "Are you sure you want to sign out of your NetCDF Studio session?",
-            okText: "SIGN_OUT",
-            isDestructive: true,
-            onOk: () => {
-                firebase?.auth?.().signOut().then(() => {
-                    window.dispatchEvent(new CustomEvent("user-logout"));
-                    window.location.href = "/login";
-                });
-            }
-        });
-    };
+function confirmAndLogout() {
+    window.showConfirm({
+        title: "[ LOGOUT_CONFIRMATION ]",
+        body: "Are you sure you want to sign out of your NetCDF Studio session?",
+        okText: "SIGN_OUT",
+        isDestructive: true,
+        onOk: () => {
+            firebase?.auth?.().signOut().then(() => {
+                window.dispatchEvent(new CustomEvent("user-logout"));
+                window.location.href = "/login";
+            });
+        }
+    });
 }
+
+// Two entry points, one behaviour: the header circle (hidden on mobile) and the
+// Sign Out button in Settings (the primary path on a phone).
+const btnHeaderLogout = $("btnHeaderLogout");
+if (btnHeaderLogout) btnHeaderLogout.onclick = confirmAndLogout;
+const btnSettingsLogout = $("btnSettingsLogout");
+if (btnSettingsLogout) btnSettingsLogout.onclick = confirmAndLogout;
 
 const btnCopyCitation = $("btnCopyCitation");
 if (btnCopyCitation) {
@@ -3322,10 +3351,15 @@ async function refreshEra5TokenStatus() {
       // The blob is on disk but no longer decryptable — almost always a
       // SERVER_SECRET rotation. Say what to do, not just that it failed.
       era5TokenReady = false;
-      box.innerHTML = `<span style="color: var(--error)">✗</span> Your stored Copernicus token can no longer be read and must be re-entered in Settings.`;
+      box.innerHTML = `<span style="color: var(--error)">✗</span> Your stored Copernicus token can no longer be read and must be re-entered. <a href="#" data-open-cds style="color: var(--cyan)">Open Settings →</a>`;
     } else {
-      box.innerHTML = `<span style="color: var(--error)">✗</span> No Copernicus token on file. Add one in Settings — ERA5 downloads use <em>your</em> CDS account.`;
+      box.innerHTML = `<span style="color: var(--error)">✗</span> No Copernicus token on file — ERA5 downloads use <em>your</em> CDS account. <a href="#" data-open-cds style="color: var(--cyan)">Add it in Settings →</a>`;
     }
+    // Wire whichever link variant was rendered to jump straight to the tab.
+    box.querySelector("[data-open-cds]")?.addEventListener("click", (e) => {
+      e.preventDefault();
+      openCredentialsSettings();
+    });
   } catch (err) {
     era5TokenReady = false;
     box.textContent = `Could not check your Copernicus credentials: ${err.message}`;
@@ -3335,17 +3369,7 @@ async function refreshEra5TokenStatus() {
 
 function setSelectedSource(source) {
   selectedSource = source === "era5" ? "era5" : "upload";
-
-  document.querySelectorAll("[data-source]").forEach((btn) => {
-    btn.classList.toggle("active", btn.dataset.source === selectedSource);
-  });
-
-  const note = document.getElementById("sourceNote");
-  if (note) {
-    note.textContent = selectedSource === "era5"
-      ? "ERA5 is fetched from the Copernicus Climate Data Store using your own CDS token. Licensed under Copernicus Licence v1.2, which permits redistribution with attribution."
-      : "Archive conversion runs entirely on data you supply.";
-  }
+  renderSourceSelection();
 
   if (selectedSource === "era5") {
     renderEra5Controls();
@@ -3354,6 +3378,30 @@ function setSelectedSource(source) {
   }
 
   if (homeWizard) homeWizard.updateUI();
+}
+
+/** Return the source step to the un-chosen state — no card active, Next dead. */
+function clearSelectedSource() {
+  selectedSource = null;
+  renderSourceSelection();
+  if (homeWizard) homeWizard.updateUI();
+}
+
+/** Reflect the current selection (or lack of one) into the source cards + note. */
+function renderSourceSelection() {
+  document.querySelectorAll("[data-source]").forEach((btn) => {
+    btn.classList.toggle("active", selectedSource !== null && btn.dataset.source === selectedSource);
+  });
+
+  const note = document.getElementById("sourceNote");
+  if (note) {
+    note.textContent =
+      selectedSource === "era5"
+        ? "ERA5 is fetched from the Copernicus Climate Data Store using your own CDS token. Licensed under Copernicus Licence v1.2, which permits redistribution with attribution."
+        : selectedSource === "upload"
+          ? "Archive conversion runs entirely on data you supply."
+          : "Select a data source to continue.";
+  }
 }
 
 function generateJobSummary() {
@@ -3671,13 +3719,14 @@ function resetHomeForNewJob() {
   renderFilterTable();
   resetRegionSelection();
 
-  // Back to the source choice, and back to upload as the default. goTo("upload")
-  // would be wrong here: after an ERA5 job that step is skipped, so a fresh run
-  // has to start from the step that decides which path is live.
+  // Back to the source choice with NOTHING pre-selected, so a fresh run starts
+  // from a deliberate pick. goTo("upload") would be wrong: after an ERA5 job
+  // that step is skipped, so the reset has to land on the step that decides
+  // which path is live.
   era5SelectedVars = new Set();
   era5SelectedLevels = new Set();
   era5LastEstimate = null;
-  setSelectedSource("upload");
+  clearSelectedSource();
 
   if (homeWizard) {
     homeWizard.container.classList.remove("hidden");
@@ -4820,6 +4869,7 @@ init().then(async () => {
     titleId: "homeStepTitle",
     btnPrev: "btnPrevHome",
     btnNext: "btnNextHome",
+    btnNextCta: "btnNextHomeCta",
     titles: [
       "DATA_SOURCE",
       "UPLOAD_DATA",
@@ -4843,6 +4893,11 @@ init().then(async () => {
       }
     },
     validate: (step) => {
+      // Nothing is pre-selected, so the source step gates Next until the user
+      // picks upload or ERA5. seek() also finds no enabled step after "source"
+      // while selectedSource is null, so the arrow stays dead either way — this
+      // is the belt to that suspenders.
+      if (step === "source") return selectedSource === "upload" || selectedSource === "era5";
       if (step === "upload") return !!(selectedFiles.length || selectedRemoteArchives.length);
       if (step === "era5") return era5SelectionErrors().length === 0;
       if (step === "outputs") return [...variantGrid.querySelectorAll(".variant-chip.selected")].length > 0;

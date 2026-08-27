@@ -30,7 +30,7 @@
   <link rel="shortcut icon" type="image/svg+xml" href="icons/netcdf-studio-mark.svg">
   <link rel="apple-touch-icon" href="icons/netcdf-studio-mark.svg">
   <link rel="stylesheet" href="../shared/fa/all.min.css">
-  <link rel="stylesheet" href="../shared/css/style.css?v=20260505-06">
+  <link rel="stylesheet" href="../shared/css/style.css?v=20260827-01">
   <link rel="manifest" href="manifest.json?v=20260504-03">
   <meta name="theme-color" content="#f6f3ec">
 
@@ -315,7 +315,7 @@
         <button id="btnHeaderTheme" class="btn-icon-circle" title="Toggle Appearance">
           <i id="headerThemeIcon" class="fa-solid fa-sun"></i>
         </button>
-        <button id="btnHeaderLogout" class="btn-icon-circle" title="Sign Out" style="color: var(--red);">
+        <button id="btnHeaderLogout" class="btn-icon-circle btn-logout-circle" title="Sign Out" aria-label="Sign out">
           <i class="fa-solid fa-right-from-bracket"></i>
         </button>
       </div>
@@ -487,6 +487,12 @@
               <div class="nav-arrow disabled" id="btnPrevHome">&lt;</div>
               <div class="nav-arrow disabled" id="btnNextHome">&gt;</div>
             </div>
+            <!-- Explicit primary Next, in addition to the arrows. Disabled until
+                 the current step's required values are valid, then it advances
+                 down the same path the arrow does. -->
+            <button class="btn btn-primary wizard-next-btn" id="btnNextHomeCta" disabled>
+              Next <span aria-hidden="true">→</span>
+            </button>
           </div>
         </div>
 
@@ -503,7 +509,7 @@
               </div>
 
               <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 12px;">
-                <button class="btn btn-ghost source-card active" data-source="upload"
+                <button class="btn btn-ghost source-card" data-source="upload"
                   style="flex-direction: column; align-items: flex-start; gap: 6px; padding: 16px; text-align: left; height: auto;">
                   <span style="font-size: 0.8rem; font-weight: 700;">UPLOAD_ARCHIVE</span>
                   <span style="font-size: 0.68rem; color: var(--fg-dim); line-height: 1.6; font-weight: 400;">
@@ -522,7 +528,7 @@
 
               <div id="sourceNote"
                 style="margin-top: 14px; padding: 12px; border: 1px solid var(--border); font-size: 0.68rem; color: var(--fg-dim); line-height: 1.7;">
-                Archive conversion runs entirely on data you supply.
+                Select a data source to continue.
               </div>
             </div>
           </div>
@@ -1273,9 +1279,70 @@
       <div class="card" style="padding: 0; overflow: hidden; margin-top: 24px;">
         <div class="fm-tabs">
           <button class="fm-tab active" data-set-tab="account">Account Profile</button>
+          <button class="fm-tab" data-set-tab="credentials">[ CREDENTIALS ]</button>
           <button class="fm-tab" data-set-tab="units">[ UNIT_REGISTRY ]</button>
           <button class="fm-tab" data-set-tab="corrections">Correction Engine</button>
           <button class="fm-tab admin-only-tab" data-set-tab="users" style="display:none">[ USERS ]</button>
+        </div>
+
+        <!-- Credentials Tab — external data-source accounts -->
+        <div id="setTabCredentials" class="set-tab-content hidden" style="padding: 24px;">
+          <div style="margin-bottom: 20px;">
+            <div class="hero-kicker">External Accounts</div>
+            <h2 style="font-size: 1.2rem;">Data Source Credentials</h2>
+            <p class="workspace-summary" style="font-size: 0.8rem;">
+              Some sources are downloaded on your behalf using your own account, so the data is
+              attributed to you and counts against your quota with that provider — not ours.
+            </p>
+          </div>
+
+          <div class="card" style="margin-bottom: 16px;">
+            <div class="step-label" style="margin-bottom: 14px;">
+              <div class="step-num current">1</div>
+              <div>
+                <div class="step-title">Copernicus Climate Data Store</div>
+                <div class="step-sub">Required for ERA5 downloads</div>
+              </div>
+            </div>
+
+            <div id="cdsTokenStatus"
+              style="padding: 12px; border: 1px solid var(--border); font-size: 0.7rem; color: var(--fg-dim); line-height: 1.7; margin-bottom: 14px;">
+              Checking your Copernicus credentials…
+            </div>
+
+            <label class="input-label" for="inputCdsToken">CDS PERSONAL ACCESS TOKEN</label>
+            <input type="password" id="inputCdsToken" class="tui-input" style="width:100%"
+              placeholder="Paste your token — it is never shown again" autocomplete="off" spellcheck="false">
+            <div style="font-size: 0.65rem; color: var(--fg-dark); margin-top: 6px; line-height: 1.7;">
+              Create a free account at
+              <a href="https://cds.climate.copernicus.eu/" target="_blank" rel="noopener noreferrer"
+                 style="color: var(--cyan);">cds.climate.copernicus.eu</a>,
+              then copy the Personal Access Token from your profile page. It is stored encrypted on
+              our server, is never written to logs, and is never returned by the API — only the last
+              four characters are shown back to you.
+            </div>
+
+            <div style="display:flex; gap:8px; margin-top:14px; flex-wrap:wrap;">
+              <button class="btn btn-primary" id="btnSaveCdsToken">SAVE_TOKEN</button>
+              <button class="btn btn-ghost" id="btnRemoveCdsToken">REMOVE</button>
+            </div>
+          </div>
+
+          <div class="card">
+            <div class="step-label" style="margin-bottom: 10px;">
+              <div class="step-num">2</div>
+              <div>
+                <div class="step-title">CMIP6 / ESGF</div>
+                <div class="step-sub">Not available yet</div>
+              </div>
+            </div>
+            <p style="font-size: 0.7rem; color: var(--fg-dim); line-height: 1.8; margin: 0;">
+              CMIP6 climate projections are not supported yet, so no credentials are needed. ESGF
+              federates across nodes that go offline independently, each model ships its own grid,
+              and three different calendars are in circulation — shipping it half-working would
+              produce plausible-looking numbers that are quietly wrong.
+            </p>
+          </div>
         </div>
 
         <!-- Account/Profile Tab -->
@@ -1354,6 +1421,20 @@
               <button class="btn btn-ghost" id="btnResetPassAlt" type="button" style="font-size: 0.65rem;">RESET_PASSWORD</button>
             </div>
           </form>
+
+          <!-- Session actions. The primary home for Sign Out — the header logout
+               circle is hidden on mobile, so this is where phone users end their
+               session. -->
+          <div style="margin-top: 28px; padding-top: 20px; border-top: 1px solid var(--border); display:flex; align-items:center; justify-content:space-between; gap:12px; flex-wrap:wrap;">
+            <div>
+              <div style="font-size: 0.78rem; font-weight: 700; color: var(--fg);">Session</div>
+              <div style="font-size: 0.65rem; color: var(--fg-dark); margin-top: 2px;">Sign out of NetCDF Studio on this device.</div>
+            </div>
+            <button class="btn btn-ghost" id="btnSettingsLogout" type="button"
+              style="color: var(--red); border-color: var(--red); gap: 8px;">
+              <i class="fa-solid fa-right-from-bracket"></i> SIGN_OUT
+            </button>
+          </div>
         </div>
 
         <div id="setTabUnits" class="set-tab-content hidden" style="padding: 24px;">
@@ -1883,8 +1964,8 @@
   <script src="js/membership-wizard.js?v=20260505-03"></script>
   <script src="/shared/vendor/js/marked.min.js"></script>
   <script src="/shared/vendor/js/jszip.min.js"></script>
-  <script src="js/app.js?v=20260505-01"></script>
+  <script src="js/app.js?v=20260827-01"></script>
   <script src="js/unit-converter.js?v=20260521-02"></script>
-  <script src="js/settings.js?v=20260504-03"></script>
+  <script src="js/settings.js?v=20260827-01"></script>
 </body>
 </html>

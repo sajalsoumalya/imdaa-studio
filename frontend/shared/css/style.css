@@ -2773,6 +2773,18 @@ html[data-theme="dark"] .public-membership-panel {
   gap: 8px;
 }
 
+/* Explicit wizard Next button (beside the arrows). Compact so it does not
+   dominate the header, but unmistakably the primary action. */
+.wizard-next-btn {
+  font-size: 0.72rem;
+  padding: 7px 16px;
+  white-space: nowrap;
+}
+.wizard-next-btn:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
 /* Mobile Bottom Nav */
 @media (max-width: 768px) {
   .navbar {
@@ -2799,6 +2811,12 @@ html[data-theme="dark"] .public-membership-panel {
   }
   .nav-link span { font-size: 1.2rem; }
   .app-wrap { padding-top: 12px; padding-bottom: 84px; }
+
+  /* The bottom nav is for page links only. The theme and logout circles do not
+     fit beside five tabs on a phone — they crowd the last tab off-screen — so
+     they move out of the bar. Both actions live in Settings on mobile (theme
+     also stays on the floating control), so nothing is lost. */
+  .nav-actions { display: none; }
 }
 
 /* ── TUI Cards (Box-Drawing) ───────────────────────────────────────────── */
@@ -4943,6 +4961,18 @@ tr:hover td { background: var(--surface); }
   background: var(--glass);
   box-shadow: 0 4px 12px rgba(0,0,0,0.2);
   transform: translateY(-2px);
+}
+
+/* Logout is a neutral icon at rest and only turns red on intent (hover/focus),
+   so it reads as a deliberate action rather than a standing alarm sitting in
+   the corner of every screen. */
+.btn-logout-circle {
+  color: var(--fg-dim);
+}
+.btn-logout-circle:hover,
+.btn-logout-circle:focus-visible {
+  color: var(--red);
+  border-color: var(--red);
 }
 
 /* ═══════════════════════════════════════════════════════════════════════════
