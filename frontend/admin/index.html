@@ -17,8 +17,8 @@
     <link rel="apple-touch-icon" href="icons/icon-192.png">
 
     <link rel="stylesheet" href="../shared/fa/all.min.css">
-    <link rel="stylesheet" href="../../shared/css/style.css?v=20260901-03">
-    <link rel="stylesheet" href="css/admin-style.css?v=20260901-03">
+    <link rel="stylesheet" href="../../shared/css/style.css?v=20260901-04">
+    <link rel="stylesheet" href="css/admin-style.css?v=20260901-04">
 </head>
 
 <body class="tui-body">
@@ -560,80 +560,73 @@
 
                 <!-- Analytics Page -->
                 <section id="pageAnalytics" class="admin-page hidden">
-                    <div class="analytics-grid">
-                        <div class="card">
-                            <div class="card-header">
-                                <h2>USAGE_OVERVIEW</h2>
-                                <select id="analyticsPeriod" class="tui-input input-compact">
-                                    <option value="7">Last 7 days</option>
-                                    <option value="30">Last 30 days</option>
-                                    <option value="90">Last 90 days</option>
-                                </select>
+                    <!-- Metric strip -->
+                    <div class="analytics-metrics-row">
+                        <div class="metric-card">
+                            <div class="metric-label">Total Requests</div>
+                            <div class="metric-value" id="analyticsTotalRequests">0</div>
+                        </div>
+                        <div class="metric-card">
+                            <div class="metric-label">Success Rate</div>
+                            <div class="metric-value" id="analyticsSuccessRate">0%</div>
+                        </div>
+                        <div class="metric-card">
+                            <div class="metric-label">Active Users</div>
+                            <div class="metric-value" id="analyticsActiveUsers">0</div>
+                        </div>
+                        <div class="metric-card">
+                            <div class="metric-label">New (7 days)</div>
+                            <div class="metric-value" id="analyticsNewUsers">0</div>
+                        </div>
+                    </div>
+
+                    <!-- Detail grid -->
+                    <div class="analytics-detail-grid">
+                        <!-- Top Users table -->
+                        <div class="data-panel card">
+                            <div class="data-panel-header">
+                                <div class="data-panel-title">
+                                    <h2>Top Users</h2>
+                                    <span class="count-pill">by requests</span>
+                                </div>
+                                <div class="data-panel-actions">
+                                    <select id="analyticsPeriod" class="filter-select">
+                                        <option value="7">Last 7 days</option>
+                                        <option value="30">Last 30 days</option>
+                                        <option value="90">Last 90 days</option>
+                                    </select>
+                                </div>
                             </div>
-                            <div class="analytics-stats">
-                                <div class="stat-block">
-                                    <span class="stat-label">Total Requests</span>
-                                    <span class="stat-value" id="analyticsTotalRequests">0</span>
-                                </div>
-                                <div class="stat-block">
-                                    <span class="stat-label">Avg/Day</span>
-                                    <span class="stat-value" id="analyticsAvgPerDay">0</span>
-                                </div>
-                                <div class="stat-block">
-                                    <span class="stat-label">Success Rate</span>
-                                    <span class="stat-value success" id="analyticsSuccessRate">0%</span>
-                                </div>
-                                <div class="stat-block">
-                                    <span class="stat-label">Avg Duration</span>
-                                    <span class="stat-value" id="analyticsAvgDuration">0s</span>
-                                </div>
+                            <div class="table-wrap">
+                                <table class="data-table">
+                                    <thead>
+                                        <tr>
+                                            <th style="width:32px;text-align:center">#</th>
+                                            <th>USER</th>
+                                            <th>PLAN</th>
+                                            <th style="text-align:right">REQUESTS</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody id="topUsersList">
+                                        <tr><td colspan="4" class="table-empty-cell"><div class="empty-state-full"><i class="fa-solid fa-chart-simple"></i><p>No request data yet.</p></div></td></tr>
+                                    </tbody>
+                                </table>
                             </div>
                         </div>
 
-                        <div class="card">
-                            <div class="card-header">
-                                <h2>User Distribution</h2>
-                            </div>
-                            <div class="distribution-chart" id="userDistributionChart">
-                                <div class="chart-placeholder">
-                                    <i class="fa-solid fa-users"></i>
-                                    <span>User activity distribution</span>
+                        <!-- Right column -->
+                        <div class="analytics-right-col">
+                            <div class="data-panel card">
+                                <div class="data-panel-header">
+                                    <div class="data-panel-title"><h2>User Activity</h2></div>
                                 </div>
+                                <div id="userDistributionChart"></div>
                             </div>
-                            <div class="distribution-legend" id="userDistributionLegend">
-                                <div class="legend-item">
-                                    <span class="legend-color" style="background: var(--admin-pink)"></span>
-                                    <span>Active (0)</span>
+                            <div class="data-panel card">
+                                <div class="data-panel-header">
+                                    <div class="data-panel-title"><h2>Request Status</h2></div>
                                 </div>
-                                <div class="legend-item">
-                                    <span class="legend-color" style="background: var(--admin-yellow)"></span>
-                                    <span>Inactive (0)</span>
-                                </div>
-                                <div class="legend-item">
-                                    <span class="legend-color" style="background: var(--admin-green)"></span>
-                                    <span>New (0)</span>
-                                </div>
-                            </div>
-                        </div>
-
-                        <div class="card wide">
-                            <div class="card-header">
-                                <h2>Request Trends</h2>
-                            </div>
-                            <div class="trend-chart" id="requestTrendChart">
-                                <div class="chart-placeholder">
-                                    <i class="fa-solid fa-chart-line"></i>
-                                    <span>Request volume over time</span>
-                                </div>
-                            </div>
-                        </div>
-
-                        <div class="card">
-                            <div class="card-header">
-                                <h2>TOP_USERS</h2>
-                            </div>
-                            <div class="top-users-list" id="topUsersList">
-                                <div class="empty-state small">No data available</div>
+                                <div id="requestBreakdownPanel"></div>
                             </div>
                         </div>
                     </div>
@@ -1021,7 +1014,7 @@
 
     <script src="../../shared/js/firebase-config.js?v=20260901-01"></script>
     <script src="../../shared/js/fa-fallback.js?v=20260901-01"></script>
-    <script type="module" src="js/admin.js?v=20260901-03"></script>
+    <script type="module" src="js/admin.js?v=20260901-04"></script>
 </body>
 
 </html>

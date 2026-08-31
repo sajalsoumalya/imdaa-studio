@@ -800,88 +800,84 @@ function renderAlertsList(count) {
 
 function renderAnalytics() {
   document.getElementById("analyticsTotalRequests").textContent = formatNumber(allRequests.length);
-  document.getElementById("analyticsAvgPerDay").textContent = "0";
-  
+
   const successCount = allRequests.filter(r => normalizeStatus(r.status) === "done").length;
   const total = allRequests.length || 1;
   const rate = ((successCount / total) * 100).toFixed(1);
   document.getElementById("analyticsSuccessRate").textContent = `${rate}%`;
-  document.getElementById("analyticsAvgDuration").textContent = "0s";
-  
+
+  const active = allUsers.filter(u => u.lastActiveAt).length;
+  document.getElementById("analyticsActiveUsers").textContent = formatNumber(active);
+
+  const newUsers = allUsers.filter(u => {
+    const joined = new Date(u.createdAt);
+    return (Date.now() - joined) < 7 * 24 * 60 * 60 * 1000;
+  }).length;
+  document.getElementById("analyticsNewUsers").textContent = formatNumber(newUsers);
+
   renderUserDistribution();
   renderTopUsers();
+  renderRequestBreakdown();
 }
 
 function renderUserDistribution() {
+  const chart = document.getElementById("userDistributionChart");
+  if (!chart) return;
   const active = allUsers.filter(u => u.lastActiveAt).length;
   const inactive = allUsers.length - active;
-  const newUsers = allUsers.filter(u => {
-    const joined = new Date(u.createdAt);
-    const now = new Date();
-    return (now - joined) < 7 * 24 * 60 * 60 * 1000;
-  }).length;
-  
-  const legend = document.getElementById("userDistributionLegend");
-  if (legend) {
-    legend.innerHTML = `
-      <div class="legend-item">
-        <span class="legend-color" style="background: var(--admin-pink)"></span>
-        <span>Active (${active})</span>
-      </div>
-      <div class="legend-item">
-        <span class="legend-color" style="background: var(--admin-yellow)"></span>
-        <span>Inactive (${inactive})</span>
-      </div>
-      <div class="legend-item">
-        <span class="legend-color" style="background: var(--admin-green)"></span>
-        <span>New (${newUsers})</span>
-      </div>
-    `;
-  }
+  const newU = allUsers.filter(u => (Date.now() - new Date(u.createdAt)) < 7 * 24 * 60 * 60 * 1000).length;
+  chart.innerHTML = [
+    ["Total Users", allUsers.length, "var(--fg)"],
+    ["Active", active, "var(--green)"],
+    ["Inactive", inactive, "var(--yellow)"],
+    ["New (7 days)", newU, "var(--admin-pink)"],
+  ].map(([label, val, color]) => `
+    <div class="analytics-dist-row">
+      <span class="analytics-dist-label">${label}</span>
+      <span class="analytics-dist-value" style="color:${color}">${formatNumber(val)}</span>
+    </div>`).join("");
+}
+
+function renderRequestBreakdown() {
+  const panel = document.getElementById("requestBreakdownPanel");
+  if (!panel) return;
+  const done = allRequests.filter(r => normalizeStatus(r.status) === "done").length;
+  const failed = allRequests.filter(r => ["error", "failed"].includes(normalizeStatus(r.status))).length;
+  const running = allRequests.filter(r => ["converting", "peeking", "queued"].includes(normalizeStatus(r.status))).length;
+  const cancelled = allRequests.filter(r => normalizeStatus(r.status) === "cancelled").length;
+  panel.innerHTML = [
+    ["Completed", done, "var(--green)"],
+    ["Failed", failed, "var(--red)"],
+    ["Active / Queued", running, "var(--admin-pink)"],
+    ["Cancelled", cancelled, "var(--yellow)"],
+  ].map(([label, val, color]) => `
+    <div class="analytics-dist-row">
+      <span class="analytics-dist-label">${label}</span>
+      <span class="analytics-dist-value" style="color:${color}">${formatNumber(val)}</span>
+    </div>`).join("");
 }
 
 function renderTopUsers() {
   const list = document.getElementById("topUsersList");
   if (!list) return;
-  
   const userRequests = {};
-  allRequests.forEach(r => {
-    if (r.uid) {
-      userRequests[r.uid] = (userRequests[r.uid] || 0) + 1;
-    }
-  });
-  
-  const sorted = Object.entries(userRequests)
-    .sort((a, b) => b[1] - a[1])
-    .slice(0, 5);
-  
+  allRequests.forEach(r => { if (r.uid) userRequests[r.uid] = (userRequests[r.uid] || 0) + 1; });
+  const sorted = Object.entries(userRequests).sort((a, b) => b[1] - a[1]).slice(0, 10);
   if (sorted.length === 0) {
-    list.innerHTML = '<div class="empty-state small">No data available</div>';
+    list.innerHTML = '<tr><td colspan="4" class="table-empty-cell"><div class="empty-state-full"><i class="fa-solid fa-chart-simple"></i><p>No request data yet.</p></div></td></tr>';
     return;
   }
-  
-  let html = "";
-  sorted.forEach(([uid, count], i) => {
+  list.innerHTML = sorted.map(([uid, count], i) => {
     const user = allUsers.find(u => u.uid === uid);
-    const name = user?.profile?.fullName || user?.email || uid.slice(0, 8);
-    const email = user?.email || "";
-    
-    html += `
-      <div class="top-user-item">
-        <div class="top-user-rank">${i + 1}</div>
-        <div class="top-user-info">
-          <div class="top-user-name">${escapeHtml(name)}</div>
-          <div class="top-user-email">${escapeHtml(email)}</div>
-        </div>
-        <div class="top-user-stats">
-          <div class="top-user-count">${count}</div>
-          <div class="top-user-label">requests</div>
-        </div>
-      </div>
-    `;
-  });
-  
-  list.innerHTML = html;
+    const name = user?.profile?.fullName || user?.email?.split("@")[0] || uid.slice(0, 8);
+    const plan = String(user?.subscription || "free").toLowerCase();
+    return `<tr>
+      <td style="text-align:center;color:var(--fg-dim)">${i + 1}</td>
+      <td><span class="mono-soft">${escapeHtml(name)}</span></td>
+      <td><span class="plan-badge plan-${plan}">${plan}</span></td>
+      <td style="text-align:right;font-weight:700;font-family:'JetBrains Mono',monospace">${formatNumber(count)}</td>
+    </tr>`;
+  }).join("");
 }
 
 function buildActivityList() {
@@ -1786,7 +1782,7 @@ function renderSystemHealth() {
   }
   const systemSubscriptionMixValue = document.getElementById("systemSubscriptionMixValue");
   if (systemSubscriptionMixValue) {
-    systemSubscriptionMixValue.textContent = `NONE:${formatNumber(stats.noMembershipUsers ?? 0)} / PRO:${formatNumber(stats.proUsers ?? 0)} / MAX:${formatNumber(stats.maxUsers ?? 0)} / ENT:${formatNumber(stats.enterpriseUsers ?? 0)}`;
+    systemSubscriptionMixValue.textContent = `Free: ${formatNumber(stats.noMembershipUsers ?? 0)}  ·  Pro: ${formatNumber(stats.proUsers ?? 0)}  ·  Max: ${formatNumber(stats.maxUsers ?? 0)}  ·  Ent: ${formatNumber(stats.enterpriseUsers ?? 0)}`;
   }
 }
 
@@ -1831,7 +1827,7 @@ function renderSettingsOverview() {
   setText("policyQuotaDefaultValue", formatStorageLimit(quotaDefault));
   setText("policyQuotaOverridesValue", formatNumber(overrideCount));
   setText("policyThreadBaselineValue", threadBaseline);
-  setText("policySubscriptionMixValue", `NONE:${formatNumber(stats.noMembershipUsers ?? allUsers.filter(user => String(user.subscription || "").toUpperCase() === "NONE").length)} / PRO:${formatNumber(stats.proUsers ?? allUsers.filter(user => String(user.subscription || "").toUpperCase() === "PRO").length)} / MAX:${formatNumber(stats.maxUsers ?? allUsers.filter(user => String(user.subscription || "").toUpperCase() === "MAX").length)} / ENT:${formatNumber(stats.enterpriseUsers ?? allUsers.filter(user => String(user.subscription || "").toUpperCase() === "ENTERPRISE").length)}`);
+  setText("policySubscriptionMixValue", `Free: ${formatNumber(stats.noMembershipUsers ?? allUsers.filter(user => String(user.subscription || "").toUpperCase() === "NONE").length)}  ·  Pro: ${formatNumber(stats.proUsers ?? allUsers.filter(user => String(user.subscription || "").toUpperCase() === "PRO").length)}  ·  Max: ${formatNumber(stats.maxUsers ?? allUsers.filter(user => String(user.subscription || "").toUpperCase() === "MAX").length)}  ·  Ent: ${formatNumber(stats.enterpriseUsers ?? allUsers.filter(user => String(user.subscription || "").toUpperCase() === "ENTERPRISE").length)}`);
   setText("policyRefreshValue", `EVERY_${Math.round(REFRESH_INTERVAL_MS / 1000)}_SECONDS`);
   setText("policyRequestActionsValue", "VIEW / CANCEL / RESTART / DELETE");
   setText("policyCleanupValue", "MANUAL_PURGE_AVAILABLE");
@@ -2737,15 +2733,15 @@ async function renderNodes() {
   policyList.innerHTML = `
     <div class="policy-row">
       <span>Remote Dispatch</span>
-      <strong><button class="btn btn-ghost" id="btnToggleNodePolicy" style="padding:2px 10px; font-size:.62rem">
-        ${p.enabled ? "ENABLED" : "DISABLED"}
+      <strong><button class="btn btn-ghost btn-sm" id="btnToggleNodePolicy">
+        ${p.enabled ? "Enabled" : "Disabled"}
       </button></strong>
     </div>
     <div class="policy-row">
       <span title="Uploaded archives larger than this stay on the server: shipping them to a home machine and back is usually slower than converting here. Downloads are exempt.">Local Archive Threshold</span>
-      <strong><button class="btn btn-ghost" id="btnEditNodeThreshold" style="padding:2px 10px; font-size:.62rem">${escapeHtml(thresholdLabel)}</button></strong>
+      <strong><button class="btn btn-ghost btn-sm" id="btnEditNodeThreshold">${escapeHtml(thresholdLabel)}</button></strong>
     </div>
-    <div class="policy-row"><span>Dispatchable Kinds</span><strong>${escapeHtml((p.allowedKinds || []).join(", ").toUpperCase() || "NONE")}</strong></div>
+    <div class="policy-row"><span>Dispatchable Kinds</span><strong>${escapeHtml((p.allowedKinds || []).join(", ") || "None")}</strong></div>
   `;
 
   const nodes = data.nodes || [];
@@ -2756,18 +2752,21 @@ async function renderNodes() {
         return `
         <tr>
           <td><strong>${escapeHtml(n.name)}</strong><br><span style="font-size:.6rem;color:var(--fg-dark)">${escapeHtml(n.id)}</span></td>
-          <td><span style="color:${n.online ? "var(--ok,#26a269)" : "var(--fg-dark)"}">${n.online ? "ONLINE" : "OFFLINE"}</span>${n.enabled ? "" : '<br><span style="font-size:.6rem;color:var(--danger,#c01c28)">DISABLED</span>'}</td>
-          <td>${escapeHtml(n.platform || "—")}<br><span style="font-size:.6rem;color:var(--fg-dark)">${caps.cores ? `${caps.cores} cores` : ""}</span></td>
+          <td>
+            <span class="status-badge ${n.online ? "status-active" : "status-inactive"}">${n.online ? "Online" : "Offline"}</span>
+            ${n.enabled ? "" : '<span class="status-badge status-suspended">Disabled</span>'}
+          </td>
+          <td>${escapeHtml(n.platform || "—")}${caps.cores ? `<br><span class="mono-soft">${caps.cores} cores</span>` : ""}</td>
           <td>${escapeHtml(roles || "—")}</td>
           <td>${n.activeJobs}/${n.concurrency}</td>
           <td>${escapeHtml(formatLastSeen(n.lastSeenAt))}</td>
-          <td>
-            <button class="btn btn-ghost node-toggle" data-node="${escapeHtml(n.id)}" data-enabled="${n.enabled}" style="padding:2px 8px;font-size:.6rem">${n.enabled ? "DISABLE" : "ENABLE"}</button>
-            <button class="btn btn-ghost node-delete" data-node="${escapeHtml(n.id)}" data-name="${escapeHtml(n.name)}" style="padding:2px 8px;font-size:.6rem">REVOKE</button>
+          <td class="table-actions">
+            <button class="btn btn-ghost btn-sm node-toggle" data-node="${escapeHtml(n.id)}" data-enabled="${n.enabled}" data-tooltip="${n.enabled ? "Disable node" : "Enable node"}">${n.enabled ? "Disable" : "Enable"}</button>
+            <button class="btn btn-ghost btn-sm node-delete" data-node="${escapeHtml(n.id)}" data-name="${escapeHtml(n.name)}" data-tooltip="Revoke node token">Revoke</button>
           </td>
         </tr>`;
       }).join("")
-    : `<tr><td colspan="7" style="text-align:center; color:var(--fg-dark);">No nodes enrolled. Use ENROL_NODE to add this machine or another.</td></tr>`;
+    : `<tr><td colspan="7" class="table-empty-cell"><div class="empty-state-full"><i class="fa-solid fa-network-wired"></i><p>No nodes enrolled — click Enrol Node to register a machine.</p></div></td></tr>`;
 
   document.getElementById("btnToggleNodePolicy")?.addEventListener("click", async () => {
     await fetchAdminJSON("/api/admin/nodes-policy", { method: "PUT", body: { enabled: !p.enabled } });

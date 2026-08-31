@@ -4478,6 +4478,45 @@ body.tui-body {
     margin-top: 10px;
 }
 
+/* ─── Compact policy / config rows ─── */
+.policy-list { gap: 4px; }
+.policy-row {
+    padding: 6px 10px;
+    border-radius: 3px;
+    align-items: center;
+}
+.policy-row span { letter-spacing: 0.6px; }
+
+/* ─── Analytics page ─── */
+.analytics-metrics-row {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 12px;
+    margin-bottom: 16px;
+}
+.analytics-detail-grid {
+    display: grid;
+    grid-template-columns: 1fr 300px;
+    gap: 16px;
+    align-items: start;
+}
+.analytics-right-col { display: flex; flex-direction: column; gap: 16px; }
+.analytics-dist-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 7px 16px;
+    border-bottom: 1px solid var(--admin-panel-edge);
+    font-size: 0.72rem;
+}
+.analytics-dist-row:last-child { border-bottom: none; }
+.analytics-dist-label { color: var(--fg-dim); letter-spacing: 0.6px; font-size: 0.67rem; }
+.analytics-dist-value {
+    font-weight: 700;
+    font-family: "JetBrains Mono", monospace;
+    font-size: 0.72rem;
+}
+
 /* ─── Server Config sections ─── */
 .server-config-section {
     margin-bottom: 12px;
