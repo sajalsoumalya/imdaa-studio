@@ -4353,3 +4353,179 @@ body.tui-body::before {
         min-width: 0;
     }
 }
+
+/* ═══════════════════════════════════════════════════════════════
+   TUI COMPACT OVERRIDES — v20260901-03
+   Sharper corners, denser rows, tooltips — terminal-native look
+   ═══════════════════════════════════════════════════════════════ */
+
+/* Global radius token → near-zero for TUI feel */
+body.tui-body {
+    --r: 3px;
+    --admin-sidebar-w: 192px;
+}
+
+/* Sharp cards — no rounding, no hover-lift */
+#adminApp .card,
+.metric-card,
+.admin-auth-card,
+.admin-dialog {
+    border-radius: 3px;
+    box-shadow: 0 2px 8px rgba(0,0,0,0.18);
+}
+#adminApp .card:hover,
+.metric-card:hover {
+    transform: none;
+    box-shadow: 0 2px 12px rgba(0,0,0,0.24);
+    border-color: var(--admin-border-strong);
+}
+
+/* Sidebar width */
+.admin-sidebar {
+    width: 192px;
+}
+
+/* Compact table rows — the biggest density win */
+#adminApp th,
+#adminApp td {
+    padding: 6px 12px;
+}
+#userTable td {
+    vertical-align: middle;
+}
+
+/* Compact data-panel header */
+.data-panel-header {
+    padding: 9px 16px;
+    gap: 10px;
+}
+.data-panel-title h2 {
+    font-size: 0.82rem;
+}
+
+/* Count pill — tighter, sharp */
+.count-pill {
+    padding: 2px 7px;
+    font-size: 0.63rem;
+    border-radius: 3px;
+}
+
+/* Compact search + filter bar */
+.search-wrapper {
+    width: 220px;
+}
+.search-wrapper input {
+    padding: 5px 10px 5px 30px;
+    font-size: 0.75rem;
+    border-radius: 3px;
+}
+.search-wrapper i {
+    font-size: 0.7rem;
+    left: 9px;
+}
+.filter-select {
+    padding: 5px 24px 5px 9px;
+    font-size: 0.72rem;
+    border-radius: 3px;
+    min-width: 90px;
+}
+
+/* Compact buttons */
+.btn-sm {
+    padding: 4px 10px;
+    font-size: 0.67rem;
+    border-radius: 3px;
+}
+.btn-icon {
+    border-radius: 3px;
+    width: 28px;
+    height: 28px;
+}
+
+/* Sharp status / role / plan badges */
+.status-badge,
+.role-badge,
+.plan-badge,
+.inline-note,
+.filter-chip,
+#adminApp code {
+    border-radius: 3px;
+}
+
+/* Tighter metric cards */
+.metric-card {
+    padding: 14px 16px;
+}
+.metric-value,
+.summary-value {
+    font-size: 1.5rem;
+}
+.metric-label {
+    margin-bottom: 8px;
+}
+
+/* Tighter card-header */
+.card-header {
+    margin-bottom: 12px;
+    padding-bottom: 8px;
+}
+
+/* Compact empty state */
+.empty-state-full {
+    padding: 28px 24px;
+    gap: 10px;
+}
+.empty-state-full i {
+    font-size: 1.6rem;
+}
+.empty-state-full p {
+    font-size: 0.72rem;
+}
+
+/* Membership tabs — sharper */
+.membership-tab {
+    border-radius: 3px;
+}
+.membership-tabs {
+    gap: 4px;
+}
+
+/* Nodes table card */
+.nodes-table-card {
+    margin-top: 10px;
+}
+
+/* ─── CSS Tooltips ─── */
+[data-tooltip] {
+    position: relative;
+}
+[data-tooltip]::after {
+    content: attr(data-tooltip);
+    position: absolute;
+    bottom: calc(100% + 6px);
+    left: 50%;
+    transform: translateX(-50%);
+    background: var(--admin-surface-strong);
+    border: 1px solid var(--border);
+    color: var(--fg);
+    font-size: 0.63rem;
+    letter-spacing: 0.6px;
+    padding: 3px 8px;
+    border-radius: 3px;
+    white-space: nowrap;
+    pointer-events: none;
+    opacity: 0;
+    transition: opacity 0.12s ease;
+    z-index: 9999;
+    font-family: "JetBrains Mono", monospace;
+}
+[data-tooltip]:hover::after {
+    opacity: 1;
+}
+/* Right-anchored tooltips for far-right buttons */
+[data-tooltip-pos="left"]::after {
+    left: auto;
+    right: 0;
+    transform: none;
+}
+}

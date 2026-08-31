@@ -17,8 +17,8 @@
     <link rel="apple-touch-icon" href="icons/icon-192.png">
 
     <link rel="stylesheet" href="../shared/fa/all.min.css">
-    <link rel="stylesheet" href="../../shared/css/style.css?v=20260901-02">
-    <link rel="stylesheet" href="css/admin-style.css?v=20260901-02">
+    <link rel="stylesheet" href="../../shared/css/style.css?v=20260901-03">
+    <link rel="stylesheet" href="css/admin-style.css?v=20260901-03">
 </head>
 
 <body class="tui-body">
@@ -111,10 +111,10 @@
                         <span id="footerPendingApprovals">0</span>
                     </div>
                 </div>
-                <button id="btnToggleTheme" class="btn btn-ghost footer-action">
+                <button id="btnToggleTheme" class="btn btn-ghost footer-action" data-tooltip="Toggle light / dark">
                     <i class="fa-solid fa-moon"></i> THEME
                 </button>
-                <button id="btnExitAdmin" class="btn btn-ghost footer-action">
+                <button id="btnExitAdmin" class="btn btn-ghost footer-action" data-tooltip="Return to app">
                     <i class="fa-solid fa-door-open"></i> EXIT
                 </button>
             </div>
@@ -141,10 +141,10 @@
                     </div>
                 </div>
                 <div class="header-right">
-                    <button id="btnRefreshData" class="btn-icon" title="Refresh Data">
+                    <button id="btnRefreshData" class="btn-icon" data-tooltip="Refresh data" data-tooltip-pos="left">
                         <i class="fa-solid fa-rotate"></i>
                     </button>
-                    <button id="btnNotifications" class="btn-icon" title="Notifications">
+                    <button id="btnNotifications" class="btn-icon" data-tooltip="Alerts" data-tooltip-pos="left">
                         <i class="fa-solid fa-bell"></i>
                         <span id="notificationBadge" class="badge-dot hidden">0</span>
                     </button>
@@ -291,27 +291,27 @@
                                 <h2>Quick Actions</h2>
                             </div>
                             <div class="quick-actions-grid">
-                                <button class="quick-action" id="qaRefreshAll">
+                                <button class="quick-action" id="qaRefreshAll" data-tooltip="Force-refresh all live data">
                                     <i class="fa-solid fa-sync"></i>
                                     <span>Refresh All</span>
                                 </button>
-                                <button class="quick-action" id="qaClearCache">
+                                <button class="quick-action" id="qaClearCache" data-tooltip="Flush server-side cache">
                                     <i class="fa-solid fa-broom"></i>
                                     <span>Clear Cache</span>
                                 </button>
-                                <button class="quick-action" id="qaExportUsers">
+                                <button class="quick-action" id="qaExportUsers" data-tooltip="Download user list as CSV">
                                     <i class="fa-solid fa-download"></i>
                                     <span>Export Users</span>
                                 </button>
-                                <button class="quick-action" id="qaExportJobs">
+                                <button class="quick-action" id="qaExportJobs" data-tooltip="Download job history as CSV">
                                     <i class="fa-solid fa-file-export"></i>
                                     <span>Export Jobs</span>
                                 </button>
-                                <button class="quick-action" id="qaBulkNotify">
+                                <button class="quick-action" id="qaBulkNotify" data-tooltip="Send broadcast notification">
                                     <i class="fa-solid fa-paper-plane"></i>
                                     <span>Notify Users</span>
                                 </button>
-                                <button class="quick-action" id="qaSystemHealth">
+                                <button class="quick-action" id="qaSystemHealth" data-tooltip="Run full system health check">
                                     <i class="fa-solid fa-stethoscope"></i>
                                     <span>Health Check</span>
                                 </button>
@@ -344,7 +344,7 @@
                                     <option value="ADMIN">Admin</option>
                                     <option value="USER">User</option>
                                 </select>
-                                <button class="btn btn-primary btn-sm" id="btnAddUser">
+                                <button class="btn btn-primary btn-sm" id="btnAddUser" data-tooltip="Create new user account">
                                     <i class="fa-solid fa-plus"></i> Add User
                                 </button>
                             </div>
@@ -946,7 +946,7 @@
                     <div class="card">
                         <div class="card-header card-header-split">
                             <h2>Dispatch Policy</h2>
-                            <button class="btn btn-ghost btn-sm" id="btnEnrolNode">
+                            <button class="btn btn-ghost btn-sm" id="btnEnrolNode" data-tooltip="Register a compute node">
                                 <i class="fa-solid fa-plus"></i> Enrol Node
                             </button>
                         </div>
