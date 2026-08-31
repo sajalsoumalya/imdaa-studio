@@ -325,7 +325,7 @@ const setupPurpose = $("setupPurpose");
 // "variables" and "outputs" describe an uploaded archive's contents, which an
 // ERA5 request does not have — its variables are chosen from the CDS catalog on
 // the era5 step instead. Both paths rejoin at "region" and "review".
-const HOME_STEP_IDS = ["source", "upload", "era5", "variables", "outputs", "region", "review"];
+const HOME_STEP_IDS = ["source", "upload", "era5", "cmip6", "variables", "outputs", "region", "review"];
 
 // Which source the user picked on the first step. Drives step skipping and
 // which endpoint the Convert button posts to. Starts null — nothing is
@@ -345,6 +345,7 @@ function homeStepEnabled(step) {
     return selectedSource === "upload";
   }
   if (step === "era5") return selectedSource === "era5";
+  if (step === "cmip6") return selectedSource === "cmip6";
   return true;
 }
 
@@ -1991,6 +1992,23 @@ async function activateUserSession(user) {
   await flushPendingProfile();
   ensureResearchProfileSetup();
   startJobsPolling();
+
+  // Auto-trigger GEE connection when the user just signed in with Google.
+  // The login page sets this flag before redirecting to the dashboard.
+  let geeAutoConnect = false;
+  try { geeAutoConnect = sessionStorage.getItem("gee_auto_connect") === "1"; } catch { /* ignore */ }
+  if (geeAutoConnect) {
+    try { sessionStorage.removeItem("gee_auto_connect"); } catch { /* ignore */ }
+    await refreshGeeStatus();
+    if (!geeConnected) {
+      setTimeout(() => {
+        toast("One more step — connect Google Earth Engine for CMIP6 data.", "info");
+        openGeeOAuthPopup({ loginHint: currentUser?.email || "" });
+      }, 900);
+    }
+  }
+
+  refreshGoogleLinkUI();
 }
 
 window.addEventListener("user-ready", async (e) => {
@@ -2461,6 +2479,10 @@ async function connectSocket(id) {
     addLog("CONVERSION_COMPLETE", "success");
     toast("Conversion complete. Check My Requests or Files for your CSV.", "success", 6000);
     refreshJobs({ quiet: true });
+  });
+
+  localSocket.on("admin_notification", evt => {
+    if (evt?.message) toast(evt.message, evt.level || "info", 8000);
   });
 }
 
@@ -3367,14 +3389,352 @@ async function refreshEra5TokenStatus() {
   if (homeWizard) homeWizard.updateUI();
 }
 
+// ── CMIP6 via Google Earth Engine (wizard step "cmip6") ───────────────────
+
+const GEE_MODELS = [
+  "ACCESS-CM2","ACCESS-ESM1-5","BCC-CSM2-MR","CESM2","CESM2-WACCM",
+  "CMCC-CM2-SR5","CMCC-ESM2","CNRM-CM6-1","CNRM-ESM2-1","CanESM5",
+  "EC-Earth3","EC-Earth3-Veg-LR","FGOALS-g3","GFDL-CM4","GFDL-ESM4",
+  "GISS-E2-1-G","HadGEM3-GC31-LL","HadGEM3-GC31-MM","IITM-ESM","INM-CM4-8",
+  "INM-CM5-0","IPSL-CM6A-LR","KACE-1-0-G","KIOST-ESM","MIROC-ES2L",
+  "MIROC6","MPI-ESM1-2-HR","MPI-ESM1-2-LR","MRI-ESM2-0","NESM3",
+  "NorESM2-LM","NorESM2-MM","TaiESM1","UKESM1-0-LL","BCC-ESM1",
+];
+
+const GEE_VARIABLES = [
+  { id: "tas",      label: "tas",      title: "Mean temperature" },
+  { id: "tasmax",   label: "tasmax",   title: "Max temperature" },
+  { id: "tasmin",   label: "tasmin",   title: "Min temperature" },
+  { id: "pr",       label: "pr",       title: "Precipitation" },
+  { id: "hurs",     label: "hurs",     title: "Relative humidity" },
+  { id: "huss",     label: "huss",     title: "Specific humidity" },
+  { id: "psl",      label: "psl",      title: "Sea-level pressure" },
+  { id: "rlds",     label: "rlds",     title: "LW downwelling radiation" },
+  { id: "rsds",     label: "rsds",     title: "SW downwelling radiation" },
+  { id: "sfcWind",  label: "sfcWind",  title: "Near-surface wind speed" },
+];
+
+let geeConnected = false;
+let geeEmail = "";
+const cmip6SelectedVars = new Set();
+
+function renderCmip6VarGrid() {
+  const grid = document.getElementById("cmip6VarGrid");
+  if (!grid) return;
+  grid.innerHTML = GEE_VARIABLES.map(v => `
+    <button class="variant-chip${cmip6SelectedVars.has(v.id) ? " selected" : ""}"
+      data-var="${v.id}" title="${v.title}" style="font-size:0.7rem; padding:4px 10px;">
+      ${v.label}
+    </button>
+  `).join("");
+  grid.querySelectorAll("[data-var]").forEach(btn => {
+    btn.addEventListener("click", () => {
+      const id = btn.dataset.var;
+      if (cmip6SelectedVars.has(id)) cmip6SelectedVars.delete(id);
+      else cmip6SelectedVars.add(id);
+      btn.classList.toggle("selected", cmip6SelectedVars.has(id));
+      onCmip6FormChanged();
+    });
+  });
+}
+
+function populateCmip6Models() {
+  const sel = document.getElementById("selectCmip6Model");
+  if (!sel || sel.options.length > 1) return;
+  sel.innerHTML = GEE_MODELS.map(m => `<option value="${m}">${m}</option>`).join("");
+  sel.value = "ACCESS-CM2";
+}
+
+function buildCmip6Spec() {
+  const region = buildRegionPayload();
+  const spec = {
+    model: document.getElementById("selectCmip6Model")?.value || "",
+    scenario: document.getElementById("selectCmip6Scenario")?.value || "",
+    variables: [...cmip6SelectedVars],
+    dateStart: document.getElementById("inputCmip6GeeStart")?.value || "",
+    dateEnd: document.getElementById("inputCmip6GeeEnd")?.value || "",
+    project: document.getElementById("inputGeeProject")?.value?.trim() || "",
+  };
+  if (region) spec.region = region;
+  return spec;
+}
+
+function cmip6SelectionErrors() {
+  const errors = [];
+  if (!geeConnected) errors.push("Sign in with Google Earth Engine to continue.");
+  if (cmip6SelectedVars.size === 0) errors.push("Select at least one variable.");
+  const start = document.getElementById("inputCmip6GeeStart")?.value;
+  const end = document.getElementById("inputCmip6GeeEnd")?.value;
+  if (!start) errors.push("Start date is required.");
+  if (!end) errors.push("End date is required.");
+  if (start && end && start > end) errors.push("Start date must be before end date.");
+  return errors;
+}
+
+function onCmip6FormChanged() {
+  refreshConvertButton();
+  if (homeWizard) homeWizard.updateUI();
+  const msg = document.getElementById("cmip6GeeValidationMsg");
+  const errors = cmip6SelectionErrors();
+  if (msg) msg.textContent = errors.length ? errors[0] : "";
+}
+
+function updateGeeUI() {
+  const connectPanel = document.getElementById("cmip6GeeConnectPanel");
+  const formPanel = document.getElementById("cmip6GeeFormPanel");
+  const statusEl = document.getElementById("cmip6GeeStatus");
+  const emailEl = document.getElementById("cmip6GeeEmail");
+
+  if (geeConnected) {
+    if (connectPanel) connectPanel.style.display = "none";
+    if (formPanel) formPanel.style.display = "block";
+    if (emailEl) emailEl.textContent = geeEmail || "";
+    populateCmip6Models();
+    renderCmip6VarGrid();
+  } else {
+    if (connectPanel) connectPanel.style.display = "block";
+    if (formPanel) formPanel.style.display = "none";
+    if (statusEl) statusEl.textContent = "Not connected to Google Earth Engine.";
+  }
+  onCmip6FormChanged();
+}
+
+async function refreshGeeStatus() {
+  try {
+    const res = await apiFetch("/api/credentials/gee");
+    const data = await res.json().catch(() => ({}));
+    geeConnected = Boolean(data.connected);
+    geeEmail = data.email || "";
+    const projInput = document.getElementById("inputGeeProject");
+    if (projInput && data.project) projInput.value = data.project;
+  } catch {
+    geeConnected = false;
+    geeEmail = "";
+  }
+  updateGeeUI();
+}
+
+async function openGeeOAuthPopup({ loginHint = "" } = {}) {
+  // Step 1: get a short-lived init token via the authenticated API.
+  // window.open() cannot carry an Authorization header, so we pre-mint a
+  // one-use token server-side and pass it as a query param to the popup URL.
+  let initToken;
+  try {
+    const res = await apiFetch("/api/auth/gee/init", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ loginHint: loginHint || currentUser?.email || "" }),
+    });
+    const data = await res.json().catch(() => ({}));
+    initToken = data?.token;
+  } catch (err) {
+    toast(`GEE sign-in failed: ${err?.message || "Could not initialise OAuth."}`, "error");
+    return;
+  }
+  if (!initToken) {
+    toast("GEE sign-in failed: server did not return an init token.", "error");
+    return;
+  }
+
+  const w = 560, h = 640;
+  const left = Math.round(window.screenX + (window.outerWidth - w) / 2);
+  const top = Math.round(window.screenY + (window.outerHeight - h) / 2);
+  const popup = window.open(
+    `/api/auth/gee/start?t=${encodeURIComponent(initToken)}`,
+    "gee_oauth",
+    `width=${w},height=${h},left=${left},top=${top},toolbar=no,menubar=no,scrollbars=yes`
+  );
+  if (!popup) {
+    toast("Popup blocked — please allow pop-ups for this page.", "warn");
+    return;
+  }
+
+  const statusEl = document.getElementById("cmip6GeeStatus");
+  if (statusEl) statusEl.textContent = "Waiting for Google sign-in…";
+
+  const onMsg = async (evt) => {
+    if (!evt.data || typeof evt.data !== "object") return;
+    const { ok, message } = evt.data;
+    window.removeEventListener("message", onMsg);
+    try { popup.close(); } catch { /* ignore */ }
+    if (ok) {
+      toast("Connected to Google Earth Engine.", "success");
+      await refreshGeeStatus();
+    } else {
+      toast(`GEE sign-in failed: ${message || "Unknown error"}`, "error");
+      if (statusEl) statusEl.textContent = `Sign-in failed: ${message || "Unknown error"}`;
+    }
+  };
+  window.addEventListener("message", onMsg);
+}
+
+// Wire GEE connect / disconnect buttons via event delegation.
+document.addEventListener("click", async (e) => {
+  if (e.target?.id === "btnGeeConnect" || e.target?.closest?.("#btnGeeConnect")) {
+    openGeeOAuthPopup();
+  } else if (e.target?.id === "btnGeeDisconnect" || e.target?.closest?.("#btnGeeDisconnect")) {
+    try {
+      await apiFetch("/api/credentials/gee", { method: "DELETE" });
+    } catch { /* non-fatal */ }
+    geeConnected = false;
+    geeEmail = "";
+    updateGeeUI();
+    toast("Disconnected from Google Earth Engine.", "info");
+  }
+});
+
+// ── Google Account Link (account workspace panel) ─────────────────────────────
+
+const GOOGLE_BTN_SVG = `<svg width="16" height="16" viewBox="0 0 18 18" xmlns="http://www.w3.org/2000/svg" aria-hidden="true" style="flex-shrink:0"><path d="M17.64 9.2a10.3 10.3 0 0 0-.16-1.84H9v3.48h4.84a4.14 4.14 0 0 1-1.8 2.72v2.26h2.92a8.78 8.78 0 0 0 2.68-6.62z" fill="#4285f4"/><path d="M9 18a8.6 8.6 0 0 0 5.96-2.18l-2.92-2.26a5.43 5.43 0 0 1-8.07-2.85H.96v2.33A9 9 0 0 0 9 18z" fill="#34a853"/><path d="M3.97 10.71A5.4 5.4 0 0 1 3.68 9a5.4 5.4 0 0 1 .29-1.71V4.96H.96A9 9 0 0 0 0 9c0 1.45.35 2.82.96 4.04l3.01-2.33z" fill="#fbbc05"/><path d="M9 3.58a4.86 4.86 0 0 1 3.44 1.35l2.58-2.58A8.64 8.64 0 0 0 9 0 9 9 0 0 0 .96 4.96L3.97 7.3A5.36 5.36 0 0 1 9 3.58z" fill="#ea4335"/></svg>`;
+
+function refreshGoogleLinkUI() {
+  const statusEl  = document.getElementById("googleLinkStatus");
+  const btnLink   = document.getElementById("btnLinkGoogle");
+  const btnGeeAcc = document.getElementById("btnConnectGeeFromAccount");
+  if (!statusEl) return;
+
+  const firebaseUser = typeof firebase !== "undefined" && firebase.auth?.()?.currentUser;
+  if (!firebaseUser) return;
+
+  const hasGoogle = (firebaseUser.providerData || []).some(p => p.providerId === "google.com");
+  if (hasGoogle) {
+    const googleProvider = firebaseUser.providerData.find(p => p.providerId === "google.com");
+    statusEl.innerHTML = `<span style="color:var(--green);">&#10003; Linked as ${googleProvider?.email || firebaseUser.email}</span>`;
+    if (btnLink) btnLink.style.display = "none";
+    if (btnGeeAcc) btnGeeAcc.style.display = "";
+  } else {
+    statusEl.textContent = "Link your Google account to enable one-click Earth Engine access.";
+    if (btnLink) btnLink.style.display = "";
+    if (btnGeeAcc) btnGeeAcc.style.display = "none";
+  }
+}
+
+document.addEventListener("click", async (e) => {
+  if (e.target?.id === "btnLinkGoogle" || e.target?.closest?.("#btnLinkGoogle")) {
+    const btn = document.getElementById("btnLinkGoogle");
+    if (!btn) return;
+    const firebaseAuth = typeof firebase !== "undefined" && firebase.auth?.();
+    if (!firebaseAuth) return toast("Firebase not available.", "error");
+    const provider = new firebase.auth.GoogleAuthProvider();
+    provider.setCustomParameters({ prompt: "select_account" });
+    const origHTML = btn.innerHTML;
+    btn.disabled = true;
+    btn.innerHTML = '<span class="spinner"></span> Linking…';
+    try {
+      await firebaseAuth.currentUser.linkWithPopup(provider);
+      toast("Google account linked.", "success");
+      refreshGoogleLinkUI();
+      // Auto-connect GEE now that Google is linked
+      await refreshGeeStatus();
+      if (!geeConnected) {
+        setTimeout(() => openGeeOAuthPopup({ loginHint: currentUser?.email || "" }), 600);
+      }
+    } catch (err) {
+      if (err.code !== "auth/popup-closed-by-user" &&
+          err.code !== "auth/cancelled-popup-request" &&
+          err.code !== "auth/credential-already-in-use") {
+        toast(err.message || "Could not link Google account.", "error");
+      } else if (err.code === "auth/credential-already-in-use") {
+        toast("This Google account is already linked to another account.", "warn");
+      }
+    } finally {
+      btn.disabled = false;
+      btn.innerHTML = origHTML;
+    }
+    return;
+  }
+
+  if (e.target?.id === "btnConnectGeeFromAccount" || e.target?.closest?.("#btnConnectGeeFromAccount")) {
+    openGeeOAuthPopup({ loginHint: currentUser?.email || "" });
+  }
+});
+
+// Wire form inputs to refresh validation.
+["selectCmip6Model", "selectCmip6Scenario", "inputCmip6GeeStart", "inputCmip6GeeEnd", "inputGeeProject"]
+  .forEach(id => {
+    document.getElementById(id)?.addEventListener("change", onCmip6FormChanged);
+    document.getElementById(id)?.addEventListener("input", onCmip6FormChanged);
+  });
+
+async function submitCmip6Request() {
+  const errors = cmip6SelectionErrors();
+  if (errors.length) {
+    toast(errors[0], "warn");
+    if (homeWizard) homeWizard.goTo("cmip6");
+    return;
+  }
+
+  const spec = buildCmip6Spec();
+  const shortLabel = `${spec.model} · ${spec.scenario} · ${spec.dateStart}–${spec.dateEnd}`;
+  const outputName = normalizeOutputName(
+    outputNameInput?.value,
+    `cmip6_gee_${Date.now()}.zip`
+  );
+  if (outputNameInput) outputNameInput.value = outputName;
+
+  btnConvert.disabled = true;
+  if (convertSpinner) convertSpinner.style.display = "inline-block";
+
+  try {
+    const res = await apiFetch("/api/sources/cmip6/gee/request", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ ...spec, outputName, threads: parseInt(threadRange?.value || "2") }),
+    });
+    const payload = await res.json().catch(() => ({}));
+
+    if (!res.ok) {
+      if (res.status === 409 && payload.error === "FILE_EXISTS") {
+        throw new Error(`⚠️ A file named "${outputName}" already exists. Choose a different output name.`);
+      }
+      if (res.status === 401) {
+        geeConnected = false;
+        updateGeeUI();
+        throw new Error("GEE session expired. Please sign in again from the CMIP6 panel.");
+      }
+      throw new Error(payload.error || payload.message || "CMIP6 GEE request failed.");
+    }
+
+    if (payload.job) upsertJob(payload.job);
+    if (payload.jobId) await connectSocket(payload.jobId);
+
+    addLog(`CMIP6_GEE_REQUEST [ID:${String(payload.jobId || "").slice(0, 8)}]`, "info");
+    addLog(`DATASET: ${shortLabel}`, "info");
+
+    if (homeWizard) homeWizard.container.classList.add("hidden");
+    if (cardConvStarted) {
+      cardConvStarted.classList.remove("hidden");
+      cardConvStarted.classList.add("conversion-started");
+    }
+
+    toast("🌍 CMIP6 request submitted. GEE will fetch and convert the data.", "success", 6000);
+
+    setTimeout(() => {
+      cardConvStarted.classList.add("hidden");
+      resetHomeForNewJob();
+      addLog("SYSTEM_IDLE", "info");
+      navigateTo("pageRequests", "/requests");
+    }, 2500);
+    refreshJobs({ quiet: true });
+  } catch (err) {
+    toast(err.message, "error");
+    refreshConvertButton();
+    if (convertSpinner) convertSpinner.style.display = "none";
+  }
+}
+
 function setSelectedSource(source) {
-  selectedSource = source === "era5" ? "era5" : "upload";
+  if (source === "era5") selectedSource = "era5";
+  else if (source === "cmip6") selectedSource = "cmip6";
+  else selectedSource = "upload";
   renderSourceSelection();
 
   if (selectedSource === "era5") {
     renderEra5Controls();
     void refreshEra5TokenStatus();
     onEra5SelectionChanged();
+  } else if (selectedSource === "cmip6") {
+    void refreshGeeStatus();
   }
 
   if (homeWizard) homeWizard.updateUI();
@@ -3398,9 +3758,11 @@ function renderSourceSelection() {
     note.textContent =
       selectedSource === "era5"
         ? "ERA5 is fetched from the Copernicus Climate Data Store using your own CDS token. Licensed under Copernicus Licence v1.2, which permits redistribution with attribution."
-        : selectedSource === "upload"
-          ? "Archive conversion runs entirely on data you supply."
-          : "Select a data source to continue.";
+        : selectedSource === "cmip6"
+          ? "CMIP6 climate projections fetched from NASA NEX-GDDP-CMIP6 via Google Earth Engine. No tokens to copy — just sign in with Google."
+          : selectedSource === "upload"
+            ? "Archive conversion runs entirely on data you supply."
+            : "Select a data source to continue.";
   }
 }
 
@@ -3410,12 +3772,13 @@ function generateJobSummary() {
 
   const thresholdVal = document.getElementById("inputThreshold")?.value || 50;
 
-  // The two sources describe themselves differently: an upload job's variables
-  // come from the peeked archive, an ERA5 job's from the CDS catalog.
   const isEra5 = selectedSource === "era5";
+  const isCmip6 = selectedSource === "cmip6";
   const vars = isEra5
     ? [...era5SelectedVars]
-    : [...variantGrid.querySelectorAll(".variant-chip.selected")].map(c => c.dataset.fv);
+    : isCmip6
+      ? [...cmip6SelectedVars]
+      : [...variantGrid.querySelectorAll(".variant-chip.selected")].map(c => c.dataset.fv);
 
   let sourceLine;
   if (isEra5) {
@@ -3423,6 +3786,12 @@ function generateJobSummary() {
     const end = document.getElementById("inputEra5End")?.value || "?";
     const hours = era5SelectedHours.size || 24;
     sourceLine = `ERA5 via Copernicus CDS · ${start} → ${end} · ${hours} hour(s)/day`;
+  } else if (isCmip6) {
+    const model = document.getElementById("selectCmip6Model")?.value || "?";
+    const scenario = document.getElementById("selectCmip6Scenario")?.value || "?";
+    const start = document.getElementById("inputCmip6GeeStart")?.value || "?";
+    const end = document.getElementById("inputCmip6GeeEnd")?.value || "?";
+    sourceLine = `CMIP6 (GEE) · ${model} · ${scenario} · ${start}–${end}`;
   } else if (selectedFiles.length) {
     sourceLine = selectedFiles.length > 1 ? `${selectedFiles.length} Archives` : selectedFiles[0].name;
   } else {
@@ -3441,8 +3810,11 @@ function generateJobSummary() {
        <div style="padding-left:12px; color:var(--fg-dark);">≈ ${era5LastEstimate.rows.toLocaleString()} rows, ≈ ${formatBytesRough(era5LastEstimate.csvBytes)} CSV</div>`
     : "";
 
-  // Copernicus Licence v1.2 requires attribution wherever the data is shown.
-  const attributionLine = isEra5
+  const attributionLine = isCmip6
+    ? `<div style="margin-top:10px; color:var(--fg-dark); font-size:0.62rem; line-height:1.7;">
+         NASA NEX-GDDP-CMIP6 via Google Earth Engine. Subject to the CMIP6 Terms of Use.
+       </div>`
+    : isEra5
     ? `<div style="margin-top:10px; color:var(--fg-dark); font-size:0.62rem; line-height:1.7;">
          Generated using Copernicus Climate Change Service information. Neither the European
          Commission nor ECMWF is responsible for any use of the Copernicus information or data it contains.
@@ -3511,9 +3883,13 @@ function refreshConvertButton() {
     btnConvert.disabled = true;
     return;
   }
-  btnConvert.disabled = selectedSource === "era5"
-    ? era5SelectionErrors().length > 0 || !buildRegionPayload()
-    : [...variantGrid.querySelectorAll(".variant-chip.selected")].length === 0;
+  if (selectedSource === "era5") {
+    btnConvert.disabled = era5SelectionErrors().length > 0 || !buildRegionPayload();
+  } else if (selectedSource === "cmip6") {
+    btnConvert.disabled = cmip6SelectionErrors().length > 0;
+  } else {
+    btnConvert.disabled = [...variantGrid.querySelectorAll(".variant-chip.selected")].length === 0;
+  }
 }
 
 function updateSelCount() {
@@ -3628,6 +4004,10 @@ btnConvert.addEventListener("click", async () => {
 
   if (selectedSource === "era5") {
     await submitEra5Request();
+    return;
+  }
+  if (selectedSource === "cmip6") {
+    await submitCmip6Request();
     return;
   }
 
@@ -4874,14 +5254,13 @@ init().then(async () => {
       "DATA_SOURCE",
       "UPLOAD_DATA",
       "ERA5_REQUEST",
+      "CMIP6_REQUEST",
       "REVIEW_VARIABLES",
       "SELECT_OUTPUTS",
       "SELECT_REGION",
       "REVIEW_JOB",
     ],
     stepIds: HOME_STEP_IDS,
-    // The archive steps and the ERA5 step are mutually exclusive; whichever
-    // does not match the chosen source is stepped over rather than shown empty.
     isEnabled: homeStepEnabled,
     onStepChange: (step) => {
       if (step === "review") generateJobSummary();
@@ -4891,21 +5270,14 @@ init().then(async () => {
         void refreshEra5TokenStatus();
         onEra5SelectionChanged();
       }
+      if (step === "cmip6") void refreshGeeStatus();
     },
     validate: (step) => {
-      // Nothing is pre-selected, so the source step gates Next until the user
-      // picks upload or ERA5. seek() also finds no enabled step after "source"
-      // while selectedSource is null, so the arrow stays dead either way — this
-      // is the belt to that suspenders.
-      if (step === "source") return selectedSource === "upload" || selectedSource === "era5";
+      if (step === "source") return selectedSource === "upload" || selectedSource === "era5" || selectedSource === "cmip6";
       if (step === "upload") return !!(selectedFiles.length || selectedRemoteArchives.length);
       if (step === "era5") return era5SelectionErrors().length === 0;
+      if (step === "cmip6") return cmip6SelectionErrors().length === 0;
       if (step === "outputs") return [...variantGrid.querySelectorAll(".variant-chip.selected")].length > 0;
-      // "region" is optional but must not be half-filled: an incomplete bbox or
-      // an unuploaded boundary would silently submit as the whole grid.
-      //
-      // ERA5 is the exception — CDS subsets by rectangle, so "no region" means
-      // downloading the entire globe. Require a real scope there.
       if (step === "region") {
         if (regionSelectionErrors().length) return false;
         if (selectedSource === "era5" && !buildRegionPayload()) return false;

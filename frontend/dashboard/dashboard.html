@@ -524,6 +524,14 @@
                     Fetch ERA5 reanalysis from the Copernicus CDS by date, variable and region. Needs your CDS token.
                   </span>
                 </button>
+
+                <button class="btn btn-ghost source-card" data-source="cmip6"
+                  style="flex-direction: column; align-items: flex-start; gap: 6px; padding: 16px; text-align: left; height: auto;">
+                  <span style="font-size: 0.8rem; font-weight: 700;">DOWNLOAD_CMIP6</span>
+                  <span style="font-size: 0.68rem; color: var(--fg-dim); line-height: 1.6; font-weight: 400;">
+                    Fetch any CMIP6 dataset from ESGF using your own dataset instance ID or a direct file URL. No token required for open-access data.
+                  </span>
+                </button>
               </div>
 
               <div id="sourceNote"
@@ -668,6 +676,112 @@
                 style="margin-top: 12px; font-size: 0.62rem; color: var(--fg-dark); line-height: 1.7;">
                 Generated using Copernicus Climate Change Service information. Neither the European Commission nor
                 ECMWF is responsible for any use of the Copernicus information or data it contains.
+              </div>
+            </div>
+          </div>
+
+          <!-- Step 1c: CMIP6 request (shown instead of Upload when source = cmip6) -->
+          <div class="wizard-step" id="stepHomeCmip6">
+            <div class="card" id="cardCmip6">
+              <div class="step-label">
+                <div class="step-num current">2</div>
+                <div>
+                  <div class="step-title">CMIP6 via Google Earth Engine</div>
+                  <div class="step-sub">Sign in once — no tokens to copy</div>
+                </div>
+              </div>
+
+              <!-- Connect panel (shown when not signed in) -->
+              <div id="cmip6GeeConnectPanel">
+                <div id="cmip6GeeStatus"
+                  style="margin-bottom:14px; padding:10px 12px; border:1px solid var(--border);
+                         font-size:0.7rem; color:var(--fg-dim); line-height:1.7; min-height:40px;">
+                  Not connected to Google Earth Engine.
+                </div>
+                <button class="btn btn-primary" id="btnGeeConnect"
+                  style="gap:10px; justify-content:center; width:100%;">
+                  <svg width="18" height="18" viewBox="0 0 48 48" xmlns="http://www.w3.org/2000/svg">
+                    <path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.08 17.74 9.5 24 9.5z"/>
+                    <path fill="#4285F4" d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z"/>
+                    <path fill="#FBBC05" d="M10.53 28.59c-.48-1.45-.76-2.99-.76-4.59s.27-3.14.76-4.59l-7.98-6.19C.92 16.46 0 20.12 0 24c0 3.88.92 7.54 2.56 10.78l7.97-6.19z"/>
+                    <path fill="#34A853" d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.18 1.48-4.97 2.31-8.16 2.31-6.26 0-11.57-3.59-13.46-8.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z"/>
+                    <path fill="none" d="M0 0h48v48H0z"/>
+                  </svg>
+                  Sign in with Google Earth Engine
+                </button>
+                <div style="margin-top:10px; font-size:0.62rem; color:var(--fg-dark); line-height:1.7;">
+                  Authorises read-only access to the
+                  <a href="https://developers.google.com/earth-engine/datasets/catalog/NASA_NEX-GDDP-CMIP6"
+                    target="_blank" rel="noopener" style="color:var(--cyan);">NASA/NEX-GDDP-CMIP6</a>
+                  collection (35 models, historical + SSP245/585). Your Google account is never stored — only an
+                  encrypted refresh token used to fetch data on your behalf.
+                </div>
+              </div>
+
+              <!-- Form panel (shown when signed in) -->
+              <div id="cmip6GeeFormPanel" style="display:none;">
+                <div style="display:flex; align-items:center; justify-content:space-between;
+                            margin-bottom:14px; padding:8px 12px;
+                            border:1px solid var(--success); border-radius:4px; gap:10px;">
+                  <div>
+                    <span style="color:var(--success); font-size:0.75rem; font-weight:700;">&#x2714; GEE Connected</span>
+                    <span id="cmip6GeeEmail" style="margin-left:8px; font-size:0.68rem; color:var(--fg-dim);"></span>
+                  </div>
+                  <button class="btn btn-ghost" id="btnGeeDisconnect"
+                    style="font-size:0.65rem; padding:3px 10px;">Disconnect</button>
+                </div>
+
+                <div style="display:grid; grid-template-columns:1fr 1fr; gap:12px; margin-bottom:14px;">
+                  <div>
+                    <label class="input-label" for="selectCmip6Model">MODEL</label>
+                    <select id="selectCmip6Model" class="tui-input" style="width:100%;"></select>
+                  </div>
+                  <div>
+                    <label class="input-label" for="selectCmip6Scenario">SCENARIO</label>
+                    <select id="selectCmip6Scenario" class="tui-input" style="width:100%;">
+                      <option value="historical">historical (1950–2014)</option>
+                      <option value="ssp245" selected>ssp245 (2015–2100)</option>
+                      <option value="ssp585">ssp585 (2015–2100)</option>
+                    </select>
+                  </div>
+                </div>
+
+                <div style="margin-bottom:14px;">
+                  <label class="input-label">VARIABLES</label>
+                  <div id="cmip6VarGrid"
+                    style="display:flex; flex-wrap:wrap; gap:6px; margin-top:4px;"></div>
+                </div>
+
+                <div style="display:grid; grid-template-columns:1fr 1fr; gap:12px; margin-bottom:14px;">
+                  <div>
+                    <label class="input-label" for="inputCmip6GeeStart">DATE START</label>
+                    <input type="date" id="inputCmip6GeeStart" class="tui-input" style="width:100%;"
+                      value="2020-01-01" min="1950-01-01" max="2100-12-31">
+                  </div>
+                  <div>
+                    <label class="input-label" for="inputCmip6GeeEnd">DATE END</label>
+                    <input type="date" id="inputCmip6GeeEnd" class="tui-input" style="width:100%;"
+                      value="2020-12-31" min="1950-01-01" max="2100-12-31">
+                  </div>
+                </div>
+
+                <div id="cmip6GeeProject" style="margin-bottom:14px;">
+                  <label class="input-label" for="inputGeeProject">GOOGLE CLOUD PROJECT (optional)</label>
+                  <input type="text" id="inputGeeProject" class="tui-input" style="width:100%;"
+                    placeholder="my-gee-project-id" aria-label="Google Cloud project ID">
+                  <div style="font-size:0.62rem; color:var(--fg-dark); margin-top:4px; line-height:1.6;">
+                    Required if your GEE account is registered under a Cloud project. Leave blank to use the server default.
+                  </div>
+                </div>
+
+                <div id="cmip6GeeValidationMsg"
+                  style="margin-bottom:10px; font-size:0.7rem; color:var(--warn); min-height:18px;"></div>
+
+                <div style="margin-top:10px; font-size:0.62rem; color:var(--fg-dark); line-height:1.7;">
+                  Data: NASA NEX-GDDP-CMIP6 via Google Earth Engine. Subject to the
+                  <a href="https://pcmdi.llnl.gov/CMIP6/TermsOfUse/TermsOfUse6-1.html"
+                    target="_blank" rel="noopener" style="color:var(--cyan);">CMIP6 Terms of Use</a>.
+                </div>
               </div>
             </div>
           </div>
@@ -1862,6 +1976,30 @@
                 <div class="workspace-citation-action">
                   <span><i class="fa-solid fa-copy"></i> CLICK_TO_COPY_CITATION</span>
                 </div>
+              </div>
+            </div>
+          </section>
+
+          <section class="workspace-panel-no-collapse workspace-side-card" id="googleAccountCard">
+            <div class="panel-header">
+              <span class="panel-icon">
+                <svg width="16" height="16" viewBox="0 0 18 18" xmlns="http://www.w3.org/2000/svg" aria-hidden="true" style="display:block"><path d="M17.64 9.2a10.3 10.3 0 0 0-.16-1.84H9v3.48h4.84a4.14 4.14 0 0 1-1.8 2.72v2.26h2.92a8.78 8.78 0 0 0 2.68-6.62z" fill="#4285f4"/><path d="M9 18a8.6 8.6 0 0 0 5.96-2.18l-2.92-2.26a5.43 5.43 0 0 1-8.07-2.85H.96v2.33A9 9 0 0 0 9 18z" fill="#34a853"/><path d="M3.97 10.71A5.4 5.4 0 0 1 3.68 9a5.4 5.4 0 0 1 .29-1.71V4.96H.96A9 9 0 0 0 0 9c0 1.45.35 2.82.96 4.04l3.01-2.33z" fill="#fbbc05"/><path d="M9 3.58a4.86 4.86 0 0 1 3.44 1.35l2.58-2.58A8.64 8.64 0 0 0 9 0 9 9 0 0 0 .96 4.96L3.97 7.3A5.36 5.36 0 0 1 9 3.58z" fill="#ea4335"/></svg>
+              </span>
+              <div class="panel-title-group">
+                <div class="panel-title">Google Account</div>
+                <div class="panel-sub">Link Google for one-click Earth Engine access.</div>
+              </div>
+            </div>
+            <div class="panel-body">
+              <div id="googleLinkStatus" class="profile-save-note" style="min-height:1.2em;">Checking…</div>
+              <div class="profile-actions" style="margin-top: 12px; display: flex; gap: 8px; flex-wrap: wrap;">
+                <button class="auth-google-btn" id="btnLinkGoogle" style="display:none; width:auto; padding: 8px 14px; font-size:0.68rem;">
+                  <svg width="16" height="16" viewBox="0 0 18 18" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"><path d="M17.64 9.2a10.3 10.3 0 0 0-.16-1.84H9v3.48h4.84a4.14 4.14 0 0 1-1.8 2.72v2.26h2.92a8.78 8.78 0 0 0 2.68-6.62z" fill="#4285f4"/><path d="M9 18a8.6 8.6 0 0 0 5.96-2.18l-2.92-2.26a5.43 5.43 0 0 1-8.07-2.85H.96v2.33A9 9 0 0 0 9 18z" fill="#34a853"/><path d="M3.97 10.71A5.4 5.4 0 0 1 3.68 9a5.4 5.4 0 0 1 .29-1.71V4.96H.96A9 9 0 0 0 0 9c0 1.45.35 2.82.96 4.04l3.01-2.33z" fill="#fbbc05"/><path d="M9 3.58a4.86 4.86 0 0 1 3.44 1.35l2.58-2.58A8.64 8.64 0 0 0 9 0 9 9 0 0 0 .96 4.96L3.97 7.3A5.36 5.36 0 0 1 9 3.58z" fill="#ea4335"/></svg>
+                  Link Google Account
+                </button>
+                <button class="btn btn-primary" id="btnConnectGeeFromAccount" style="display:none; font-size:0.65rem;">
+                  CONNECT_EARTH_ENGINE
+                </button>
               </div>
             </div>
           </section>

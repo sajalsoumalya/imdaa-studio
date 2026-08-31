@@ -10,6 +10,7 @@ Usage:
       --variants APCP_sfc,2t,10u --output /path/to_output.csv
   python worker_entry.py --mode region-inspect --region-file /path/to/region.geojson
   python worker_entry.py --mode era5-download --source '<json>' --output /path/to.csv
+  python worker_entry.py --mode cmip6-download --source '<json>' --output /path/to.csv
 
 All progress/results are written as JSON lines to stdout.
 Errors are written to stderr.
@@ -35,7 +36,7 @@ from region import RegionError, inspect_region
 def main():
     parser = argparse.ArgumentParser(description="IMDAA NetCDF → CSV Worker")
     parser.add_argument("--mode",     required=True,
-                        choices=["peek", "convert", "region-inspect", "era5-download"])
+                        choices=["peek", "convert", "region-inspect", "era5-download", "cmip6-download", "cmip6-gee-download"])
     parser.add_argument("--zip",      nargs="+", default=None,
                         help="Path to one or more ZIP files (peek/convert modes)")
     parser.add_argument("--variants", default=None,
@@ -99,6 +100,54 @@ def main():
             sys.exit(1)
 
         result = download_era5(spec, args.output, threads=args.threads)
+        if not result["success"]:
+            sys.exit(1)
+        return
+
+    if args.mode == "cmip6-download":
+        if not args.source:
+            emit("error", message="--source is required for cmip6-download mode.")
+            sys.exit(1)
+        if not args.output:
+            emit("error", message="--output is required for cmip6-download mode.")
+            sys.exit(1)
+        try:
+            spec = json.loads(args.source)
+        except Exception as e:
+            emit("error", message=f"Invalid source JSON: {e}")
+            sys.exit(1)
+
+        try:
+            from sources.cmip6 import download_cmip6
+        except ImportError as e:
+            emit("error", message=f"CMIP6 support is unavailable in this worker: {e}")
+            sys.exit(1)
+
+        result = download_cmip6(spec, args.output, threads=args.threads)
+        if not result["success"]:
+            sys.exit(1)
+        return
+
+    if args.mode == "cmip6-gee-download":
+        if not args.source:
+            emit("error", message="--source is required for cmip6-gee-download mode.")
+            sys.exit(1)
+        if not args.output:
+            emit("error", message="--output is required for cmip6-gee-download mode.")
+            sys.exit(1)
+        try:
+            spec = json.loads(args.source)
+        except Exception as e:
+            emit("error", message=f"Invalid source JSON: {e}")
+            sys.exit(1)
+
+        try:
+            from sources.cmip6_gee import download_cmip6_gee
+        except ImportError as e:
+            emit("error", message=f"GEE CMIP6 support is unavailable in this worker: {e}")
+            sys.exit(1)
+
+        result = download_cmip6_gee(spec, args.output, threads=args.threads)
         if not result["success"]:
             sys.exit(1)
         return

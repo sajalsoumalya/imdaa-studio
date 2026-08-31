@@ -183,6 +183,8 @@ let currentStats = null;
 let membershipOverview = null;
 let queuePage = 1;
 let membershipApprovalPage = 1;
+let activityPage = 1;
+const ACTIVITY_PAGE_SIZE = 50;
 let allRequests = [];
 let allUsers = [];
 let refreshHandle = null;
@@ -882,113 +884,137 @@ function renderTopUsers() {
   list.innerHTML = html;
 }
 
-function renderActivityLog() {
-  const timeline = document.getElementById("activityTimeline");
-  if (!timeline) return;
+function buildActivityList() {
+  const typeFilter = (document.getElementById("activityTypeFilter2") || document.getElementById("activityTypeFilter"))?.value || "";
+  const levelFilter = document.getElementById("activityLevelFilter")?.value || "";
+  const timeFilter = document.getElementById("activityTimeFilter")?.value || "all";
+  const search = (document.getElementById("activitySearch")?.value || "").toLowerCase().trim();
+
+  const cutoff = (() => {
+    const n = Date.now();
+    if (timeFilter === "1h") return n - 60 * 60 * 1000;
+    if (timeFilter === "24h") return n - 24 * 60 * 60 * 1000;
+    if (timeFilter === "7d") return n - 7 * 24 * 60 * 60 * 1000;
+    return 0;
+  })();
 
   const activities = [];
-  let stats = { info: 0, success: 0, warning: 0, error: 0 };
 
-  // Process requests into activities
-  allRequests.slice(0, 100).forEach(r => {
+  allRequests.forEach(r => {
     const status = String(r.status || "").toLowerCase();
-    const type = r.jobType || "conversion";
-    let icon = "fa-folder-open";
-    let activityType = "request";
+    let icon, activityLevel;
+    if (status === "done") { icon = "fa-check-circle"; activityLevel = "success"; }
+    else if (status === "error" || status === "failed") { icon = "fa-circle-xmark"; activityLevel = "error"; }
+    else if (status === "queued" || status === "converting" || status === "peeking") { icon = "fa-spinner"; activityLevel = "info"; }
+    else if (status === "cancelled") { icon = "fa-ban"; activityLevel = "warning"; }
+    else { icon = "fa-folder-open"; activityLevel = "info"; }
 
-    if (status === "done") {
-      icon = "fa-check-circle";
-      stats.success++;
-    } else if (status === "error" || status === "failed") {
-      icon = "fa-circle-xmark";
-      stats.error++;
-    } else if (status === "queued" || status === "converting" || status === "peeking") {
-      icon = "fa-spinner";
-      stats.info++;
-    } else if (status === "cancelled") {
-      icon = "fa-ban";
-      stats.warning++;
-    } else {
-      icon = "fa-folder-open";
-      stats.info++;
-    }
-
-    // Get user info
     const user = allUsers?.find(u => u.uid === r.uid);
-    const userName = user?.displayName || user?.email?.split('@')[0] || "Unknown";
-    const userEmail = user?.email || "";
+    const userName = user?.displayName || user?.email?.split("@")[0] || "Unknown";
+    const time = r.updatedAt || r.timestamp || r.createdAt || 0;
+
+    if (cutoff && time < cutoff) return;
+    if (typeFilter && typeFilter !== "request") return;
+    if (levelFilter && levelFilter !== activityLevel) return;
+    if (search && !r.filename?.toLowerCase().includes(search) && !userName.toLowerCase().includes(search)) return;
 
     activities.push({
-      type: activityType,
-      icon: icon,
-      status: status,
-      title: escapeHtml(r.filename || "Unknown file"),
-      file: r.filename || "",
+      type: "request",
+      icon,
+      level: activityLevel,
+      status,
+      title: r.filename || "Unknown file",
       jobId: r.id || "",
       userId: r.uid || "",
-      userName: userName,
-      userEmail: userEmail,
-      jobType: type,
+      userName,
+      jobType: r.jobType || "conversion",
       size: r.size || r.totalSize || 0,
-      time: r.updatedAt || r.timestamp || r.createdAt || 0,
-      duration: r.done ? Math.round((r.updatedAt - r.timestamp) / 1000) : null
+      time,
+      duration: r.done ? Math.round((r.updatedAt - r.timestamp) / 1000) : null,
     });
   });
 
-  // Sort by time (newest first)
   activities.sort((a, b) => b.time - a.time);
+  return activities;
+}
 
-  // Update stats display
+function renderActivityLog(resetPage = false) {
+  const timeline = document.getElementById("activityTimeline");
+  if (!timeline) return;
+
+  if (resetPage) activityPage = 1;
+
+  const activities = buildActivityList();
+  const stats = { info: 0, success: 0, warning: 0, error: 0 };
+  activities.forEach(a => { if (stats[a.level] !== undefined) stats[a.level]++; });
+
   document.getElementById("statInfoCount") && (document.getElementById("statInfoCount").textContent = stats.info);
   document.getElementById("statSuccessCount") && (document.getElementById("statSuccessCount").textContent = stats.success);
   document.getElementById("statWarningCount") && (document.getElementById("statWarningCount").textContent = stats.warning);
   document.getElementById("statErrorCount") && (document.getElementById("statErrorCount").textContent = stats.error);
-
-  // Update count
   document.getElementById("activityCount") && (document.getElementById("activityCount").textContent = activities.length);
 
   if (activities.length === 0) {
     timeline.innerHTML = `
       <div class="empty-state">
         <i class="fa-solid fa-clock-rotate-left"></i>
-        <p>No activity recorded yet</p>
+        <p>No activity matches your filters</p>
       </div>
     `;
     return;
   }
 
+  const totalPages = Math.ceil(activities.length / ACTIVITY_PAGE_SIZE);
+  activityPage = Math.min(activityPage, totalPages);
+  const slice = activities.slice((activityPage - 1) * ACTIVITY_PAGE_SIZE, activityPage * ACTIVITY_PAGE_SIZE);
+
   let html = "";
-  activities.slice(0, 50).forEach(a => {
+  slice.forEach(a => {
     const statusBadge = `<span class="activity-status-badge ${a.status}">${a.status}</span>`;
-    const jobTypeLabel = a.jobType ? `<span><i class="fa-solid fa-gear"></i> ${a.jobType}</span>` : "";
+    const jobTypeLabel = a.jobType ? `<span><i class="fa-solid fa-gear"></i> ${escapeHtml(a.jobType)}</span>` : "";
     const userLabel = a.userName ? `<span><i class="fa-solid fa-user"></i> ${escapeHtml(a.userName)}</span>` : "";
     const sizeLabel = a.size ? `<span><i class="fa-solid fa-database"></i> ${fmtSize(a.size)}</span>` : "";
     const durationLabel = a.duration ? `<span><i class="fa-solid fa-stopwatch"></i> ${a.duration}s</span>` : "";
-
+    const safeTitle = escapeHtml(a.title);
     html += `
-      <div class="activity-item" onclick="showActivityDetail('${a.jobId}')">
-        <div class="activity-icon ${a.status === 'error' || a.status === 'failed' ? 'error' : a.type}">
+      <div class="activity-item" onclick="showActivityDetail('${escapeHtml(a.jobId)}')">
+        <div class="activity-icon ${a.level === "error" ? "error" : a.type}">
           <i class="fa-solid ${a.icon}"></i>
         </div>
         <div class="activity-content">
           <div class="activity-title">
-            ${escapeHtml(a.title.substring(0, 50))}${a.title.length > 50 ? '...' : ''}
+            ${safeTitle.length > 60 ? safeTitle.substring(0, 60) + "…" : safeTitle}
             ${statusBadge}
           </div>
-          <div class="activity-meta">
-            ${jobTypeLabel}
-            ${userLabel}
-            ${sizeLabel}
-            ${durationLabel}
-          </div>
+          <div class="activity-meta">${jobTypeLabel}${userLabel}${sizeLabel}${durationLabel}</div>
         </div>
         <div class="activity-time">${formatRelativeTime(a.time)}</div>
       </div>
     `;
   });
 
+  if (totalPages > 1) {
+    html += `
+      <div class="activity-pagination" style="display:flex;align-items:center;justify-content:center;gap:8px;padding:12px 0;">
+        <button onclick="changeActivityPage(-1)" ${activityPage <= 1 ? "disabled" : ""} class="btn btn-ghost btn-sm">
+          <i class="fa-solid fa-chevron-left"></i>
+        </button>
+        <span style="font-size:0.85em;opacity:0.7;">Page ${activityPage} of ${totalPages} &bull; ${activities.length} events</span>
+        <button onclick="changeActivityPage(1)" ${activityPage >= totalPages ? "disabled" : ""} class="btn btn-ghost btn-sm">
+          <i class="fa-solid fa-chevron-right"></i>
+        </button>
+      </div>
+    `;
+  }
+
   timeline.innerHTML = html;
 }
+
+window.changeActivityPage = function(delta) {
+  activityPage = Math.max(1, activityPage + delta);
+  renderActivityLog();
+  document.getElementById("activityTimeline")?.scrollIntoView({ behavior: "smooth", block: "start" });
+};
 
 // Show activity detail in sidebar
 function showActivityDetail(jobId) {
@@ -2617,7 +2643,7 @@ function switchPage(pageId, title, updateUrl = true) {
   } else if (pageId === "pageAnalytics") {
     try { renderAnalytics(); } catch(e) { console.error("renderAnalytics error:", e); }
   } else if (pageId === "pageActivity") {
-    try { renderActivityLog(); } catch(e) { console.error("renderActivityLog error:", e); }
+    try { renderActivityLog(true); } catch(e) { console.error("renderActivityLog error:", e); }
   } else if (pageId === "pageSystem") {
     try { renderSystemHealth(); } catch(e) { console.error("renderSystemHealth error:", e); }
   } else if (pageId === "pageConfigs") {
@@ -3110,7 +3136,74 @@ document.getElementById("qaExportJobs")?.addEventListener("click", () => {
 });
 
 document.getElementById("qaBulkNotify")?.addEventListener("click", () => {
-  window.toast("Bulk notification feature coming soon.", "info");
+  const plans = Array.isArray(membershipOverview?.plans) ? membershipOverview.plans : [];
+  const planOptions = plans.map(p =>
+    `<option value="${escapeHtml(p.id)}">${escapeHtml(p.name || p.id)}</option>`
+  ).join("");
+
+  showDialog({
+    eyebrow: "ADMIN_ACTION",
+    title: "BROADCAST_NOTIFICATION",
+    content: `
+      <div style="display:flex;flex-direction:column;gap:12px;">
+        <div>
+          <label class="form-label">Message</label>
+          <textarea id="bulkNotifyMessage" class="tui-input" rows="3" maxlength="300"
+            placeholder="Enter message to send to users..." style="width:100%;resize:vertical;"></textarea>
+        </div>
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px;">
+          <div>
+            <label class="form-label">Level</label>
+            <select id="bulkNotifyLevel" class="tui-input" style="width:100%;">
+              <option value="info">Info</option>
+              <option value="success">Success</option>
+              <option value="warning">Warning</option>
+              <option value="error">Error</option>
+            </select>
+          </div>
+          <div>
+            <label class="form-label">Target</label>
+            <select id="bulkNotifyTarget" class="tui-input" style="width:100%;">
+              <option value="all">All Users</option>
+              <option value="active">Active Members</option>
+              ${planOptions}
+            </select>
+          </div>
+        </div>
+        <div id="bulkNotifyStatus" style="display:none;font-size:0.85em;opacity:0.7;"></div>
+        <button id="bulkNotifySend" class="btn btn-primary" style="align-self:flex-end;">
+          <i class="fa-solid fa-paper-plane"></i> Send Notification
+        </button>
+      </div>
+    `,
+    onMount(body) {
+      body.querySelector("#bulkNotifySend")?.addEventListener("click", async () => {
+        const message = body.querySelector("#bulkNotifyMessage")?.value?.trim();
+        const level = body.querySelector("#bulkNotifyLevel")?.value || "info";
+        const targetGroup = body.querySelector("#bulkNotifyTarget")?.value || "all";
+        const statusEl = body.querySelector("#bulkNotifyStatus");
+        if (!message) { window.toast("Message is required.", "error"); return; }
+
+        const btn = body.querySelector("#bulkNotifySend");
+        btn.disabled = true;
+        btn.textContent = "Sending...";
+        try {
+          const data = await fetchAdminJSON("/api/admin/notify/broadcast", {
+            method: "POST",
+            body: { message, level, targetGroup },
+          });
+          const label = targetGroup === "all" ? "all connected users" : `${data.count} user(s)`;
+          if (statusEl) { statusEl.textContent = `Sent to ${label}.`; statusEl.style.display = "block"; }
+          window.toast(`Notification sent to ${label}.`, "success");
+          btn.textContent = "Sent";
+        } catch (err) {
+          window.toast(err.message || "Failed to send notification.", "error");
+          btn.disabled = false;
+          btn.innerHTML = '<i class="fa-solid fa-paper-plane"></i> Send Notification';
+        }
+      });
+    },
+  });
 });
 
 document.getElementById("qaSystemHealth")?.addEventListener("click", async () => {
@@ -3311,6 +3404,12 @@ window.addEventListener("keydown", event => {
     }
   }
 });
+
+// Activity log filters — reset to page 1 and re-render on any change
+["activityTypeFilter", "activityTypeFilter2", "activityLevelFilter", "activityTimeFilter"].forEach(id => {
+  document.getElementById(id)?.addEventListener("change", () => renderActivityLog(true));
+});
+document.getElementById("activitySearch")?.addEventListener("input", () => renderActivityLog(true));
 
 if ("serviceWorker" in navigator && window.location.pathname.startsWith("/admin")) {
   // Skip service worker on admin paths to avoid manifest caching issues

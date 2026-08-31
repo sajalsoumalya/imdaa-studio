@@ -223,6 +223,17 @@ const PUBLIC_BASE_URL = String(
   (process.env.APP_DOMAIN ? `https://${process.env.APP_DOMAIN}` : "")
 ).replace(/\/+$/, "");
 
+// Google Earth Engine OAuth2 client — used for the CMIP6 GEE download path.
+// GEE_CLIENT_ID / GEE_CLIENT_SECRET are the application credentials registered
+// in Google Cloud Console. Per-user refresh tokens are stored encrypted in each
+// user's credentials.json and NEVER live in this process's environment.
+const GEE_CLIENT_ID = process.env.GEE_CLIENT_ID || "";
+const GEE_CLIENT_SECRET = process.env.GEE_CLIENT_SECRET || "";
+const GEE_REDIRECT_URI =
+  process.env.GEE_REDIRECT_URI ||
+  (PUBLIC_BASE_URL ? `${PUBLIC_BASE_URL}/api/auth/gee/callback` : "");
+const GEE_DEFAULT_PROJECT = process.env.GEE_DEFAULT_PROJECT || "";
+
 const STORAGE_MOUNT_CANDIDATES = ["/mnt/netcdf-storage", "/mnt/imdaa-storage"];
 const STORAGE_ROOT = process.env.STORAGE_ROOT ||
                      STORAGE_MOUNT_CANDIDATES.find((p) => fs.existsSync(p)) ||
@@ -1782,6 +1793,21 @@ function listStorageUids() {
 // module-scope call runs inside their temporal dead zone — every
 // getOutputPath() throws, the reference set comes back empty, and the orphan
 // sweep then treats live outputs as garbage.
+function startMembershipExpirySweep() {
+  function sweep() {
+    const n = now();
+    for (const uid of collectAdminUserIds()) {
+      const m = getUserMembershipSnapshot(uid);
+      if (m.state === "ACTIVE" && m.expiresAt > 0 && m.expiresAt <= n) {
+        expireMembershipForUser(uid, "auto-expired", "system").catch(() => {});
+      }
+    }
+  }
+  sweep();
+  const _i = setInterval(sweep, 60 * 60 * 1000);
+  _i.unref?.();
+}
+
 let _cleanupInterval = null;
 function startStorageMaintenance() {
   void runStorageMaintenance();
@@ -3247,6 +3273,48 @@ function clearCdsToken(uid) {
   const store = readCredentials(uid);
   delete store.cds;
   writeCredentials(uid, store);
+}
+
+// ── Google Earth Engine credential helpers ────────────────────────────────
+// The refresh token is the only long-lived secret; the access token is derived
+// from it on every worker run and never stored. Everything at rest is encrypted.
+
+function getGeeCredentials(uid) {
+  const record = readCredentials(uid).gee;
+  if (!record) return null;
+  const refreshToken = decryptSecret(record.refreshToken);
+  if (!refreshToken) return null;
+  return { refreshToken, email: record.email || null, project: record.project || null };
+}
+
+function setGeeCredentials(uid, { refreshToken, email, project }) {
+  const store = readCredentials(uid);
+  store.gee = {
+    refreshToken: encryptSecret(refreshToken),
+    email: email || null,
+    project: project || GEE_DEFAULT_PROJECT || null,
+    updatedAt: now(),
+  };
+  writeCredentials(uid, store);
+}
+
+function clearGeeCredentials(uid) {
+  const store = readCredentials(uid);
+  delete store.gee;
+  writeCredentials(uid, store);
+}
+
+// Short-lived state blobs for the OAuth2 popup handshake.
+// Keyed by `state` param; removed after use or after 10 min.
+const _geeOAuthStates = new Map();
+{
+  const _i = setInterval(() => {
+    const expire = Date.now() - 10 * 60 * 1000;
+    for (const [k, v] of _geeOAuthStates) {
+      if (v.createdAt < expire) _geeOAuthStates.delete(k);
+    }
+  }, 2 * 60 * 1000);
+  _i.unref?.();
 }
 
 function getZipPaths(jobId, jobLike = {}) {
@@ -5485,6 +5553,276 @@ async function runEra5Download(jobId, payload = {}) {
   }
 }
 
+// ── CMIP6 downloads (ESGF) ────────────────────────────────────────────────
+async function runCmip6Download(jobId, payload = {}) {
+  const job = jobs[jobId];
+  if (!job) return;
+
+  const { source, outputPath, threads = 2 } = payload;
+
+  markJob(jobId, {
+    status: "downloading",
+    phase: "resolving",
+    outputPath,
+    done: 0,
+    total: 0,
+    percent: 0,
+  });
+  await persistJobSnapshot(jobId, { force: true });
+  emitJobUpdate(jobId);
+
+  try {
+    const pythonArgs = [
+      "--mode", "cmip6-download",
+      "--source", JSON.stringify(source),
+      "--output", outputPath,
+      "--threads", String(Math.max(1, Number(threads) || 1)),
+    ];
+
+    const result = await runWorker(
+      pythonArgs,
+      (evt) => {
+        const currentJob = jobs[jobId];
+        if (!currentJob) return;
+
+        ensureJobArrays(currentJob);
+        emitJobEvent(jobId, evt.event, evt);
+
+        if (evt.event === "phase") {
+          currentJob.phase = evt.phase || currentJob.phase;
+          currentJob.status = evt.phase === "converting" ? "converting" : "downloading";
+          resetEta(currentJob);
+        } else if (evt.event === "start") {
+          currentJob.total = evt.total || 0;
+          currentJob.done = 0;
+          currentJob.percent = 0;
+          currentJob.phase = "converting";
+          currentJob.status = "converting";
+          resetEta(currentJob);
+        } else if (evt.event === "diagnostic") {
+          currentJob.diagnosticCols = Array.isArray(evt.columns) ? evt.columns : [];
+        } else if (evt.event === "progress") {
+          currentJob.done = evt.done || 0;
+          currentJob.progress = evt.done || 0;
+          currentJob.total = evt.total || 0;
+          currentJob.percent = evt.total ? Math.round((evt.done / evt.total) * 100) : 0;
+          updateEta(currentJob, currentJob.done, currentJob.total);
+        } else if (evt.event === "done") {
+          currentJob.columns = cloneArray(evt.columns);
+          currentJob.errors = Array.isArray(evt.errors) ? evt.errors : [];
+          currentJob.status = "done";
+          currentJob.done = currentJob.total || currentJob.done;
+          currentJob.percent = 100;
+          currentJob.phase = null;
+          resetEta(currentJob);
+        } else if (evt.event === "error") {
+          currentJob.status = "error";
+          currentJob.errors.push(evt.message);
+          currentJob.phase = null;
+          resetEta(currentJob);
+        }
+
+        currentJob.updatedAt = now();
+        void persistJobSnapshot(jobId, {
+          force: ["done", "error", "cancelled"].includes(currentJob.status) || evt.event === "phase",
+        });
+        emitJobUpdate(jobId);
+      },
+      jobId,
+      {},
+      { kind: "download", transfersInput: false }
+    );
+
+    const currentJob = jobs[jobId];
+    if (!currentJob) return;
+
+    if (result.cancelled || currentJob.status === "cancelled") {
+      currentJob.phase = null;
+      resetEta(currentJob);
+      await persistJobSnapshot(jobId, { force: true });
+      emitJobUpdate(jobId);
+      return;
+    }
+
+    const storedOutput = resolveStoredFile(outputPath) || outputPath;
+    const csvStat = statIfExists(storedOutput);
+    currentJob.size = csvStat?.size || 0;
+
+    if (currentJob.status !== "error") {
+      currentJob.status = "done";
+      currentJob.percent = 100;
+      currentJob.done = currentJob.total || currentJob.done;
+    }
+
+    currentJob.updatedAt = now();
+    currentJob.phase = null;
+    resetEta(currentJob);
+    await persistJobSnapshot(jobId, { force: true });
+    emitJobUpdate(jobId);
+  } catch (err) {
+    const currentJob = jobs[jobId];
+    if (!currentJob) return;
+
+    ensureJobArrays(currentJob);
+    if (currentJob.status !== "cancelled") {
+      currentJob.status = "error";
+      if (!currentJob.errors.includes(err.message)) {
+        currentJob.errors.push(err.message);
+      }
+      currentJob.updatedAt = now();
+      currentJob.phase = null;
+      resetEta(currentJob);
+      await persistJobSnapshot(jobId, { force: true });
+      emitJobUpdate(jobId);
+      emitJobEvent(jobId, "error", { message: err.message });
+    }
+  }
+}
+
+// ── CMIP6 downloads (GEE / NASA NEX-GDDP-CMIP6) ──────────────────────────
+async function runCmip6GeeDownload(jobId, payload = {}) {
+  const job = jobs[jobId];
+  if (!job) return;
+
+  const { source, outputPath, threads = 2 } = payload;
+
+  markJob(jobId, {
+    status: "downloading",
+    phase: "authenticating",
+    outputPath,
+    done: 0,
+    total: 0,
+    percent: 0,
+  });
+  await persistJobSnapshot(jobId, { force: true });
+  emitJobUpdate(jobId);
+
+  try {
+    // Retrieve stored GEE credentials for this user — never passed via argv.
+    const geeCreds = getGeeCredentials(job.uid);
+    if (!geeCreds?.refreshToken) {
+      throw new Error(
+        "Google Earth Engine is not connected. Sign in with GEE from the CMIP6 panel."
+      );
+    }
+
+    const pythonArgs = [
+      "--mode", "cmip6-gee-download",
+      "--source", JSON.stringify(source),
+      "--output", outputPath,
+      "--threads", String(Math.max(1, Number(threads) || 1)),
+    ];
+
+    const extraEnv = {
+      GEE_REFRESH_TOKEN: geeCreds.refreshToken,
+      GEE_CLIENT_ID,
+      GEE_CLIENT_SECRET,
+      GEE_PROJECT: geeCreds.project || GEE_DEFAULT_PROJECT || "",
+    };
+
+    const result = await runWorker(
+      pythonArgs,
+      (evt) => {
+        const currentJob = jobs[jobId];
+        if (!currentJob) return;
+
+        ensureJobArrays(currentJob);
+        emitJobEvent(jobId, evt.event, evt);
+
+        if (evt.event === "phase") {
+          currentJob.phase = evt.phase || currentJob.phase;
+          currentJob.status =
+            evt.phase === "converting" ? "converting"
+            : evt.phase === "authenticating" ? "downloading"
+            : "downloading";
+          resetEta(currentJob);
+        } else if (evt.event === "start") {
+          currentJob.total = evt.total || 0;
+          currentJob.done = 0;
+          currentJob.percent = 0;
+          currentJob.phase = "converting";
+          currentJob.status = "converting";
+          resetEta(currentJob);
+        } else if (evt.event === "diagnostic") {
+          currentJob.diagnosticCols = Array.isArray(evt.columns) ? evt.columns : [];
+        } else if (evt.event === "progress") {
+          currentJob.done = evt.done || 0;
+          currentJob.progress = evt.done || 0;
+          currentJob.total = evt.total || 0;
+          currentJob.percent = evt.total ? Math.round((evt.done / evt.total) * 100) : 0;
+          updateEta(currentJob, currentJob.done, currentJob.total);
+        } else if (evt.event === "done") {
+          currentJob.columns = cloneArray(evt.columns);
+          currentJob.errors = Array.isArray(evt.errors) ? evt.errors : [];
+          currentJob.status = "done";
+          currentJob.done = currentJob.total || currentJob.done;
+          currentJob.percent = 100;
+          currentJob.phase = null;
+          resetEta(currentJob);
+        } else if (evt.event === "error") {
+          currentJob.status = "error";
+          currentJob.errors.push(evt.message);
+          currentJob.phase = null;
+          resetEta(currentJob);
+        }
+
+        currentJob.updatedAt = now();
+        void persistJobSnapshot(jobId, {
+          force: ["done", "error", "cancelled"].includes(currentJob.status) || evt.event === "phase",
+        });
+        emitJobUpdate(jobId);
+      },
+      jobId,
+      extraEnv,
+      { kind: "download", transfersInput: false }
+    );
+
+    const currentJob = jobs[jobId];
+    if (!currentJob) return;
+
+    if (result.cancelled || currentJob.status === "cancelled") {
+      currentJob.phase = null;
+      resetEta(currentJob);
+      await persistJobSnapshot(jobId, { force: true });
+      emitJobUpdate(jobId);
+      return;
+    }
+
+    const storedOutput = resolveStoredFile(outputPath) || outputPath;
+    const csvStat = statIfExists(storedOutput);
+    currentJob.size = csvStat?.size || 0;
+
+    if (currentJob.status !== "error") {
+      currentJob.status = "done";
+      currentJob.percent = 100;
+      currentJob.done = currentJob.total || currentJob.done;
+    }
+
+    currentJob.updatedAt = now();
+    currentJob.phase = null;
+    resetEta(currentJob);
+    await persistJobSnapshot(jobId, { force: true });
+    emitJobUpdate(jobId);
+  } catch (err) {
+    const currentJob = jobs[jobId];
+    if (!currentJob) return;
+
+    ensureJobArrays(currentJob);
+    if (currentJob.status !== "cancelled") {
+      currentJob.status = "error";
+      if (!currentJob.errors.includes(err.message)) {
+        currentJob.errors.push(err.message);
+      }
+      currentJob.updatedAt = now();
+      currentJob.phase = null;
+      resetEta(currentJob);
+      await persistJobSnapshot(jobId, { force: true });
+      emitJobUpdate(jobId);
+      emitJobEvent(jobId, "error", { message: err.message });
+    }
+  }
+}
+
 // ── Health & Readiness ──────────────────────────────────────────────────────
 let _cachedPyVersion = null;
 
@@ -6391,6 +6729,371 @@ app.post("/api/sources/era5/estimate", requireAuth, async (req, res) => {
     // even when `available` is null.
     ceiling: ERA5_MAX_CSV_BYTES,
     attribution: COPERNICUS_ATTRIBUTION,
+  });
+});
+
+// ── CMIP6 requests (ESGF) ────────────────────────────────────────────────
+const CMIP6_ATTRIBUTION =
+  "CMIP6 model output obtained from the Earth System Grid Federation (ESGF). " +
+  "Use of this data is subject to the CMIP6 Terms of Use: " +
+  "https://pcmdi.llnl.gov/CMIP6/TermsOfUse/TermsOfUse6-1.html";
+
+const CMIP6_MAX_CSV_BYTES = Number(process.env.CMIP6_MAX_CSV_BYTES) > 0
+  ? Number(process.env.CMIP6_MAX_CSV_BYTES)
+  : 50 * 1024 * 1024 * 1024;
+
+const _ESGF_ID_RE = /^CMIP6\.[A-Za-z0-9_\-.]+$/i;
+const _URL_RE = /^https?:\/\//i;
+
+function validateCmip6Spec(spec) {
+  const errors = [];
+  const id = (spec?.dataset_id || "").trim();
+  const url = (spec?.file_url || "").trim();
+  if (!id && !url) {
+    errors.push("Provide a CMIP6 dataset instance ID or a direct HTTPS file URL.");
+  }
+  if (id && !_ESGF_ID_RE.test(id)) {
+    errors.push(
+      "Dataset ID must start with 'CMIP6.' followed by dot-separated facets."
+    );
+  }
+  if (url && !_URL_RE.test(url)) {
+    errors.push("File URL must start with http:// or https://.");
+  }
+  if (url && !url.toLowerCase().endsWith(".nc")) {
+    errors.push("File URL must point to a .nc (NetCDF) file.");
+  }
+  return errors;
+}
+
+/**
+ * Resolve a CMIP6 dataset ID to its file list without submitting a job.
+ * Used by the dashboard to show the user what files they are about to download.
+ */
+app.post("/api/sources/cmip6/resolve", requireAuth, async (req, res) => {
+  const id = (req.body?.dataset_id || "").trim();
+  if (!id) {
+    return res.status(400).json({ error: "dataset_id is required." });
+  }
+  if (!_ESGF_ID_RE.test(id)) {
+    return res.status(400).json({
+      error: "Dataset ID must start with 'CMIP6.' followed by dot-separated facets.",
+    });
+  }
+
+  // Spawn a lightweight Python process to hit the ESGF search API. This keeps
+  // Node free of a Python-shaped HTTP client and reuses the exact same resolve
+  // logic the download worker uses, so the two cannot disagree.
+  try {
+    const resolveScript = `
+import json, sys
+sys.path.insert(0, '${path.join(ROOT, "python")}')
+from sources.cmip6 import resolve_dataset_id, Cmip6Error
+try:
+    files = resolve_dataset_id(${JSON.stringify(id)})
+    print(json.dumps({"ok": True, "files": files}))
+except Cmip6Error as e:
+    print(json.dumps({"ok": False, "error": str(e)}))
+except Exception as e:
+    print(json.dumps({"ok": False, "error": f"Unexpected: {e}"}))
+`.trim();
+
+    const { execFile } = await import("child_process");
+    const output = await new Promise((resolve, reject) => {
+      execFile(
+        PYTHON_BIN,
+        ["-c", resolveScript],
+        { timeout: 30000, env: { ...process.env } },
+        (err, stdout) => {
+          if (err && !stdout) return reject(err);
+          resolve(stdout || "{}");
+        }
+      );
+    });
+
+    const data = JSON.parse(output.trim().split("\n").pop() || "{}");
+    if (!data.ok) {
+      return res.status(400).json({ error: data.error || "Could not resolve dataset." });
+    }
+
+    const totalBytes = (data.files || []).reduce((s, f) => s + (f.size || 0), 0);
+    res.json({
+      ok: true,
+      files: data.files || [],
+      fileCount: (data.files || []).length,
+      totalBytes,
+    });
+  } catch (err) {
+    res.status(500).json({ error: err.message || "Resolution failed." });
+  }
+});
+
+app.post("/api/sources/cmip6/request", requireAuth, async (req, res) => {
+  const policy = getUserPolicySnapshot(req.user);
+
+  const spec = {
+    dataset_id: (req.body?.dataset_id || "").trim(),
+    file_url: (req.body?.file_url || "").trim(),
+    region: normalizeRegion(req.body?.region, {}),
+  };
+
+  const specErrors = [
+    ...validateCmip6Spec(spec),
+    ...validateRegion(spec.region),
+  ];
+  if (specErrors.length) {
+    return res.status(400).json({ error: specErrors.join(" ") });
+  }
+
+  const jobId = uuidv4();
+  const createdAt = now();
+  const label = spec.dataset_id
+    ? `CMIP6 ${spec.dataset_id.split(".").slice(2, 6).join(".")}`
+    : `CMIP6 ${path.basename((spec.file_url || "").split("?")[0])}`;
+  const outputFilename = sanitizeOutputFilename(
+    req.body?.outputName,
+    `cmip6_${Date.now()}.zip`
+  );
+  const paths = getStoragePaths(req.user.uid);
+  const outputPath = path.join(paths.processed, outputFilename);
+
+  if (fs.existsSync(outputPath)) {
+    return res.status(409).json({
+      error: "FILE_EXISTS",
+      message: `A file named "${outputFilename}" already exists in your processed directory.`,
+    });
+  }
+
+  if (policy.storageLimit > 0) {
+    const used = await getUserStorageUsage(req.user);
+    const budget = Math.floor((policy.storageLimit - used) * 0.8);
+    if (budget <= 0) {
+      return res.status(413).json({
+        error: "Storage quota reached. Free up space before starting a new download.",
+      });
+    }
+  }
+
+  const threads = Math.max(1, Math.min(Number(req.body?.threads) || policy.threadLimit, policy.threadLimit));
+
+  jobs[jobId] = {
+    id: jobId,
+    uid: req.user.uid,
+    authType: req.user.authType,
+    deviceId: req.user.deviceId || null,
+    filename: label,
+    outputFilename,
+    outputPath,
+    kind: "download",
+    jobType: "cmip6",
+    status: isQueueEnabled() ? "queued" : "downloading",
+    phase: isQueueEnabled() ? "queued" : "resolving",
+    mode: MODE,
+    timestamp: createdAt,
+    updatedAt: createdAt,
+    source: { type: "cmip6", ...spec },
+    region: spec.region,
+    threads,
+    attribution: CMIP6_ATTRIBUTION,
+    percent: 0,
+    done: 0,
+    total: 0,
+    size: 0,
+    errors: [],
+    columns: [],
+    variants: [],
+    peekRows: null,
+    diagnosticCols: [],
+  };
+
+  await persistJobSnapshot(jobId, { force: true });
+  emitJobUpdate(jobId);
+
+  const { queued, position } = await enqueue(
+    "download",
+    jobId,
+    {
+      source: { type: "cmip6", ...spec, attribution: CMIP6_ATTRIBUTION },
+      outputPath,
+      threads,
+    },
+    { uid: req.user.uid }
+  );
+
+  if (queued && Number.isFinite(position)) {
+    markJob(jobId, { queuePosition: position });
+    emitJobUpdate(jobId);
+  }
+
+  res.json({
+    ok: true,
+    jobId,
+    job: serializeJob(jobId, jobs[jobId]),
+    attribution: CMIP6_ATTRIBUTION,
+    queued,
+    queuePosition: position,
+  });
+});
+
+// ── CMIP6 via GEE request ──────────────────────────────────────────────────
+
+const GEE_MODELS = [
+  "ACCESS-CM2","ACCESS-ESM1-5","BCC-CSM2-MR","CESM2","CESM2-WACCM",
+  "CMCC-CM2-SR5","CMCC-ESM2","CNRM-CM6-1","CNRM-ESM2-1","CanESM5",
+  "EC-Earth3","EC-Earth3-Veg-LR","FGOALS-g3","GFDL-CM4","GFDL-ESM4",
+  "GISS-E2-1-G","HadGEM3-GC31-LL","HadGEM3-GC31-MM","IITM-ESM","INM-CM4-8",
+  "INM-CM5-0","IPSL-CM6A-LR","KACE-1-0-G","KIOST-ESM","MIROC-ES2L",
+  "MIROC6","MPI-ESM1-2-HR","MPI-ESM1-2-LR","MRI-ESM2-0","NESM3",
+  "NorESM2-LM","NorESM2-MM","TaiESM1","UKESM1-0-LL","BCC-ESM1",
+];
+
+const GEE_VARIABLES = ["tas","tasmax","tasmin","pr","hurs","huss","psl","rlds","rsds","sfcWind"];
+
+const GEE_CMIP6_ATTRIBUTION =
+  "CMIP6 climate projections from NASA NEX-GDDP-CMIP6 via Google Earth Engine. " +
+  "Subject to the NASA Earth Science Data and Information Policy and the " +
+  "CMIP6 Terms of Use: https://pcmdi.llnl.gov/CMIP6/TermsOfUse/TermsOfUse6-1.html";
+
+function validateCmip6GeeSpec(spec) {
+  const errors = [];
+  if (!spec.model || !GEE_MODELS.includes(spec.model)) {
+    errors.push(`Unknown model: ${spec.model}. Choose from the supported NEX-GDDP models.`);
+  }
+  const validScenarios = ["historical", "ssp245", "ssp585"];
+  if (!spec.scenario || !validScenarios.includes(spec.scenario)) {
+    errors.push("Scenario must be one of: historical, ssp245, ssp585.");
+  }
+  if (!Array.isArray(spec.variables) || spec.variables.length === 0) {
+    errors.push("Select at least one variable.");
+  } else {
+    const bad = spec.variables.filter(v => !GEE_VARIABLES.includes(v));
+    if (bad.length) errors.push(`Unknown variable(s): ${bad.join(", ")}.`);
+  }
+  if (!spec.dateStart || !/^\d{4}-\d{2}-\d{2}$/.test(spec.dateStart)) {
+    errors.push("A valid start date (YYYY-MM-DD) is required.");
+  }
+  if (!spec.dateEnd || !/^\d{4}-\d{2}-\d{2}$/.test(spec.dateEnd)) {
+    errors.push("A valid end date (YYYY-MM-DD) is required.");
+  }
+  if (spec.dateStart && spec.dateEnd && spec.dateStart > spec.dateEnd) {
+    errors.push("Start date must be before end date.");
+  }
+  return errors;
+}
+
+app.post("/api/sources/cmip6/gee/request", requireAuth, async (req, res) => {
+  const creds = getGeeCredentials(req.user.uid);
+  if (!creds?.refreshToken) {
+    return res.status(401).json({
+      error: "Google Earth Engine is not connected. Sign in from the CMIP6 panel first.",
+    });
+  }
+
+  const policy = getUserPolicySnapshot(req.user);
+
+  const spec = {
+    model: (req.body?.model || "").trim(),
+    scenario: (req.body?.scenario || "").trim(),
+    variables: Array.isArray(req.body?.variables) ? req.body.variables : [],
+    dateStart: (req.body?.dateStart || "").trim(),
+    dateEnd: (req.body?.dateEnd || "").trim(),
+    region: normalizeRegion(req.body?.region, {}),
+    project: creds.project || GEE_DEFAULT_PROJECT || null,
+  };
+
+  const specErrors = [
+    ...validateCmip6GeeSpec(spec),
+    ...validateRegion(spec.region),
+  ];
+  if (specErrors.length) {
+    return res.status(400).json({ error: specErrors.join(" ") });
+  }
+
+  if (policy.storageLimit > 0) {
+    const used = await getUserStorageUsage(req.user);
+    const budget = Math.floor((policy.storageLimit - used) * 0.8);
+    if (budget <= 0) {
+      return res.status(413).json({
+        error: "Storage quota reached. Free up space before starting a new download.",
+      });
+    }
+  }
+
+  const jobId = uuidv4();
+  const createdAt = now();
+  const label = `CMIP6 GEE · ${spec.model} · ${spec.scenario} · ${spec.variables.join(",")}`;
+  const outputFilename = sanitizeOutputFilename(
+    req.body?.outputName,
+    `cmip6_gee_${Date.now()}.zip`
+  );
+  const paths = getStoragePaths(req.user.uid);
+  const outputPath = path.join(paths.processed, outputFilename);
+
+  if (fs.existsSync(outputPath)) {
+    return res.status(409).json({
+      error: "FILE_EXISTS",
+      message: `A file named "${outputFilename}" already exists in your processed directory.`,
+    });
+  }
+
+  const threads = Math.max(1, Math.min(Number(req.body?.threads) || policy.threadLimit, policy.threadLimit));
+
+  jobs[jobId] = {
+    id: jobId,
+    uid: req.user.uid,
+    authType: req.user.authType,
+    deviceId: req.user.deviceId || null,
+    filename: label,
+    outputFilename,
+    outputPath,
+    kind: "download",
+    jobType: "cmip6-gee",
+    status: isQueueEnabled() ? "queued" : "downloading",
+    phase: isQueueEnabled() ? "queued" : "authenticating",
+    mode: MODE,
+    timestamp: createdAt,
+    updatedAt: createdAt,
+    source: { type: "cmip6-gee", ...spec, attribution: GEE_CMIP6_ATTRIBUTION },
+    region: spec.region,
+    threads,
+    attribution: GEE_CMIP6_ATTRIBUTION,
+    percent: 0,
+    done: 0,
+    total: 0,
+    size: 0,
+    errors: [],
+    columns: [],
+    variants: [],
+    peekRows: null,
+    diagnosticCols: [],
+  };
+
+  await persistJobSnapshot(jobId, { force: true });
+  emitJobUpdate(jobId);
+
+  const { queued, position } = await enqueue(
+    "download",
+    jobId,
+    {
+      source: { type: "cmip6-gee", ...spec, attribution: GEE_CMIP6_ATTRIBUTION },
+      outputPath,
+      threads,
+    },
+    { uid: req.user.uid }
+  );
+
+  if (queued && Number.isFinite(position)) {
+    markJob(jobId, { queuePosition: position });
+    emitJobUpdate(jobId);
+  }
+
+  res.json({
+    ok: true,
+    jobId,
+    job: serializeJob(jobId, jobs[jobId]),
+    attribution: GEE_CMIP6_ATTRIBUTION,
+    queued,
+    queuePosition: position,
   });
 });
 
@@ -8497,6 +9200,176 @@ app.delete("/api/credentials/cds", requireAuth, (req, res) => {
   }
 });
 
+// ── Google Earth Engine OAuth2 ────────────────────────────────────────────
+// Popup-based Authorization Code flow:
+//   1. Dashboard calls POST /api/auth/gee/init (authenticated) → gets a short-lived init token
+//   2. Dashboard opens a popup to GET /api/auth/gee/start?t=<init_token>
+//   3. Server validates the init token, then redirects popup to Google's OAuth consent screen
+//   4. Google redirects back to GET /api/auth/gee/callback (this server)
+//   5. Server exchanges the code for tokens, stores the refresh token encrypted
+//   6. Server renders a tiny HTML page that postMessages {ok:true} to the opener
+//   7. Dashboard's popup listener closes the popup and updates the UI
+//
+// The init-token pattern is required because window.open() is a browser navigation
+// and cannot carry an Authorization header — requireAuth would always 401 if placed
+// directly on the /start route.
+
+const _geeInitTokens = new Map();
+{
+  const _ic = setInterval(() => {
+    const expire = Date.now() - 3 * 60 * 1000;
+    for (const [k, v] of _geeInitTokens) {
+      if (v.createdAt < expire) _geeInitTokens.delete(k);
+    }
+  }, 60 * 1000);
+  _ic.unref?.();
+}
+
+// Step 1: authenticated fetch from the dashboard creates a one-use popup token.
+app.post("/api/auth/gee/init", requireAuth, (req, res) => {
+  if (!GEE_CLIENT_ID || !GEE_REDIRECT_URI) {
+    return res.status(503).json({ error: "Google Earth Engine OAuth is not configured on this server." });
+  }
+  const initToken = randomBytes(24).toString("hex");
+  const loginHint = String(req.body?.loginHint || "").trim().slice(0, 256);
+  _geeInitTokens.set(initToken, { uid: req.user.uid, createdAt: Date.now(), loginHint });
+  res.json({ token: initToken });
+});
+
+// Step 2: popup navigates here — no Authorization header possible, so we use the init token.
+app.get("/api/auth/gee/start", (req, res) => {
+  if (!GEE_CLIENT_ID || !GEE_REDIRECT_URI) {
+    res.status(503).send("Google Earth Engine OAuth is not configured on this server.");
+    return;
+  }
+  const initToken = String(req.query.t || "");
+  const initData = _geeInitTokens.get(initToken);
+  if (!initData) {
+    res.status(401).send("Invalid or expired GEE init token. Please try again.");
+    return;
+  }
+  _geeInitTokens.delete(initToken); // one-use
+
+  const state = randomBytes(20).toString("hex");
+  _geeOAuthStates.set(state, { uid: initData.uid, createdAt: Date.now() });
+
+  const oauthParams = {
+    client_id: GEE_CLIENT_ID,
+    redirect_uri: GEE_REDIRECT_URI,
+    response_type: "code",
+    scope: "https://www.googleapis.com/auth/earthengine https://www.googleapis.com/auth/userinfo.email",
+    access_type: "offline",
+    prompt: "consent",
+    state,
+  };
+  if (initData.loginHint) oauthParams.login_hint = initData.loginHint;
+  res.redirect(`https://accounts.google.com/o/oauth2/v2/auth?${new URLSearchParams(oauthParams)}`);
+});
+
+app.get("/api/auth/gee/callback", async (req, res) => {
+  const { code, state, error } = req.query;
+
+  const closePopup = (ok, message = "") => {
+    const payload = JSON.stringify({ ok, message });
+    res.send(`<!DOCTYPE html><html><body><script>
+      try { window.opener.postMessage(${payload}, "*"); } catch(e) {}
+      window.close();
+    </script></body></html>`);
+  };
+
+  if (error) return closePopup(false, `Google returned an error: ${error}`);
+  if (!code || !state) return closePopup(false, "Missing code or state parameter.");
+
+  const stateData = _geeOAuthStates.get(String(state));
+  if (!stateData) return closePopup(false, "OAuth state mismatch. Please try again.");
+  _geeOAuthStates.delete(String(state));
+
+  if (!GEE_CLIENT_ID || !GEE_CLIENT_SECRET || !GEE_REDIRECT_URI) {
+    return closePopup(false, "GEE OAuth is not configured on this server.");
+  }
+
+  try {
+    // Exchange authorization code for tokens.
+    const tokenRes = await fetch("https://oauth2.googleapis.com/token", {
+      method: "POST",
+      headers: { "Content-Type": "application/x-www-form-urlencoded" },
+      body: new URLSearchParams({
+        code: String(code),
+        client_id: GEE_CLIENT_ID,
+        client_secret: GEE_CLIENT_SECRET,
+        redirect_uri: GEE_REDIRECT_URI,
+        grant_type: "authorization_code",
+      }),
+    });
+    const tokenData = await tokenRes.json();
+    if (!tokenRes.ok || !tokenData.refresh_token) {
+      const msg = tokenData.error_description || tokenData.error || "Token exchange failed.";
+      return closePopup(false, msg);
+    }
+
+    // Fetch the user's email for display in the UI.
+    let email = null;
+    try {
+      const infoRes = await fetch("https://www.googleapis.com/oauth2/v3/userinfo", {
+        headers: { Authorization: `Bearer ${tokenData.access_token}` },
+      });
+      const info = await infoRes.json();
+      email = info.email || null;
+    } catch { /* non-fatal */ }
+
+    setGeeCredentials(stateData.uid, {
+      refreshToken: tokenData.refresh_token,
+      email,
+      project: GEE_DEFAULT_PROJECT || null,
+    });
+
+    log.system.info(`[GEE] OAuth complete for uid=${stateData.uid} email=${email || "unknown"}`);
+    return closePopup(true, email || "");
+  } catch (err) {
+    log.system.error(`[GEE] OAuth callback error: ${err.message}`);
+    return closePopup(false, "Server error during OAuth exchange. Please try again.");
+  }
+});
+
+app.get("/api/credentials/gee", requireAuth, (req, res) => {
+  const creds = getGeeCredentials(req.user.uid);
+  const record = readCredentials(req.user.uid).gee;
+  const stale = Boolean(record) && !creds;
+  res.json({
+    ok: true,
+    connected: Boolean(creds),
+    email: creds?.email || null,
+    project: creds?.project || null,
+    updatedAt: record?.updatedAt || null,
+    stale,
+  });
+});
+
+app.delete("/api/credentials/gee", requireAuth, (req, res) => {
+  try {
+    clearGeeCredentials(req.user.uid);
+    res.json({ ok: true, connected: false });
+  } catch (err) {
+    log.system.error(`[CREDENTIALS] Failed to clear GEE token: ${err.message}`);
+    res.status(500).json({ error: "Could not remove your GEE credentials." });
+  }
+});
+
+app.put("/api/credentials/gee/project", requireAuth, (req, res) => {
+  const project = typeof req.body?.project === "string" ? req.body.project.trim() : "";
+  const creds = getGeeCredentials(req.user.uid);
+  if (!creds) {
+    res.status(400).json({ error: "GEE is not connected. Sign in first." });
+    return;
+  }
+  try {
+    setGeeCredentials(req.user.uid, { ...creds, project });
+    res.json({ ok: true, project });
+  } catch (err) {
+    res.status(500).json({ error: "Could not update project." });
+  }
+});
+
 // ── Node job data transfer ────────────────────────────────────────────────
 // Authenticated by a signed, short-lived, per-job/per-node/per-purpose token
 // rather than a user session: the caller is an agent process, not a browser,
@@ -9049,6 +9922,33 @@ app.delete("/api/settings/modules/:id", requireAuth, async (req, res) => {
 
 // Unlimited JSON limit for corrections (uplinking massive CSV data)
 const largeJson = express.json({ limit: "500mb" });
+
+app.post("/api/admin/notify/broadcast", requireAdmin, (req, res) => {
+  const { message, level, targetGroup } = req.body || {};
+  if (!message || typeof message !== "string" || !message.trim()) {
+    return res.status(400).json({ error: "message is required" });
+  }
+  const safeMessage = cleanProfileMultiline(message, 300);
+  const safeLevel = ["info", "success", "warning", "error"].includes(level) ? level : "info";
+  const payload = { message: safeMessage, level: safeLevel, sentAt: now() };
+
+  let count = 0;
+  if (!targetGroup || targetGroup === "all") {
+    io.emit("admin_notification", payload);
+    count = -1; // broadcast to all sockets
+  } else if (targetGroup === "active") {
+    for (const uid of collectAdminUserIds()) {
+      const m = getUserMembershipSnapshot(uid);
+      if (m.state === "ACTIVE") { io.to(userRoom(uid)).emit("admin_notification", payload); count++; }
+    }
+  } else {
+    for (const uid of collectAdminUserIds()) {
+      const m = getUserMembershipSnapshot(uid);
+      if (m.planId === targetGroup) { io.to(userRoom(uid)).emit("admin_notification", payload); count++; }
+    }
+  }
+  res.json({ ok: true, count });
+});
 
 app.post("/api/admin/bootstrap-modules", requireAdmin, async (req, res) => {
   try {
@@ -9610,6 +10510,14 @@ app.use((req, res, next) => {
         return res.sendFile(assetPath);
       }
     }
+    // Handle webfont paths - serve from shared/webfonts directory
+    if (req.path.startsWith("/webfonts/") || req.path.match(/\.(woff2?|ttf|eot|svg)(\?.*)?$/)) {
+      const fontFileName = req.path.replace(/^\//, "").split("?")[0];
+      const fontPath = path.join(SHARED_DIR, "webfonts", fontFileName);
+      if (fs.existsSync(fontPath) && fs.statSync(fontPath).isFile()) {
+        return res.sendFile(fontPath);
+      }
+    }
     if (req.path === "/" || req.path === "/index.html") {
       return res.sendFile(path.join(ADMIN_DIR, "index.html"));
     }
@@ -9994,6 +10902,7 @@ server.listen(PORT, "0.0.0.0", async () => {
   }
 
   startStorageMaintenance();
+  startMembershipExpirySweep();
 
   // Queue next, then cleanup — cleanupStuckJobs() asks the queue whether a job
   // is still pending, so it must not run before initQueue() has settled.
@@ -10010,7 +10919,12 @@ server.listen(PORT, "0.0.0.0", async () => {
           payload.region
         ),
       peek: (jobId) => runPeek(jobId),
-      download: (jobId, payload) => runEra5Download(jobId, payload),
+      download: (jobId, payload) => {
+        const t = payload?.source?.type;
+        if (t === "cmip6-gee") return runCmip6GeeDownload(jobId, payload);
+        if (t === "cmip6") return runCmip6Download(jobId, payload);
+        return runEra5Download(jobId, payload);
+      },
     },
     getUserLimit: (uid) => {
       if (!uid) return 1;
