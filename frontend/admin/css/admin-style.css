@@ -1321,7 +1321,8 @@ body.tui-body::before {
 .system-grid {
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 20px;
+    gap: 16px;
+    align-items: start;
 }
 
 .system-grid-secondary {
@@ -2799,7 +2800,8 @@ body.tui-body::before {
 .configs-grid {
     display: grid;
     grid-template-columns: repeat(2, 1fr);
-    gap: 20px;
+    gap: 16px;
+    align-items: start;
 }
 
 .config-card {
@@ -2837,7 +2839,8 @@ body.tui-body::before {
 .policies-grid {
     display: grid;
     grid-template-columns: repeat(3, 1fr);
-    gap: 20px;
+    gap: 16px;
+    align-items: start;
 }
 
 .policies-grid .policy-card {
