@@ -2004,6 +2004,8 @@ async function activateUserSession(user) {
   try { geeAutoConnect = sessionStorage.getItem("gee_auto_connect") === "1"; } catch { /* ignore */ }
   if (geeAutoConnect) {
     try { sessionStorage.removeItem("gee_auto_connect"); } catch { /* ignore */ }
+    // auth.js already sent the Google access token to the server at sign-in time.
+    // A second refresh is all that's needed to reflect the newly-stored token.
     await refreshGeeStatus();
     if (!geeConnected) {
       setTimeout(() => {
@@ -3421,6 +3423,9 @@ const GEE_VARIABLES = [
 
 let geeConnected = false;
 let geeEmail = "";
+let geeTokenType = null;
+let geeExpiresAt = 0;
+let geeTokenExpired = false;
 const cmip6SelectedVars = new Set();
 
 function renderCmip6VarGrid() {
@@ -3499,7 +3504,12 @@ function updateGeeUI() {
   } else {
     if (connectPanel) connectPanel.style.display = "block";
     if (formPanel) formPanel.style.display = "none";
-    if (statusEl) statusEl.textContent = "Not connected to Google Earth Engine.";
+    if (geeTokenExpired) {
+      if (statusEl) statusEl.innerHTML =
+        'Session expired. <button class="btn btn-sm btn-primary" onclick="reconnectGeeFromGoogle()">Reconnect Google</button>';
+    } else {
+      if (statusEl) statusEl.textContent = "Not connected to Google Earth Engine.";
+    }
   }
   onCmip6FormChanged();
 }
@@ -3510,11 +3520,17 @@ async function refreshGeeStatus() {
     const data = await res.json().catch(() => ({}));
     geeConnected = Boolean(data.connected);
     geeEmail = data.email || "";
+    geeTokenType = data.tokenType || null;
+    geeExpiresAt = data.expiresAt || 0;
+    geeTokenExpired = Boolean(data.expired);
     const projInput = document.getElementById("inputGeeProject");
     if (projInput && data.project) projInput.value = data.project;
   } catch {
     geeConnected = false;
     geeEmail = "";
+    geeTokenType = null;
+    geeExpiresAt = 0;
+    geeTokenExpired = false;
   }
   updateGeeUI();
 }
@@ -3576,6 +3592,36 @@ async function openGeeOAuthPopup({ loginHint = "" } = {}) {
   };
   window.addEventListener("message", onMsg);
 }
+
+async function reconnectGeeFromGoogle() {
+  try {
+    const provider = new firebase.auth.GoogleAuthProvider();
+    provider.addScope("https://www.googleapis.com/auth/earthengine");
+    provider.setCustomParameters({ login_hint: currentUser?.email || "", prompt: "consent" });
+    const result = await firebase.auth().currentUser.reauthenticateWithPopup(provider);
+    const googleToken = result.credential?.accessToken;
+    if (!googleToken) { toast("Could not get Google access token.", "error"); return; }
+    const expiresAt = Date.now() + 3500 * 1000;
+    const idToken = await currentUser.getIdToken();
+    const res = await fetch("/api/auth/gee/connect-google", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "Authorization": `Bearer ${idToken}` },
+      body: JSON.stringify({ accessToken: googleToken, email: currentUser.email || "", expiresAt }),
+    });
+    if (res.ok) {
+      await refreshGeeStatus();
+      toast("Google Earth Engine reconnected.", "success");
+    } else {
+      const d = await res.json().catch(() => ({}));
+      toast(d.error || "Failed to reconnect.", "error");
+    }
+  } catch (err) {
+    if (err.code !== "auth/popup-closed-by-user" && err.code !== "auth/cancelled-popup-request") {
+      toast(err.message || "Google reconnect failed.", "error");
+    }
+  }
+}
+window.reconnectGeeFromGoogle = reconnectGeeFromGoogle;
 
 // Wire GEE connect / disconnect buttons via event delegation.
 document.addEventListener("click", async (e) => {

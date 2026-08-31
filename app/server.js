@@ -3298,15 +3298,23 @@ function clearCdsToken(uid) {
 function getGeeCredentials(uid) {
   const record = readCredentials(uid).gee;
   if (!record) return null;
-  const refreshToken = decryptSecret(record.refreshToken);
-  if (!refreshToken) return null;
-  return { refreshToken, email: record.email || null, project: record.project || null };
+  const refreshToken = record.refreshToken ? decryptSecret(record.refreshToken) : null;
+  const accessToken = record.accessToken ? decryptSecret(record.accessToken) : null;
+  if (!refreshToken && !accessToken) return null;
+  return {
+    refreshToken: refreshToken || null,
+    accessToken: accessToken || null,
+    expiresAt: record.expiresAt || 0,
+    email: record.email || null,
+    project: record.project || null,
+  };
 }
 
-function setGeeCredentials(uid, { refreshToken, email, project }) {
+function setGeeCredentials(uid, { refreshToken, accessToken, expiresAt, email, project }) {
   const store = readCredentials(uid);
   store.gee = {
-    refreshToken: encryptSecret(refreshToken),
+    ...(refreshToken ? { refreshToken: encryptSecret(refreshToken) } : {}),
+    ...(accessToken ? { accessToken: encryptSecret(accessToken), expiresAt: expiresAt || 0 } : {}),
     email: email || null,
     project: project || GEE_DEFAULT_PROJECT || null,
     updatedAt: now(),
@@ -5716,10 +5724,18 @@ async function runCmip6GeeDownload(jobId, payload = {}) {
   try {
     // Retrieve stored GEE credentials for this user — never passed via argv.
     const geeCreds = getGeeCredentials(job.uid);
-    if (!geeCreds?.refreshToken) {
+    if (!geeCreds?.refreshToken && !geeCreds?.accessToken) {
       throw new Error(
-        "Google Earth Engine is not connected. Sign in with GEE from the CMIP6 panel."
+        "Google Earth Engine is not connected. Sign in with Google from the CMIP6 panel."
       );
+    }
+    if (geeCreds?.accessToken && !geeCreds?.refreshToken) {
+      const isExpired = geeCreds.expiresAt && Date.now() > geeCreds.expiresAt;
+      if (isExpired) {
+        throw new Error(
+          "Your Google Earth Engine session has expired. Please reconnect Google from the CMIP6 panel."
+        );
+      }
     }
 
     const pythonArgs = [
@@ -5730,9 +5746,13 @@ async function runCmip6GeeDownload(jobId, payload = {}) {
     ];
 
     const extraEnv = {
-      GEE_REFRESH_TOKEN: geeCreds.refreshToken,
-      GEE_CLIENT_ID,
-      GEE_CLIENT_SECRET,
+      ...(geeCreds.refreshToken ? {
+        GEE_REFRESH_TOKEN: geeCreds.refreshToken,
+        GEE_CLIENT_ID,
+        GEE_CLIENT_SECRET,
+      } : {
+        GEE_ACCESS_TOKEN: geeCreds.accessToken,
+      }),
       GEE_PROJECT: geeCreds.project || GEE_DEFAULT_PROJECT || "",
     };
 
@@ -9359,13 +9379,18 @@ app.get("/api/credentials/gee", requireAuth, (req, res) => {
   const creds = getGeeCredentials(req.user.uid);
   const record = readCredentials(req.user.uid).gee;
   const stale = Boolean(record) && !creds;
+  const tokenType = creds?.refreshToken ? "oauth" : (creds?.accessToken ? "google_signin" : null);
+  const isExpired = tokenType === "google_signin" && creds.expiresAt && Date.now() > creds.expiresAt;
   res.json({
     ok: true,
-    connected: Boolean(creds),
+    connected: Boolean(creds) && !isExpired,
     email: creds?.email || null,
     project: creds?.project || null,
     updatedAt: record?.updatedAt || null,
     stale,
+    tokenType,
+    expiresAt: creds?.expiresAt || null,
+    expired: isExpired,
   });
 });
 
@@ -9376,6 +9401,38 @@ app.delete("/api/credentials/gee", requireAuth, (req, res) => {
   } catch (err) {
     log.system.error(`[CREDENTIALS] Failed to clear GEE token: ${err.message}`);
     res.status(500).json({ error: "Could not remove your GEE credentials." });
+  }
+});
+
+app.post("/api/auth/gee/connect-google", requireAuth, async (req, res) => {
+  const accessToken = String(req.body?.accessToken || "").trim();
+  const email = String(req.body?.email || "").trim().slice(0, 256);
+  const expiresAt = Number(req.body?.expiresAt) || (Date.now() + 3500 * 1000);
+  if (!accessToken) {
+    return res.status(400).json({ error: "Missing accessToken." });
+  }
+  try {
+    const infoRes = await fetch("https://www.googleapis.com/oauth2/v3/userinfo", {
+      headers: { Authorization: `Bearer ${accessToken}` },
+    });
+    if (!infoRes.ok) {
+      return res.status(400).json({ error: "Invalid Google access token." });
+    }
+    const info = await infoRes.json();
+    const resolvedEmail = info.email || email || null;
+    const creds = getGeeCredentials(req.user.uid);
+    setGeeCredentials(req.user.uid, {
+      refreshToken: creds?.refreshToken || null,
+      accessToken,
+      expiresAt,
+      email: resolvedEmail,
+      project: creds?.project || null,
+    });
+    log.system.info(`[GEE] Google-token connect for uid=${req.user.uid} email=${resolvedEmail}`);
+    res.json({ ok: true, connected: true, email: resolvedEmail, tokenType: "google_signin" });
+  } catch (err) {
+    log.system.error(`[GEE] connect-google error: ${err.message}`);
+    res.status(500).json({ error: "Failed to connect Google account." });
   }
 });
 

@@ -54,6 +54,17 @@ GEE_COLLECTION = "NASA/NEX-GDDP-CMIP6"
 
 def _get_credentials():
     """Build google.oauth2.credentials.Credentials from env vars."""
+    access_token = os.environ.get("GEE_ACCESS_TOKEN", "")
+    if access_token:
+        try:
+            from google.oauth2.credentials import Credentials
+        except ImportError as exc:
+            raise GeeError("google-auth is not installed.") from exc
+        return Credentials(
+            token=access_token,
+            scopes=["https://www.googleapis.com/auth/earthengine"],
+        )
+
     refresh_token = os.environ.get("GEE_REFRESH_TOKEN", "")
     client_id = os.environ.get("GEE_CLIENT_ID", "")
     client_secret = os.environ.get("GEE_CLIENT_SECRET", "")
@@ -61,7 +72,7 @@ def _get_credentials():
     if not refresh_token:
         raise GeeError(
             "Google Earth Engine is not connected. "
-            "Sign in with GEE from the CMIP6 panel before requesting a download."
+            "Sign in with Google from the CMIP6 panel before requesting a download."
         )
     if not client_id or not client_secret:
         raise GeeError("GEE OAuth client credentials are not configured on this server.")
