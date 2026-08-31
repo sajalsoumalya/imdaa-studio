@@ -17,8 +17,8 @@
     <link rel="apple-touch-icon" href="icons/icon-192.png">
 
     <link rel="stylesheet" href="../shared/fa/all.min.css">
-    <link rel="stylesheet" href="../../shared/css/style.css?v=20260901-01">
-    <link rel="stylesheet" href="css/admin-style.css?v=20260901-01">
+    <link rel="stylesheet" href="../../shared/css/style.css?v=20260901-02">
+    <link rel="stylesheet" href="css/admin-style.css?v=20260901-02">
 </head>
 
 <body class="tui-body">
@@ -320,38 +320,35 @@
                     </div>
                 </section>
 
-                <!-- Users Page - Refined Enterprise Glass Design -->
+                <!-- Users Page -->
                 <section id="pageUsers" class="admin-page hidden">
-                    <!-- Modern Toolbar -->
-                    <div class="users-toolbar">
-                        <div class="toolbar-left">
-                            <h2>User Management</h2>
-                            <span class="user-count-badge"><span id="userCount">0</span> users</span>
-                        </div>
-                        <div class="toolbar-right">
-                            <div class="search-wrapper">
-                                <i class="fa-solid fa-magnifying-glass"></i>
-                                <input type="text" id="userSearch" placeholder="Search users by name or email...">
+                    <div class="data-panel card">
+                        <div class="data-panel-header">
+                            <div class="data-panel-title">
+                                <h2>User Management</h2>
+                                <span class="count-pill"><span id="userCount">0</span> users</span>
                             </div>
-                            <select id="userStatusFilter" class="filter-select">
-                                <option value="">All Status</option>
-                                <option value="ACTIVE">Active</option>
-                                <option value="SUSPENDED">Suspended</option>
-                                <option value="REVIEW">Review</option>
-                            </select>
-                            <select id="userRoleFilter" class="filter-select">
-                                <option value="">All Roles</option>
-                                <option value="ADMIN">Admin</option>
-                                <option value="USER">User</option>
-                            </select>
-                            <button class="add-user-btn" id="btnAddUser">
-                                <i class="fa-solid fa-plus"></i> Add User
-                            </button>
+                            <div class="data-panel-actions">
+                                <div class="search-wrapper">
+                                    <i class="fa-solid fa-magnifying-glass"></i>
+                                    <input type="text" id="userSearch" placeholder="Search by name or email...">
+                                </div>
+                                <select id="userStatusFilter" class="filter-select">
+                                    <option value="">All Status</option>
+                                    <option value="ACTIVE">Active</option>
+                                    <option value="SUSPENDED">Suspended</option>
+                                    <option value="REVIEW">Review</option>
+                                </select>
+                                <select id="userRoleFilter" class="filter-select">
+                                    <option value="">All Roles</option>
+                                    <option value="ADMIN">Admin</option>
+                                    <option value="USER">User</option>
+                                </select>
+                                <button class="btn btn-primary btn-sm" id="btnAddUser">
+                                    <i class="fa-solid fa-plus"></i> Add User
+                                </button>
+                            </div>
                         </div>
-                    </div>
-
-                    <!-- Modern Table Card -->
-                    <div class="users-card">
                         <div class="table-container">
                             <table class="users-table" id="userTable">
                                 <thead>
@@ -360,76 +357,17 @@
                                         <th>ROLE</th>
                                         <th>STATUS</th>
                                         <th>QUOTA</th>
-                                        <th>ACTIVITY</th>
+                                        <th>JOBS</th>
                                         <th>JOINED</th>
                                         <th></th>
                                     </tr>
                                 </thead>
                                 <tbody id="userBody">
-                                    <!-- Sample Users for Design Preview -->
-                                    <tr class="user-row">
-                                        <td>
-                                            <div class="user-cell">
-                                                <div class="avatar" style="background: var(--admin-pink-soft); color: var(--admin-pink);">SH</div>
-                                                <div class="user-info">
-                                                    <span class="user-name">Sudipto Halder</span>
-                                                    <span class="user-email">sudipto.halder@research.edu</span>
-                                                </div>
-                                            </div>
-                                        </td>
-                                        <td><span class="role-badge admin">Admin</span></td>
-                                        <td><span class="status-badge active">Active</span></td>
-                                        <td>
-                                            <div class="quota-cell">
-                                                <span class="quota-text">2.6 / 10 GB</span>
-                                                <div class="quota-bar"><div class="quota-fill" style="width: 26%"></div></div>
-                                            </div>
-                                        </td>
-                                        <td><span class="thread-count">1</span></td>
-                                        <td>
-                                            <div class="joined-cell">
-                                                <span class="joined-date">Jan 15, 2026</span>
-                                                <span class="active-count">12</span>
-                                            </div>
-                                        </td>
-                                        <td>
-                                            <div class="action-buttons">
-                                                <button class="action-btn" title="View"><i class="fa-regular fa-eye"></i></button>
-                                                <button class="action-btn" title="Edit"><i class="fa-regular fa-pen-to-square"></i></button>
-                                                <button class="action-btn danger" title="Ban"><i class="fa-regular fa-circle-xmark"></i></button>
-                                            </div>
-                                        </td>
-                                    </tr>
-                                    <tr class="user-row">
-                                        <td>
-                                            <div class="user-cell">
-                                                <div class="avatar" style="background: var(--admin-blue-soft); color: var(--admin-blue);">SC</div>
-                                                <div class="user-info">
-                                                    <span class="user-name">Soumalya Chowdhury</span>
-                                                    <span class="user-email">soumalya9862@gmail.com</span>
-                                                </div>
-                                            </div>
-                                        </td>
-                                        <td><span class="role-badge user">User</span></td>
-                                        <td><span class="status-badge active">Active</span></td>
-                                        <td>
-                                            <div class="quota-cell">
-                                                <span class="quota-text">8.4 / 10 GB</span>
-                                                <div class="quota-bar"><div class="quota-fill" style="width: 84%"></div></div>
-                                            </div>
-                                        </td>
-                                        <td><span class="thread-count">1</span></td>
-                                        <td>
-                                            <div class="joined-cell">
-                                                <span class="joined-date">Dec 8, 2025</span>
-                                                <span class="active-count">47</span>
-                                            </div>
-                                        </td>
-                                        <td>
-                                            <div class="action-buttons">
-                                                <button class="action-btn" title="View"><i class="fa-regular fa-eye"></i></button>
-                                                <button class="action-btn" title="Edit"><i class="fa-regular fa-pen-to-square"></i></button>
-                                                <button class="action-btn danger" title="Ban"><i class="fa-regular fa-circle-xmark"></i></button>
+                                    <tr>
+                                        <td colspan="7" class="table-empty-cell">
+                                            <div class="empty-state-full">
+                                                <i class="fa-solid fa-users"></i>
+                                                <p>Loading users…</p>
                                             </div>
                                         </td>
                                     </tr>
@@ -438,9 +376,8 @@
                         </div>
                     </div>
 
-                    <!-- Detail Panel -->
                     <div class="card user-detail-panel hidden" id="userDetailPanel">
-                        <div class="card-header">
+                        <div class="card-header card-header-split">
                             <h3>User Details</h3>
                             <button class="btn btn-ghost btn-sm" id="btnCloseUserDetail">
                                 <i class="fa-solid fa-xmark"></i>
@@ -452,40 +389,39 @@
 
                 <!-- Requests Page -->
                 <section id="pageRequests" class="admin-page hidden">
-                    <div class="users-toolbar">
-                        <div class="toolbar-left">
-                            <h2>Request Management</h2>
-                            <span class="user-count-badge"><span id="requestCount">0</span> requests</span>
-                        </div>
-                        <div class="toolbar-right">
-                            <div class="search-wrapper">
-                                <i class="fa-solid fa-magnifying-glass"></i>
-                                <input type="text" id="requestSearch" placeholder="Search requests...">
+                    <div class="data-panel card">
+                        <div class="data-panel-header">
+                            <div class="data-panel-title">
+                                <h2>Request Management</h2>
+                                <span class="count-pill"><span id="requestCount">0</span> requests</span>
                             </div>
-                            <select id="requestStatusFilter" class="filter-select">
-                                <option value="">All Status</option>
-                                <option value="queued">Queued</option>
-                                <option value="uploaded">Uploaded</option>
-                                <option value="peeked">Peeked</option>
-                                <option value="peeking">Peeking</option>
-                                <option value="converting">Converting</option>
-                                <option value="done">Done</option>
-                                <option value="failed">Failed</option>
-                                <option value="error">Error</option>
-                            </select>
-                            <select id="requestTypeFilter" class="filter-select">
-                                <option value="">All Types</option>
-                                <option value="conversion">Conversion</option>
-                                <option value="correction">Correction</option>
-                            </select>
-                            <label class="filter-chip">
-                                <input type="checkbox" id="requestLiveOnly">
-                                Live Only
-                            </label>
+                            <div class="data-panel-actions">
+                                <div class="search-wrapper">
+                                    <i class="fa-solid fa-magnifying-glass"></i>
+                                    <input type="text" id="requestSearch" placeholder="Search requests...">
+                                </div>
+                                <select id="requestStatusFilter" class="filter-select">
+                                    <option value="">All Status</option>
+                                    <option value="queued">Queued</option>
+                                    <option value="uploaded">Uploaded</option>
+                                    <option value="peeked">Peeked</option>
+                                    <option value="peeking">Peeking</option>
+                                    <option value="converting">Converting</option>
+                                    <option value="done">Done</option>
+                                    <option value="failed">Failed</option>
+                                    <option value="error">Error</option>
+                                </select>
+                                <select id="requestTypeFilter" class="filter-select">
+                                    <option value="">All Types</option>
+                                    <option value="conversion">Conversion</option>
+                                    <option value="correction">Correction</option>
+                                </select>
+                                <label class="filter-chip">
+                                    <input type="checkbox" id="requestLiveOnly">
+                                    Live Only
+                                </label>
+                            </div>
                         </div>
-                    </div>
-
-                    <div class="requests-card">
                         <div class="table-container">
                             <table class="users-table" id="requestTable">
                                 <thead>
@@ -501,48 +437,11 @@
                                     </tr>
                                 </thead>
                                 <tbody id="requestBody">
-                                    <!-- Sample Request Row -->
-                                    <tr class="user-row">
-                                        <td><span class="job-id">4d8f2a1b</span></td>
-                                        <td>
-                                            <div class="user-cell">
-                                                <div class="avatar" style="background: var(--admin-blue-soft); color: var(--admin-blue);">SC</div>
-                                                <div class="user-info">
-                                                    <span class="user-name">Soumalya C.</span>
-                                                </div>
-                                            </div>
-                                        </td>
-                                        <td><span class="file-name">IMDAA_2010.nc</span></td>
-                                        <td><span class="type-badge">Conversion</span></td>
-                                        <td><span class="status-badge done">Done</span></td>
-                                        <td><span class="progress-text">100%</span></td>
-                                        <td><span class="updated-time">2 min ago</span></td>
-                                        <td>
-                                            <div class="action-buttons">
-                                                <button class="action-btn" title="View"><i class="fa-regular fa-eye"></i></button>
-                                                <button class="action-btn" title="Cancel"><i class="fa-solid fa-xmark"></i></button>
-                                            </div>
-                                        </td>
-                                    </tr>
-                                    <tr class="user-row">
-                                        <td><span class="job-id">7a3e9c2d</span></td>
-                                        <td>
-                                            <div class="user-cell">
-                                                <div class="avatar" style="background: var(--admin-pink-soft); color: var(--admin-pink);">SH</div>
-                                                <div class="user-info">
-                                                    <span class="user-name">Sudipto H.</span>
-                                                </div>
-                                            </div>
-                                        </td>
-                                        <td><span class="file-name">Archive_2020.zip</span></td>
-                                        <td><span class="type-badge correction">Correction</span></td>
-                                        <td><span class="status-badge converting">Converting</span></td>
-                                        <td><div class="progress-cell"><div class="quota-bar"><div class="quota-fill" style="width: 67%"></div></div></div></td>
-                                        <td><span class="updated-time">Just now</span></td>
-                                        <td>
-                                            <div class="action-buttons">
-                                                <button class="action-btn" title="View"><i class="fa-regular fa-eye"></i></button>
-                                                <button class="action-btn" title="Cancel"><i class="fa-solid fa-xmark"></i></button>
+                                    <tr>
+                                        <td colspan="8" class="table-empty-cell">
+                                            <div class="empty-state-full">
+                                                <i class="fa-solid fa-folder-open"></i>
+                                                <p>No requests match the current filters.</p>
                                             </div>
                                         </td>
                                     </tr>
@@ -552,7 +451,7 @@
                     </div>
 
                     <div class="card request-detail-panel hidden" id="requestDetailPanel">
-                        <div class="card-header">
+                        <div class="card-header card-header-split">
                             <h3>Request Details</h3>
                             <button class="btn btn-ghost btn-sm" id="btnCloseRequestDetail">
                                 <i class="fa-solid fa-xmark"></i>
@@ -567,20 +466,20 @@
                     <div class="membership-tabs">
                         <button class="membership-tab active" data-tab="pending">
                             <i class="fa-solid fa-clock"></i>
-                            PENDING APPROVALS
+                            Pending Approvals
                             <span class="tab-badge" id="membershipPendingBadge">0</span>
                         </button>
                         <button class="membership-tab" data-tab="active">
                             <i class="fa-solid fa-check-circle"></i>
-                            ACTIVE_MEMBERS
+                            Active Members
                         </button>
                         <button class="membership-tab" data-tab="expired">
                             <i class="fa-solid fa-calendar-xmark"></i>
-                            EXPIRED
+                            Expired
                         </button>
                         <button class="membership-tab" data-tab="plans">
                             <i class="fa-solid fa-tags"></i>
-                            PLANS
+                            Plans
                         </button>
                     </div>
 
@@ -589,7 +488,7 @@
                             <div class="card">
                                 <div class="card-header card-header-split">
                                     <div>
-                                        <h2>APPROVAL_QUEUE</h2>
+                                        <h2>Approval Queue</h2>
                                         <p class="section-copy">Review membership requests one at a time</p>
                                     </div>
                                     <div class="pagination-controls">
@@ -599,7 +498,10 @@
                                     </div>
                                 </div>
                                 <div id="membershipApprovalList" class="membership-approval-detail">
-                                    <div class="empty-state">No pending approvals</div>
+                                    <div class="empty-state-full">
+                                        <i class="fa-solid fa-check-double"></i>
+                                        <p>No pending approvals — queue is clear.</p>
+                                    </div>
                                 </div>
                             </div>
                         </div>
@@ -630,7 +532,7 @@
                     <div class="membership-tab-content hidden" id="membershipTabExpired">
                         <div class="card">
                             <div class="card-header">
-                                <h2>EXPIRED_MEMBERS</h2>
+                                <h2>Expired Members</h2>
                                 <p class="section-copy">Members whose subscription has expired</p>
                             </div>
                             <div id="membershipExpiredList" class="membership-users-table">
@@ -643,7 +545,7 @@
                         <div class="card">
                             <div class="card-header card-header-split">
                                 <div>
-                                    <h2>MEMBERSHIP_PLANS</h2>
+                                    <h2>Membership Plans</h2>
                                     <p class="section-copy">Configure available membership tiers</p>
                                 </div>
                                 <button id="btnEditMembershipConfig" class="btn btn-primary btn-sm">
@@ -739,31 +641,6 @@
 
                 <!-- Activity Log Page -->
                 <section id="pageActivity" class="admin-page hidden">
-                    <div class="users-toolbar">
-                        <div class="toolbar-left">
-                            <h2>Activity Log</h2>
-                            <span class="user-count-badge"><span id="activityCount">0</span> events</span>
-                        </div>
-                        <div class="toolbar-right">
-                            <div class="search-wrapper">
-                                <i class="fa-solid fa-magnifying-glass"></i>
-                                <input type="text" id="activitySearch" placeholder="Search activities...">
-                            </div>
-                            <select id="activityTypeFilter" class="filter-select">
-                                <option value="">All Types</option>
-                                <option value="user">User Events</option>
-                                <option value="request">Request Events</option>
-                                <option value="system">System Events</option>
-                            </select>
-                            <select id="activityLevelFilter" class="filter-select">
-                                <option value="">All Levels</option>
-                                <option value="info">Info</option>
-                                <option value="warning">Warning</option>
-                                <option value="error">Error</option>
-                            </select>
-                        </div>
-                    </div>
-
                     <div class="activity-new-layout">
                         <!-- Left: Activity Timeline -->
                         <div class="activity-timeline-container">
@@ -1067,10 +944,10 @@
                 <!-- Compute / Storage Nodes -->
                 <section id="pageNodes" class="admin-page hidden">
                     <div class="card">
-                        <div class="card-header">
+                        <div class="card-header card-header-split">
                             <h2>Dispatch Policy</h2>
-                            <button class="btn btn-ghost" id="btnEnrolNode" style="padding:4px 12px; font-size:.65rem">
-                                <i class="fa-solid fa-plus"></i> ENROL_NODE
+                            <button class="btn btn-ghost btn-sm" id="btnEnrolNode">
+                                <i class="fa-solid fa-plus"></i> Enrol Node
                             </button>
                         </div>
                         <div id="nodeDispatchWarning"></div>
@@ -1079,9 +956,9 @@
                         </div>
                     </div>
 
-                    <div class="card" style="margin-top:16px;">
+                    <div class="card nodes-table-card">
                         <div class="card-header">
-                            <h2>Nodes</h2>
+                            <h2>Connected Nodes</h2>
                         </div>
                         <div class="table-wrap">
                             <table class="data-table">
@@ -1092,12 +969,19 @@
                                         <th>PLATFORM</th>
                                         <th>ROLES</th>
                                         <th>LOAD</th>
-                                        <th>LAST_SEEN</th>
+                                        <th>LAST SEEN</th>
                                         <th>ACTIONS</th>
                                     </tr>
                                 </thead>
                                 <tbody id="nodesBody">
-                                    <tr><td colspan="7" style="text-align:center; color:var(--fg-dark);">Loading…</td></tr>
+                                    <tr>
+                                        <td colspan="7" class="table-empty-cell">
+                                            <div class="empty-state-full">
+                                                <i class="fa-solid fa-network-wired"></i>
+                                                <p>No nodes connected. Enrol a node to begin.</p>
+                                            </div>
+                                        </td>
+                                    </tr>
                                 </tbody>
                             </table>
                         </div>

@@ -4235,3 +4235,121 @@ body.tui-body::before {
         width: 100%;
     }
 }
+
+/* ─── Data Panel — unified toolbar + table card ─── */
+.data-panel {
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+    /* inherits .card: background, border, border-radius, shadow */
+}
+
+.data-panel-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: 18px 24px;
+    border-bottom: 1px solid var(--admin-panel-edge);
+    gap: 16px;
+    flex-wrap: wrap;
+    background: rgba(255, 255, 255, 0.012);
+    flex-shrink: 0;
+}
+
+.data-panel-title {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    flex-shrink: 0;
+}
+
+.data-panel-title h2 {
+    font-size: 0.95rem;
+    font-weight: 700;
+    color: var(--fg);
+    letter-spacing: 0.4px;
+}
+
+.data-panel-actions {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    flex-wrap: wrap;
+}
+
+.count-pill {
+    display: inline-flex;
+    align-items: center;
+    padding: 4px 10px;
+    border-radius: 999px;
+    border: 1px solid var(--admin-panel-edge);
+    background: var(--admin-panel-soft);
+    color: var(--fg-dim);
+    font-size: 0.7rem;
+    font-weight: 600;
+}
+
+/* ─── Empty state — icon + message, fills the cell ─── */
+.table-empty-cell {
+    padding: 0 !important;
+    border: none !important;
+    background: transparent !important;
+}
+
+.empty-state-full {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 14px;
+    padding: 56px 24px;
+    color: var(--fg-dim);
+}
+
+.empty-state-full i {
+    font-size: 2.4rem;
+    opacity: 0.2;
+    color: var(--fg);
+}
+
+.empty-state-full p {
+    font-size: 0.78rem;
+    color: var(--fg-dim);
+    margin: 0;
+}
+
+/* ─── Nodes table card spacing ─── */
+.nodes-table-card {
+    margin-top: 16px;
+}
+
+/* ─── Responsive data-panel ─── */
+@media (max-width: 900px) {
+    .data-panel-header {
+        padding: 14px 16px;
+        flex-direction: column;
+        align-items: flex-start;
+    }
+
+    .data-panel-actions {
+        width: 100%;
+    }
+
+    .data-panel-actions .search-wrapper {
+        flex: 1;
+        min-width: 0;
+        width: 100%;
+        max-width: none;
+    }
+}
+
+@media (max-width: 560px) {
+    .data-panel-title h2 {
+        font-size: 0.85rem;
+    }
+
+    .data-panel-actions .filter-select {
+        flex: 1;
+        min-width: 0;
+    }
+}
