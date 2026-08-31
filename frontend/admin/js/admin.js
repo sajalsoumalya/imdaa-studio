@@ -3411,11 +3411,10 @@ window.addEventListener("keydown", event => {
 });
 document.getElementById("activitySearch")?.addEventListener("input", () => renderActivityLog(true));
 
-if ("serviceWorker" in navigator && window.location.pathname.startsWith("/admin")) {
-  // Skip service worker on admin paths to avoid manifest caching issues
-  console.log("Admin console - service worker disabled");
-} else if ("serviceWorker" in navigator) {
-  // Register the shared PWA service worker for offline support
+// No service worker on admin: either accessed via /admin path or via admin.* subdomain.
+const _isAdminContext = window.location.pathname.startsWith("/admin") ||
+  window.location.hostname.startsWith("admin.");
+if (!_isAdminContext && "serviceWorker" in navigator) {
   navigator.serviceWorker.register("../sw.js").then(reg => {
       console.log("Admin Service Worker registered", reg);
     }).catch(err => {

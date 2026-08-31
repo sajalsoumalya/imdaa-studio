@@ -10532,6 +10532,9 @@ app.use((req, res, next) => {
   // Pattern-match on subdomain prefix only — no Set lookup so this works even
   // when PUBLIC_BASE_URL is not configured in the deployment environment.
   if (host.startsWith("admin.")) {
+    // API routes and socket.io must NOT be intercepted — they fall through to
+    // the actual route handlers so admin.js API calls get real JSON responses.
+    if (req.path.startsWith("/api/") || req.path.startsWith("/socket.io")) return next();
     if (req.path === "/" || req.path === "/index.html") {
       return res.sendFile(path.join(ADMIN_DIR, "index.html"));
     }
@@ -10546,6 +10549,8 @@ app.use((req, res, next) => {
   }
   // Check if accessing via the docs subdomain
   if (host.startsWith("doc.")) {
+    // API routes must not be intercepted on the docs subdomain either.
+    if (req.path.startsWith("/api/") || req.path.startsWith("/socket.io")) return next();
     if (req.path === "/" || req.path === "/index.html") {
       return res.sendFile(path.join(DOCS_DIR, "index.html"));
     }
