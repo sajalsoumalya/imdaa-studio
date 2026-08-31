@@ -238,27 +238,16 @@ async function handleGoogleSignIn() {
     }
     const provider = new firebase.auth.GoogleAuthProvider();
     provider.setCustomParameters({ prompt: "select_account" });
-    provider.addScope("https://www.googleapis.com/auth/earthengine");
+    // earthengine scope is NOT added here — it requires Earth Engine API to be
+    // enabled in the GCP project and would block login for users who don't need it.
+    // GEE connection is handled separately in the dashboard via reconnectGeeFromGoogle().
 
     if (btnGoogleSignIn) {
         btnGoogleSignIn.disabled = true;
         btnGoogleSignIn.innerHTML = '<span class="spinner"></span> Connecting…';
     }
     try {
-        const result = await auth.signInWithPopup(provider);
-        // Send the Google access token (with earthengine scope) to the server
-        // so GEE jobs run immediately without a separate OAuth popup.
-        const googleToken = result.credential?.accessToken;
-        if (googleToken) {
-            const expiresAt = Date.now() + 3500 * 1000;
-            const idToken = await result.user.getIdToken();
-            fetch("/api/auth/gee/connect-google", {
-                method: "POST",
-                headers: { "Content-Type": "application/json", "Authorization": `Bearer ${idToken}` },
-                body: JSON.stringify({ accessToken: googleToken, email: result.user.email || "", expiresAt }),
-            }).catch(() => { /* non-fatal */ });
-        }
-        // Flag for the dashboard to skip any additional GEE prompts
+        await auth.signInWithPopup(provider);
         try { sessionStorage.setItem("gee_auto_connect", "1"); } catch { /* ignore */ }
         // onAuthStateChanged handles overlay + redirect
     } catch (err) {
