@@ -159,7 +159,10 @@ function syncPublicCtas() {
     cta.textContent = isLoggedIn ? "GO_TO_DASHBOARD" : "GET_STARTED_FREE";
   });
 
-  // ── Header Dashboard button (show only when logged in) ──
+  // ── Header CTA — swap Get Started ↔ Dashboard ──
+  const headerCtaBtn = document.getElementById("btnHeaderCta");
+  if (headerCtaBtn) headerCtaBtn.style.display = isLoggedIn ? "none" : "";
+
   const headerDashboardBtn = document.getElementById("btnHeaderDashboard");
   if (headerDashboardBtn) {
     headerDashboardBtn.style.display = isLoggedIn ? "inline-flex" : "none";
