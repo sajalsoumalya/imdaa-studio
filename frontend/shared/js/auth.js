@@ -251,10 +251,22 @@ async function handleGoogleSignIn() {
         try { sessionStorage.setItem("gee_auto_connect", "1"); } catch { /* ignore */ }
         // onAuthStateChanged handles overlay + redirect
     } catch (err) {
-        // Ignore user-dismissed popups
-        if (err.code !== "auth/popup-closed-by-user" &&
-            err.code !== "auth/cancelled-popup-request") {
-            toast(err.message || "Google sign-in failed.", "error");
+        console.error("[Google Sign-In]", err.code, err.message, err);
+        if (err.code === "auth/popup-closed-by-user" ||
+            err.code === "auth/cancelled-popup-request") {
+            // User dismissed — no toast needed
+        } else if (err.code === "auth/account-exists-with-different-credential") {
+            toast(
+                "This Google email is linked to a password account. Sign in with your password first, then link Google from Account Settings.",
+                "error"
+            );
+        } else if (err.code === "auth/unauthorized-domain") {
+            toast(
+                "Google Sign-In is not authorized for this domain. Please contact the administrator.",
+                "error"
+            );
+        } else {
+            toast(err.message || `Google sign-in failed (${err.code || "unknown"}).`, "error");
         }
     } finally {
         if (btnGoogleSignIn) {
