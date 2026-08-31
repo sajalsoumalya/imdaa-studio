@@ -5335,7 +5335,6 @@ init().then(async () => {
       if (step === "outputs") return [...variantGrid.querySelectorAll(".variant-chip.selected")].length > 0;
       if (step === "region") {
         if (regionSelectionErrors().length) return false;
-        if (selectedSource === "era5" && !buildRegionPayload()) return false;
         return true;
       }
       return true;
