@@ -80,12 +80,16 @@ self.addEventListener("fetch", event => {
   // API calls: network-first
   if (url.pathname.startsWith("/api/")) {
     event.respondWith(
-      fetch(event.request).catch(() =>
-        new Response(JSON.stringify({ error: "You are offline. Start the local server for offline processing." }), {
+      fetch(event.request).catch(() => {
+        const isLocal = url.hostname === "localhost" || url.hostname === "127.0.0.1";
+        const msg = isLocal
+          ? "Local server is not running. Start it to use offline processing mode."
+          : "Server is temporarily unreachable. Please try again in a moment.";
+        return new Response(JSON.stringify({ error: msg }), {
           status: 503,
           headers: { "Content-Type": "application/json" },
-        })
-      )
+        });
+      })
     );
     return;
   }

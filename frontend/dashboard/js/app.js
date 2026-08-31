@@ -1423,7 +1423,10 @@ function writeLocalProfileFallback(profileInput = {}, user = currentUser) {
 }
 
 function isProfileApiMissingResponse(response) {
-  return response?.status === 404 || response?.status === 501;
+  // 404/501 = local engine doesn't expose profile API (expected)
+  // 503 in online mode = cloud server temporarily unreachable — treat as graceful offline
+  return response?.status === 404 || response?.status === 501 ||
+    (response?.status === 503 && currentMode !== "offline");
 }
 
 function getModePresentation() {
@@ -1927,6 +1930,8 @@ async function refreshJobs({ quiet = true } = {}) {
   try {
     const res = await apiFetch("/api/files");
     if (!res.ok) {
+      // 503 in online mode = cloud server temporarily down; don't throw to the user
+      if (res.status === 503 && currentMode !== "offline") return;
       const payload = await res.json().catch(() => ({}));
       if (String(payload.code || "").startsWith("membership_")) {
         setJobStore([], { refresh: false });
