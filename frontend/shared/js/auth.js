@@ -238,24 +238,18 @@ async function handleGoogleSignIn() {
     }
     const provider = new firebase.auth.GoogleAuthProvider();
     provider.setCustomParameters({ prompt: "select_account" });
-    // earthengine scope is NOT added here — it requires Earth Engine API to be
-    // enabled in the GCP project and would block login for users who don't need it.
-    // GEE connection is handled separately in the dashboard via reconnectGeeFromGoogle().
 
     if (btnGoogleSignIn) {
         btnGoogleSignIn.disabled = true;
-        btnGoogleSignIn.innerHTML = '<span class="spinner"></span> Connecting…';
+        btnGoogleSignIn.innerHTML = '<span class="spinner"></span> Redirecting…';
     }
     try {
-        await auth.signInWithPopup(provider);
         try { sessionStorage.setItem("gee_auto_connect", "1"); } catch { /* ignore */ }
-        // onAuthStateChanged handles overlay + redirect
+        await auth.signInWithRedirect(provider);
+        // Page navigates away — code below does not run
     } catch (err) {
         console.error("[Google Sign-In]", err.code, err.message, err);
-        if (err.code === "auth/popup-closed-by-user" ||
-            err.code === "auth/cancelled-popup-request") {
-            // User dismissed — no toast needed
-        } else if (err.code === "auth/account-exists-with-different-credential") {
+        if (err.code === "auth/account-exists-with-different-credential") {
             toast(
                 "This Google email is linked to a password account. Sign in with your password first, then link Google from Account Settings.",
                 "error"
@@ -268,12 +262,30 @@ async function handleGoogleSignIn() {
         } else {
             toast(err.message || `Google sign-in failed (${err.code || "unknown"}).`, "error");
         }
-    } finally {
         if (btnGoogleSignIn) {
             btnGoogleSignIn.disabled = false;
             btnGoogleSignIn.innerHTML = GOOGLE_BTN_INNER;
         }
     }
+}
+
+// Handle redirect result when returning from Google OAuth
+if (authAvailable) {
+    auth.getRedirectResult().then(result => {
+        if (result && result.user) {
+            try { sessionStorage.setItem("gee_auto_connect", "1"); } catch { /* ignore */ }
+        }
+    }).catch(err => {
+        console.error("[Google Redirect]", err.code, err.message);
+        if (err.code === "auth/account-exists-with-different-credential") {
+            toast(
+                "This Google email is linked to a password account. Sign in with your password first, then link Google from Account Settings.",
+                "error"
+            );
+        } else if (err.code !== "auth/popup-closed-by-user") {
+            toast(err.message || `Google sign-in failed (${err.code || "unknown"}).`, "error");
+        }
+    });
 }
 
 if (btnGoogleSignIn) {
