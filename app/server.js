@@ -10491,6 +10491,10 @@ app.get("/api/corrections/preview/:runId/:filename", requireAuth, async (req, re
 
 
 // ── Static & SPA Support ──────────────────────────────────────────────────
+// Serve /shared/* before any host-based routing so subdomains (admin, doc)
+// get CSS, JS, fonts, and icons without needing per-host special-casing.
+app.use("/shared", express.static(SHARED_DIR));
+
 // ── Host-based Routing for Admin Subdomain ────────────────────────────────
 // Host sets are derived from PUBLIC_BASE_URL at startup — no hardcoded domains.
 const ADMIN_HOSTS = new Set([
@@ -10504,19 +10508,7 @@ const DOC_HOSTS = new Set([
 
 app.use((req, res, next) => {
   const host = String(req.headers.host || "").split(":")[0].toLowerCase();
-  // Check if accessing via the admin subdomain
-  // Shared helper: resolve a /shared/* request to SHARED_DIR on any subdomain.
-  // The admin HTML uses relative paths like ../../shared/css/style.css which
-  // resolve to /shared/css/style.css when served from the subdomain root.
-  if (req.path.startsWith("/shared/")) {
-    const relativePath = req.path.replace(/^\/shared\//, "").split("?")[0];
-    const sharedAsset = path.join(SHARED_DIR, relativePath);
-    if (fs.existsSync(sharedAsset) && fs.statSync(sharedAsset).isFile()) {
-      return res.sendFile(sharedAsset);
-    }
-    // Not found in shared — fall through to next handler
-  }
-
+  // /shared/* is already handled by express.static above; nothing to do here.
   if (host.startsWith("admin.") && ADMIN_HOSTS.has(host)) {
     if (req.path === "/" || req.path === "/index.html") {
       return res.sendFile(path.join(ADMIN_DIR, "index.html"));
@@ -10628,7 +10620,6 @@ app.get("/manifest.json", (req, res) => {
 });
 
 app.use(express.static(LANDING_DIR));
-app.use("/shared", express.static(SHARED_DIR));
 app.use("/dashboard", express.static(DASHBOARD_DIR));
 app.use("/home", express.static(DASHBOARD_DIR));
 app.use("/requests", express.static(DASHBOARD_DIR));
