@@ -3531,6 +3531,10 @@ async function openGeeOAuthPopup({ loginHint = "" } = {}) {
       body: JSON.stringify({ loginHint: loginHint || currentUser?.email || "" }),
     });
     const data = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      toast(`GEE sign-in failed: ${data?.error || res.statusText || "Server error."}`, "error");
+      return;
+    }
     initToken = data?.token;
   } catch (err) {
     toast(`GEE sign-in failed: ${err?.message || "Could not initialise OAuth."}`, "error");

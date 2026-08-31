@@ -9243,8 +9243,8 @@ const _geeInitTokens = new Map();
 
 // Step 1: authenticated fetch from the dashboard creates a one-use popup token.
 app.post("/api/auth/gee/init", requireAuth, (req, res) => {
-  if (!GEE_CLIENT_ID || !GEE_REDIRECT_URI) {
-    return res.status(503).json({ error: "Google Earth Engine OAuth is not configured on this server." });
+  if (!GEE_CLIENT_ID || !GEE_CLIENT_SECRET) {
+    return res.status(503).json({ error: "Google Earth Engine OAuth credentials (GEE_CLIENT_ID / GEE_CLIENT_SECRET) are not configured on this server." });
   }
   const initToken = randomBytes(24).toString("hex");
   const loginHint = String(req.body?.loginHint || "").trim().slice(0, 256);
@@ -9254,10 +9254,15 @@ app.post("/api/auth/gee/init", requireAuth, (req, res) => {
 
 // Step 2: popup navigates here — no Authorization header possible, so we use the init token.
 app.get("/api/auth/gee/start", (req, res) => {
-  if (!GEE_CLIENT_ID || !GEE_REDIRECT_URI) {
-    res.status(503).send("Google Earth Engine OAuth is not configured on this server.");
+  if (!GEE_CLIENT_ID || !GEE_CLIENT_SECRET) {
+    res.status(503).send("Google Earth Engine OAuth credentials are not configured on this server.");
     return;
   }
+  // Derive redirect URI from request if GEE_REDIRECT_URI env var is not set.
+  // The derived URI must be pre-registered in Google Cloud Console.
+  const effectiveRedirectUri = GEE_REDIRECT_URI ||
+    `${req.protocol}://${String(req.headers.host || "").split(":")[0]}/api/auth/gee/callback`;
+
   const initToken = String(req.query.t || "");
   const initData = _geeInitTokens.get(initToken);
   if (!initData) {
@@ -9271,7 +9276,7 @@ app.get("/api/auth/gee/start", (req, res) => {
 
   const oauthParams = {
     client_id: GEE_CLIENT_ID,
-    redirect_uri: GEE_REDIRECT_URI,
+    redirect_uri: effectiveRedirectUri,
     response_type: "code",
     scope: "https://www.googleapis.com/auth/earthengine https://www.googleapis.com/auth/userinfo.email",
     access_type: "offline",
@@ -9300,9 +9305,12 @@ app.get("/api/auth/gee/callback", async (req, res) => {
   if (!stateData) return closePopup(false, "OAuth state mismatch. Please try again.");
   _geeOAuthStates.delete(String(state));
 
-  if (!GEE_CLIENT_ID || !GEE_CLIENT_SECRET || !GEE_REDIRECT_URI) {
-    return closePopup(false, "GEE OAuth is not configured on this server.");
+  if (!GEE_CLIENT_ID || !GEE_CLIENT_SECRET) {
+    return closePopup(false, "GEE OAuth credentials are not configured on this server.");
   }
+
+  const effectiveRedirectUri = GEE_REDIRECT_URI ||
+    `${req.protocol}://${String(req.headers.host || "").split(":")[0]}/api/auth/gee/callback`;
 
   try {
     // Exchange authorization code for tokens.
@@ -9313,7 +9321,7 @@ app.get("/api/auth/gee/callback", async (req, res) => {
         code: String(code),
         client_id: GEE_CLIENT_ID,
         client_secret: GEE_CLIENT_SECRET,
-        redirect_uri: GEE_REDIRECT_URI,
+        redirect_uri: effectiveRedirectUri,
         grant_type: "authorization_code",
       }),
     });
