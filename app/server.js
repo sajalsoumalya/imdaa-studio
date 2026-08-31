@@ -2043,11 +2043,12 @@ app.use("/api/corrections/execute", heavyLimiter);
 app.use("/api/", apiLimiter);
 
 const ALLOWED_ORIGINS = [
+  "https://netcdfstudio.soumalya.in",
+  "https://admin.netcdfstudio.soumalya.in",
+  "https://doc.netcdfstudio.soumalya.in",
+  "https://mynetcdf.soumalya.in",
   "https://admin.mynetcdf.soumalya.in",
   "https://doc.mynetcdf.soumalya.in",
-  "https://mynetcdf.soumalya.in",
-  "https://admin.mynetcdf.soumalya.in",
-  "https://mynetcdf.soumalya.in",
   "http://localhost:3000",
 ];
 
@@ -10489,12 +10490,13 @@ app.get("/api/corrections/preview/:runId/:filename", requireAuth, async (req, re
 // ── Static & SPA Support ──────────────────────────────────────────────────
 // ── Host-based Routing for Admin Subdomain ────────────────────────────────
 const ADMIN_HOSTS = new Set([
-  "admin.mynetcdf.soumalya.in",
+  "admin.netcdfstudio.soumalya.in",
   "admin.mynetcdf.soumalya.in",
   "localhost",
 ]);
 
 const DOC_HOSTS = new Set([
+  "doc.netcdfstudio.soumalya.in",
   "doc.mynetcdf.soumalya.in",
 ]);
 
