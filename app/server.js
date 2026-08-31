@@ -2095,22 +2095,34 @@ app.use(compression({
 }));
 
 // ── CORS Configuration ──────────────────────────────────────────────────────
-const corsOptions = {
-  origin: (origin, callback) => {
-    // Allow requests with no origin (mobile apps, curl, etc.)
-    if (!origin) return callback(null, true);
-    if (ALLOWED_ORIGINS.includes(origin)) return callback(null, true);
-    // Allow localhost with any port for development
-    if (origin.match(/^https?:\/\/localhost(:\d+)?$/)) return callback(null, true);
-    log.security.warn({ origin, ip: "unknown" }, "CORS blocked origin");
-    callback(new Error("Not allowed by CORS"));
-  },
-  methods: ["GET", "POST", "PUT", "DELETE", "OPTIONS"],
-  allowedHeaders: ["Content-Type", "Authorization", "X-Device", "X-Request-ID"],
-  credentials: true,
-  maxAge: 86400 // 24 hours
-};
-app.use(cors(corsOptions));
+// Per-request cors so we can derive the allowed root domain from Host header
+// when PUBLIC_BASE_URL is not configured in the deployment env.
+app.use((req, res, next) => {
+  const reqHost = String(req.headers.host || "").split(":")[0].toLowerCase();
+  // Root domain: last two labels (e.g. "soumalya.in" from "admin.netcdfstudio.soumalya.in")
+  const rootDomain = reqHost.split(".").slice(-2).join(".");
+
+  cors({
+    origin(origin, callback) {
+      if (!origin) return callback(null, true);
+      if (ALLOWED_ORIGINS.includes(origin)) return callback(null, true);
+      if (origin.match(/^https?:\/\/localhost(:\d+)?$/)) return callback(null, true);
+      // Allow any subdomain of the same root domain as the inbound Host header.
+      // This makes CORS work even when PUBLIC_BASE_URL is not set.
+      try {
+        const originHost = new URL(origin).hostname;
+        const originRoot = originHost.split(".").slice(-2).join(".");
+        if (originRoot === rootDomain && rootDomain.includes(".")) return callback(null, true);
+      } catch { /* ignore malformed origin */ }
+      log.security.warn({ origin, ip: "unknown" }, "CORS blocked origin");
+      callback(new Error("Not allowed by CORS"));
+    },
+    methods: ["GET", "POST", "PUT", "DELETE", "OPTIONS"],
+    allowedHeaders: ["Content-Type", "Authorization", "X-Device", "X-Request-ID"],
+    credentials: true,
+    maxAge: 86400,
+  })(req, res, next);
+});
 
 // Body parsing with size limits
 app.use(express.json({ limit: "50mb" })); // JSON payloads up to 50MB
@@ -10509,7 +10521,9 @@ const DOC_HOSTS = new Set([
 app.use((req, res, next) => {
   const host = String(req.headers.host || "").split(":")[0].toLowerCase();
   // /shared/* is already handled by express.static above; nothing to do here.
-  if (host.startsWith("admin.") && ADMIN_HOSTS.has(host)) {
+  // Pattern-match on subdomain prefix only — no Set lookup so this works even
+  // when PUBLIC_BASE_URL is not configured in the deployment environment.
+  if (host.startsWith("admin.")) {
     if (req.path === "/" || req.path === "/index.html") {
       return res.sendFile(path.join(ADMIN_DIR, "index.html"));
     }
@@ -10523,7 +10537,7 @@ app.use((req, res, next) => {
     return res.sendFile(path.join(ADMIN_DIR, "index.html"));
   }
   // Check if accessing via the docs subdomain
-  if (host.startsWith("doc.") && DOC_HOSTS.has(host)) {
+  if (host.startsWith("doc.")) {
     if (req.path === "/" || req.path === "/index.html") {
       return res.sendFile(path.join(DOCS_DIR, "index.html"));
     }
@@ -10541,10 +10555,10 @@ app.use((req, res, next) => {
 // Explicit route for manifest.json (PWA)
 app.get("/manifest.json", (req, res) => {
   const host = String(req.headers.host || "").split(":")[0].toLowerCase();
-  if (host.startsWith("admin.") && ADMIN_HOSTS.has(host)) {
+  if (host.startsWith("admin.")) {
     return res.sendFile(path.join(ADMIN_DIR, "manifest.json"));
   }
-  if (DOC_HOSTS.has(host)) {
+  if (host.startsWith("doc.")) {
     return res.sendFile(path.join(DOCS_DIR, "manifest.json"));
   }
   return res.sendFile(path.join(LANDING_DIR, "manifest.json"));
@@ -10644,11 +10658,11 @@ app.get("*", (req, res, next) => {
 
   // ── Subdomain Routing: Admin Portal ──
   const host = String(req.headers.host || "").split(":")[0].toLowerCase();
-  if (host.startsWith("admin.") && ADMIN_HOSTS.has(host)) {
+  if (host.startsWith("admin.")) {
     return res.sendFile(path.join(ADMIN_DIR, "index.html"));
   }
   // ── Subdomain Routing: Docs Portal ──
-  if (host.startsWith("doc.") && DOC_HOSTS.has(host)) {
+  if (host.startsWith("doc.")) {
     return res.sendFile(path.join(DOCS_DIR, "index.html"));
   }
 
