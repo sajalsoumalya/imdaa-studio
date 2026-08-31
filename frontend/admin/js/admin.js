@@ -1472,15 +1472,16 @@ function renderMembershipConfigurations() {
   const configHtml = `
     <div class="membership-meta-grid membership-config-grid">
       <div class="membership-meta-card">
-        <span>GATEWAY_ROUTE</span>
+        <span>Auth Gateway</span>
+        <strong>${escapeHtml(config.authRoute || "Firebase")}</strong>
       </div>
       <div class="membership-meta-card">
-        <span>DEFAULT_TERM</span>
-        <strong>${escapeHtml(String(config.defaultTermDays || 30))} DAYS</strong>
+        <span>Default Term</span>
+        <strong>${escapeHtml(String(config.defaultTermDays || 30))} days</strong>
       </div>
       <div class="membership-meta-card membership-meta-card-wide">
-        <span>PAYMENT_LINK</span>
-        <strong>${escapeHtml(config.paymentLink || "NOT_CONFIGURED")}</strong>
+        <span>Payment Link</span>
+        <strong>${escapeHtml(config.paymentLink || "Not configured")}</strong>
       </div>
     </div>
   `;
@@ -1497,25 +1498,25 @@ function renderMembershipConfigurations() {
         </div>
         <div class="membership-meta-grid">
           <div class="membership-meta-card">
-            <span>STORAGE</span>
-            <strong>${escapeHtml(plan.storageLimitGb ? `${plan.storageLimitGb}GB` : "Discussion")}</strong>
+            <span>Storage</span>
+            <strong>${escapeHtml(plan.storageLimitGb ? `${plan.storageLimitGb} GB` : "Custom")}</strong>
           </div>
           <div class="membership-meta-card">
-            <span>THREADS</span>
+            <span>Threads</span>
             <strong>${escapeHtml(Number.isFinite(Number(plan.threadLimit)) && Number(plan.threadLimit) > 0 ? String(plan.threadLimit) : "Custom")}</strong>
           </div>
           <div class="membership-meta-card">
-            <span>STATUS</span>
+            <span>Visibility</span>
             <strong>${escapeHtml(plan.active === false ? "Hidden" : "Public")}</strong>
           </div>
           <div class="membership-meta-card">
-            <span>FLOW</span>
-            <strong>${escapeHtml(plan.discussionRequired ? "Discussion" : "Approval")}</strong>
+            <span>Approval</span>
+            <strong>${escapeHtml(plan.discussionRequired ? "Discussion" : "Auto-approve")}</strong>
           </div>
         </div>
         <div class="membership-request-copy">${escapeHtml(plan.description || "No public description configured.")}</div>
         <div class="membership-plan-actions">
-          <button class="btn btn-ghost" type="button" data-membership-action="edit-plan" data-plan-id="${escapeHtml(plan.id)}">EDIT_PLAN</button>
+          <button class="btn btn-ghost btn-sm" type="button" data-membership-action="edit-plan" data-plan-id="${escapeHtml(plan.id)}">Edit Plan</button>
         </div>
       </article>
     `).join("")
@@ -1525,11 +1526,49 @@ function renderMembershipConfigurations() {
   if (membershipConfigOverview) membershipConfigOverview.innerHTML = configHtml;
   if (membershipPlanGrid) membershipPlanGrid.innerHTML = planHtml;
 
-  // Populate pageConfigs elements (renamed to avoid duplicate IDs)
+  // Populate pageConfigs gateway overview only (plans live in Memberships page)
   const configsGatewayEl = document.getElementById("configsGatewayOverview");
-  const configsPlanEl = document.getElementById("configsPlanGrid");
   if (configsGatewayEl) configsGatewayEl.innerHTML = configHtml;
-  if (configsPlanEl) configsPlanEl.innerHTML = planHtml;
+}
+
+async function renderServerConfig() {
+  const el = document.getElementById("serverConfigOverview");
+  if (!el) return;
+  try {
+    const r = await fetch("/api/health");
+    const d = await r.json();
+    const uptimeFmt = (s) => {
+      if (s < 60) return `${s}s`;
+      if (s < 3600) return `${Math.floor(s/60)}m ${s%60}s`;
+      const h = Math.floor(s/3600), m = Math.floor((s%3600)/60);
+      return `${h}h ${m}m`;
+    };
+    el.innerHTML = `
+      <div class="server-config-section">
+        <div class="server-config-label">Runtime</div>
+        <div class="config-item"><span class="config-label">Mode</span><span class="config-value config-badge-${d.mode==="offline"?"warn":"ok"}">${escapeHtml(d.mode?.toUpperCase() || "UNKNOWN")}</span></div>
+        <div class="config-item"><span class="config-label">Node.js</span><span class="config-value">${escapeHtml(d.node || "—")}</span></div>
+        <div class="config-item"><span class="config-label">Python</span><span class="config-value">${escapeHtml(d.python || "—")}</span></div>
+        <div class="config-item"><span class="config-label">Uptime</span><span class="config-value">${uptimeFmt(d.uptime || 0)}</span></div>
+        <div class="config-item"><span class="config-label">Version</span><span class="config-value">${escapeHtml(d.version || "—")}</span></div>
+      </div>
+      <div class="server-config-section">
+        <div class="server-config-label">Performance</div>
+        <div class="config-item"><span class="config-label">CPU Cores</span><span class="config-value">${escapeHtml(String(d.cores || "—"))}</span></div>
+        <div class="config-item"><span class="config-label">Heap Used</span><span class="config-value">${escapeHtml(String(d.memory?.heapUsedMB || 0))} MB</span></div>
+        <div class="config-item"><span class="config-label">RSS</span><span class="config-value">${escapeHtml(String(d.memory?.rssMB || 0))} MB</span></div>
+        <div class="config-item"><span class="config-label">Status</span><span class="config-value config-badge-${d.ok?"ok":"err"}">${escapeHtml(d.status?.toUpperCase() || "UNKNOWN")}</span></div>
+      </div>
+      <div class="server-config-section">
+        <div class="server-config-label">Storage</div>
+        <div class="config-item"><span class="config-label">Root</span><span class="config-value config-value-mono">${escapeHtml(d.storage?.root || "—")}</span></div>
+        <div class="config-item"><span class="config-label">Available</span><span class="config-value config-badge-${d.storage?.available?"ok":"err"}">${d.storage?.available?"YES":"NO"}</span></div>
+        <div class="config-item"><span class="config-label">Auth Ready</span><span class="config-value config-badge-${d.authConfigured?"ok":"warn"}">${d.authConfigured?"YES":"NO"}</span></div>
+      </div>
+    `;
+  } catch {
+    if (el) el.innerHTML = '<div class="config-item"><span class="config-label">Status</span><span class="config-value" style="color:var(--red)">Fetch failed</span></div>';
+  }
 }
 
 function renderMembershipAdmin() {
@@ -1721,10 +1760,10 @@ function renderSystemHealth() {
   const statusMap = document.getElementById("systemRequestStatusMap");
   if (statusMap) {
     statusMap.innerHTML = [
-      ["ACTIVE_PIPELINE", stats.activeRequests ?? 0],
-      ["FAILED_OR_STOPPED", stats.failedRequests ?? 0],
-      ["COMPLETED_STREAM", stats.completedRequests ?? 0],
-      ["LIVE_QUEUE", stats.queuedJobs ?? 0],
+      ["Active Pipeline", stats.activeRequests ?? 0],
+      ["Failed / Stopped", stats.failedRequests ?? 0],
+      ["Completed", stats.completedRequests ?? 0],
+      ["Queued", stats.queuedJobs ?? 0],
     ].map(([label, value]) => `
       <div class="status-row">
         <span>${escapeHtml(label)}</span>
@@ -2648,6 +2687,7 @@ function switchPage(pageId, title, updateUrl = true) {
     try { renderSystemHealth(); } catch(e) { console.error("renderSystemHealth error:", e); }
   } else if (pageId === "pageConfigs") {
     try { renderMembershipConfigurations(); } catch(e) { console.error("renderMembershipConfigurations error:", e); }
+    void renderServerConfig();
   } else if (pageId === "pagePolicies") {
     void ensureUsersLoaded().then(() => { try { renderSettingsOverview(); } catch(e) { console.error("renderSettingsOverview error:", e); } }).catch(() => undefined);
   } else if (pageId === "pageNodes") {
@@ -2963,6 +3003,29 @@ btnEditMembershipConfig?.addEventListener("click", async () => {
 
 document.getElementById("btnEditMembershipConfigConfigs")?.addEventListener("click", async () => {
   await openMembershipConfigEditor();
+});
+
+document.getElementById("btnEditServerConfig")?.addEventListener("click", () => {
+  showDialog({
+    eyebrow: "SERVER_CONFIG",
+    title: "Environment Variables",
+    content: `
+      <div class="dialog-info-block">
+        <p style="font-size:0.72rem;color:var(--fg-dim);margin-bottom:12px;">
+          Server configuration is set via environment variables and requires a server restart to change.
+          Common variables are listed below.
+        </p>
+        <div class="config-item"><span class="config-label">MODE</span><span class="config-value">offline | online</span></div>
+        <div class="config-item"><span class="config-label">PORT</span><span class="config-value">3000 (default)</span></div>
+        <div class="config-item"><span class="config-label">ADMIN_UID</span><span class="config-value">offline admin UID</span></div>
+        <div class="config-item"><span class="config-label">SERVER_SECRET</span><span class="config-value">AES encryption key</span></div>
+        <div class="config-item"><span class="config-label">STORAGE_ROOT</span><span class="config-value">data directory path</span></div>
+        <div class="config-item"><span class="config-label">PUBLIC_BASE_URL</span><span class="config-value">canonical origin URL</span></div>
+        <div class="config-item"><span class="config-label">PYTHON_BIN</span><span class="config-value">python3 binary path</span></div>
+        <div class="config-item"><span class="config-label">LOG_LEVEL</span><span class="config-value">info | debug | warn | error</span></div>
+      </div>
+    `,
+  });
 });
 
 btnToggleTheme?.addEventListener("click", () => {

@@ -642,22 +642,22 @@
                 <!-- Activity Log Page -->
                 <section id="pageActivity" class="admin-page hidden">
                     <div class="activity-new-layout">
-                        <!-- Left: Activity Timeline -->
-                        <div class="activity-timeline-container">
-                            <div class="activity-filters-row">
-                                <div class="filter-group">
-                                    <label>Event Type</label>
-                                    <select id="activityTypeFilter2" class="tui-input">
+                        <!-- Left: Activity Timeline — unified data-panel card -->
+                        <div class="data-panel card">
+                            <div class="data-panel-header">
+                                <div class="data-panel-title">
+                                    <h2>Activity Log</h2>
+                                    <span class="count-pill"><span id="activityCount">0</span> events</span>
+                                </div>
+                                <div class="data-panel-actions">
+                                    <select id="activityTypeFilter2" class="filter-select">
                                         <option value="">All Types</option>
                                         <option value="user">User Events</option>
                                         <option value="request">Request Events</option>
                                         <option value="system">System Events</option>
                                         <option value="admin">Admin Events</option>
                                     </select>
-                                </div>
-                                <div class="filter-group">
-                                    <label>Time Range</label>
-                                    <select id="activityTimeFilter" class="tui-input">
+                                    <select id="activityTimeFilter" class="filter-select">
                                         <option value="all">All Time</option>
                                         <option value="1h">Last Hour</option>
                                         <option value="24h">Last 24 Hours</option>
@@ -665,7 +665,6 @@
                                     </select>
                                 </div>
                             </div>
-
                             <div class="activity-timeline" id="activityTimeline">
                                 <div class="empty-state">
                                     <i class="fa-solid fa-clock-rotate-left"></i>
@@ -822,41 +821,39 @@
                 <!-- Configs Page -->
                 <section id="pageConfigs" class="admin-page hidden">
                     <div class="configs-grid">
-                        <div class="card config-card">
-                            <div class="card-header card-header-split">
-                                <div>
-                                    <h2>Gateway Config</h2>
-                                    <p class="section-copy">Membership system configuration</p>
-                                </div>
-                                <button id="btnEditMembershipConfigConfigs" class="btn btn-ghost btn-sm">EDIT</button>
-                            </div>
-                            <div id="configsGatewayOverview" class="config-overview"></div>
-                            <div id="configsPlanGrid" class="membership-plan-grid"></div>
-                        </div>
 
+                        <!-- Server Runtime — live /api/health data -->
                         <div class="card config-card">
                             <div class="card-header card-header-split">
                                 <div>
-                                    <h2>Server Config</h2>
-                                    <p class="section-copy">Server-side configuration</p>
+                                    <h2>Server Runtime</h2>
+                                    <p class="section-copy">Live environment — read-only</p>
                                 </div>
-                                <button id="btnEditServerConfig" class="btn btn-ghost btn-sm">EDIT</button>
+                                <button id="btnEditServerConfig" class="btn btn-ghost btn-sm" data-tooltip="View env var reference">
+                                    <i class="fa-solid fa-circle-info"></i> Env Vars
+                                </button>
                             </div>
                             <div id="serverConfigOverview" class="config-overview">
-                                <div class="config-item">
-                                    <span class="config-label">PORT</span>
-                                    <span class="config-value">3000</span>
-                                </div>
-                                <div class="config-item">
-                                    <span class="config-label">ENV</span>
-                                    <span class="config-value">DEVELOPMENT</span>
-                                </div>
-                                <div class="config-item">
-                                    <span class="config-label">Log Level</span>
-                                    <span class="config-value">INFO</span>
-                                </div>
+                                <div class="config-item"><span class="config-label">Status</span><span class="config-value" style="color:var(--fg-dim)">Loading…</span></div>
                             </div>
                         </div>
+
+                        <!-- Gateway Settings — auth, payment, membership meta only (plans live in Memberships) -->
+                        <div class="card config-card">
+                            <div class="card-header card-header-split">
+                                <div>
+                                    <h2>Gateway Settings</h2>
+                                    <p class="section-copy">Auth, payment &amp; membership defaults</p>
+                                </div>
+                                <button id="btnEditMembershipConfigConfigs" class="btn btn-ghost btn-sm" data-tooltip="Edit membership config">
+                                    <i class="fa-solid fa-pen"></i> Edit
+                                </button>
+                            </div>
+                            <div id="configsGatewayOverview" class="config-overview">
+                                <div class="config-item"><span class="config-label">Status</span><span class="config-value" style="color:var(--fg-dim)">Loading…</span></div>
+                            </div>
+                        </div>
+
                     </div>
                 </section>
 
@@ -1024,7 +1021,7 @@
 
     <script src="../../shared/js/firebase-config.js?v=20260901-01"></script>
     <script src="../../shared/js/fa-fallback.js?v=20260901-01"></script>
-    <script type="module" src="js/admin.js?v=20260901-01"></script>
+    <script type="module" src="js/admin.js?v=20260901-03"></script>
 </body>
 
 </html>

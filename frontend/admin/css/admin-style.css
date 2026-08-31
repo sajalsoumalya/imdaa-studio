@@ -2964,36 +2964,16 @@ body.tui-body::before {
 /* New Activity Log Layout */
 .activity-new-layout {
     display: grid;
-    grid-template-columns: 1fr 320px;
-    gap: 20px;
+    grid-template-columns: 1fr 300px;
+    gap: 16px;
     height: calc(100vh - 180px);
 }
 
-.activity-timeline-container {
+/* Left panel is now a data-panel card — flex col fills height */
+.activity-new-layout > .data-panel {
+    min-height: 0;
     display: flex;
     flex-direction: column;
-    gap: 16px;
-    overflow: hidden;
-}
-
-.activity-filters-row {
-    display: flex;
-    gap: 16px;
-    flex-wrap: wrap;
-}
-
-.activity-filters-row .filter-group {
-    display: flex;
-    flex-direction: column;
-    gap: 6px;
-    min-width: 140px;
-}
-
-.activity-filters-row .filter-group label {
-    font-size: 0.75rem;
-    color: var(--admin-text-muted);
-    text-transform: uppercase;
-    letter-spacing: 0.5px;
 }
 
 .activity-sidebar {
@@ -4493,6 +4473,46 @@ body.tui-body {
 /* Nodes table card */
 .nodes-table-card {
     margin-top: 10px;
+}
+
+/* ─── Server Config sections ─── */
+.server-config-section {
+    margin-bottom: 12px;
+    padding-bottom: 12px;
+    border-bottom: 1px solid var(--admin-panel-edge);
+}
+.server-config-section:last-child {
+    margin-bottom: 0;
+    padding-bottom: 0;
+    border-bottom: none;
+}
+.server-config-label {
+    font-size: 0.6rem;
+    font-weight: 700;
+    letter-spacing: 1.4px;
+    text-transform: uppercase;
+    color: var(--yellow);
+    margin-bottom: 6px;
+}
+.config-badge-ok {
+    color: var(--green) !important;
+    font-weight: 700;
+}
+.config-badge-warn {
+    color: var(--yellow) !important;
+    font-weight: 700;
+}
+.config-badge-err {
+    color: var(--red) !important;
+    font-weight: 700;
+}
+.config-value-mono {
+    font-family: "JetBrains Mono", monospace;
+    font-size: 0.65rem;
+    word-break: break-all;
+}
+.dialog-info-block {
+    padding: 4px 0;
 }
 
 /* ─── CSS Tooltips ─── */
