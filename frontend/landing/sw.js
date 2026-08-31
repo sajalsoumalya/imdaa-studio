@@ -7,9 +7,9 @@
  *  - /socket.io/*: Network-only (skip SW)
  */
 
-const CACHE_NAME   = "imdaa-v3.0";
+const CACHE_NAME   = "imdaa-v3.1";
 const OFFLINE_URL  = "/offline.html";
-const ASSET_VERSION = "20260901-01";
+const ASSET_VERSION = "20260901-02";
 
 const PRECACHE = [
   "/",
@@ -17,15 +17,11 @@ const PRECACHE = [
   "/signup",
   "/dashboard",
   "/index.html",
-  "/dashboard.html",
-  `/css/style.css?v=${ASSET_VERSION}`,
-  `/js/firebase-config.js?v=${ASSET_VERSION}`,
-  `/js/auth.js?v=${ASSET_VERSION}`,
-  `/js/public.js?v=${ASSET_VERSION}`,
-  `/js/app.js?v=${ASSET_VERSION}`,
-  `/js/unit-converter.js?v=${ASSET_VERSION}`,
-  `/js/settings.js?v=${ASSET_VERSION}`,
   "/manifest.json",
+  `/shared/css/style.css?v=${ASSET_VERSION}`,
+  `/shared/js/firebase-config.js?v=${ASSET_VERSION}`,
+  `/shared/js/auth.js?v=${ASSET_VERSION}`,
+  `/js/public.js?v=${ASSET_VERSION}`,
   "https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;600&display=swap",
 ];
 
