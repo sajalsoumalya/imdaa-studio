@@ -10505,23 +10505,19 @@ const DOC_HOSTS = new Set([
 app.use((req, res, next) => {
   const host = String(req.headers.host || "").split(":")[0].toLowerCase();
   // Check if accessing via the admin subdomain
+  // Shared helper: resolve a /shared/* request to SHARED_DIR on any subdomain.
+  // The admin HTML uses relative paths like ../../shared/css/style.css which
+  // resolve to /shared/css/style.css when served from the subdomain root.
+  if (req.path.startsWith("/shared/")) {
+    const relativePath = req.path.replace(/^\/shared\//, "").split("?")[0];
+    const sharedAsset = path.join(SHARED_DIR, relativePath);
+    if (fs.existsSync(sharedAsset) && fs.statSync(sharedAsset).isFile()) {
+      return res.sendFile(sharedAsset);
+    }
+    // Not found in shared — fall through to next handler
+  }
+
   if (host.startsWith("admin.") && ADMIN_HOSTS.has(host)) {
-    // Handle /css/* and /js/* paths - serve from shared directory
-    if (req.path.startsWith("/css/") || req.path.startsWith("/js/")) {
-      const fileName = req.path.replace(/^\/(css|js)\//, "").split("?")[0];
-      const assetPath = path.join(SHARED_DIR, req.path.startsWith("/css/") ? "css" : "js", fileName);
-      if (fs.existsSync(assetPath) && fs.statSync(assetPath).isFile()) {
-        return res.sendFile(assetPath);
-      }
-    }
-    // Handle webfont paths - serve from shared/webfonts directory
-    if (req.path.startsWith("/webfonts/") || req.path.match(/\.(woff2?|ttf|eot|svg)(\?.*)?$/)) {
-      const fontFileName = req.path.replace(/^\//, "").split("?")[0];
-      const fontPath = path.join(SHARED_DIR, "webfonts", fontFileName);
-      if (fs.existsSync(fontPath) && fs.statSync(fontPath).isFile()) {
-        return res.sendFile(fontPath);
-      }
-    }
     if (req.path === "/" || req.path === "/index.html") {
       return res.sendFile(path.join(ADMIN_DIR, "index.html"));
     }
