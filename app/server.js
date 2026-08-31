@@ -2042,15 +2042,18 @@ app.use("/api/convert", heavyLimiter);
 app.use("/api/corrections/execute", heavyLimiter);
 app.use("/api/", apiLimiter);
 
+// Derive allowed origins dynamically from PUBLIC_BASE_URL so domain
+// changes require only an env var update, not a code change.
+const _publicOrigin = PUBLIC_BASE_URL || "";
+const _publicHost   = _publicOrigin ? new URL(_publicOrigin).hostname : "";
 const ALLOWED_ORIGINS = [
-  "https://netcdfstudio.soumalya.in",
-  "https://admin.netcdfstudio.soumalya.in",
-  "https://doc.netcdfstudio.soumalya.in",
-  "https://mynetcdf.soumalya.in",
-  "https://admin.mynetcdf.soumalya.in",
-  "https://doc.mynetcdf.soumalya.in",
+  ...(  _publicOrigin ? [
+    _publicOrigin,
+    `https://admin.${_publicHost}`,
+    `https://doc.${_publicHost}`,
+  ] : []),
   "http://localhost:3000",
-];
+].filter(Boolean);
 
 const io = new Server(server, {
   cors: { 
@@ -10489,15 +10492,14 @@ app.get("/api/corrections/preview/:runId/:filename", requireAuth, async (req, re
 
 // ── Static & SPA Support ──────────────────────────────────────────────────
 // ── Host-based Routing for Admin Subdomain ────────────────────────────────
+// Host sets are derived from PUBLIC_BASE_URL at startup — no hardcoded domains.
 const ADMIN_HOSTS = new Set([
-  "admin.netcdfstudio.soumalya.in",
-  "admin.mynetcdf.soumalya.in",
+  ...(_publicHost ? [`admin.${_publicHost}`] : []),
   "localhost",
 ]);
 
 const DOC_HOSTS = new Set([
-  "doc.netcdfstudio.soumalya.in",
-  "doc.mynetcdf.soumalya.in",
+  ...(_publicHost ? [`doc.${_publicHost}`] : []),
 ]);
 
 app.use((req, res, next) => {
