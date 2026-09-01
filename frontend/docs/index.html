@@ -3,15 +3,37 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Documentation | NetCDF Studio</title>
-  <meta name="description" content="NetCDF Studio user guides — offline mode setup, scientific correction engines, unit conversion, and platform usage.">
+  <title>IMDAA NetCDF to CSV Documentation — User Guide | NetCDF Studio</title>
+  <meta name="description"
+    content="NetCDF Studio user guide: convert IMDAA reanalysis data to CSV, use Google Earth Engine, set up compute nodes, apply scientific corrections for temperature, radiation, soil moisture and more.">
+  <meta name="keywords"
+    content="NetCDF Studio documentation, IMDAA user guide, NetCDF to CSV guide, climate data processing, scientific correction engines, Google Earth Engine integration, compute nodes, offline mode, ERA5 to CSV, IMDAA reanalysis">
+  <meta name="author" content="NetCDF Studio">
   <link rel="canonical" href="https://doc.netcdfstudio.soumalya.in/">
   <meta name="robots" content="index, follow">
+  <meta name="theme-color" content="#f6f3ec">
+  <link rel="sitemap" type="application/xml" title="Sitemap" href="/sitemap.xml">
 
-  <!-- Search Console Verification (replace with your actual codes) -->
-  <meta name="google-site-verification" content="YOUR_GOOGLE_VERIFICATION_CODE">
-  <meta name="msvalidate.01" content="YOUR_BING_VERIFICATION_CODE">
-  <meta name="yandex-verification" content="YOUR_YANDEX_VERIFICATION_CODE">
+  <!-- Open Graph -->
+  <meta property="og:site_name" content="NetCDF Studio">
+  <meta property="og:type" content="website">
+  <meta property="og:locale" content="en_IN">
+  <meta property="og:url" content="https://doc.netcdfstudio.soumalya.in/">
+  <meta property="og:title" content="IMDAA NetCDF to CSV Documentation — User Guide | NetCDF Studio">
+  <meta property="og:description"
+    content="Complete guide to converting IMDAA reanalysis data to CSV with scientific corrections. Covers Google Earth Engine, compute nodes, offline mode, and custom engine development.">
+  <meta property="og:image" content="https://mynetcdf.soumalya.in/icons/social-hero.png">
+  <meta property="og:image:type" content="image/png">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:image:alt" content="NetCDF Studio Documentation">
+  <!-- Twitter Card -->
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:site" content="@netcdfstudio">
+  <meta name="twitter:title" content="IMDAA NetCDF to CSV Documentation — User Guide | NetCDF Studio">
+  <meta name="twitter:description"
+    content="Complete guide to IMDAA NetCDF to CSV conversion, GEE integration, compute nodes, and scientific corrections.">
+  <meta name="twitter:image" content="https://mynetcdf.soumalya.in/icons/social-hero.png">
 
   <!-- Geographic targeting for climate research audience -->
   <meta name="geo.region" content="IN">
@@ -76,7 +98,55 @@
   }
   </script>
 
-  <link rel="icon" type="image/svg+xml" href="../../shared/icons/netcdf-studio-mark.svg">
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@type": "FAQPage",
+    "mainEntity": [
+      {
+        "@type": "Question",
+        "name": "What file formats can I upload to NetCDF Studio?",
+        "acceptedAnswer": {"@type": "Answer", "text": "NetCDF Studio accepts .zip archives containing NetCDF (.nc) files from the IMDAA reanalysis dataset. Google Earth Engine jobs do not require a file upload — the server fetches the data directly using your GEE credentials."}
+      },
+      {
+        "@type": "Question",
+        "name": "What is the maximum upload size?",
+        "acceptedAnswer": {"@type": "Answer", "text": "In Online mode, the limit is 3 GB per file. In Offline mode, there is no limit — processing happens locally on your machine."}
+      },
+      {
+        "@type": "Question",
+        "name": "Does NetCDF Studio charge me for Google Earth Engine usage?",
+        "acceptedAnswer": {"@type": "Answer", "text": "No. NetCDF Studio does not charge you for GEE API calls, data retrieval, or Earth Engine compute credits. GEE usage is billed directly by Google to your GEE account, subject to Google's own free tier and quotas. Your NetCDF Studio plan covers the server-side computation (CPU, memory, workers) used to process the data once it is fetched."}
+      },
+      {
+        "@type": "Question",
+        "name": "Do I need Python installed to use NetCDF Studio?",
+        "acceptedAnswer": {"@type": "Answer", "text": "Only if you use Offline mode or run a Compute Node. Python 3.9 or later is required for local processing. Online mode handles everything in the cloud with no local installation required."}
+      },
+      {
+        "@type": "Question",
+        "name": "What is a Compute Node in NetCDF Studio?",
+        "acceptedAnswer": {"@type": "Answer", "text": "A compute node is a secondary machine you connect to your NetCDF Studio server to add processing capacity. It runs the netcdf-studio-node agent, which dials out to the server and receives jobs over WebSocket. No port forwarding is required."}
+      },
+      {
+        "@type": "Question",
+        "name": "Can I re-use uploaded archives?",
+        "acceptedAnswer": {"@type": "Answer", "text": "Yes. Previously uploaded archives are saved in your workspace. You can select them again during the upload step to create new CSV variants without re-uploading."}
+      },
+      {
+        "@type": "Question",
+        "name": "How do I switch between Online and Offline mode?",
+        "acceptedAnswer": {"@type": "Answer", "text": "Use the mode toggle in the dashboard header. Offline mode only appears if you have installed the NetCDF Studio PWA app and configured a local Python environment."}
+      }
+    ]
+  }
+  </script>
+
+  <link rel="icon" type="image/svg+xml" href="https://mynetcdf.soumalya.in/icons/netcdf-studio-mark.svg">
+  <link rel="apple-touch-icon" href="https://mynetcdf.soumalya.in/icons/netcdf-studio-mark.svg">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="dns-prefetch" href="https://www.googleapis.com">
   <link rel="stylesheet" href="../shared/fa/all.min.css">
   <link rel="stylesheet" href="../../shared/css/style.css?v=20260902-01">
   <link rel="stylesheet" href="css/docs-style.css?v=20260902-01">
@@ -254,7 +324,7 @@
     <main class="doc-main" id="docMain">
 
       <!-- Welcome -->
-      <div class="doc-page active" id="pageWelcome">
+      <div class="doc-page active" id="pageWelcome" aria-hidden="false">
         <h1>Welcome to NetCDF Studio</h1>
         <p class="doc-subtitle">Your guide to converting IMDAA reanalysis archives into research-ready CSV datasets.</p>
 
@@ -293,7 +363,7 @@
       </div>
 
       <!-- Uploading Archives -->
-      <div class="doc-page" id="pageUpload">
+      <div class="doc-page" aria-hidden="true" id="pageUpload">
         <h1>Uploading Archives</h1>
         <p class="doc-subtitle">How to upload IMDAA reanalysis ZIP files for conversion.</p>
 
@@ -334,7 +404,7 @@
       </div>
 
       <!-- Tracking Requests -->
-      <div class="doc-page" id="pageTracking">
+      <div class="doc-page" aria-hidden="true" id="pageTracking">
         <h1>Tracking Requests</h1>
         <p class="doc-subtitle">Monitor your conversion jobs in real time.</p>
 
@@ -359,7 +429,7 @@
       </div>
 
       <!-- Offline Mode -->
-      <div class="doc-page" id="pageOffline">
+      <div class="doc-page" aria-hidden="true" id="pageOffline">
         <h1>Offline Mode</h1>
         <p class="doc-subtitle">Process unlimited files locally on your own computer — no internet required.</p>
 
@@ -384,7 +454,7 @@
           <div class="doc-step-content">
             <div class="doc-step-title">Install Node.js</div>
             <div class="doc-step-body">
-              <p>Download and install Node.js (v18 or later) from <a href="https://nodejs.org" target="_blank" style="color:var(--doc-accent)">nodejs.org</a>.</p>
+              <p>Download and install Node.js (v18 or later) from <a href="https://nodejs.org" target="_blank" rel="noopener noreferrer" style="color:var(--doc-accent)">nodejs.org</a>.</p>
             </div>
           </div>
         </div>
@@ -416,7 +486,7 @@
       </div>
 
       <!-- Correction Engines -->
-      <div class="doc-page" id="pageCorrections">
+      <div class="doc-page" aria-hidden="true" id="pageCorrections">
         <h1>Correction Engines</h1>
         <p class="doc-subtitle">Apply scientific correction pipelines to your processed CSV data.</p>
 
@@ -469,7 +539,7 @@
       </div>
 
       <!-- Unit Conversion -->
-      <div class="doc-page" id="pageUnits">
+      <div class="doc-page" aria-hidden="true" id="pageUnits">
         <h1>Unit Conversion</h1>
         <p class="doc-subtitle">Transform units across your CSV datasets with built-in scientific formulas.</p>
 
@@ -517,7 +587,7 @@
       </div>
 
       <!-- File Management -->
-      <div class="doc-page" id="pageFiles">
+      <div class="doc-page" aria-hidden="true" id="pageFiles">
         <h1>File Management</h1>
         <p class="doc-subtitle">Organize, download, and manage your processed archives and CSV outputs.</p>
 
@@ -539,7 +609,7 @@
       </div>
 
       <!-- Scientific Modules -->
-      <div class="doc-page" id="pageModules">
+      <div class="doc-page" aria-hidden="true" id="pageModules">
         <h1>Scientific Modules Reference</h1>
         <p class="doc-subtitle">How each correction module transforms your IMDAA data.</p>
 
@@ -581,7 +651,7 @@
       </div>
 
       <!-- Build Custom Engines -->
-      <div class="doc-page" id="pageBuild">
+      <div class="doc-page" aria-hidden="true" id="pageBuild">
         <h1>Build Custom Correction Engines</h1>
         <p class="doc-subtitle">Create your own scientific correction modules and share them with the research community.</p>
 
@@ -984,7 +1054,7 @@ AGGREGATION_SCHEMA = {
       </div>
 
       <!-- Google Earth Engine -->
-      <div class="doc-page" id="pageGEE">
+      <div class="doc-page" aria-hidden="true" id="pageGEE">
         <h1>Google Earth Engine</h1>
         <p class="doc-subtitle">Fetch satellite and climate datasets from Google Earth Engine directly into your processing jobs.</p>
 
@@ -1047,7 +1117,7 @@ AGGREGATION_SCHEMA = {
       </div>
 
       <!-- Compute Nodes -->
-      <div class="doc-page" id="pageNodes">
+      <div class="doc-page" aria-hidden="true" id="pageNodes">
         <h1>Compute Nodes</h1>
         <p class="doc-subtitle">Lend additional machines to your NetCDF Studio server to scale processing capacity.</p>
 
@@ -1126,7 +1196,7 @@ AGGREGATION_SCHEMA = {
       </div>
 
       <!-- Developer Reference -->
-      <div class="doc-page" id="pageDevRef">
+      <div class="doc-page" aria-hidden="true" id="pageDevRef">
         <h1>Developer Reference</h1>
         <p class="doc-subtitle">Complete technical specification for the IMDAA Correction Engine. Use this to build custom correction modules.</p>
         
@@ -1141,7 +1211,7 @@ AGGREGATION_SCHEMA = {
       </div>
 
       <!-- FAQ -->
-      <div class="doc-page" id="pageFaq">
+      <div class="doc-page" aria-hidden="true" id="pageFaq">
         <h1>Frequently Asked Questions</h1>
         <p class="doc-subtitle">Common questions about using NetCDF Studio.</p>
 
@@ -1276,10 +1346,10 @@ AGGREGATION_SCHEMA = {
     }
 
     function navTo(pageId) {
-      document.querySelectorAll('.doc-page').forEach(p => p.classList.remove('active'));
+      document.querySelectorAll('.doc-page').forEach(p => { p.classList.remove('active'); p.setAttribute('aria-hidden', 'true'); });
       document.querySelectorAll('.doc-nav-item').forEach(n => n.classList.remove('active'));
       const page = document.getElementById(pageId);
-      if (page) page.classList.add('active');
+      if (page) { page.classList.add('active'); page.removeAttribute('aria-hidden'); }
       const nav = document.querySelector(`[data-page="${pageId}"]`);
       if (nav) nav.classList.add('active');
       document.querySelector('.doc-sidebar').classList.remove('open');
