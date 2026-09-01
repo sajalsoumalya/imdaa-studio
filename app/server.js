@@ -2045,7 +2045,16 @@ app.use("/api/", apiLimiter);
 // Derive allowed origins dynamically from PUBLIC_BASE_URL so domain
 // changes require only an env var update, not a code change.
 const _publicOrigin = PUBLIC_BASE_URL || "";
-const _publicHost   = _publicOrigin ? new URL(_publicOrigin).hostname : "";
+let _publicHost = "";
+if (_publicOrigin) {
+  try {
+    const _rawUrl = _publicOrigin.includes("://") ? _publicOrigin : `https://${_publicOrigin}`;
+    _publicHost = new URL(_rawUrl).hostname;
+  } catch {
+    // Bare hostname without protocol — strip any path/port and use directly
+    _publicHost = _publicOrigin.replace(/^https?:\/\//, "").split(/[/:]/)[0];
+  }
+}
 const ALLOWED_ORIGINS = [
   ...(  _publicOrigin ? [
     _publicOrigin,
