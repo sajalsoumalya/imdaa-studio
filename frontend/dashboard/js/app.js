@@ -2010,7 +2010,7 @@ async function activateUserSession(user) {
     if (!geeConnected) {
       setTimeout(() => {
         toast("One more step — connect Google Earth Engine for CMIP6 data.", "info");
-        openGeeOAuthPopup({ loginHint: currentUser?.email || "" });
+        connectGeeForCurrentUser({ loginHint: currentUser?.email || "" });
       }, 900);
     }
   }
@@ -3605,6 +3605,22 @@ async function openGeeOAuthPopup({ loginHint = "" } = {}) {
   window.addEventListener("message", onMsg);
 }
 
+// Route GEE connection correctly based on the user's sign-in provider.
+// Google-linked accounts use the Firebase token path (no server credentials needed).
+// Pure email/password users cannot use GEE without first linking Google.
+async function connectGeeForCurrentUser({ loginHint = "" } = {}) {
+  const firebaseUser = typeof firebase !== "undefined" && firebase.auth?.()?.currentUser;
+  const hasGoogle = (firebaseUser?.providerData || []).some(p => p.providerId === "google.com");
+  if (hasGoogle) {
+    await reconnectGeeFromGoogle();
+  } else {
+    toast(
+      "Link your Google account first (Settings → Account) to enable Google Earth Engine.",
+      "warn"
+    );
+  }
+}
+
 async function reconnectGeeFromGoogle() {
   try {
     const provider = new firebase.auth.GoogleAuthProvider();
@@ -3638,7 +3654,7 @@ window.reconnectGeeFromGoogle = reconnectGeeFromGoogle;
 // Wire GEE connect / disconnect buttons via event delegation.
 document.addEventListener("click", async (e) => {
   if (e.target?.id === "btnGeeConnect" || e.target?.closest?.("#btnGeeConnect")) {
-    openGeeOAuthPopup();
+    connectGeeForCurrentUser();
   } else if (e.target?.id === "btnGeeDisconnect" || e.target?.closest?.("#btnGeeDisconnect")) {
     try {
       await apiFetch("/api/credentials/gee", { method: "DELETE" });
@@ -3694,7 +3710,7 @@ document.addEventListener("click", async (e) => {
       // Auto-connect GEE now that Google is linked
       await refreshGeeStatus();
       if (!geeConnected) {
-        setTimeout(() => openGeeOAuthPopup({ loginHint: currentUser?.email || "" }), 600);
+        setTimeout(() => reconnectGeeFromGoogle(), 600);
       }
     } catch (err) {
       if (err.code !== "auth/popup-closed-by-user" &&
@@ -3712,7 +3728,7 @@ document.addEventListener("click", async (e) => {
   }
 
   if (e.target?.id === "btnConnectGeeFromAccount" || e.target?.closest?.("#btnConnectGeeFromAccount")) {
-    openGeeOAuthPopup({ loginHint: currentUser?.email || "" });
+    await reconnectGeeFromGoogle();
   }
 });
 
