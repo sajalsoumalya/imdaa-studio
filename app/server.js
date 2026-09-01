@@ -1972,7 +1972,8 @@ const app = express();
 app.use(helmet({
   contentSecurityPolicy: false,
   crossOriginEmbedderPolicy: false,
-  hsts: { maxAge: 31536000, includeSubDomains: true, preload: true }, // HSTS for production
+  crossOriginOpenerPolicy: false, // required for Firebase signInWithPopup (popup needs window.opener)
+  hsts: { maxAge: 31536000, includeSubDomains: true, preload: true },
   referrerPolicy: { policy: "strict-origin-when-cross-origin" },
   noSniff: true,
   frameguard: { action: "deny" },
