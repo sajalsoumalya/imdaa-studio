@@ -3212,6 +3212,11 @@ html[data-theme="dark"] .public-membership-panel {
   justify-content: space-between;
 }
 
+/* Title wrapper always grows so step number stays left and controls stay right */
+.step-label > *:nth-child(2) {
+  flex: 1;
+}
+
 .step-num {
   width: 36px;
   height: 36px;
