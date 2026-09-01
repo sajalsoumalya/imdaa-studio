@@ -2838,6 +2838,7 @@ html[data-theme="dark"] .public-membership-panel {
     height: 64px;
     border-radius: 0;
     box-shadow: 0 -2px 12px rgba(0,0,0,0.08);
+    overflow: visible; /* allow dropdown to escape the bar */
   }
   .nav-container { height: 100%; justify-content: center; }
   .nav-brand { display: none; }
@@ -2854,14 +2855,22 @@ html[data-theme="dark"] .public-membership-panel {
   /* Theme button moves off-screen on mobile — accessible via avatar dropdown */
   .nav-actions { display: none; }
 
-  /* Avatar in bottom nav: show only the [X] initial, hide name and chevron */
-  .avatar-full-name,
+  /* Show first name below [S] to match other bottom tab labels */
   .avatar-chevron { display: none; }
+  .avatar-full-name {
+    display: block;
+    font-size: 0.6rem;
+    max-width: 60px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
 
   /* Dropdown opens upward since nav is pinned to bottom */
   .user-avatar-dropdown {
     top: auto;
     bottom: calc(100% + 8px);
+    z-index: 1000;
   }
 }
 
