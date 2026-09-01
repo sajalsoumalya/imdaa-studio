@@ -241,15 +241,19 @@ async function handleGoogleSignIn() {
 
     if (btnGoogleSignIn) {
         btnGoogleSignIn.disabled = true;
-        btnGoogleSignIn.innerHTML = '<span class="spinner"></span> Redirecting…';
+        btnGoogleSignIn.innerHTML = '<span class="spinner"></span> Signing in…';
     }
     try {
-        try { sessionStorage.setItem("gee_auto_connect", "1"); } catch { /* ignore */ }
-        await auth.signInWithRedirect(provider);
-        // Page navigates away — code below does not run
+        const result = await auth.signInWithPopup(provider);
+        if (result && result.user) {
+            try { sessionStorage.setItem("gee_auto_connect", "1"); } catch { /* ignore */ }
+        }
+        // onAuthStateChanged fires next and handles navigation
     } catch (err) {
         console.error("[Google Sign-In]", err.code, err.message, err);
-        if (err.code === "auth/account-exists-with-different-credential") {
+        if (err.code === "auth/popup-closed-by-user" || err.code === "auth/cancelled-popup-request") {
+            // User closed the popup — silent, no toast
+        } else if (err.code === "auth/account-exists-with-different-credential") {
             toast(
                 "This Google email is linked to a password account. Sign in with your password first, then link Google from Account Settings.",
                 "error"
@@ -259,6 +263,8 @@ async function handleGoogleSignIn() {
                 "Google Sign-In is not authorized for this domain. Please contact the administrator.",
                 "error"
             );
+        } else if (err.code === "auth/popup-blocked") {
+            toast("Popup was blocked by your browser. Please allow popups for this site and try again.", "warn");
         } else {
             toast(err.message || `Google sign-in failed (${err.code || "unknown"}).`, "error");
         }
@@ -267,30 +273,6 @@ async function handleGoogleSignIn() {
             btnGoogleSignIn.innerHTML = GOOGLE_BTN_INNER;
         }
     }
-}
-
-// Handle redirect result when returning from Google OAuth
-if (authAvailable) {
-    auth.getRedirectResult().then(result => {
-        if (result && result.user) {
-            try { sessionStorage.setItem("gee_auto_connect", "1"); } catch { /* ignore */ }
-            // Navigate immediately — don't wait for onAuthStateChanged to handle it,
-            // as there can be a timing gap where the state update fires later.
-            if (isPublicPage && isAuthRoute()) {
-                window.location.replace(getPostAuthPath());
-            }
-        }
-    }).catch(err => {
-        console.error("[Google Redirect]", err.code, err.message);
-        if (err.code === "auth/account-exists-with-different-credential") {
-            toast(
-                "This Google email is linked to a password account. Sign in with your password first, then link Google from Account Settings.",
-                "error"
-            );
-        } else if (err.code !== "auth/popup-closed-by-user") {
-            toast(err.message || `Google sign-in failed (${err.code || "unknown"}).`, "error");
-        }
-    });
 }
 
 if (btnGoogleSignIn) {

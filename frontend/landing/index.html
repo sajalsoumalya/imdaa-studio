@@ -8,12 +8,18 @@
   <meta name="description"
     content="Convert NetCDF to CSV free online. Turn IMDAA and ERA5 climate archives into analysis-ready CSV for Excel, QGIS, Python and R. No code, no installation — runs in your browser.">
   <meta name="keywords"
-    content="NetCDF to CSV, convert NetCDF to CSV, nc to csv, ERA5 to CSV, IMDAA to CSV, IMDAA converter, climate data converter, IMDAA data download, IMDAA reanalysis data, drought analysis, crop modeling, FAO-56">
+    content="NetCDF to CSV, convert NetCDF to CSV, nc to csv, ERA5 to CSV, IMDAA to CSV, IMDAA converter, climate data converter, IMDAA data download, IMDAA reanalysis data, NCMRWF data, India monsoon data, Indian monsoon reanalysis, scientific data processing, climate data analysis, Google Earth Engine climate data, GEE to CSV, drought analysis, crop modeling, FAO-56, reanalysis data converter, free NetCDF converter">
+  <meta name="robots" content="index, follow">
+  <meta name="author" content="NetCDF Studio">
   <link rel="canonical" href="https://mynetcdf.soumalya.in/">
   <meta name="application-name" content="NetCDF Studio">
   <meta name="apple-mobile-web-app-title" content="NetCDF Studio">
+  <link rel="sitemap" type="application/xml" title="Sitemap" href="/sitemap.xml">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="dns-prefetch" href="https://www.googleapis.com">
+  <link rel="dns-prefetch" href="https://www.gstatic.com">
+  <link rel="dns-prefetch" href="https://firebasestorage.googleapis.com">
   <link
     href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600;700;800&display=swap"
     rel="stylesheet">
@@ -35,18 +41,27 @@
   <link rel="manifest" href="manifest.json?v=20260820-01">
   <meta name="theme-color" content="#f6f3ec">
 
-  <!-- Open Graph / Twitter -->
+  <!-- Open Graph -->
   <meta property="og:site_name" content="NetCDF Studio">
   <meta property="og:type" content="website">
+  <meta property="og:locale" content="en_IN">
   <meta property="og:url" content="https://mynetcdf.soumalya.in/">
   <meta property="og:title" content="NetCDF to CSV Converter — Free Online | NetCDF Studio">
   <meta property="og:description"
-    content="Convert IMDAA NetCDF to CSV free online — analysis-ready data for Excel, QGIS, Python and R. No code, runs in your browser.">
-  <meta property="og:image" content="https://mynetcdf.soumalya.in/icons/netcdf-studio-social.svg">
+    content="Convert IMDAA NetCDF to CSV free online — analysis-ready data for Excel, QGIS, Python and R. Scientific corrections for temperature, radiation, wind, and soil moisture. No code required.">
+  <meta property="og:image" content="https://mynetcdf.soumalya.in/icons/social-hero.png">
+  <meta property="og:image:type" content="image/png">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:image:alt" content="NetCDF Studio — Convert IMDAA climate data to CSV. Free online converter for researchers.">
+  <!-- Twitter Card -->
   <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:site" content="@netcdfstudio">
   <meta name="twitter:title" content="NetCDF to CSV Converter — Free Online | NetCDF Studio">
   <meta name="twitter:description"
     content="Turn raw IMDAA climate archives into analysis-ready CSV files. Built for researchers doing drought analysis, crop modeling, and climate studies.">
+  <meta name="twitter:image" content="https://mynetcdf.soumalya.in/icons/social-hero.png">
+  <meta name="twitter:image:alt" content="NetCDF Studio — Convert IMDAA climate data to CSV">
 
   <!-- Schema.org structured data -->
   <script type="application/ld+json">
@@ -85,8 +100,8 @@
     "logo": "https://mynetcdf.soumalya.in/icons/netcdf-studio-mark.svg",
     "screenshot": "https://mynetcdf.soumalya.in/icons/social-hero.png",
     "datePublished": "2025-01-15",
-    "dateModified": "2026-08-20",
-    "version": "2.0",
+    "dateModified": "2026-09-02",
+    "version": "2.0.1",
     "permissions": "Storage, Network",
     "browserRequirements": "Requires JavaScript. Works in Chrome, Edge, Firefox, Safari."
   }
@@ -97,10 +112,18 @@
     "@context": "https://schema.org",
     "@type": "WebSite",
     "name": "NetCDF Studio",
-    "alternateName": ["NetCDF Studio", "mynetcdf", "NetCDF Studio Converter", "IMDAA NetCDF to CSV", "IMDAA to CSV converter", "IDMAA", "imdaa"],
+    "alternateName": ["NetCDF Studio", "mynetcdf", "NetCDF Studio Converter", "IMDAA NetCDF to CSV", "IMDAA to CSV converter", "IMDAA", "imdaa converter"],
     "url": "https://mynetcdf.soumalya.in",
     "description": "Free online IMDAA to CSV converter. Convert IMDAA NetCDF climate archives to analysis-ready CSV for Excel, QGIS, Python and R — right in your browser, for researchers using Indian Monsoon Data Assimilation and Analysis (IMDAA) reanalysis data.",
     "inLanguage": "en",
+    "potentialAction": {
+      "@type": "SearchAction",
+      "target": {
+        "@type": "EntryPoint",
+        "urlTemplate": "https://mynetcdf.soumalya.in/?q={search_term_string}"
+      },
+      "query-input": "required name=search_term_string"
+    },
     "publisher": {
       "@type": "Organization",
       "name": "NetCDF Studio",
@@ -189,6 +212,52 @@
           "@type": "Answer",
           "text": "Free tier includes 1.5 GB storage, 1 processing thread and uploads up to 500 MB — enough for small research projects. You can upgrade anytime for more storage, parallel processing, and priority support."
         }
+      }
+    ]
+  }
+  </script>
+
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@type": "Organization",
+    "name": "NetCDF Studio",
+    "url": "https://mynetcdf.soumalya.in",
+    "logo": {
+      "@type": "ImageObject",
+      "url": "https://mynetcdf.soumalya.in/icons/netcdf-studio-mark.svg",
+      "width": 512,
+      "height": 512
+    },
+    "description": "NetCDF Studio converts IMDAA and other climate reanalysis NetCDF archives into research-ready CSV datasets. Built for researchers, agronomists, and climate scientists.",
+    "email": "soumalya9862@gmail.com",
+    "foundingDate": "2025",
+    "areaServed": "Worldwide",
+    "knowsAbout": [
+      "IMDAA reanalysis data",
+      "NetCDF to CSV conversion",
+      "Climate data processing",
+      "FAO-56 evapotranspiration",
+      "Google Earth Engine data retrieval",
+      "Scientific correction engines",
+      "Monsoon data analysis"
+    ],
+    "sameAs": [
+      "https://doc.netcdfstudio.soumalya.in"
+    ]
+  }
+  </script>
+
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@type": "BreadcrumbList",
+    "itemListElement": [
+      {
+        "@type": "ListItem",
+        "position": 1,
+        "name": "Home",
+        "item": "https://mynetcdf.soumalya.in/"
       }
     ]
   }
@@ -1046,7 +1115,7 @@
       <p style="color: var(--fg-dim); margin-bottom: 20px; max-width: 500px; margin-left: auto; margin-right: auto;">Free tier: 1.5 GB storage, all correction modules, no credit card.</p>
       <div style="display: flex; flex-wrap: wrap; gap: 12px; justify-content: center;">
         <a href="/signup?plan=FREE" class="btn btn-primary btn-lg" data-dashboard-link>Get Started Free</a>
-        <a href="https://doc.mynetcdf.soumalya.in" target="_blank" class="btn btn-ghost"><i class="fa-solid fa-external-link"></i> Documentation</a>
+        <a href="https://doc.netcdfstudio.soumalya.in" target="_blank" class="btn btn-ghost"><i class="fa-solid fa-external-link"></i> Documentation</a>
       </div>
     </section>
 
@@ -1057,7 +1126,7 @@
     <div>NetCDF Studio · NetCDF → CSV Engine</div>
     <div class="public-footer-links">
       <a href="/signup">Get Started</a>
-      <a href="https://doc.mynetcdf.soumalya.in" target="_blank">Documentation</a>
+      <a href="https://doc.netcdfstudio.soumalya.in" target="_blank">Documentation</a>
       <a href="/login">Sign In</a>
       <a href="/privacy">Privacy Policy</a>
     </div>
@@ -1068,7 +1137,7 @@
   <script src="https://www.gstatic.com/firebasejs/10.7.1/firebase-app-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/10.7.1/firebase-auth-compat.js"></script>
   <script src="../shared/js/firebase-config.js?v=20260901-01"></script>
-  <script src="../shared/js/auth.js?v=20260902-02"></script>
+  <script src="../shared/js/auth.js?v=20260902-03"></script>
   <script src="../shared/js/tooltip.js?v=20260817-01"></script>
   <script src="../shared/vendor/js/marked.min.js"></script>
   <script src="../shared/js/fa-fallback.js?v=20260818-01"></script>
