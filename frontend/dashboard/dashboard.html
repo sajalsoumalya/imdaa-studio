@@ -30,7 +30,7 @@
   <link rel="shortcut icon" type="image/svg+xml" href="/shared/icons/netcdf-studio-mark.svg">
   <link rel="apple-touch-icon" href="/shared/icons/netcdf-studio-mark.svg">
   <link rel="stylesheet" href="../shared/fa/all.min.css">
-  <link rel="stylesheet" href="../shared/css/style.css?v=20260901-01">
+  <link rel="stylesheet" href="../shared/css/style.css?v=20260901-02">
   <link rel="manifest" href="manifest.json?v=20260504-03">
   <meta name="theme-color" content="#f6f3ec">
 
@@ -475,25 +475,17 @@
       <!-- Main Wizard Container -->
       <div class="wizard-container" id="homeWizard">
         <div class="wizard-header">
-          <div class="wizard-title-group">
-            <span style="font-size: 0.7rem; color: var(--fg-dark); font-weight: 800; letter-spacing: 1px;">
-              Process Flow</span>
-            <div id="homeStepTitle" style="font-size: 0.8rem; font-weight: 700; color: var(--fg);">UPLOAD_DATA
-            </div>
-          </div>
           <div class="wizard-controls">
             <div class="btn-skip hidden" id="btnSkipPeek">Skip Review</div>
             <div class="nav-arrows">
               <div class="nav-arrow disabled" id="btnPrevHome">&lt;</div>
             </div>
-            <!-- Explicit primary Next, in addition to the arrows. Disabled until
-                 the current step's required values are valid, then it advances
-                 down the same path the arrow does. -->
             <button class="btn btn-primary wizard-next-btn" id="btnNextHomeCta" disabled>
               Next <span aria-hidden="true">→</span>
             </button>
           </div>
         </div>
+        <div id="homeStepTitle" style="display:none;"></div>
 
         <div class="wizard-steps">
           <!-- Step 0: Data source -->

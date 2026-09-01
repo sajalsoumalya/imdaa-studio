@@ -3768,18 +3768,11 @@ tr:hover td { background: var(--surface); }
 
 .wizard-header {
   display: flex;
-  justify-content: space-between;
+  justify-content: flex-end;
   align-items: center;
-  padding: 0 4px;
+  padding: 0 4px 8px;
   margin-bottom: 12px;
   border-bottom: 1px solid var(--border);
-  padding-bottom: 8px;
-}
-
-.wizard-title-group {
-  display: flex;
-  align-items: center;
-  gap: 12px;
 }
 
 .wizard-controls {
