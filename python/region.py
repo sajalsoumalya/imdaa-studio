@@ -467,8 +467,10 @@ def _shapefile_to_geometries(shp_path: str) -> list:
                 except Exception:
                     pass  # already lat/lon or pyproj not available — proceed as-is
             return [g for g in geoms if g is not None and not g.is_empty]
-        except Exception:
-            pass  # fall through to geopandas path
+        except (AttributeError, ImportError):
+            pass  # read_wkb or from_wkb not available — fall through to geopandas
+        except Exception as exc:
+            raise RegionError(f"Could not read shapefile: {exc}") from exc
 
     try:
         import geopandas

@@ -10713,17 +10713,32 @@ app.get("/manifest.json", (req, res) => {
   res.sendFile(path.join(LANDING_DIR, "manifest.json"));
 });
 
+// Redirect trailing slashes on dashboard routes before static serving, so
+// /account/ → /account (express.static would otherwise redirect to trailing
+// slash itself and break client-side routing on refresh).
+app.use((req, res, next) => {
+  if (req.path !== "/" && req.path.endsWith("/") && !req.path.startsWith("/api/")) {
+    const clean = req.path.slice(0, -1) + (req.url.slice(req.path.length) || "");
+    return res.redirect(301, clean || "/");
+  }
+  next();
+});
+
+const _dashStaticOpts = { redirect: false };
 app.use(express.static(LANDING_DIR));
-app.use("/dashboard", express.static(DASHBOARD_DIR));
-app.use("/home", express.static(DASHBOARD_DIR));
-app.use("/requests", express.static(DASHBOARD_DIR));
-app.use("/files", express.static(DASHBOARD_DIR));
-app.use("/corrections", express.static(DASHBOARD_DIR));
-app.use("/settings", express.static(DASHBOARD_DIR));
-app.use("/account", express.static(DASHBOARD_DIR));
-app.use("/profile", express.static(DASHBOARD_DIR));
-app.use("/about", express.static(DASHBOARD_DIR));
-app.use("/designer", express.static(DASHBOARD_DIR));
+app.use("/dashboard", express.static(DASHBOARD_DIR, _dashStaticOpts));
+app.use("/home",       express.static(DASHBOARD_DIR, _dashStaticOpts));
+app.use("/requests",   express.static(DASHBOARD_DIR, _dashStaticOpts));
+app.use("/files",      express.static(DASHBOARD_DIR, _dashStaticOpts));
+app.use("/corrections",express.static(DASHBOARD_DIR, _dashStaticOpts));
+app.use("/settings",   express.static(DASHBOARD_DIR, _dashStaticOpts));
+app.use("/account",    express.static(DASHBOARD_DIR, _dashStaticOpts));
+app.use("/profile",    express.static(DASHBOARD_DIR, _dashStaticOpts));
+app.use("/credentials",express.static(DASHBOARD_DIR, _dashStaticOpts));
+app.use("/unit-registry", express.static(DASHBOARD_DIR, _dashStaticOpts));
+app.use("/correction-engine", express.static(DASHBOARD_DIR, _dashStaticOpts));
+app.use("/about",      express.static(DASHBOARD_DIR, _dashStaticOpts));
+app.use("/designer",   express.static(DASHBOARD_DIR, _dashStaticOpts));
 
 app.get("*", (req, res, next) => {
   // If it's an API call that wasn't caught by the actual handlers, 
@@ -10756,6 +10771,9 @@ app.get("*", (req, res, next) => {
     "/settings",
     "/account",
     "/profile",
+    "/credentials",
+    "/unit-registry",
+    "/correction-engine",
     "/about",
     "/designer"
   ]);

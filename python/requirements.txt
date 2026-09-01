@@ -22,10 +22,11 @@ scipy>=1.10.0
 # Wheels bundle GEOS, so no apt-get libgeos-dev is needed.
 shapely>=2.0.4
 
-# Reads zipped ESRI shapefiles. Chosen over geopandas because it is a thin
-# GDAL binding — roughly 10x smaller in the image. We use read_wkb() (not
-# read_dataframe) so geopandas is NOT required. Wheels bundle GDAL.
+# Reads zipped ESRI shapefiles. pyogrio is the primary reader (thin GDAL
+# binding, wheels bundle GDAL). geopandas is the fallback; also needed by
+# pyogrio.read_dataframe and worth keeping for future geospatial features.
 pyogrio>=0.8.0
+geopandas>=0.14.0
 
 # ── ERA5 downloads (python/sources/era5.py) ──────────────────────────────────
 # Copernicus Climate Data Store client. 0.7.0 is the floor because it targets

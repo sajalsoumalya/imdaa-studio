@@ -546,7 +546,8 @@ const ROUTE_MAP = {
 };
 
 function handleRouting(path) {
-  const pageId = ROUTE_MAP[path] || ROUTE_MAP["/dashboard"];
+  const normalizedPath = path.length > 1 && path.endsWith("/") ? path.slice(0, -1) : path;
+  const pageId = ROUTE_MAP[normalizedPath] || ROUTE_MAP["/dashboard"];
   
   // Toggle Page Visibility
   pages.forEach(p => {
