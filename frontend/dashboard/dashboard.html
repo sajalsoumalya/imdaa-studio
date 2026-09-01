@@ -1445,14 +1445,20 @@
             <div class="step-label" style="margin-bottom: 10px;">
               <div class="step-num">2</div>
               <div>
-                <div class="step-title">CMIP6 / ESGF</div>
-                <div class="step-sub">Not available yet</div>
+                <div class="step-title">CMIP6 via Google Earth Engine</div>
+                <div class="step-sub">No separate credential needed</div>
               </div>
             </div>
-            <p style="font-size: 0.7rem; color: var(--fg-dim); line-height: 1.8; margin: 0;">
-              CMIP6 climate projections are not supported yet, so no credentials are needed. ESGF
-              federates across nodes that go offline independently, each model ships its own grid,
-              and three different calendars are in circulation — shipping it half-working would
+            <p style="font-size: 0.7rem; color: var(--fg-dim); line-height: 1.8; margin: 0 0 10px;">
+              CMIP6 projections are available through Google Earth Engine — no extra credential is
+              required here. Link your Google account under
+              <a href="/account" style="color:var(--cyan);">Profile → Linked Accounts</a>
+              and connect Earth Engine from there.
+            </p>
+            <p style="font-size: 0.7rem; color: var(--fg-dark); line-height: 1.8; margin: 0;">
+              <strong style="color:var(--fg-dim);">Direct ESGF download</strong> is not yet supported.
+              ESGF federates across nodes that go offline independently, each model ships its own
+              grid, and three different calendars are in circulation — shipping it half-working would
               produce plausible-looking numbers that are quietly wrong.
             </p>
           </div>
