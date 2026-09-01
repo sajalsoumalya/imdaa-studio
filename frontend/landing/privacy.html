@@ -42,7 +42,7 @@
       "url": "https://mynetcdf.soumalya.in"
     },
     "datePublished": "2025-05-01",
-    "dateModified": "2026-05-05",
+    "dateModified": "2026-09-02",
     "inLanguage": "en"
   }
   </script>
@@ -88,7 +88,7 @@
     <section class="card policy-page">
       <div class="hero-kicker">Legal</div>
       <h1 class="policy-title">Privacy Policy</h1>
-      <p class="policy-effective">Effective Date: May 1, 2025 · Last Updated: May 5, 2026</p>
+      <p class="policy-effective">Effective Date: May 1, 2025 · Last Updated: September 2, 2026</p>
 
       <div class="policy-body">
 
@@ -96,8 +96,9 @@
         <p>
           NetCDF Studio ("the Platform", "we", "us") is a scientific data processing application
           that converts IMDAA (Indian Monsoon Data Assimilation and Analysis) reanalysis archives
-          into structured, research-ready CSV datasets. This Privacy Policy explains how we collect,
-          use, store, and protect your information when you use the Platform.
+          and Google Earth Engine (GEE) geospatial datasets into structured, research-ready CSV
+          datasets. This Privacy Policy explains how we collect, use, store, and protect your
+          information when you use the Platform.
         </p>
 
         <h2>2. Information We Collect</h2>
@@ -110,6 +111,9 @@
           <li><strong>Phone number</strong> — required for membership contact details</li>
           <li><strong>Research background</strong> — optional, used for membership review</li>
           <li><strong>Research purpose</strong> — optional, used for membership review</li>
+          <li><strong>Google Account profile</strong> — if you sign in via Google, we receive your
+            Google-verified name and email address. No additional Google profile data is
+            accessed.</li>
         </ul>
 
         <h3>2.2 Research Data</h3>
@@ -139,39 +143,84 @@
           <li>Maintain system health, prevent abuse, and troubleshoot issues</li>
         </ul>
 
-        <h2>4. Data Storage and Security</h2>
+        <h2>4. Google Earth Engine Integration</h2>
 
-        <h3>4.1 Storage Infrastructure</h3>
+        <h3>4.1 What GEE Is Used For</h3>
+        <p>
+          NetCDF Studio optionally integrates with Google Earth Engine (GEE) to retrieve
+          geospatial datasets (e.g. satellite-derived climate variables) as inputs to processing
+          jobs. GEE is a separate Google service — you must hold your own GEE account and agree
+          to Google's Terms of Service independently.
+        </p>
+
+        <h3>4.2 Credentials Storage</h3>
+        <p>
+          If you provide a GEE service account key or personal token, it is stored
+          <strong>encrypted at rest</strong> (AES-256-GCM) and decrypted only at job execution
+          time, inside the worker process. Credentials are never returned to the client after
+          initial submission — only the last four characters are shown for verification purposes.
+          They are never passed via process arguments (where they could be read by other system
+          users); they travel exclusively through the worker's environment.
+        </p>
+
+        <h3>4.3 Billing Clarification — You Are Not Charged for GEE Services</h3>
+        <p>
+          <strong>NetCDF Studio does not charge you for Google Earth Engine API usage,
+          quota consumption, or Earth Engine compute credits.</strong> Your GEE account is
+          governed solely by Google's own pricing and terms. What your NetCDF Studio membership
+          covers is the <em>server-side computation</em> we perform on your behalf: CPU time,
+          memory, worker processes, and storage consumed when processing the data fetched through
+          GEE or uploaded directly by you. In other words:
+        </p>
+        <ul>
+          <li>GEE data retrieval costs → billed by Google to your GEE account (subject to
+            Google's free tier and quotas)</li>
+          <li>Processing that data (correction modules, format conversion, output generation)
+            → covered by your NetCDF Studio plan</li>
+        </ul>
+
+        <h2>5. Data Storage and Security</h2>
+
+        <h3>5.1 Storage Infrastructure</h3>
         <ul>
           <li>Account data is stored in Firebase Realtime Database with encrypted connections</li>
           <li>Authentication is managed by Firebase Authentication with industry-standard protocols</li>
           <li>Research files are stored on the server filesystem within your account's isolated directory</li>
           <li>Job metadata is persisted locally on the server with per-user isolation</li>
+          <li>Remote compute nodes enrolled by administrators may temporarily hold job input/output
+            files in their own isolated scratch directories; these are deleted immediately after each
+            job completes</li>
         </ul>
 
-        <h3>4.2 Security Measures</h3>
+        <h3>5.2 Security Measures</h3>
         <ul>
           <li>All API routes are protected by Firebase token verification</li>
           <li>Dashboard routes require active authentication sessions</li>
           <li>File access is scoped to authenticated account ownership</li>
           <li>Admin operations require separate elevated authentication</li>
           <li>Membership verification uses HMAC-signed authorization codes</li>
+          <li>Third-party credentials (e.g. GEE service accounts, CDS API keys) are stored
+            encrypted (AES-256-GCM) and never returned to the client in plaintext</li>
+          <li>Node tokens are HMAC-hashed at rest and compared in constant time to prevent
+            timing attacks</li>
         </ul>
 
-        <h2>5. Data Retention</h2>
+        <h2>6. Data Retention</h2>
         <ul>
           <li><strong>Uploaded archives</strong> — retained until manually deleted by you or via workspace cleanup</li>
           <li><strong>Processed CSV files</strong> — retained until manually deleted or account storage is purged</li>
           <li><strong>Account profiles</strong> — retained for the lifetime of your account</li>
           <li><strong>Job logs</strong> — retained as long as the associated files exist</li>
           <li><strong>Membership records</strong> — retained for audit and renewal purposes</li>
+          <li><strong>Third-party credentials</strong> — retained until you remove them from Settings
+            or delete your account</li>
         </ul>
         <p>
           You can delete your processed files at any time from the Dashboard. Use the
           "Purge Studio Files" option in Settings to perform a full workspace cleanup.
         </p>
 
-        <h2>6. Data Sharing</h2>
+        <h2>7. Data Sharing</h2>
         <p>
           We <strong>do not sell, rent, or share</strong> your personal information or research data
           with any third parties. Your uploaded archives and generated outputs are never accessed by
@@ -181,22 +230,27 @@
         <ul>
           <li><strong>Firebase (Google)</strong> — authentication tokens and account metadata are
             processed by Firebase services under Google's privacy policies</li>
+          <li><strong>Google Earth Engine</strong> — if you configure a GEE credential, it is sent
+            to Google's Earth Engine APIs solely to retrieve data you requested. This is governed by
+            Google's Privacy Policy and GEE Terms of Service</li>
           <li><strong>System administrators</strong> — admin users can view account metadata (name,
             email, membership status) for platform management purposes, but cannot access your
-            research files</li>
+            research files or credentials</li>
         </ul>
 
-        <h2>7. Your Rights</h2>
+        <h2>8. Your Rights</h2>
         <p>You have the right to:</p>
         <ul>
           <li><strong>Access</strong> — view your profile, stored files, and processing history via the Dashboard</li>
           <li><strong>Correct</strong> — update your profile information at any time from Settings</li>
           <li><strong>Delete</strong> — remove your files and request account deletion</li>
           <li><strong>Export</strong> — download all your processed CSV files at any time</li>
+          <li><strong>Revoke credentials</strong> — remove any stored third-party credentials
+            (GEE, CDS) from Settings at any time</li>
           <li><strong>Withdraw consent</strong> — stop using the service and request data removal</li>
         </ul>
 
-        <h2>8. Cookies and Local Storage</h2>
+        <h2>9. Cookies and Local Storage</h2>
         <p>The Platform uses:</p>
         <ul>
           <li><strong>localStorage</strong> — to persist your theme preference (light/dark mode)
@@ -205,14 +259,14 @@
         </ul>
         <p>We do not use third-party tracking cookies or analytics scripts.</p>
 
-        <h2>9. Children's Privacy</h2>
+        <h2>10. Children's Privacy</h2>
         <p>
           NetCDF Studio is a scientific research tool intended for use by researchers, students,
           and professionals. We do not knowingly collect information from children under 13 years
           of age.
         </p>
 
-        <h2>10. Changes to This Policy</h2>
+        <h2>11. Changes to This Policy</h2>
         <p>
           We may update this Privacy Policy from time to time to reflect changes in our practices
           or applicable regulations. The "Last Updated" date at the top of this page indicates when
@@ -220,7 +274,7 @@
           constitutes acceptance of the revised policy.
         </p>
 
-        <h2>11. Contact</h2>
+        <h2>12. Contact</h2>
         <p>
           If you have questions about this Privacy Policy or wish to exercise your data rights,
           please contact us at:
