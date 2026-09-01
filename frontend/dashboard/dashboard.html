@@ -30,7 +30,7 @@
   <link rel="shortcut icon" type="image/svg+xml" href="/shared/icons/netcdf-studio-mark.svg">
   <link rel="apple-touch-icon" href="/shared/icons/netcdf-studio-mark.svg">
   <link rel="stylesheet" href="../shared/fa/all.min.css">
-  <link rel="stylesheet" href="../shared/css/style.css?v=20260901-05">
+  <link rel="stylesheet" href="../shared/css/style.css?v=20260901-06">
   <link rel="manifest" href="manifest.json?v=20260504-03">
   <meta name="theme-color" content="#f6f3ec">
 
@@ -309,14 +309,9 @@
         <a href="#" class="nav-link" data-page="pageRequests"><span>[R]</span> Requests</a>
         <a href="#" class="nav-link" data-page="pageFiles"><span>[F]</span> Files</a>
         <a href="#" class="nav-link" data-page="pageCorrections"><span>[C]</span> Corrections</a>
-      </div>
-      <div class="nav-actions">
-        <button id="btnHeaderTheme" class="btn-icon-circle" title="Toggle Appearance">
-          <i id="headerThemeIcon" class="fa-solid fa-sun"></i>
-        </button>
         <div class="user-avatar-wrap" id="userAvatarWrap">
           <button class="user-avatar-btn nav-link" id="btnUserAvatar" title="Account &amp; Settings" aria-haspopup="true" aria-expanded="false">
-            <span>[<span id="userAvatarInitial">?</span>]</span> <span id="userAvatarName">Account</span> <i class="fa-solid fa-chevron-down" style="font-size:0.55rem; opacity:0.6; margin-left:2px;"></i>
+            <span>[<span id="userAvatarInitial">?</span>]</span> <span id="userAvatarName" class="avatar-full-name">Account</span> <i class="fa-solid fa-chevron-down avatar-chevron" style="font-size:0.55rem; opacity:0.6; margin-left:2px;"></i>
           </button>
           <div class="user-avatar-dropdown hidden" id="userAvatarDropdown" role="menu">
             <div class="avatar-dropdown-user" id="avatarDropdownEmail"></div>
@@ -329,6 +324,11 @@
             <button class="avatar-dropdown-item avatar-dropdown-logout" id="btnAvatarLogout">[ SIGN_OUT ]</button>
           </div>
         </div>
+      </div>
+      <div class="nav-actions">
+        <button id="btnHeaderTheme" class="btn-icon-circle" title="Toggle Appearance">
+          <i id="headerThemeIcon" class="fa-solid fa-sun"></i>
+        </button>
       </div>
     </div>
   </nav>
@@ -1955,7 +1955,7 @@
   <script src="js/membership-wizard.js?v=20260505-03"></script>
   <script src="/shared/vendor/js/marked.min.js"></script>
   <script src="/shared/vendor/js/jszip.min.js"></script>
-  <script src="js/app.js?v=20260901-11"></script>
+  <script src="js/app.js?v=20260901-12"></script>
   <script src="js/unit-converter.js?v=20260521-02"></script>
   <script src="js/settings.js?v=20260827-01"></script>
 </body>

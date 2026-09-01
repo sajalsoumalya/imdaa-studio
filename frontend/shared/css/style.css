@@ -2851,11 +2851,18 @@ html[data-theme="dark"] .public-membership-panel {
   .nav-link span { font-size: 1.2rem; }
   .app-wrap { padding-top: 12px; padding-bottom: 84px; }
 
-  /* The bottom nav is for page links only. The theme and logout circles do not
-     fit beside five tabs on a phone — they crowd the last tab off-screen — so
-     they move out of the bar. Both actions live in Settings on mobile (theme
-     also stays on the floating control), so nothing is lost. */
+  /* Theme button moves off-screen on mobile — accessible via avatar dropdown */
   .nav-actions { display: none; }
+
+  /* Avatar in bottom nav: show only the [X] initial, hide name and chevron */
+  .avatar-full-name,
+  .avatar-chevron { display: none; }
+
+  /* Dropdown opens upward since nav is pinned to bottom */
+  .user-avatar-dropdown {
+    top: auto;
+    bottom: calc(100% + 8px);
+  }
 }
 
 /* ── TUI Cards (Box-Drawing) ───────────────────────────────────────────── */
