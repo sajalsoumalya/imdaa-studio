@@ -274,6 +274,11 @@ if (authAvailable) {
     auth.getRedirectResult().then(result => {
         if (result && result.user) {
             try { sessionStorage.setItem("gee_auto_connect", "1"); } catch { /* ignore */ }
+            // Navigate immediately — don't wait for onAuthStateChanged to handle it,
+            // as there can be a timing gap where the state update fires later.
+            if (isPublicPage && isAuthRoute()) {
+                window.location.replace(getPostAuthPath());
+            }
         }
     }).catch(err => {
         console.error("[Google Redirect]", err.code, err.message);
