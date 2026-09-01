@@ -2023,14 +2023,13 @@ async function activateUserSession(user) {
 
   // Set avatar initial from display name or email
   const avatarInitialEl = document.getElementById("userAvatarInitial");
+  const avatarNameEl = document.getElementById("userAvatarName");
   const avatarEmailEl = document.getElementById("avatarDropdownEmail");
-  if (avatarInitialEl) {
-    const name = currentUser.displayName || currentUser.email || "?";
-    avatarInitialEl.textContent = name.charAt(0).toUpperCase();
-  }
-  if (avatarEmailEl) {
-    avatarEmailEl.textContent = currentUser.displayName || currentUser.email || "";
-  }
+  const fullName = currentUser.displayName || currentUser.email || "?";
+  const firstName = fullName.split(" ")[0];
+  if (avatarInitialEl) avatarInitialEl.textContent = firstName.charAt(0).toUpperCase();
+  if (avatarNameEl) avatarNameEl.textContent = firstName;
+  if (avatarEmailEl) avatarEmailEl.textContent = fullName;
 }
 
 window.addEventListener("user-ready", async (e) => {
