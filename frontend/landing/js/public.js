@@ -159,13 +159,27 @@ function syncPublicCtas() {
     cta.textContent = isLoggedIn ? "GO_TO_DASHBOARD" : "GET_STARTED_FREE";
   });
 
-  // ── Header CTA — swap Get Started ↔ Dashboard ──
+  // ── Header CTA — swap Get Started ↔ [S] Name avatar ──
   const headerCtaBtn = document.getElementById("btnHeaderCta");
   if (headerCtaBtn) headerCtaBtn.style.display = isLoggedIn ? "none" : "";
 
+  // Legacy dashboard button — always hidden now (avatar replaces it)
   const headerDashboardBtn = document.getElementById("btnHeaderDashboard");
-  if (headerDashboardBtn) {
-    headerDashboardBtn.style.display = isLoggedIn ? "inline-flex" : "none";
+  if (headerDashboardBtn) headerDashboardBtn.style.display = "none";
+
+  const avatarWrap = document.getElementById("publicUserAvatarWrap");
+  if (avatarWrap) {
+    avatarWrap.style.display = isLoggedIn ? "" : "none";
+    if (isLoggedIn && currentPublicUser) {
+      const fullName = currentPublicUser.displayName || currentPublicUser.email || "?";
+      const firstName = fullName.split(" ")[0];
+      const initEl = document.getElementById("publicUserInitial");
+      const nameEl = document.getElementById("publicUserName");
+      const emailEl = document.getElementById("publicAvatarEmail");
+      if (initEl) initEl.textContent = firstName.charAt(0).toUpperCase();
+      if (nameEl) nameEl.textContent = firstName;
+      if (emailEl) emailEl.textContent = fullName;
+    }
   }
 
   // ── Hide guest-only elements for logged-in users ──
@@ -660,3 +674,30 @@ if (themeToggleBtn) {
     syncThemeIcon();
   });
 }
+
+// ── Public page user avatar dropdown ─────────────────────────────────────
+(function wirePublicAvatarDropdown() {
+  const wrap = document.getElementById("publicUserAvatarWrap");
+  const btn  = document.getElementById("btnPublicUserAvatar");
+  const drop = document.getElementById("publicUserDropdown");
+  if (!btn || !drop) return;
+
+  function close() {
+    drop.classList.add("hidden");
+    btn.setAttribute("aria-expanded", "false");
+  }
+
+  btn.addEventListener("click", e => {
+    e.stopPropagation();
+    const open = !drop.classList.contains("hidden");
+    open ? close() : (drop.classList.remove("hidden"), btn.setAttribute("aria-expanded", "true"));
+  });
+
+  document.addEventListener("click", e => { if (wrap && !wrap.contains(e.target)) close(); });
+  document.addEventListener("keydown", e => { if (e.key === "Escape") close(); });
+
+  document.getElementById("btnPublicLogout")?.addEventListener("click", () => {
+    close();
+    firebase?.auth?.().signOut().then(() => window.location.replace("/login"));
+  });
+})();

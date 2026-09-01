@@ -3842,7 +3842,6 @@ tr:hover td { background: var(--surface); }
   background: none;
   border: none;
   cursor: pointer;
-  /* Inherit nav-link typography since <button> doesn't auto-inherit */
   font-family: 'JetBrains Mono', 'Consolas', monospace;
   font-size: 0.78rem;
   font-weight: 600;
@@ -3853,6 +3852,26 @@ tr:hover td { background: var(--surface); }
   align-items: center;
   gap: 5px;
   transition: var(--t);
+}
+
+/* Landing page avatar — matches public-nav-links a sizing */
+.public-avatar-btn {
+  font-size: 0.8rem;
+  font-weight: 600;
+  padding: 6px 10px;
+}
+
+@media (max-width: 768px) {
+  .public-avatar-btn {
+    font-size: 0.8rem;
+    padding: 6px 8px;
+  }
+  .public-avatar-btn .avatar-chevron {
+    display: none;
+  }
+  .user-avatar-wrap {
+    position: relative;
+  }
 }
 
 .user-avatar-btn:hover {

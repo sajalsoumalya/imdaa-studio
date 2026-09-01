@@ -31,7 +31,7 @@
   <link rel="shortcut icon" type="image/svg+xml" href="icons/netcdf-studio-mark.svg">
   <link rel="apple-touch-icon" href="icons/netcdf-studio-mark.svg">
   <link rel="stylesheet" href="../shared/fa/all.min.css" id="faStylesheet">
-  <link rel="stylesheet" href="../shared/css/style.css?v=20260820-01">
+  <link rel="stylesheet" href="../shared/css/style.css?v=20260902-01">
   <link rel="manifest" href="manifest.json?v=20260820-01">
   <meta name="theme-color" content="#f6f3ec">
 
@@ -760,10 +760,6 @@
         </div>
       </div>
 
-      <button class="public-mobile-toggle" id="btnMobileMenu" aria-label="Toggle navigation">
-        <i class="fa-solid fa-bars"></i>
-      </button>
-
       <nav class="public-nav-links" id="publicNavLinks">
         <a href="#convert">Convert</a>
         <a href="#schema">Variables</a>
@@ -779,6 +775,24 @@
         <a href="/dashboard" class="btn btn-primary" id="btnHeaderDashboard" style="display: none;">Dashboard</a>
         <a href="/signup?plan=FREE" class="btn btn-primary" id="btnHeaderCta">Get Started Free</a>
       </div>
+      <div class="user-avatar-wrap" id="publicUserAvatarWrap" style="display:none;">
+        <button class="user-avatar-btn public-avatar-btn" id="btnPublicUserAvatar" aria-haspopup="true" aria-expanded="false">
+          <span>[<span id="publicUserInitial">?</span>]</span>
+          <span id="publicUserName">Account</span>
+          <i class="fa-solid fa-chevron-down avatar-chevron"></i>
+        </button>
+        <div class="user-avatar-dropdown hidden" id="publicUserDropdown" role="menu">
+          <div class="avatar-dropdown-user" id="publicAvatarEmail"></div>
+          <div class="avatar-dropdown-sep"></div>
+          <a class="avatar-dropdown-item" href="/dashboard">[ DASHBOARD ]</a>
+          <a class="avatar-dropdown-item" href="/account">[ PROFILE ]</a>
+          <div class="avatar-dropdown-sep"></div>
+          <button class="avatar-dropdown-item avatar-dropdown-logout" id="btnPublicLogout">[ SIGN_OUT ]</button>
+        </div>
+      </div>
+      <button class="public-mobile-toggle" id="btnMobileMenu" aria-label="Toggle navigation">
+        <i class="fa-solid fa-bars"></i>
+      </button>
     </div>
   </header>
 
@@ -1058,7 +1072,7 @@
   <script src="../shared/js/tooltip.js?v=20260817-01"></script>
   <script src="../shared/vendor/js/marked.min.js"></script>
   <script src="../shared/js/fa-fallback.js?v=20260818-01"></script>
-  <script src="js/public.js?v=20260901-01"></script>
+  <script src="js/public.js?v=20260902-01"></script>
 
   <!-- Landing page JS -->
   <script>
