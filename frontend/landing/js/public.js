@@ -582,8 +582,7 @@ function detectDevice() {
 let deferredInstallPrompt = null;
 
 window.addEventListener("beforeinstallprompt", e => {
-  // Don't prevent default - let the browser show the mini banner if it wants to
-  // Just save the event for when user clicks your custom install button
+  e.preventDefault(); // suppress Chrome's automatic mini-banner; we show our own install button
   deferredInstallPrompt = e;
   updateInstallUI();
 });
