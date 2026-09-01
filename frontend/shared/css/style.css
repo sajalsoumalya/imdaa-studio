@@ -3812,6 +3812,97 @@ tr:hover td { background: var(--surface); }
   cursor: not-allowed;
 }
 
+/* ── User avatar dropdown ─────────────────────────────────────────────── */
+.user-avatar-wrap {
+  position: relative;
+}
+
+.user-avatar-btn {
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  border: 1px solid var(--cyan);
+  background: var(--surface);
+  color: var(--cyan);
+  font-family: 'JetBrains Mono', monospace;
+  font-weight: 800;
+  font-size: 0.8rem;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transition: var(--t);
+}
+
+.user-avatar-btn:hover {
+  background: var(--cyan);
+  color: var(--bg);
+}
+
+.user-avatar-dropdown {
+  position: absolute;
+  top: calc(100% + 8px);
+  right: 0;
+  min-width: 200px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  box-shadow: 0 8px 24px rgba(0,0,0,0.4);
+  z-index: 999;
+  padding: 6px 0;
+}
+
+.user-avatar-dropdown.hidden {
+  display: none;
+}
+
+.avatar-dropdown-user {
+  padding: 8px 14px 6px;
+  font-size: 0.65rem;
+  color: var(--fg-dark);
+  font-family: 'JetBrains Mono', monospace;
+  font-weight: 700;
+  letter-spacing: 0.5px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.avatar-dropdown-sep {
+  height: 1px;
+  background: var(--border);
+  margin: 4px 0;
+}
+
+.avatar-dropdown-item {
+  display: block;
+  width: 100%;
+  padding: 8px 14px;
+  font-size: 0.68rem;
+  font-family: 'JetBrains Mono', monospace;
+  font-weight: 700;
+  color: var(--fg-dim);
+  background: none;
+  border: none;
+  text-align: left;
+  cursor: pointer;
+  transition: var(--t);
+  letter-spacing: 0.3px;
+}
+
+.avatar-dropdown-item:hover {
+  background: var(--bg);
+  color: var(--fg);
+}
+
+.avatar-dropdown-logout {
+  color: var(--red, #ff5555);
+}
+
+.avatar-dropdown-logout:hover {
+  color: var(--red, #ff5555);
+  background: rgba(255,85,85,0.08);
+}
+
 .btn-skip {
   font-size: 0.65rem;
   color: var(--fg-dark);

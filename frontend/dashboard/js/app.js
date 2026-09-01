@@ -2086,6 +2086,59 @@ window.addEventListener("user-logout", () => {
   refreshJobViews();
 });
 
+// ── Avatar dropdown ───────────────────────────────────────────────────────
+(function wireAvatarDropdown() {
+  const wrap = document.getElementById("userAvatarWrap");
+  const btn = document.getElementById("btnUserAvatar");
+  const dropdown = document.getElementById("userAvatarDropdown");
+  if (!btn || !dropdown) return;
+
+  function closeDropdown() {
+    dropdown.classList.add("hidden");
+    btn.setAttribute("aria-expanded", "false");
+  }
+
+  btn.addEventListener("click", (e) => {
+    e.stopPropagation();
+    const isOpen = !dropdown.classList.contains("hidden");
+    if (isOpen) {
+      closeDropdown();
+    } else {
+      dropdown.classList.remove("hidden");
+      btn.setAttribute("aria-expanded", "true");
+    }
+  });
+
+  document.addEventListener("click", (e) => {
+    if (wrap && !wrap.contains(e.target)) closeDropdown();
+  });
+
+  document.addEventListener("keydown", (e) => {
+    if (e.key === "Escape") closeDropdown();
+  });
+
+  dropdown.addEventListener("click", (e) => {
+    const item = e.target.closest("[data-avatar-nav]");
+    if (item) {
+      const path = item.dataset.avatarNav;
+      const pageMap = {
+        "/account": "pageAccount",
+        "/credentials": "pageCredentials",
+        "/unit-registry": "pageUnitRegistry",
+        "/correction-engine": "pageCorrectionEngine",
+      };
+      const pageId = pageMap[path];
+      if (pageId) navigateTo(pageId, path);
+      closeDropdown();
+      return;
+    }
+    if (e.target.id === "btnAvatarLogout" || e.target.closest("#btnAvatarLogout")) {
+      closeDropdown();
+      if (typeof firebase !== "undefined" && firebase.auth) firebase.auth().signOut();
+    }
+  });
+})();
+
 async function syncCurrentAuthSession() {
   const firebaseUser = firebase?.auth?.().currentUser;
   if (firebaseUser) {
