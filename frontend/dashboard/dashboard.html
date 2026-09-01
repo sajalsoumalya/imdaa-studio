@@ -30,7 +30,7 @@
   <link rel="shortcut icon" type="image/svg+xml" href="/shared/icons/netcdf-studio-mark.svg">
   <link rel="apple-touch-icon" href="/shared/icons/netcdf-studio-mark.svg">
   <link rel="stylesheet" href="../shared/fa/all.min.css">
-  <link rel="stylesheet" href="../shared/css/style.css?v=20260901-09">
+  <link rel="stylesheet" href="../shared/css/style.css?v=20260902-02">
   <link rel="manifest" href="manifest.json?v=20260504-03">
   <meta name="theme-color" content="#f6f3ec">
 
@@ -326,7 +326,7 @@
         </div>
       </div>
       <div class="nav-actions">
-        <button id="btnHeaderTheme" class="btn-icon-circle" title="Toggle Appearance">
+        <button id="btnHeaderTheme" class="nav-theme-btn" title="Toggle Appearance" aria-label="Toggle theme">
           <i id="headerThemeIcon" class="fa-solid fa-sun"></i>
         </button>
       </div>
@@ -1391,7 +1391,7 @@
     </div>
 
     <!-- ── Page: Credentials ─────────────────────────────────────────────── -->
-    <div id="pageCredentials" class="page-content hidden">
+    <div id="pageCredentials" class="page-content">
       <div class="card header" style="border-left: 3px solid var(--accent-2);">
         <div class="header-main">
           <h1>CREDENTIALS</h1>
@@ -1461,7 +1461,7 @@
     </div>
 
     <!-- ── Page: Unit Registry ───────────────────────────────────────────── -->
-    <div id="pageUnitRegistry" class="page-content hidden">
+    <div id="pageUnitRegistry" class="page-content">
       <div class="card header" style="border-left: 3px solid var(--accent-2);">
         <div class="header-main">
           <h1>UNIT_REGISTRY</h1>
@@ -1531,7 +1531,7 @@
     </div>
 
     <!-- ── Page: Correction Engine ───────────────────────────────────────── -->
-    <div id="pageCorrectionEngine" class="page-content hidden">
+    <div id="pageCorrectionEngine" class="page-content">
       <div class="card header" style="border-left: 3px solid var(--accent-2);">
         <div class="header-main">
           <h1>CORRECTION_ENGINE</h1>
@@ -1601,7 +1601,7 @@
     </div>
 
     <!-- ── Page: Account (merged into Settings) ──────────────────────────────────── -->
-    <div id="pageAccount" class="page-content hidden">
+    <div id="pageAccount" class="page-content">
       <div class="card workspace-hero-card" style="position: relative;">
 
         <div class="workspace-hero-main">
@@ -1955,7 +1955,7 @@
   <script src="js/membership-wizard.js?v=20260505-03"></script>
   <script src="/shared/vendor/js/marked.min.js"></script>
   <script src="/shared/vendor/js/jszip.min.js"></script>
-  <script src="js/app.js?v=20260902-01"></script>
+  <script src="js/app.js?v=20260902-02"></script>
   <script src="js/unit-converter.js?v=20260521-02"></script>
   <script src="js/settings.js?v=20260827-01"></script>
 </body>

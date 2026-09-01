@@ -2776,6 +2776,7 @@ html[data-theme="dark"] .public-membership-panel {
 
 .nav-links {
   display: flex;
+  align-items: center;
   gap: 0;
 }
 
@@ -2811,6 +2812,29 @@ html[data-theme="dark"] .public-membership-panel {
   align-items: center;
   gap: 8px;
 }
+
+/* Theme toggle — flat nav-link style, icon changes with theme */
+.nav-theme-btn {
+  background: none;
+  border: 1px solid var(--border);
+  cursor: pointer;
+  font-family: 'JetBrains Mono', 'Consolas', monospace;
+  font-size: 0.9rem;
+  color: var(--fg-dim);
+  padding: 5px 10px;
+  display: flex;
+  align-items: center;
+  transition: var(--t);
+  border-radius: 2px;
+}
+.nav-theme-btn:hover {
+  color: var(--fg);
+  background: var(--surface);
+  border-color: var(--border-hi);
+}
+/* Sun = light mode active; shown in dark mode to switch to light */
+html[data-theme="dark"]  .nav-theme-btn { color: var(--yellow, #f0c060); }
+html[data-theme="light"] .nav-theme-btn { color: var(--fg-dim); }
 
 /* Explicit wizard Next button (beside the arrows). Compact so it does not
    dominate the header, but unmistakably the primary action. */

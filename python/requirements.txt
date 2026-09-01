@@ -23,9 +23,8 @@ scipy>=1.10.0
 shapely>=2.0.4
 
 # Reads zipped ESRI shapefiles. Chosen over geopandas because it is a thin
-# GDAL binding with no pandas/pyproj/fiona stack behind it — roughly 10x
-# smaller in the image for exactly the one call we make (read_dataframe).
-# Wheels bundle GDAL.
+# GDAL binding — roughly 10x smaller in the image. We use read_wkb() (not
+# read_dataframe) so geopandas is NOT required. Wheels bundle GDAL.
 pyogrio>=0.8.0
 
 # ── ERA5 downloads (python/sources/era5.py) ──────────────────────────────────

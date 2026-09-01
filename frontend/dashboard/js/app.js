@@ -4038,7 +4038,9 @@ function refreshConvertButton() {
     return;
   }
   if (selectedSource === "era5") {
-    btnConvert.disabled = era5SelectionErrors().length > 0 || !buildRegionPayload();
+    // buildRegionPayload() returns null for "all" and "points" — both are valid
+    const regionOk = regionMode === "all" || regionMode === "points" || buildRegionPayload() !== null;
+    btnConvert.disabled = era5SelectionErrors().length > 0 || !regionOk;
   } else if (selectedSource === "cmip6") {
     btnConvert.disabled = cmip6SelectionErrors().length > 0;
   } else {

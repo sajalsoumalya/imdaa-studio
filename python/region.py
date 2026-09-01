@@ -445,20 +445,30 @@ def _read_shapefile_geometries(zip_path: str) -> list:
 
 
 def _shapefile_to_geometries(shp_path: str) -> list:
-    """Read a .shp via pyogrio, falling back to geopandas."""
+    """Read a .shp via pyogrio.read_wkb (no geopandas), falling back to geopandas."""
     try:
         import pyogrio
     except ImportError:
         pyogrio = None
 
     if pyogrio is not None:
-        table = pyogrio.read_dataframe(shp_path)
-        if hasattr(table, "to_crs") and getattr(table, "crs", None) is not None:
-            try:
-                table = table.to_crs("EPSG:4326")
-            except Exception:
-                pass  # already lat/lon, or an unprojectable CRS
-        return [g for g in table.geometry if g is not None and not g.is_empty]
+        try:
+            from shapely import from_wkb as _from_wkb
+            meta, wkb_arr = pyogrio.read_wkb(shp_path)
+            geoms = [_from_wkb(b) for b in wkb_arr if b is not None]
+            # Best-effort reproject to EPSG:4326 when pyproj is available
+            src_crs = (meta or {}).get("crs")
+            if src_crs:
+                try:
+                    from pyproj import Transformer
+                    import shapely.ops
+                    xfm = Transformer.from_crs(src_crs, "EPSG:4326", always_xy=True)
+                    geoms = [shapely.ops.transform(xfm.transform, g) for g in geoms]
+                except Exception:
+                    pass  # already lat/lon or pyproj not available — proceed as-is
+            return [g for g in geoms if g is not None and not g.is_empty]
+        except Exception:
+            pass  # fall through to geopandas path
 
     try:
         import geopandas
