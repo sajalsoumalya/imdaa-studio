@@ -3591,6 +3591,13 @@ tr:hover td { background: var(--surface); }
   background: var(--surface);
 }
 
+.fm-tab.tab-disabled,
+.fm-tab[disabled] {
+  opacity: 0.35;
+  cursor: not-allowed;
+  pointer-events: none;
+}
+
 .file-grid {
   display: flex;
   flex-direction: column;

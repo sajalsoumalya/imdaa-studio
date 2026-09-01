@@ -3085,6 +3085,18 @@ function formatBytesRough(bytes) {
 
 /** Refresh the whole step-4 UI from current state (called on entry). */
 function refreshRegionUI() {
+  // CMIP6 runs on GEE which queries a geographic region — a global query
+  // times out, so disable the WHOLE_GRID tab and redirect to BBOX.
+  const isCmip6 = selectedSource === "cmip6";
+  const allTab = document.querySelector("[data-region-tab='all']");
+  if (allTab) {
+    allTab.disabled = isCmip6;
+    allTab.classList.toggle("tab-disabled", isCmip6);
+    allTab.title = isCmip6 ? "WHOLE_GRID is not supported for CMIP6 (GEE global queries time out)" : "";
+  }
+  if (isCmip6 && regionMode === "all") {
+    setRegionTab("bbox");
+  }
   renderRegionGridSummary();
   if (regionMode === "bbox") updateBboxEstimate();
   if (homeWizard) homeWizard.updateUI();
