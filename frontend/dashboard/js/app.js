@@ -433,6 +433,7 @@ class Wizard {
     if (this.btnNext) this.btnNext.addEventListener("click", () => this.next());
     if (this.btnNextCta) this.btnNextCta.addEventListener("click", () => this.next());
     this.updateUI();
+    this.onStepChange(this.idAt(this.currentIndex), this.currentIndex);
   }
 
   /** Resolve a step name or index to an index. Returns -1 for an unknown name. */
@@ -535,7 +536,10 @@ const ROUTE_MAP = {
   "/requests": "pageRequests",
   "/files": "pageFiles",
   "/corrections": "pageCorrections",
-  "/settings": "pageSettings",
+  "/settings": "pageCredentials",
+  "/credentials": "pageCredentials",
+  "/unit-registry": "pageUnitRegistry",
+  "/correction-engine": "pageCorrectionEngine",
   "/account": "pageAccount",
   "/profile": "pageAccount",
   "/about": "pageAbout"
@@ -564,7 +568,7 @@ function handleRouting(path) {
   if (pageId === "pageRequests" && currentUser) {
     refreshJobs({ quiet: true });
   }
-  if (pageId === "pageAccount") {
+  if (pageId === "pageAccount" || pageId === "pageCredentials" || pageId === "pageUnitRegistry" || pageId === "pageCorrectionEngine") {
     refreshGoogleLinkUI();
   }
 
@@ -581,10 +585,7 @@ function navigateTo(pageId, path) {
 
 /** Open Settings and select the Credentials tab — used by the ERA5 token prompt. */
 function openCredentialsSettings() {
-  navigateTo("pageSettings", "/settings");
-  // The tab click both switches panels and lazy-loads the CDS status, so
-  // triggering it is simpler than duplicating that logic here.
-  setTimeout(() => document.querySelector('[data-set-tab="credentials"]')?.click(), 60);
+  navigateTo("pageCredentials", "/credentials");
 }
 window.openCredentialsSettings = openCredentialsSettings;
 
@@ -2019,6 +2020,17 @@ async function activateUserSession(user) {
   }
 
   refreshGoogleLinkUI();
+
+  // Set avatar initial from display name or email
+  const avatarInitialEl = document.getElementById("userAvatarInitial");
+  const avatarEmailEl = document.getElementById("avatarDropdownEmail");
+  if (avatarInitialEl) {
+    const name = currentUser.displayName || currentUser.email || "?";
+    avatarInitialEl.textContent = name.charAt(0).toUpperCase();
+  }
+  if (avatarEmailEl) {
+    avatarEmailEl.textContent = currentUser.displayName || currentUser.email || "";
+  }
 }
 
 window.addEventListener("user-ready", async (e) => {

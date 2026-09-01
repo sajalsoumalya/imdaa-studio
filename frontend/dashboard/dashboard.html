@@ -309,15 +309,26 @@
         <a href="#" class="nav-link" data-page="pageRequests"><span>[R]</span> Requests</a>
         <a href="#" class="nav-link" data-page="pageFiles"><span>[F]</span> Files</a>
         <a href="#" class="nav-link" data-page="pageCorrections"><span>[C]</span> Corrections</a>
-        <a href="#" class="nav-link" data-page="pageSettings"><span>[S]</span> Settings</a>
       </div>
       <div class="nav-actions">
         <button id="btnHeaderTheme" class="btn-icon-circle" title="Toggle Appearance">
           <i id="headerThemeIcon" class="fa-solid fa-sun"></i>
         </button>
-        <button id="btnHeaderLogout" class="btn-icon-circle btn-logout-circle" title="Sign Out" aria-label="Sign out">
-          <i class="fa-solid fa-right-from-bracket"></i>
-        </button>
+        <div class="user-avatar-wrap" id="userAvatarWrap">
+          <button class="user-avatar-btn" id="btnUserAvatar" title="Account &amp; Settings" aria-haspopup="true" aria-expanded="false">
+            <span id="userAvatarInitial">?</span>
+          </button>
+          <div class="user-avatar-dropdown hidden" id="userAvatarDropdown" role="menu">
+            <div class="avatar-dropdown-user" id="avatarDropdownEmail"></div>
+            <div class="avatar-dropdown-sep"></div>
+            <button class="avatar-dropdown-item" data-avatar-nav="/account">[ PROFILE ]</button>
+            <button class="avatar-dropdown-item" data-avatar-nav="/credentials">[ CREDENTIALS ]</button>
+            <button class="avatar-dropdown-item" data-avatar-nav="/unit-registry">[ UNIT_REGISTRY ]</button>
+            <button class="avatar-dropdown-item" data-avatar-nav="/correction-engine">[ CORRECTION_ENGINE ]</button>
+            <div class="avatar-dropdown-sep"></div>
+            <button class="avatar-dropdown-item avatar-dropdown-logout" id="btnAvatarLogout">[ SIGN_OUT ]</button>
+          </div>
+        </div>
       </div>
     </div>
   </nav>
@@ -1381,7 +1392,7 @@
       </div>
 
       <div class="card" style="padding: 0; overflow: hidden; margin-top: 24px;">
-        <div class="fm-tabs">
+        <div class="fm-tabs" id="settingsTabBar" style="display:none;" aria-hidden="true">
           <button class="fm-tab active" data-set-tab="account">Account Profile</button>
           <button class="fm-tab" data-set-tab="credentials">[ CREDENTIALS ]</button>
           <button class="fm-tab" data-set-tab="units">[ UNIT_REGISTRY ]</button>
@@ -2092,7 +2103,7 @@
   <script src="js/membership-wizard.js?v=20260505-03"></script>
   <script src="/shared/vendor/js/marked.min.js"></script>
   <script src="/shared/vendor/js/jszip.min.js"></script>
-  <script src="js/app.js?v=20260901-08"></script>
+  <script src="js/app.js?v=20260901-09"></script>
   <script src="js/unit-converter.js?v=20260521-02"></script>
   <script src="js/settings.js?v=20260827-01"></script>
 </body>
