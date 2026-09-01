@@ -3832,8 +3832,23 @@ tr:hover td { background: var(--surface); }
 .user-avatar-btn {
   background: none;
   border: none;
-  padding: 0;
   cursor: pointer;
+  /* Inherit nav-link typography since <button> doesn't auto-inherit */
+  font-family: 'JetBrains Mono', 'Consolas', monospace;
+  font-size: 0.78rem;
+  font-weight: 600;
+  color: var(--fg-dim);
+  text-decoration: none;
+  padding: 8px 14px;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  transition: var(--t);
+}
+
+.user-avatar-btn:hover {
+  color: var(--fg);
+  background: var(--surface);
 }
 
 .user-avatar-dropdown {
