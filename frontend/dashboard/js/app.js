@@ -5393,7 +5393,7 @@ async function init() {
     else { setMode("online"); }
   } else {
     setMode("online");
-    console.log("Browser Mode: Mode toggle restricted to installed PWA.");
+    // browser tab — mode toggle is PWA-only
   }
 }
 
