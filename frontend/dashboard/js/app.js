@@ -5346,6 +5346,16 @@ init().then(async () => {
     stepIds: HOME_STEP_IDS,
     isEnabled: homeStepEnabled,
     onStepChange: (step) => {
+      // Move the nav controls into the active card's step-label row
+      const controls = document.getElementById("homeWizardControls");
+      if (controls) {
+        const activeStep = document.querySelector("#homeWizard .wizard-step.active");
+        const stepLabel = activeStep?.querySelector(".step-label");
+        if (stepLabel) {
+          stepLabel.appendChild(controls);
+          controls.style.display = "";
+        }
+      }
       if (step === "review") generateJobSummary();
       if (step === "region") refreshRegionUI();
       if (step === "era5") {

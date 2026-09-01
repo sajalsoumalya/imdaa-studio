@@ -3202,6 +3202,7 @@ html[data-theme="dark"] .public-membership-panel {
   align-items: center;
   gap: 14px;
   margin-bottom: 16px;
+  justify-content: space-between;
 }
 
 .step-num {
@@ -3764,15 +3765,6 @@ tr:hover td { background: var(--surface); }
   position: relative;
   overflow: hidden;
   margin-top: 12px;
-}
-
-.wizard-header {
-  display: flex;
-  justify-content: flex-end;
-  align-items: center;
-  padding: 0 4px 8px;
-  margin-bottom: 12px;
-  border-bottom: 1px solid var(--border);
 }
 
 .wizard-controls {
