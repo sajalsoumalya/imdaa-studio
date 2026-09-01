@@ -3699,7 +3699,7 @@ async function reconnectGeeFromGoogle() {
     const googleToken = result.credential?.accessToken;
     if (!googleToken) { toast("Could not get Google access token.", "error"); return; }
     const expiresAt = Date.now() + 3500 * 1000;
-    const idToken = await currentUser.getIdToken();
+    const idToken = await firebase.auth().currentUser?.getIdToken();
     const res = await fetch("/api/auth/gee/connect-google", {
       method: "POST",
       headers: { "Content-Type": "application/json", "Authorization": `Bearer ${idToken}` },
