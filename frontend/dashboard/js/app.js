@@ -593,8 +593,9 @@ window.addEventListener("popstate", () => handleRouting(window.location.pathname
 
 navLinks.forEach(link => {
   link.addEventListener("click", e => {
-    e.preventDefault();
     const pageId = link.dataset.page;
+    if (!pageId) return; // avatar btn and other non-page nav-links
+    e.preventDefault();
     const path = "/" + pageId.replace("page", "").toLowerCase();
     const finalPath = path === "/home" ? "/dashboard" : path;
     navigateTo(pageId, finalPath);
