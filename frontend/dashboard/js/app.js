@@ -564,6 +564,9 @@ function handleRouting(path) {
   if (pageId === "pageRequests" && currentUser) {
     refreshJobs({ quiet: true });
   }
+  if (pageId === "pageAccount") {
+    refreshGoogleLinkUI();
+  }
 
   window.scrollTo({ top: 0, behavior: "smooth" });
 }
@@ -3676,8 +3679,11 @@ function refreshGoogleLinkUI() {
   const btnGeeAcc = document.getElementById("btnConnectGeeFromAccount");
   if (!statusEl) return;
 
-  const firebaseUser = typeof firebase !== "undefined" && firebase.auth?.()?.currentUser;
-  if (!firebaseUser) return;
+  const firebaseUser = (typeof firebase !== "undefined" && firebase.auth?.()?.currentUser) || currentUser;
+  if (!firebaseUser) {
+    statusEl.textContent = "Sign in to manage linked accounts.";
+    return;
+  }
 
   const hasGoogle = (firebaseUser.providerData || []).some(p => p.providerId === "google.com");
   if (hasGoogle) {
