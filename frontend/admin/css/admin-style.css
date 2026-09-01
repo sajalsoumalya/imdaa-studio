@@ -2021,13 +2021,13 @@ body.tui-body::before {
 
 .metrics-row {
     display: grid;
-    grid-template-columns: repeat(4, 1fr);
+    grid-template-columns: repeat(5, 1fr);
     gap: 16px;
     margin-bottom: 24px;
 }
 
 .metrics-row.compact {
-    grid-template-columns: repeat(4, minmax(0, 1fr));
+    grid-template-columns: repeat(5, minmax(0, 1fr));
     margin-bottom: 20px;
 }
 
@@ -2870,7 +2870,7 @@ body.tui-body::before {
 
 @media (max-width: 1400px) {
     .metrics-row {
-        grid-template-columns: repeat(2, 1fr);
+        grid-template-columns: repeat(3, 1fr);
     }
     
     .dashboard-grid {
@@ -4590,4 +4590,30 @@ body.tui-body {
     right: 0;
     transform: none;
 }
+
+/* ─── Enrol Node form ─── */
+.enrol-field { display: flex; flex-direction: column; gap: 5px; }
+.enrol-field label {
+    font-size: 0.6rem; font-weight: 800; color: var(--yellow);
+    letter-spacing: 1.3px; text-transform: uppercase;
+}
+.enrol-hint { font-size: 0.63rem; color: var(--fg-dim); line-height: 1.5; }
+.enrol-roles { display: flex; flex-direction: column; gap: 6px; }
+.enrol-role-row {
+    display: flex; align-items: flex-start; gap: 10px;
+    padding: 8px 10px; border: 1px solid var(--admin-panel-edge);
+    border-radius: 3px; background: var(--admin-panel-soft); cursor: pointer;
+}
+.enrol-role-row input[type="checkbox"] { margin-top: 3px; accent-color: var(--admin-pink); flex-shrink: 0; }
+.enrol-role-name { font-size: 0.72rem; font-weight: 700; color: var(--fg); margin-bottom: 2px; }
+.enrol-storage-sub { display: none; flex-direction: column; gap: 8px; padding-left: 4px; }
+.enrol-row-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.enrol-token-block {
+    background: var(--admin-panel-soft); border: 1px solid var(--admin-panel-edge);
+    border-radius: 3px; padding: 10px 12px;
+    font-family: "JetBrains Mono", monospace; font-size: 0.63rem;
+    word-break: break-all; color: var(--green); line-height: 1.7;
+    user-select: all;
+}
+.enrol-token-copy { display: flex; justify-content: flex-end; margin-top: -4px; }
 }

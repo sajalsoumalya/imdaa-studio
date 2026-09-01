@@ -28,7 +28,8 @@ import os from "os";
 import path from "path";
 import { spawn, execFileSync } from "child_process";
 import { pipeline } from "stream/promises";
-import { fileURLToPath } from "url";
+import { fileURLToPath, pathToFileURL } from "url";
+import { createRequire } from "module";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
@@ -138,14 +139,15 @@ async function main() {
     return 2;
   }
 
-  // socket.io-client is resolved from the host install so the agent ships
-  // without vendoring a second copy of the transport the server already uses.
+  // Resolve socket.io-client relative to this file so global installs work.
   let io;
   try {
-    ({ io } = await import("socket.io-client"));
+    const _require = createRequire(import.meta.url);
+    const sioPath = pathToFileURL(_require.resolve("socket.io-client")).href;
+    ({ io } = await import(sioPath));
   } catch {
     process.stderr.write(
-      "ERROR: socket.io-client is not installed.\n  npm install socket.io-client\n"
+      "ERROR: socket.io-client is not installed.\n  Run: npm install -g socket.io-client\n"
     );
     return 2;
   }

@@ -7673,6 +7673,7 @@ function buildAdminStatsSnapshot() {
     ramUsedBytes,
     ramTotalBytes,
     activeWorkers: activeWorkerCount,
+    maxLocalWorkers: parseInt(process.env.QUEUE_CONCURRENCY || "2", 10),
     storageUsedBytes: totalStorageUsed,
     storageUsedGb: parseFloat(storageUsedGb),
     // Legacy string fields kept for backward compat

@@ -3,6 +3,7 @@
 
 <head>
     <meta charset="UTF-8">
+    <base href="/admin/">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
     <title>NetCDF Studio Admin</title>
 
@@ -17,8 +18,8 @@
     <link rel="apple-touch-icon" href="icons/icon-192.png">
 
     <link rel="stylesheet" href="../shared/fa/all.min.css">
-    <link rel="stylesheet" href="../../shared/css/style.css?v=20260901-04">
-    <link rel="stylesheet" href="css/admin-style.css?v=20260901-04">
+    <link rel="stylesheet" href="../../shared/css/style.css?v=20260902-01">
+    <link rel="stylesheet" href="css/admin-style.css?v=20260902-01">
 </head>
 
 <body class="tui-body">
@@ -173,7 +174,7 @@
                         <div class="metric-tile" data-metric="processing">
                             <div class="metric-icon processing"><i class="fa-solid fa-gears"></i></div>
                             <div class="metric-content">
-                                <span class="metric-label">PROCESSING</span>
+                                <span class="metric-label">Processing</span>
                                 <span class="metric-value" id="statProcessingRequests">0</span>
                             </div>
                             <div class="metric-trend">
@@ -183,7 +184,7 @@
                         <div class="metric-tile" data-metric="completed">
                             <div class="metric-icon success"><i class="fa-solid fa-check-circle"></i></div>
                             <div class="metric-content">
-                                <span class="metric-label">COMPLETED_24H</span>
+                                <span class="metric-label">Completed (24h)</span>
                                 <span class="metric-value" id="statCompleted24h">0</span>
                             </div>
                             <div class="metric-trend up">
@@ -194,12 +195,22 @@
                         <div class="metric-tile" data-metric="failed">
                             <div class="metric-icon danger"><i class="fa-solid fa-circle-xmark"></i></div>
                             <div class="metric-content">
-                                <span class="metric-label">FAILED_24H</span>
+                                <span class="metric-label">Failed (24h)</span>
                                 <span class="metric-value" id="statFailed24h">0</span>
                             </div>
                             <div class="metric-trend down">
                                 <i class="fa-solid fa-arrow-down"></i>
                                 <span id="statFailedTrend">0%</span>
+                            </div>
+                        </div>
+                        <div class="metric-tile" data-metric="cores">
+                            <div class="metric-icon"><i class="fa-solid fa-microchip"></i></div>
+                            <div class="metric-content">
+                                <span class="metric-label">Compute Cores</span>
+                                <span class="metric-value" id="statTotalCores">0</span>
+                            </div>
+                            <div class="metric-trend">
+                                <span class="metric-sub" id="statCoresSub">Sys 0 · Remote 0</span>
                             </div>
                         </div>
                     </div>
@@ -242,8 +253,8 @@
                                 </div>
                                 <div class="ops-item">
                                     <div class="ops-header">
-                                        <span>Workers</span>
-                                        <strong id="opsWorkersValue">0</strong>
+                                        <span>Workers (Used / Capacity)</span>
+                                        <strong id="opsWorkersValue">0 / 0</strong>
                                     </div>
                                     <div class="ops-bar compact">
                                         <div class="ops-fill" id="opsWorkersBar" style="width: 0%"></div>
@@ -1014,7 +1025,7 @@
 
     <script src="../../shared/js/firebase-config.js?v=20260901-01"></script>
     <script src="../../shared/js/fa-fallback.js?v=20260901-01"></script>
-    <script type="module" src="js/admin.js?v=20260901-04"></script>
+    <script type="module" src="js/admin.js?v=20260902-01"></script>
 </body>
 
 </html>

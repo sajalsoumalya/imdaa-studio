@@ -1,0 +1,17 @@
+{
+  "name": "netcdf-studio-node",
+  "version": "1.0.0",
+  "description": "Compute node agent for NetCDF Studio — lends this machine's CPU to a NetCDF Studio server over WebSocket.",
+  "type": "module",
+  "bin": {
+    "netcdf-studio-node": "./agent.js"
+  },
+  "engines": {
+    "node": ">=18"
+  },
+  "dependencies": {
+    "socket.io-client": "^4.7.4"
+  },
+  "keywords": ["netcdf-studio", "node-agent", "compute"],
+  "license": "MIT"
+}

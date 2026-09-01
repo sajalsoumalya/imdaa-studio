@@ -180,6 +180,7 @@ if (offlineAdminUid && adminUidInput) adminUidInput.value = offlineAdminUid;
 
 let currentAdmin = null;
 let currentStats = null;
+let latestNodesData = null;
 let membershipOverview = null;
 let queuePage = 1;
 let membershipApprovalPage = 1;
@@ -695,9 +696,25 @@ function renderRequestSummary() {
   safeSetText("requestCount", formatNumber(allRequests.length));
 }
 
+function updateCoreTile() {
+  const sysCores = currentStats?.cpuCount ?? 0;
+  const nodes = latestNodesData?.nodes ?? [];
+  const onlineNodes = nodes.filter(n => n.online && n.enabled);
+  const remoteCores = onlineNodes.reduce((sum, n) => sum + ((n.capabilities?.cores) || 0), 0);
+  const totalCores = sysCores + remoteCores;
+  const usedJobs = onlineNodes.reduce((sum, n) => sum + (n.activeJobs || 0), 0);
+  const localJobs = currentStats?.processingJobs ?? 0;
+  const totalUsed = usedJobs + localJobs;
+  const el = document.getElementById("statTotalCores");
+  const sub = document.getElementById("statCoresSub");
+  if (el) el.textContent = totalCores || "—";
+  if (sub) sub.textContent = `Sys ${sysCores} · Remote ${remoteCores} · ${totalUsed} used`;
+}
+
 function renderDashboard() {
   if (!currentStats) return;
-  
+  updateCoreTile();
+
   const safeSetText = (id, val) => { const el = document.getElementById(id); if (el) el.textContent = val; };
   const safeSetStyle = (id, prop, val) => { const el = document.getElementById(id); if (el) el.style[prop] = val; };
   
@@ -728,20 +745,26 @@ function renderDashboard() {
   const cpu = currentStats.cpuUsage || 0;
   safeSetText("opsCpuValue", `${cpu.toFixed(1)}%`);
   safeSetStyle("opsCpuBar", "width", `${Math.min(cpu, 100)}%`);
-  
+
   const ramUsed = currentStats.ramUsedBytes || 0;
   const ramTotal = currentStats.ramTotalBytes || 1;
   const ramPercent = (ramUsed / ramTotal) * 100;
-  safeSetText("opsRamValue", `${formatBytes(ramUsed)} / ${formatBytes(ramTotal)}`);
+  safeSetText("opsRamValue", `${formatBytes(ramUsed)} / ${formatBytes(ramTotal)} (${ramPercent.toFixed(0)}%)`);
   safeSetStyle("opsRamBar", "width", `${Math.min(ramPercent, 100)}%`);
-  
+
   const storage = currentStats.storageUsedBytes || 0;
   safeSetText("opsStorageValue", formatBytes(storage));
   safeSetStyle("opsStorageBar", "width", "0%");
-  
+
   const workers = currentStats.activeWorkers || 0;
-  safeSetText("opsWorkersValue", workers);
-  safeSetStyle("opsWorkersBar", "width", "0%");
+  const localMax = currentStats.maxLocalWorkers || 2;
+  const nodeMax = (latestNodesData?.nodes ?? [])
+    .filter(n => n.online && n.enabled)
+    .reduce((sum, n) => sum + (n.concurrency || 0), 0);
+  const totalWorkerCap = localMax + nodeMax;
+  const workerPct = totalWorkerCap > 0 ? (workers / totalWorkerCap) * 100 : 0;
+  safeSetText("opsWorkersValue", `${workers} / ${totalWorkerCap}`);
+  safeSetStyle("opsWorkersBar", "width", `${Math.min(workerPct, 100)}%`);
   
   renderAlertsList(pendingApprovals);
   renderQueue();
@@ -2715,6 +2738,8 @@ async function renderNodes() {
     body.innerHTML = `<tr><td colspan="7" style="text-align:center; color:var(--danger);">${escapeHtml(err.message)}</td></tr>`;
     return;
   }
+  latestNodesData = data;
+  updateCoreTile();
 
   // An enrolled node that can never be reached is a silent misconfiguration —
   // it would sit "online" and never receive work with no explanation.
@@ -2806,24 +2831,130 @@ async function renderNodes() {
   });
 }
 
-document.getElementById("btnEnrolNode")?.addEventListener("click", async () => {
-  const name = window.prompt("Name for this node (e.g. soumalya-macbook):", "");
-  if (!name) return;
-  try {
-    const res = await fetchAdminJSON("/api/admin/nodes", {
-      method: "POST",
-      body: { name, roles: { compute: true, storage: true }, concurrency: 2 },
-    });
-    // Shown once and never recoverable, so it is presented as a command the
-    // operator can copy straight onto the machine being enrolled.
-    window.prompt(
-      `Node enrolled. This token is shown ONCE — copy it now.\n\nRun on ${name}:`,
-      `netcdf-studio-node --server ${window.location.origin} --token ${res.token}`
-    );
-    void renderNodes();
-  } catch (err) {
-    window.toast(err.message || "Failed to enrol node.", "error");
-  }
+document.getElementById("btnEnrolNode")?.addEventListener("click", () => {
+  showDialog({
+    eyebrow: "NODES",
+    title: "Enrol Node",
+    content: `
+      <div class="dialog-stack">
+        <div class="enrol-field">
+          <label>Node Name</label>
+          <input type="text" id="enrolNodeName" class="tui-input" placeholder="e.g. soumalya-macbook" autocomplete="off">
+          <span class="enrol-hint">Identifier shown in the Connected Nodes table</span>
+        </div>
+
+        <div class="enrol-field">
+          <label>Roles</label>
+          <div class="enrol-roles">
+            <label class="enrol-role-row">
+              <input type="checkbox" id="enrolRoleCompute" checked>
+              <div>
+                <div class="enrol-role-name">Compute</div>
+                <div class="enrol-hint">Accept and run conversion jobs dispatched from this server</div>
+              </div>
+            </label>
+            <label class="enrol-role-row">
+              <input type="checkbox" id="enrolRoleStorage">
+              <div>
+                <div class="enrol-role-name">Storage</div>
+                <div class="enrol-hint">Act as a remote file store for job outputs</div>
+              </div>
+            </label>
+          </div>
+        </div>
+
+        <div id="enrolStorageSub" class="enrol-storage-sub">
+          <div class="enrol-row-2">
+            <div class="enrol-field">
+              <label>Storage Quota (GB)</label>
+              <input type="number" id="enrolStorageGB" class="tui-input" value="50" min="1">
+            </div>
+            <div class="enrol-field">
+              <label>Storage Path</label>
+              <input type="text" id="enrolStoragePath" class="tui-input" value="/data/netcdf-store">
+            </div>
+          </div>
+          <span class="enrol-hint">Absolute path on the remote machine where output files will be stored</span>
+        </div>
+
+        <div class="enrol-row-2">
+          <div class="enrol-field">
+            <label>Cores to Utilize</label>
+            <input type="number" id="enrolCores" class="tui-input" placeholder="All" min="1">
+            <span class="enrol-hint">Blank = all available cores</span>
+          </div>
+          <div class="enrol-field">
+            <label>Max Parallel Jobs</label>
+            <input type="number" id="enrolConcurrency" class="tui-input" value="2" min="1" max="32">
+            <span class="enrol-hint">Jobs running simultaneously</span>
+          </div>
+        </div>
+
+        <div class="dialog-actions">
+          <button type="button" id="btnEnrolCancel" class="btn btn-ghost">Cancel</button>
+          <button type="button" id="btnEnrolSubmit" class="btn btn-primary">Enrol Node</button>
+        </div>
+      </div>
+    `,
+    onMount(root) {
+      root.querySelector("#enrolRoleStorage")?.addEventListener("change", e => {
+        root.querySelector("#enrolStorageSub").style.display = e.target.checked ? "flex" : "none";
+      });
+      root.querySelector("#btnEnrolCancel")?.addEventListener("click", () => closeDialog(false));
+      root.querySelector("#btnEnrolSubmit")?.addEventListener("click", async () => {
+        const name = root.querySelector("#enrolNodeName")?.value.trim();
+        if (!name) { window.toast("Enter a node name.", "error"); return; }
+        const compute = root.querySelector("#enrolRoleCompute")?.checked ?? true;
+        const storage = root.querySelector("#enrolRoleStorage")?.checked ?? false;
+        if (!compute && !storage) { window.toast("Select at least one role.", "error"); return; }
+        const concurrency = Math.max(1, parseInt(root.querySelector("#enrolConcurrency")?.value || "2", 10));
+        const coresVal = parseInt(root.querySelector("#enrolCores")?.value || "0", 10);
+        const storageGB = parseInt(root.querySelector("#enrolStorageGB")?.value || "50", 10);
+        const storagePath = root.querySelector("#enrolStoragePath")?.value.trim() || "/data/netcdf-store";
+
+        const submitBtn = root.querySelector("#btnEnrolSubmit");
+        submitBtn.disabled = true; submitBtn.textContent = "Enrolling…";
+
+        try {
+          const body = { name, roles: { compute, storage }, concurrency };
+          if (coresVal > 0) body.cores = coresVal;
+          if (storage) { body.storageQuotaGB = storageGB; body.storagePath = storagePath; }
+          const res = await fetchAdminJSON("/api/admin/nodes", { method: "POST", body });
+          const cmd = `netcdf-studio-node --server ${window.location.origin} --token ${res.token}`;
+
+          closeDialog(false);
+          showDialog({
+            eyebrow: "NODES",
+            title: "Node Enrolled",
+            content: `
+              <div class="dialog-stack">
+                <div class="dialog-note" style="color:var(--yellow);border-color:var(--yellow);">
+                  Token shown <strong>once only</strong> — it cannot be recovered. Copy and run on <strong>${escapeHtml(name)}</strong>.
+                </div>
+                <div class="enrol-token-block">${escapeHtml(cmd)}</div>
+                <div class="enrol-token-copy">
+                  <button id="btnCopyNodeToken" class="btn btn-ghost btn-sm"><i class="fa-regular fa-copy"></i> Copy Command</button>
+                </div>
+                <div class="dialog-actions">
+                  <button type="button" id="btnTokenDone" class="btn btn-primary">I've copied it</button>
+                </div>
+              </div>
+            `,
+            onMount(r) {
+              r.querySelector("#btnCopyNodeToken")?.addEventListener("click", () => {
+                navigator.clipboard.writeText(cmd).then(() => window.toast("Copied to clipboard!", "success"));
+              });
+              r.querySelector("#btnTokenDone")?.addEventListener("click", () => closeDialog(false));
+            },
+          });
+          void renderNodes();
+        } catch (err) {
+          submitBtn.disabled = false; submitBtn.textContent = "Enrol Node";
+          window.toast(err.message || "Failed to enrol node.", "error");
+        }
+      });
+    },
+  });
 });
 
 navItems.forEach(item => {
