@@ -3576,7 +3576,8 @@ function updateGeeUI() {
   const statusEl = document.getElementById("cmip6GeeStatus");
   const emailEl = document.getElementById("cmip6GeeEmail");
 
-  if (geeConnected) {
+  const fullyConnected = geeConnected && geeTokenType === "oauth";
+  if (fullyConnected) {
     if (connectPanel) connectPanel.style.display = "none";
     if (formPanel) formPanel.style.display = "block";
     if (emailEl) emailEl.textContent = geeEmail || "";
@@ -3588,6 +3589,8 @@ function updateGeeUI() {
     if (geeTokenExpired) {
       if (statusEl) statusEl.innerHTML =
         'Session expired. <button class="btn btn-sm btn-primary" onclick="reconnectGeeFromGoogle()">Reconnect Google</button>';
+    } else if (geeConnected && geeTokenType === "google_signin") {
+      if (statusEl) statusEl.textContent = `Google account detected (${geeEmail || "linked"}). Complete GEE authorization below.`;
     } else {
       if (statusEl) statusEl.textContent = "Not connected to Google Earth Engine.";
     }
@@ -3843,9 +3846,8 @@ async function submitCmip6Request() {
         throw new Error(`⚠️ A file named "${outputName}" already exists. Choose a different output name.`);
       }
       if (res.status === 401) {
-        geeConnected = false;
-        updateGeeUI();
-        throw new Error("GEE session expired. Please sign in again from the CMIP6 panel.");
+        await refreshGeeStatus();
+        throw new Error(payload.error || "GEE not connected. Sign in from the CMIP6 panel first.");
       }
       throw new Error(payload.error || payload.message || "CMIP6 GEE request failed.");
     }
