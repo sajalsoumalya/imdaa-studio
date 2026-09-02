@@ -6,7 +6,7 @@
  * Runs on macOS, Linux and Windows — it only needs Node 18+ and the same Python
  * environment the server's workers use.
  *
- *   netcdf-studio-node --server https://mynetcdf.soumalya.in --token <token>
+ *   netcdf-studio-node --server https://netcdfstudio.soumalya.in --token <token>
  *
  * IT DIALS OUT, NEVER IN. This machine is almost certainly behind NAT, so the
  * server cannot reach it. The agent opens one outbound WebSocket and receives

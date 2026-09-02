@@ -25,10 +25,10 @@ Disallow: /membership
 Allow: /docs/
 
 # Sitemap location
-Sitemap: https://mynetcdf.soumalya.in/sitemap.xml
+Sitemap: https://netcdfstudio.soumalya.in/sitemap.xml
 
 # Host preference
-Host: https://mynetcdf.soumalya.in
+Host: https://netcdfstudio.soumalya.in
 
 # Crawl-delay for respectful crawling (optional)
 Crawl-delay: 10
