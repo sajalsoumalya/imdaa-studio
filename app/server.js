@@ -9292,7 +9292,7 @@ app.get("/api/auth/gee/start", (req, res) => {
   // Derive redirect URI from request if GEE_REDIRECT_URI env var is not set.
   // The derived URI must be pre-registered in Google Cloud Console.
   const effectiveRedirectUri = GEE_REDIRECT_URI ||
-    `${req.protocol}://${String(req.headers.host || "").split(":")[0]}/api/auth/gee/callback`;
+    `https://${req.hostname}/api/auth/gee/callback`;
 
   const initToken = String(req.query.t || "");
   const initData = _geeInitTokens.get(initToken);
@@ -9341,7 +9341,7 @@ app.get("/api/auth/gee/callback", async (req, res) => {
   }
 
   const effectiveRedirectUri = GEE_REDIRECT_URI ||
-    `${req.protocol}://${String(req.headers.host || "").split(":")[0]}/api/auth/gee/callback`;
+    `https://${req.hostname}/api/auth/gee/callback`;
 
   try {
     // Exchange authorization code for tokens.
