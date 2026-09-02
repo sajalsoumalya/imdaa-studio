@@ -97,6 +97,9 @@
                     <button class="nav-item" data-page="pageDisk" data-title="DISK">
                         <i class="fa-solid fa-hard-drive"></i> DISK
                     </button>
+                    <button class="nav-item" data-page="pageMiddleware" data-title="MIDDLEWARE">
+                        <i class="fa-solid fa-shield-halved"></i> MIDDLEWARE
+                    </button>
                 </div>
             </nav>
             
@@ -1062,6 +1065,120 @@
                         </div>
                     </div>
                 </section>
+
+                <!-- Middleware Logs -->
+                <section id="pageMiddleware" class="admin-page hidden">
+                    <div style="display:flex; align-items:center; justify-content:space-between; margin-bottom:16px;">
+                        <h2 style="margin:0; font-size:1rem; letter-spacing:0.05em;">MIDDLEWARE LOGS</h2>
+                        <div style="display:flex; gap:8px; align-items:center;">
+                            <button class="btn btn-ghost btn-sm" id="btnMiddlewareLive" title="Toggle live refresh">
+                                <i class="fa-solid fa-circle" style="font-size:0.6rem; color:var(--muted);"></i> LIVE
+                            </button>
+                            <button class="btn btn-ghost btn-sm" id="btnRefreshMiddleware">
+                                <i class="fa-solid fa-rotate-right"></i> Refresh
+                            </button>
+                        </div>
+                    </div>
+
+                    <!-- Stats cards -->
+                    <div class="metrics-row" style="margin-bottom:16px;">
+                        <div class="metric-tile">
+                            <div class="metric-icon"><i class="fa-solid fa-list"></i></div>
+                            <div class="metric-content">
+                                <span class="metric-label">Total (visible)</span>
+                                <span class="metric-value" id="mwStatTotal">—</span>
+                            </div>
+                        </div>
+                        <div class="metric-tile">
+                            <div class="metric-icon" style="color:var(--yellow);"><i class="fa-solid fa-triangle-exclamation"></i></div>
+                            <div class="metric-content">
+                                <span class="metric-label">4XX Warnings</span>
+                                <span class="metric-value" id="mwStat4xx">—</span>
+                            </div>
+                        </div>
+                        <div class="metric-tile">
+                            <div class="metric-icon" style="color:var(--red);"><i class="fa-solid fa-circle-exclamation"></i></div>
+                            <div class="metric-content">
+                                <span class="metric-label">5XX Errors</span>
+                                <span class="metric-value" id="mwStat5xx">—</span>
+                            </div>
+                        </div>
+                        <div class="metric-tile">
+                            <div class="metric-icon"><i class="fa-solid fa-gauge-high"></i></div>
+                            <div class="metric-content">
+                                <span class="metric-label">Avg Response</span>
+                                <span class="metric-value" id="mwStatAvgMs">—</span>
+                            </div>
+                        </div>
+                        <div class="metric-tile">
+                            <div class="metric-icon" style="color:var(--yellow);"><i class="fa-solid fa-ban"></i></div>
+                            <div class="metric-content">
+                                <span class="metric-label">Rate Limited (429)</span>
+                                <span class="metric-value" id="mwStat429">—</span>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Filter bar -->
+                    <div class="card" style="margin-bottom:12px; padding:10px 14px;">
+                        <div style="display:flex; gap:10px; align-items:center; flex-wrap:wrap;">
+                            <label style="font-size:0.72rem; color:var(--muted); white-space:nowrap;">LEVEL</label>
+                            <select id="mwFilterLevel" class="filter-select" style="min-width:90px;">
+                                <option value="all">All</option>
+                                <option value="info">Info (2xx/3xx)</option>
+                                <option value="warn">Warn (4xx)</option>
+                                <option value="error">Error (5xx)</option>
+                            </select>
+                            <label style="font-size:0.72rem; color:var(--muted); white-space:nowrap;">METHOD</label>
+                            <select id="mwFilterMethod" class="filter-select" style="min-width:90px;">
+                                <option value="">All</option>
+                                <option value="GET">GET</option>
+                                <option value="POST">POST</option>
+                                <option value="PUT">PUT</option>
+                                <option value="DELETE">DELETE</option>
+                            </select>
+                            <label style="font-size:0.72rem; color:var(--muted); white-space:nowrap;">PATH PREFIX</label>
+                            <input id="mwFilterPrefix" type="text" class="filter-select" placeholder="/api/admin" style="min-width:160px; max-width:260px;" />
+                            <button class="btn btn-ghost btn-sm" id="btnApplyMwFilter">Apply</button>
+                        </div>
+                    </div>
+
+                    <!-- Logs table -->
+                    <div class="card">
+                        <div class="table-wrap">
+                            <table class="data-table" id="middlewareLogsTable">
+                                <thead>
+                                    <tr>
+                                        <th style="min-width:140px;">TIME</th>
+                                        <th style="min-width:64px;">METHOD</th>
+                                        <th>PATH</th>
+                                        <th style="min-width:62px;">STATUS</th>
+                                        <th style="min-width:58px;">MS</th>
+                                        <th style="min-width:80px;">UID</th>
+                                        <th style="min-width:80px;">IP</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="middlewareLogsBody">
+                                    <tr>
+                                        <td colspan="7" class="table-empty-cell">
+                                            <div class="empty-state-full">
+                                                <i class="fa-solid fa-shield-halved"></i>
+                                                <p>No logs yet. Switch to this page to start capturing.</p>
+                                            </div>
+                                        </td>
+                                    </tr>
+                                </tbody>
+                            </table>
+                        </div>
+                        <!-- Pagination -->
+                        <div style="display:flex; align-items:center; justify-content:space-between; padding:10px 14px; border-top:1px solid var(--border);">
+                            <button class="btn btn-ghost btn-sm" id="btnMwPrev" disabled>&#8592; Prev</button>
+                            <span id="mwPaginationLabel" style="font-size:0.72rem; color:var(--muted);">—</span>
+                            <button class="btn btn-ghost btn-sm" id="btnMwNext" disabled>Next &#8594;</button>
+                        </div>
+                    </div>
+                </section>
+
             </div>
         </main>
     </div>

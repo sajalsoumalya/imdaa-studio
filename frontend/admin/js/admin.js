@@ -2713,6 +2713,9 @@ function switchPage(pageId, title, updateUrl = true) {
     void renderNodes();
   } else if (pageId === "pageDisk") {
     void renderDiskAnalytics();
+  } else if (pageId === "pageMiddleware") {
+    mwState.offset = 0;
+    void renderMiddlewareLogs();
   }
 }
 
@@ -3735,3 +3738,119 @@ async function renderDiskAnalytics() {
 }
 
 document.getElementById("btnRefreshDisk")?.addEventListener("click", () => void renderDiskAnalytics());
+
+// ── Middleware Logs ───────────────────────────────────────────────────────────
+
+const mwState = { offset: 0, limit: 200, liveInterval: null, liveOn: false };
+
+async function renderMiddlewareLogs() {
+  const level = document.getElementById("mwFilterLevel")?.value || "all";
+  const method = document.getElementById("mwFilterMethod")?.value || "";
+  const prefix = document.getElementById("mwFilterPrefix")?.value || "";
+
+  let url = `/api/admin/middleware/logs?level=${encodeURIComponent(level)}&limit=${mwState.limit}&offset=${mwState.offset}`;
+  if (prefix) url += `&prefix=${encodeURIComponent(prefix)}`;
+
+  let data;
+  try {
+    const res = await fetch(url, { credentials: "include" });
+    data = await res.json();
+  } catch (err) {
+    console.error("Failed to fetch middleware logs:", err);
+    return;
+  }
+
+  const logs = Array.isArray(data.logs) ? data.logs : [];
+  const total = data.total || 0;
+
+  // Apply client-side method filter (server doesn't filter by method)
+  const filtered = method ? logs.filter(e => e.method === method) : logs;
+
+  // Stats
+  const all4xx = filtered.filter(e => e.status >= 400 && e.status < 500).length;
+  const all5xx = filtered.filter(e => e.status >= 500).length;
+  const all429 = filtered.filter(e => e.status === 429).length;
+  const avgMs = filtered.length > 0
+    ? Math.round(filtered.reduce((s, e) => s + (e.ms || 0), 0) / filtered.length)
+    : 0;
+
+  const setText = (id, v) => { const el = document.getElementById(id); if (el) el.textContent = v; };
+  setText("mwStatTotal", total.toLocaleString());
+  setText("mwStat4xx", all4xx.toLocaleString());
+  setText("mwStat5xx", all5xx.toLocaleString());
+  setText("mwStatAvgMs", avgMs + " ms");
+  setText("mwStat429", all429.toLocaleString());
+
+  // Table
+  const tbody = document.getElementById("middlewareLogsBody");
+  if (!tbody) return;
+
+  if (!filtered.length) {
+    tbody.innerHTML = `<tr><td colspan="7" class="table-empty-cell"><div class="empty-state-full"><i class="fa-solid fa-shield-halved"></i><p>No log entries match the current filters.</p></div></td></tr>`;
+  } else {
+    const statusClass = s => s >= 500 ? "row-error" : s >= 400 ? "row-warn" : s >= 300 ? "row-info" : "row-ok";
+    tbody.innerHTML = filtered.map(e => {
+      const time = e.ts ? new Date(e.ts).toLocaleTimeString("en-GB", { hour12: false, fractionalSecondDigits: 3 }) : "—";
+      const uid = e.uid ? (e.uid.length > 12 ? e.uid.slice(0, 10) + "…" : e.uid) : "—";
+      const ip = e.ip || "—";
+      return `<tr class="${statusClass(e.status)}" title="${escapeHtml(e.path || "")}">
+        <td style="font-variant-numeric:tabular-nums; font-size:0.75rem;">${escapeHtml(time)}</td>
+        <td><span class="badge badge-sm">${escapeHtml(e.method || "")}</span></td>
+        <td style="max-width:320px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-size:0.74rem;" title="${escapeHtml(e.path || "")}">${escapeHtml(e.path || "")}</td>
+        <td><span class="badge ${e.status >= 500 ? "badge-error" : e.status >= 400 ? "badge-warn" : "badge-ok"}">${e.status}</span></td>
+        <td style="font-variant-numeric:tabular-nums;">${e.ms ?? "—"}</td>
+        <td style="font-size:0.72rem; color:var(--muted);">${escapeHtml(uid)}</td>
+        <td style="font-size:0.72rem; color:var(--muted);">${escapeHtml(ip)}</td>
+      </tr>`;
+    }).join("");
+  }
+
+  // Pagination
+  const from = total === 0 ? 0 : mwState.offset + 1;
+  const to = Math.min(mwState.offset + mwState.limit, total);
+  setText("mwPaginationLabel", total === 0 ? "No entries" : `${from}–${to} of ${total.toLocaleString()}`);
+  const prevBtn = document.getElementById("btnMwPrev");
+  const nextBtn = document.getElementById("btnMwNext");
+  if (prevBtn) prevBtn.disabled = mwState.offset === 0;
+  if (nextBtn) nextBtn.disabled = mwState.offset + mwState.limit >= total;
+}
+
+// Middleware page wiring
+document.getElementById("btnRefreshMiddleware")?.addEventListener("click", () => {
+  mwState.offset = 0;
+  void renderMiddlewareLogs();
+});
+
+document.getElementById("btnApplyMwFilter")?.addEventListener("click", () => {
+  mwState.offset = 0;
+  void renderMiddlewareLogs();
+});
+
+document.getElementById("btnMwPrev")?.addEventListener("click", () => {
+  mwState.offset = Math.max(0, mwState.offset - mwState.limit);
+  void renderMiddlewareLogs();
+});
+
+document.getElementById("btnMwNext")?.addEventListener("click", () => {
+  mwState.offset += mwState.limit;
+  void renderMiddlewareLogs();
+});
+
+document.getElementById("btnMiddlewareLive")?.addEventListener("click", () => {
+  const btn = document.getElementById("btnMiddlewareLive");
+  const dot = btn?.querySelector("i");
+  mwState.liveOn = !mwState.liveOn;
+  if (mwState.liveOn) {
+    dot?.style.setProperty("color", "var(--badge-green)");
+    btn.title = "Stop live refresh";
+    mwState.liveInterval = setInterval(() => {
+      if (document.getElementById("pageMiddleware")?.classList.contains("hidden")) return;
+      void renderMiddlewareLogs();
+    }, 5000);
+  } else {
+    dot?.style.removeProperty("color");
+    btn.title = "Toggle live refresh";
+    clearInterval(mwState.liveInterval);
+    mwState.liveInterval = null;
+  }
+});
