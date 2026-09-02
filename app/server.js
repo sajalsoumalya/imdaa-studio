@@ -2015,6 +2015,17 @@ const authLimiter = rateLimit({
   skipFailedRequests: false
 });
 
+// GEE OAuth limiter — more generous because popup retries are common during setup
+const geeOAuthLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  max: 30,
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: { error: "Too many GEE sign-in attempts. Please wait a few minutes.", code: "RATE_LIMITED" },
+  keyGenerator: (req) => ipKeyGenerator(req.user?.uid || req.ip),
+  skipSuccessfulRequests: true,
+});
+
 // Standard API limiter
 const apiLimiter = rateLimit({
   windowMs: 60 * 1000, // 1 minute
@@ -2036,6 +2047,7 @@ const heavyLimiter = rateLimit({
 });
 
 // Apply limiters
+app.use("/api/auth/gee/", geeOAuthLimiter); // must be before generic authLimiter
 app.use("/api/auth/", authLimiter);
 app.use("/api/membership/request", authLimiter);
 app.use("/api/upload", heavyLimiter);
@@ -8228,6 +8240,52 @@ async function loadAdminJob(jobId, { hydrate = true } = {}) {
 
 app.get("/api/admin/stats", requireAdmin, async (req, res) => {
   res.json(buildAdminStatsSnapshot());
+});
+
+app.get("/api/admin/disk", requireAdmin, async (req, res) => {
+  // System primary storage mount
+  const primary = getDiskUsage(STORAGE_ROOT);
+
+  // All mounted filesystems via `df -P` (POSIX; works on Linux/macOS/Docker)
+  let mounts = [];
+  try {
+    const { execFile } = await import("child_process");
+    const dfOutput = await new Promise((resolve, reject) => {
+      execFile("df", ["-P", "-k"], { timeout: 5000 }, (err, stdout) => {
+        if (err) reject(err); else resolve(stdout);
+      });
+    });
+    mounts = dfOutput
+      .split("\n")
+      .slice(1) // skip header
+      .filter(Boolean)
+      .map(line => {
+        const parts = line.trim().split(/\s+/);
+        const [filesystem, blocks1k, used1k, avail1k, pct, mountPoint] = parts;
+        const total = Number(blocks1k) * 1024;
+        const used  = Number(used1k) * 1024;
+        const free  = Number(avail1k) * 1024;
+        const usedPercent = total > 0 ? (used / total) * 100 : 0;
+        return { filesystem, mountPoint, total, used, free, usedPercent: parseFloat(usedPercent.toFixed(1)) };
+      })
+      .filter(m => m.total > 0);
+  } catch {
+    // df unavailable — fall back to empty list
+  }
+
+  // Node disk: what each connected node last reported
+  const nodeDisk = nodeRegistry.listNodes().map(n => ({
+    id: n.id,
+    name: n.name,
+    online: n.online,
+    roles: n.roles,
+    freeDiskBytes: n.liveCapabilities?.freeDiskBytes ?? null,
+    totalMemBytes: n.liveCapabilities?.totalMemBytes ?? null,
+    cores: n.liveCapabilities?.cores ?? null,
+    lastSeenAt: n.lastSeenAt ?? null,
+  }));
+
+  res.json({ ok: true, primary, mounts, nodes: nodeDisk });
 });
 
 app.get("/api/admin/users", requireAdmin, (req, res) => {
