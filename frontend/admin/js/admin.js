@@ -9,6 +9,8 @@ import {
   getAuth,
   onAuthStateChanged,
   signInWithEmailAndPassword,
+  signInWithPopup,
+  GoogleAuthProvider,
   signOut,
 } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-auth.js";
 
@@ -108,6 +110,17 @@ adminAuthUI.innerHTML = `
   </button>
  </form>
  </div>
+    <div style="margin-top: 16px; padding-top: 16px; border-top: 1px solid var(--border); display:flex; align-items:center; gap:10px;">
+      <div style="flex:1; height:1px; background:var(--border);"></div>
+      <span style="font-size:0.6rem; color:var(--fg-dark); letter-spacing:1px; white-space:nowrap;">OR</span>
+      <div style="flex:1; height:1px; background:var(--border);"></div>
+    </div>
+    <div style="margin-top: 14px;">
+      <button id="btnAdminGoogleSignIn" class="btn btn-ghost" style="width:100%; display:flex; align-items:center; justify-content:center; gap:10px; padding:10px 14px; border: 1px solid var(--border);">
+        <svg width="18" height="18" viewBox="0 0 18 18" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"><path d="M17.64 9.2a10.3 10.3 0 0 0-.16-1.84H9v3.48h4.84a4.14 4.14 0 0 1-1.8 2.72v2.26h2.92a8.78 8.78 0 0 0 2.68-6.62z" fill="#4285f4"/><path d="M9 18a8.6 8.6 0 0 0 5.96-2.18l-2.92-2.26a5.43 5.43 0 0 1-8.07-2.85H.96v2.33A9 9 0 0 0 9 18z" fill="#34a853"/><path d="M3.97 10.71A5.4 5.4 0 0 1 3.68 9a5.4 5.4 0 0 1 .29-1.71V4.96H.96A9 9 0 0 0 0 9c0 1.45.35 2.82.96 4.04l3.01-2.33z" fill="#fbbc05"/><path d="M9 3.58a4.86 4.86 0 0 1 3.44 1.35l2.58-2.58A8.64 8.64 0 0 0 9 0 9 9 0 0 0 .96 4.96L3.97 7.3A5.36 5.36 0 0 1 9 3.58z" fill="#ea4335"/></svg>
+        <span>Sign in with Google</span>
+      </button>
+    </div>
     <div style="margin-top: 16px; padding-top: 16px; border-top: 1px solid var(--border);">
       <div style="display:flex; align-items:center; gap:8px; margin-bottom:12px;">
         <span style="font-size:0.6rem; font-weight:800; color:var(--fg-dark); letter-spacing:1px;">OFFLINE_MODE</span>
@@ -131,6 +144,7 @@ adminAuthUI.innerHTML = `
 const btnAdminLogin = document.getElementById("btnAdminLogin");
 const adminEmailInput = document.getElementById("adminEmailInput");
 const adminPassInput = document.getElementById("adminPassInput");
+const btnAdminGoogleSignIn = document.getElementById("btnAdminGoogleSignIn");
 const btnToggleOfflineLogin = document.getElementById("btnToggleOfflineLogin");
 const offlineLoginSection = document.getElementById("offlineLoginSection");
 const adminUidInput = document.getElementById("adminUidInput");
@@ -138,6 +152,31 @@ const btnOfflineLogin = document.getElementById("btnOfflineLogin");
 
 // Offline admin auth state
 let offlineAdminUid = localStorage.getItem("imdaa_admin_uid") || "";
+
+// Google Sign-In handler
+btnAdminGoogleSignIn?.addEventListener("click", async () => {
+  const btn = btnAdminGoogleSignIn;
+  const originalHTML = btn.innerHTML;
+  try {
+    btn.disabled = true;
+    btn.innerHTML = '<span style="display:inline-block;width:16px;height:16px;border:2px solid var(--fg-dark);border-top-color:transparent;border-radius:50%;animation:spin 0.7s linear infinite;"></span> Signing in…';
+    const provider = new GoogleAuthProvider();
+    await signInWithPopup(auth, provider);
+    // onAuthStateChanged fires next and handles the admin verification + panel show
+  } catch (err) {
+    if (err.code === "auth/popup-closed-by-user" || err.code === "auth/cancelled-popup-request") return;
+    if (err.code === "auth/account-exists-with-different-credential") {
+      window.toast("This Google email is linked to a password account. Sign in with your email & password instead.", "error");
+    } else if (err.code === "auth/unauthorized-domain") {
+      window.toast("Google Sign-In is not authorized for this domain. Contact the administrator.", "error");
+    } else {
+      window.toast(err.message || `Google sign-in failed (${err.code || "unknown"}).`, "error");
+    }
+  } finally {
+    btn.disabled = false;
+    btn.innerHTML = originalHTML;
+  }
+});
 
 // Toggle offline login section
 btnToggleOfflineLogin?.addEventListener("click", () => {
