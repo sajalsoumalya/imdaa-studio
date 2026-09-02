@@ -3577,6 +3577,8 @@ function updateGeeUI() {
   const emailEl = document.getElementById("cmip6GeeEmail");
 
   const fullyConnected = geeConnected && geeTokenType === "oauth";
+  const btnLabel = document.getElementById("btnGeeConnectLabel");
+  const caption  = document.getElementById("cmip6GeeCaption");
   if (fullyConnected) {
     if (connectPanel) connectPanel.style.display = "none";
     if (formPanel) formPanel.style.display = "block";
@@ -3587,12 +3589,17 @@ function updateGeeUI() {
     if (connectPanel) connectPanel.style.display = "block";
     if (formPanel) formPanel.style.display = "none";
     if (geeTokenExpired) {
-      if (statusEl) statusEl.innerHTML =
-        'Session expired. <button class="btn btn-sm btn-primary" onclick="reconnectGeeFromGoogle()">Reconnect Google</button>';
-    } else if (geeConnected && geeTokenType === "google_signin") {
-      if (statusEl) statusEl.textContent = `Google account detected (${geeEmail || "linked"}). Complete GEE authorization below.`;
+      if (btnLabel) btnLabel.textContent = "Reconnect Google Earth Engine";
+      if (caption) caption.innerHTML =
+        `<span style="color:var(--warn);">&#x26A0; Your previous session expired.</span> Sign in again to restore access — your data is safe.`;
     } else {
-      if (statusEl) statusEl.textContent = "Not connected to Google Earth Engine.";
+      if (btnLabel) btnLabel.textContent = "Sign in with Google Earth Engine";
+      if (caption) caption.innerHTML =
+        `Authorises read-only access to the ` +
+        `<a href="https://developers.google.com/earth-engine/datasets/catalog/NASA_NEX-GDDP-CMIP6" ` +
+        `target="_blank" rel="noopener" style="color:var(--cyan);">NASA/NEX-GDDP-CMIP6</a> ` +
+        `collection (35 models, historical + SSP245/585). Your Google account is never stored — only an ` +
+        `encrypted refresh token used to fetch data on your behalf.`;
     }
   }
   onCmip6FormChanged();
@@ -3617,6 +3624,7 @@ async function refreshGeeStatus() {
     geeTokenExpired = false;
   }
   updateGeeUI();
+  refreshGoogleLinkUI();
 }
 
 async function openGeeOAuthPopup({ loginHint = "" } = {}) {
@@ -3658,8 +3666,8 @@ async function openGeeOAuthPopup({ loginHint = "" } = {}) {
     return;
   }
 
-  const statusEl = document.getElementById("cmip6GeeStatus");
-  if (statusEl) statusEl.textContent = "Waiting for Google sign-in…";
+  const btnLabel = document.getElementById("btnGeeConnectLabel");
+  if (btnLabel) btnLabel.textContent = "Waiting for Google sign-in…";
 
   const onMsg = async (evt) => {
     if (!evt.data || typeof evt.data !== "object") return;
@@ -3671,26 +3679,15 @@ async function openGeeOAuthPopup({ loginHint = "" } = {}) {
       await refreshGeeStatus();
     } else {
       toast(`GEE sign-in failed: ${message || "Unknown error"}`, "error");
-      if (statusEl) statusEl.textContent = `Sign-in failed: ${message || "Unknown error"}`;
+      if (btnLabel) btnLabel.textContent = "Sign in with Google Earth Engine";
     }
   };
   window.addEventListener("message", onMsg);
 }
 
-// Route GEE connection correctly based on the user's sign-in provider.
-// Google-linked accounts use the Firebase token path (no server credentials needed).
-// Pure email/password users cannot use GEE without first linking Google.
+// Always use full OAuth popup → refresh token (permanent, never expires).
 async function connectGeeForCurrentUser({ loginHint = "" } = {}) {
-  const firebaseUser = typeof firebase !== "undefined" && firebase.auth?.()?.currentUser;
-  const hasGoogle = (firebaseUser?.providerData || []).some(p => p.providerId === "google.com");
-  if (hasGoogle) {
-    await reconnectGeeFromGoogle();
-  } else {
-    toast(
-      "Link your Google account first (Settings → Account) to enable Google Earth Engine.",
-      "warn"
-    );
-  }
+  await openGeeOAuthPopup({ loginHint: loginHint || currentUser?.email || "" });
 }
 
 async function reconnectGeeFromGoogle() {
@@ -3757,9 +3754,22 @@ function refreshGoogleLinkUI() {
   const hasGoogle = (firebaseUser.providerData || []).some(p => p.providerId === "google.com");
   if (hasGoogle) {
     const googleProvider = firebaseUser.providerData.find(p => p.providerId === "google.com");
-    statusEl.innerHTML = `<span style="color:var(--green);">&#10003; Linked as ${googleProvider?.email || firebaseUser.email}</span>`;
-    if (btnLink) btnLink.style.display = "none";
-    if (btnGeeAcc) btnGeeAcc.style.display = "";
+    const email = googleProvider?.email || firebaseUser.email;
+    const geeFullyConnected = geeConnected && geeTokenType === "oauth";
+    if (geeFullyConnected) {
+      statusEl.innerHTML =
+        `<span style="color:var(--green);">&#10003; Linked as ${email}</span>` +
+        `<span style="margin-left:10px; color:var(--green); font-size:0.65rem;">&#10003; Earth Engine connected</span>`;
+      if (btnLink) btnLink.style.display = "none";
+      if (btnGeeAcc) btnGeeAcc.style.display = "none";
+    } else {
+      statusEl.innerHTML = `<span style="color:var(--green);">&#10003; Linked as ${email}</span>`;
+      if (btnLink) btnLink.style.display = "none";
+      if (btnGeeAcc) {
+        btnGeeAcc.style.display = "";
+        btnGeeAcc.textContent = geeTokenExpired ? "RECONNECT_EARTH_ENGINE" : "CONNECT_EARTH_ENGINE";
+      }
+    }
   } else {
     statusEl.textContent = "Link your Google account to enable one-click Earth Engine access.";
     if (btnLink) btnLink.style.display = "";
@@ -3780,13 +3790,9 @@ document.addEventListener("click", async (e) => {
     btn.innerHTML = '<span class="spinner"></span> Linking…';
     try {
       await firebaseAuth.currentUser.linkWithPopup(provider);
-      toast("Google account linked.", "success");
+      toast("Google account linked. Click Connect Earth Engine to authorise GEE access.", "success");
       refreshGoogleLinkUI();
-      // Auto-connect GEE now that Google is linked
       await refreshGeeStatus();
-      if (!geeConnected) {
-        setTimeout(() => reconnectGeeFromGoogle(), 600);
-      }
     } catch (err) {
       if (err.code !== "auth/popup-closed-by-user" &&
           err.code !== "auth/cancelled-popup-request" &&
@@ -3803,7 +3809,7 @@ document.addEventListener("click", async (e) => {
   }
 
   if (e.target?.id === "btnConnectGeeFromAccount" || e.target?.closest?.("#btnConnectGeeFromAccount")) {
-    await reconnectGeeFromGoogle();
+    await openGeeOAuthPopup({ loginHint: currentUser?.email || "" });
   }
 });
 
