@@ -2190,6 +2190,9 @@ async function openRequestDetails(jobId) {
     return;
   }
 
+  const isCancelled = ["cancelled", "interrupted"].includes(String(request.status || "").toLowerCase());
+  const cancelledByLabel = { user: "User", admin: "Admin", timeout: "Timeout / System", system: "System" };
+
   showDialog({
     eyebrow: "REQUEST_AUDIT",
     title: `${getRequestJobId(request)} / ${getRequestType(request)}`,
@@ -2216,19 +2219,36 @@ async function openRequestDetails(jobId) {
           <div class="dialog-stack">
             <div class="dialog-section-title">PIPELINE_STATE</div>
             <div class="detail-list">
+              <div class="detail-row"><span>PHASE</span><strong>${escapeHtml(request.phase || "—")}</strong></div>
               <div class="detail-row"><span>DONE / TOTAL</span><strong>${escapeHtml(String(request.done || 0))} / ${escapeHtml(String(request.total || 0))}</strong></div>
               <div class="detail-row"><span>CSV_SIZE</span><strong>${escapeHtml(formatBytes(request.csvSize || 0))}</strong></div>
               <div class="detail-row"><span>ZIP_SIZE</span><strong>${escapeHtml(formatBytes(request.zipSize || 0))}</strong></div>
               <div class="detail-row"><span>FILES_PRODUCED</span><strong>${escapeHtml(String((request.files || []).length || 0))}</strong></div>
               <div class="detail-row"><span>ERROR_COUNT</span><strong>${escapeHtml(String((request.errors || []).length || 0))}</strong></div>
-              <div class="detail-row"><span>VARIANT_COUNT</span><strong>${escapeHtml(String((request.variants || []).length || 0))}</strong></div>
             </div>
           </div>
+          ${isCancelled ? `
+          <div class="dialog-stack dialog-wide">
+            <div class="dialog-section-title" style="color:var(--warn);">CANCELLATION_REASON</div>
+            <div class="detail-list">
+              <div class="detail-row"><span>CANCELLED_BY</span><strong style="color:var(--warn);">${escapeHtml(cancelledByLabel[request.cancelledBy] || request.cancelledBy || "Unknown")}</strong></div>
+              <div class="detail-row"><span>REASON</span><strong style="color:var(--warn);">${escapeHtml(request.cancelReason || "No reason recorded")}</strong></div>
+            </div>
+          </div>` : ""}
           <div class="dialog-stack dialog-wide">
             <div class="dialog-section-title">ERROR_LOG</div>
             ${(request.errors || []).length > 0
               ? `<div class="detail-code">${escapeHtml((request.errors || []).join("\n"))}</div>`
               : '<div class="dialog-empty">No captured errors for this request.</div>'}
+          </div>
+          <div class="dialog-stack dialog-wide">
+            <div class="dialog-section-title" style="display:flex;align-items:center;justify-content:space-between;">
+              <span>JOB_LOG</span>
+              <button type="button" id="btnLoadJobLog" class="btn btn-ghost btn-sm" style="font-size:0.65rem;">Load Logs</button>
+            </div>
+            <div id="jobLogViewer" class="detail-code" style="max-height:220px;overflow-y:auto;font-size:0.65rem;line-height:1.6;">
+              <span style="color:var(--muted);">Click "Load Logs" to fetch live log buffer for this job.</span>
+            </div>
           </div>
           <div class="dialog-stack dialog-wide">
             <div class="dialog-section-title">OUTPUT_FILE_LIST</div>
@@ -2256,6 +2276,36 @@ async function openRequestDetails(jobId) {
       root.querySelector("#btnDialogRequestDelete")?.addEventListener("click", async () => {
         closeDialog(false);
         await handleRequestOperation("delete", jobId);
+      });
+      root.querySelector("#btnLoadJobLog")?.addEventListener("click", async (e) => {
+        const btn = e.currentTarget;
+        const viewer = root.querySelector("#jobLogViewer");
+        if (!viewer) return;
+        btn.textContent = "Loading…";
+        btn.disabled = true;
+        try {
+          const res = await adminFetch(`/api/admin/jobs/${encodeURIComponent(jobId)}/logs`);
+          const data = await res.json();
+          if (!data.ok) throw new Error(data.error || "Failed");
+          const logs = data.logs || [];
+          if (!logs.length) {
+            viewer.innerHTML = '<span style="color:var(--muted);">No log lines in buffer (job may be completed or not yet started).</span>';
+          } else {
+            const levelColor = { phase: "var(--cyan)", info: "var(--fg)", error: "var(--danger)", progress: "var(--success)", done: "var(--success)" };
+            viewer.innerHTML = logs.map(l => {
+              const t = new Date(l.ts).toLocaleTimeString();
+              const c = levelColor[l.level] || "var(--fg)";
+              return `<div><span style="color:var(--muted);user-select:none;">[${t}]</span> <span style="color:${c};">${escapeHtml(l.message)}</span></div>`;
+            }).join("");
+            viewer.scrollTop = viewer.scrollHeight;
+          }
+          btn.textContent = "Refresh";
+          btn.disabled = false;
+        } catch (err) {
+          viewer.innerHTML = `<span style="color:var(--danger);">Error: ${escapeHtml(err.message)}</span>`;
+          btn.textContent = "Retry";
+          btn.disabled = false;
+        }
       });
     },
   });
