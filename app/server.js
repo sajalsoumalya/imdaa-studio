@@ -186,6 +186,43 @@ import { middlewareLogs, MIDDLEWARE_LOG_LIMIT } from "./state.js";
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.join(__dirname, "..");
 
+// Crash-safe file write: serialize to a sibling temp file, fsync it, then
+// rename over the target. rename(2) is atomic within a filesystem, so a crash,
+// a full disk, or a concurrent reader mid-write can never observe a truncated
+// file — the previous good copy stays intact until the new one is complete.
+// Every long-lived store (jobs, profiles, memberships, settings, credentials,
+// dataset meta) goes through this; a torn write to any of them used to mean
+// silent, permanent data loss in offline mode.
+function atomicWriteFileSync(filePath, data, options = {}) {
+  const dir = path.dirname(filePath);
+  const buf = Buffer.isBuffer(data)
+    ? data
+    : Buffer.from(String(data), options.encoding || "utf8");
+  const tmp = path.join(
+    dir,
+    `.${path.basename(filePath)}.${process.pid}.${randomBytes(6).toString("hex")}.tmp`
+  );
+  const fd = fs.openSync(tmp, "w", options.mode ?? 0o666);
+  try {
+    let off = 0;
+    while (off < buf.length) off += fs.writeSync(fd, buf, off, buf.length - off);
+    fs.fsyncSync(fd);
+  } finally {
+    fs.closeSync(fd);
+  }
+  try {
+    fs.renameSync(tmp, filePath);
+  } catch (err) {
+    try { fs.unlinkSync(tmp); } catch { }
+    throw err;
+  }
+  // openSync's mode is umask-masked and only applies on create, so pin it
+  // explicitly for secret files (the credentials store needs 0o600).
+  if (options.mode != null) {
+    try { fs.chmodSync(filePath, options.mode); } catch { }
+  }
+}
+
 // ── Mode & Global Server Secret ────────────────────────────────────────────
 const MODE = process.env.MODE || "online";
 const SERVER_SECRET = process.env.SERVER_SECRET || randomBytes(32).toString("hex");
@@ -338,7 +375,7 @@ function createDataset(uid, uploadFilename, metadata = {}) {
     ...metadata
   };
 
-  fs.writeFileSync(paths.meta, JSON.stringify(meta, null, 2));
+  atomicWriteFileSync(paths.meta, JSON.stringify(meta, null, 2));
   return { datasetId, paths, meta };
 }
 
@@ -351,7 +388,7 @@ function updateDatasetMeta(uid, datasetId, updates) {
 
   const meta = JSON.parse(fs.readFileSync(paths.meta, "utf8"));
   const updated = { ...meta, ...updates, updatedAt: Date.now() };
-  fs.writeFileSync(paths.meta, JSON.stringify(updated, null, 2));
+  atomicWriteFileSync(paths.meta, JSON.stringify(updated, null, 2));
   return updated;
 }
 
@@ -384,7 +421,7 @@ function addFileToDataset(uid, datasetId, fileType, filename) {
     });
   }
 
-  fs.writeFileSync(paths.meta, JSON.stringify(meta, null, 2));
+  atomicWriteFileSync(paths.meta, JSON.stringify(meta, null, 2));
   return meta;
 }
 
@@ -470,7 +507,7 @@ function deleteSourceFromDataset(uid, datasetId) {
   meta.files.corrections = [];
   meta.relationships = { sourceToProcessed: [], sourceToCorrections: [] };
   meta.updatedAt = Date.now();
-  fs.writeFileSync(paths.meta, JSON.stringify(meta, null, 2));
+  atomicWriteFileSync(paths.meta, JSON.stringify(meta, null, 2));
 
   return { success: true, deletedFiles };
 }
@@ -505,7 +542,7 @@ function deleteDatasetFile(uid, datasetId, subfolder, filename) {
     if (meta.sourceFile === filename) meta.sourceFile = null;
   }
   meta.updatedAt = Date.now();
-  fs.writeFileSync(paths.meta, JSON.stringify(meta, null, 2));
+  atomicWriteFileSync(paths.meta, JSON.stringify(meta, null, 2));
 
   return { success: true, deletedFile: filename };
 }
@@ -1068,7 +1105,7 @@ const membershipRequestStore = loadMembershipRequestStore();
 
 function saveLocalProfileStore({ skipFirebase = false } = {}) {
   try {
-    fs.writeFileSync(PROFILE_STORE_PATH, JSON.stringify(localProfileStore, null, 2));
+    atomicWriteFileSync(PROFILE_STORE_PATH, JSON.stringify(localProfileStore, null, 2));
   } catch (err) {
     console.error("Failed to save local profile store:", err.message);
   }
@@ -1079,7 +1116,7 @@ function saveLocalProfileStore({ skipFirebase = false } = {}) {
 
 function saveLocalJobStore({ skipFirebase = false } = {}) {
   try {
-    fs.writeFileSync(JOB_STORE_PATH, JSON.stringify(localJobStore, null, 2));
+    atomicWriteFileSync(JOB_STORE_PATH, JSON.stringify(localJobStore, null, 2));
   } catch (err) {
     console.error("Failed to save local job store:", err.message);
   }
@@ -1090,7 +1127,7 @@ function saveLocalJobStore({ skipFirebase = false } = {}) {
 
 function saveMembershipRequestStore({ skipFirebase = false } = {}) {
   try {
-    fs.writeFileSync(MEMBERSHIP_REQUESTS_PATH, JSON.stringify(membershipRequestStore, null, 2));
+    atomicWriteFileSync(MEMBERSHIP_REQUESTS_PATH, JSON.stringify(membershipRequestStore, null, 2));
   } catch (err) {
     console.error("Failed to save membership request store:", err.message);
   }
@@ -1284,7 +1321,7 @@ function loadSettings() {
         ],
         corrections: []
       });
-      fs.writeFileSync(SETTINGS_PATH, JSON.stringify(initial, null, 2));
+      atomicWriteFileSync(SETTINGS_PATH, JSON.stringify(initial, null, 2));
       return initial;
     }
     return normalizeMembershipSettings(JSON.parse(fs.readFileSync(SETTINGS_PATH, "utf8")));
@@ -1436,7 +1473,7 @@ async function restorePersistentStoresFromFirebase() {
       const remoteSettings = await readFirebaseStore(FIREBASE_STORE_PATHS.settings);
       if (isObjectLike(remoteSettings) && Object.keys(remoteSettings).length > 0) {
         replaceObjectContents(sysSettings, normalizeMembershipSettings(remoteSettings));
-        fs.writeFileSync(SETTINGS_PATH, JSON.stringify(sysSettings, null, 2));
+        atomicWriteFileSync(SETTINGS_PATH, JSON.stringify(sysSettings, null, 2));
         console.log("☁️  Restored settings store from Firebase.");
       }
     }
@@ -1464,7 +1501,7 @@ async function backupFirebaseToDisk(reason = "scheduled") {
     };
 
     const filePath = path.join(DB_BACKUPS_DIR, `firebase-rtdb-backup-${formatBackupStamp(snapshot.createdAt)}.json`);
-    fs.writeFileSync(filePath, JSON.stringify(snapshot, null, 2));
+    atomicWriteFileSync(filePath, JSON.stringify(snapshot, null, 2));
     pruneExpiredFirebaseBackups();
     console.log(`💾 Firebase backup saved (${reason}): ${filePath}`);
     return true;
@@ -1923,7 +1960,7 @@ setInterval(() => {
 function saveSettings() {
   try {
     const redacted = JSON.parse(JSON.stringify(sysSettings));
-    fs.writeFileSync(SETTINGS_PATH, JSON.stringify(redacted, null, 2));
+    atomicWriteFileSync(SETTINGS_PATH, JSON.stringify(redacted, null, 2));
   } catch (err) {
     console.error("Failed to save settings:", err.message);
   }
@@ -2325,6 +2362,39 @@ async function cleanupStuckJobs() {
     saveLocalJobStore();
   }
 }
+
+// The in-memory `jobs` map is a live working set, not a database. Every settled
+// job left in it is a permanent leak — a server running for weeks accumulates
+// thousands, each pinning its full snapshot in the heap. Terminal jobs are
+// already force-persisted to localJobStore, and both listUserJobs() and
+// loadOwnedJob() transparently read from disk and rehydrate on demand, so
+// dropping a settled job from memory is invisible to the user. We keep freshly
+// settled jobs around briefly so the dashboard's live socket updates still land
+// on an in-memory object before it's reclaimed.
+const JOB_EVICT_AFTER_MS = 30 * 60 * 1000;
+const SETTLED_JOB_STATUSES = new Set(["done", "error", "cancelled", "interrupted"]);
+
+function evictSettledJobs() {
+  const cutoff = Date.now() - JOB_EVICT_AFTER_MS;
+  let evicted = 0;
+  for (const [jobId, job] of Object.entries(jobs)) {
+    if (!job || !SETTLED_JOB_STATUSES.has(job.status)) continue;
+    if ((job.updatedAt || 0) > cutoff) continue;
+    // Never drop the only copy: if the disk store hasn't caught this job yet
+    // (e.g. one hydrated from an older store), force a snapshot and leave it for
+    // the next pass so a later status read can always rehydrate it.
+    if (job.uid && !localJobStore[job.uid]?.[jobId]) {
+      void persistJobSnapshot(jobId, { force: true });
+      continue;
+    }
+    delete jobs[jobId];
+    evicted++;
+  }
+  if (evicted > 0) {
+    console.log(`🧹 [SYSTEM] Evicted ${evicted} settled job(s) from memory (retained on disk).`);
+  }
+}
+setInterval(evictSettledJobs, 10 * 60 * 1000).unref?.();
 
 bootstrapScientificModules();
 
@@ -3351,7 +3421,7 @@ function writeCredentials(uid, store) {
   if (!file) throw new Error("No storage path for user.");
   // 0600: the token is encrypted, but there is no reason for it to be readable
   // by anything but this process even so.
-  fs.writeFileSync(file, JSON.stringify(store, null, 2), { mode: 0o600 });
+  atomicWriteFileSync(file, JSON.stringify(store, null, 2), { mode: 0o600 });
   try {
     fs.chmodSync(file, 0o600);
   } catch {
@@ -4003,6 +4073,8 @@ function serializeJob(jobId, jobLike) {
     executorName: jobLike.executorName || null,
     retainSource: jobLike.retainSource === true,
     sourceReclaimedAt: jobLike.sourceReclaimedAt || null,
+    cancelledBy: jobLike.cancelledBy || null,
+    cancelReason: jobLike.cancelReason || null,
   };
 }
 
@@ -4167,8 +4239,32 @@ function emitJobUpdate(jobId) {
   io.to(jobRoom(jobId)).emit("job_update", payload);
 }
 
+// In-memory ring buffer: last 300 log lines per job (admin log viewer)
+const JOB_LOG_MAX = 300;
+const jobLogBuffer = new Map(); // jobId -> [{ts, level, message}]
+
+function appendJobLog(jobId, level, message) {
+  if (!jobId || !message) return;
+  let buf = jobLogBuffer.get(jobId);
+  if (!buf) { buf = []; jobLogBuffer.set(jobId, buf); }
+  buf.push({ ts: Date.now(), level, message: String(message).slice(0, 512) });
+  if (buf.length > JOB_LOG_MAX) buf.splice(0, buf.length - JOB_LOG_MAX);
+}
+
 function emitJobEvent(jobId, event, payload) {
   io.to(jobRoom(jobId)).emit(event, payload);
+  // Capture to admin log buffer
+  if (event === "phase" && payload?.phase) {
+    appendJobLog(jobId, "phase", `Phase → ${payload.phase}`);
+  } else if (event === "info" && payload?.message) {
+    appendJobLog(jobId, "info", payload.message);
+  } else if (event === "error" && payload?.message) {
+    appendJobLog(jobId, "error", payload.message);
+  } else if (event === "progress" && payload?.message) {
+    appendJobLog(jobId, "progress", payload.message);
+  } else if (event === "done") {
+    appendJobLog(jobId, "done", "Job completed successfully.");
+  }
 }
 
 function emitJobRemoved(job) {
@@ -5527,6 +5623,54 @@ async function runConvert(jobId, variants, outputPath, threads = 4, spatialFilte
   }
 }
 
+// Bounds a job's initial handshake phase — the window before a remote service
+// has accepted the request (ERA5's `submitting` CDS POST, CMIP6-ESGF's
+// `resolving` federated search). If the worker is still sitting in that phase
+// after `timeoutMs`, we cancel it and fail the job with a legible message. This
+// is the ERA5/CMIP6 analog of the GEE `authenticating` timeout in
+// runCmip6GeeDownload — and, like it, we deliberately bound ONLY the handshake:
+// once the request is accepted, a CDS queue wait or a live file download is
+// legitimately long-running and must never be killed here. The caller drives it
+// by feeding every worker event through maybeClear(); the guard disarms the
+// moment the worker reports it has moved past the guarded phase.
+function guardHandshakePhase(jobId, guardedPhase, timeoutMs, errMessage) {
+  let timer = setTimeout(() => {
+    const currentJob = jobs[jobId];
+    if (currentJob?.phase !== guardedPhase) return;
+    // Stamp reason before bus emit so handleCommand preserves it
+    if (currentJob) { currentJob.cancelledBy = "timeout"; currentJob.cancelReason = errMessage; }
+    // Ask the worker to stop; spawnPython escalates SIGTERM→SIGKILL for the
+    // C-extension/network blocks that cause these hangs in the first place.
+    engineBus.emit(`cmd:${jobId}`, "cancel");
+    setTimeout(() => {
+      const j = jobs[jobId];
+      if (j && j.phase === guardedPhase) {
+        j.status = "error";
+        j.phase = null;
+        j.errors = Array.isArray(j.errors) ? j.errors : [];
+        if (!j.errors.includes(errMessage)) j.errors.push(errMessage);
+        j.updatedAt = now();
+        void persistJobSnapshot(jobId, { force: true });
+        emitJobUpdate(jobId);
+      }
+    }, 5000);
+  }, timeoutMs);
+  if (typeof timer.unref === "function") timer.unref();
+  return {
+    clear() { if (timer) { clearTimeout(timer); timer = null; } },
+    maybeClear(evt) {
+      if (!timer) return;
+      const movedPast =
+        (evt.event === "phase" && evt.phase && evt.phase !== guardedPhase) ||
+        evt.event === "start" ||
+        evt.event === "progress" ||
+        evt.event === "done" ||
+        evt.event === "error";
+      if (movedPast) { clearTimeout(timer); timer = null; }
+    },
+  };
+}
+
 // ── ERA5 downloads (Copernicus CDS) ───────────────────────────────────────
 /**
  * Run an ERA5 request end to end: download from CDS, then convert.
@@ -5571,6 +5715,16 @@ async function runEra5Download(jobId, payload = {}) {
       "--threads", String(Math.max(1, Number(threads) || 1)),
     ];
 
+    // Bound only the CDS submission handshake. A stuck token or an unreachable
+    // CDS endpoint hangs here with no events; the queue wait that follows is
+    // legitimately unbounded, so the guard disarms the instant CDS responds.
+    const handshakeGuard = guardHandshakePhase(
+      jobId,
+      "submitting",
+      10 * 60 * 1000,
+      "Copernicus did not accept the request in time. Check your CDS token in Settings and that your dataset licence is accepted, then retry."
+    );
+
     const result = await runWorker(
       pythonArgs,
       (evt) => {
@@ -5579,6 +5733,7 @@ async function runEra5Download(jobId, payload = {}) {
 
         ensureJobArrays(currentJob);
         emitJobEvent(jobId, evt.event, evt);
+        handshakeGuard.maybeClear(evt);
 
         if (evt.event === "phase") {
           currentJob.phase = evt.phase || currentJob.phase;
@@ -5634,6 +5789,7 @@ async function runEra5Download(jobId, payload = {}) {
       // so the archive size threshold must not veto it.
       { kind: "download", transfersInput: false }
     );
+    handshakeGuard.clear();
 
     const currentJob = jobs[jobId];
     if (!currentJob) return;
@@ -5709,6 +5865,16 @@ async function runCmip6Download(jobId, payload = {}) {
       "--threads", String(Math.max(1, Number(threads) || 1)),
     ];
 
+    // Bound only the ESGF resolve step — the federated index search that hangs
+    // when a node is down. Once files start downloading, the guard disarms and
+    // the transfer runs to completion however long it legitimately takes.
+    const handshakeGuard = guardHandshakePhase(
+      jobId,
+      "resolving",
+      10 * 60 * 1000,
+      "ESGF did not respond in time while looking up this dataset. Its index nodes may be down — try again later or pick a different source."
+    );
+
     const result = await runWorker(
       pythonArgs,
       (evt) => {
@@ -5717,6 +5883,7 @@ async function runCmip6Download(jobId, payload = {}) {
 
         ensureJobArrays(currentJob);
         emitJobEvent(jobId, evt.event, evt);
+        handshakeGuard.maybeClear(evt);
 
         if (evt.event === "phase") {
           currentJob.phase = evt.phase || currentJob.phase;
@@ -5762,6 +5929,7 @@ async function runCmip6Download(jobId, payload = {}) {
       {},
       { kind: "download", transfersInput: false }
     );
+    handshakeGuard.clear();
 
     const currentJob = jobs[jobId];
     if (!currentJob) return;
@@ -5862,11 +6030,14 @@ async function runCmip6GeeDownload(jobId, payload = {}) {
       GEE_PROJECT: geeCreds.project || GEE_DEFAULT_PROJECT || "",
     };
 
-    // If GEE authentication hangs (revoked/expired token), kill after 2 minutes
-    const AUTH_TIMEOUT_MS = 2 * 60 * 1000;
+    // If GEE authentication hangs (revoked/expired token), kill after 30 minutes.
+    // Large CMIP6 datasets can take several minutes to initialise the GEE SDK and
+    // begin streaming; 2 min was too aggressive for real workloads.
+    const AUTH_TIMEOUT_MS = 30 * 60 * 1000;
     let authTimeoutId = setTimeout(() => {
       const currentJob = jobs[jobId];
       if (currentJob?.phase === "authenticating") {
+        if (currentJob) { currentJob.cancelledBy = "timeout"; currentJob.cancelReason = "GEE authentication timed out (30 min) — token may be expired or revoked"; }
         engineBus.emit(`cmd:${jobId}`, "cancel");
         setTimeout(() => {
           const j = jobs[jobId];
@@ -6227,7 +6398,7 @@ app.post("/api/upload", requireAuth, enforceStorageQuota, async (req, res) => {
         files: { source: movedFiles.map(f => f.storageName), processed: [], corrections: [] },
         relationships: { sourceToProcessed: [], sourceToCorrections: [] },
       };
-      fs.writeFileSync(datasetPaths.meta, JSON.stringify(datasetMeta, null, 2));
+      atomicWriteFileSync(datasetPaths.meta, JSON.stringify(datasetMeta, null, 2));
 
       jobs[jobId] = {
         id: jobId,
@@ -7417,7 +7588,7 @@ app.post(
         areaDeg2: info.areaDeg2 ?? null,
         uploadedAt: now(),
       };
-      fs.writeFileSync(paths.meta, JSON.stringify(meta, null, 2));
+      atomicWriteFileSync(paths.meta, JSON.stringify(meta, null, 2));
 
       res.json({
         ok: true,
@@ -7585,7 +7756,7 @@ app.post("/api/job/:jobId/cancel", requireAuth, async (req, res) => {
   // the engineBus paths — a waiting job has no listener, so it would otherwise
   // fall through to a no-op emit and stay "queued" forever.
   if (await removeIfWaiting(jobId)) {
-    markJob(jobId, { status: "cancelled", phase: null, queuePosition: null, updatedAt: Date.now() });
+    markJob(jobId, { status: "cancelled", phase: null, queuePosition: null, updatedAt: Date.now(), cancelledBy: "user", cancelReason: "Cancelled by user (was queued)" });
     resetEta(jobs[jobId]);
     await persistJobSnapshot(jobId, { force: true });
     emitJobUpdate(jobId);
@@ -7594,7 +7765,7 @@ app.post("/api/job/:jobId/cancel", requireAuth, async (req, res) => {
 
   // Idle jobs have no running process — cancel directly
   if (idleStatuses.includes(job.status) || job.status === "queued") {
-    markJob(jobId, { status: "cancelled", phase: null, queuePosition: null, updatedAt: Date.now() });
+    markJob(jobId, { status: "cancelled", phase: null, queuePosition: null, updatedAt: Date.now(), cancelledBy: "user", cancelReason: "Cancelled by user" });
     resetEta(jobs[jobId]);
     await persistJobSnapshot(jobId, { force: true });
     emitJobUpdate(jobId);
@@ -7604,7 +7775,7 @@ app.post("/api/job/:jobId/cancel", requireAuth, async (req, res) => {
   // Detect orphaned active jobs (worker crashed / server restarted)
   const listeners = engineBus.listenerCount(`cmd:${jobId}`);
   if (listeners === 0 && activeStatuses.includes(job.status)) {
-    markJob(jobId, { status: "interrupted", phase: null, updatedAt: Date.now() });
+    markJob(jobId, { status: "interrupted", phase: null, updatedAt: Date.now(), cancelledBy: "system", cancelReason: "Force-cancelled: background worker was inactive (possible server restart)" });
     job.errors = job.errors || [];
     job.errors.push("Job force-cancelled: Background worker was inactive.");
     await persistJobSnapshot(jobId, { force: true });
@@ -7613,6 +7784,7 @@ app.post("/api/job/:jobId/cancel", requireAuth, async (req, res) => {
   }
 
   // Active job with a live worker — signal it via bus
+  if (jobs[jobId]) { jobs[jobId].cancelledBy = "user"; jobs[jobId].cancelReason = "Cancelled by user"; }
   engineBus.emit(`cmd:${jobId}`, "cancel");
   res.json({ ok: true, jobId });
 });
@@ -8383,6 +8555,23 @@ app.get("/api/admin/stats", requireAdmin, async (req, res) => {
   res.json(buildAdminStatsSnapshot());
 });
 
+app.get("/api/admin/jobs/:jobId/logs", requireAdmin, (req, res) => {
+  const { jobId } = req.params;
+  const job = jobs[jobId] || null;
+  const logs = jobLogBuffer.get(jobId) || [];
+  res.json({
+    ok: true,
+    jobId,
+    status: job?.status || null,
+    phase: job?.phase || null,
+    cancelledBy: job?.cancelledBy || null,
+    cancelReason: job?.cancelReason || null,
+    percent: job?.percent ?? null,
+    errors: job?.errors || [],
+    logs,
+  });
+});
+
 app.get("/api/admin/disk", requireAdmin, async (req, res) => {
   // System primary storage mount
   const primary = getDiskUsage(STORAGE_ROOT);
@@ -8694,11 +8883,15 @@ app.post("/api/admin/requests/:jobId/cancel", requireAdmin, async (req, res) => 
     // listener-less job as orphaned when it claims to be actively running.
     if (!removedFromQueue && ["peeking", "converting"].includes(status)) {
       job.status = "interrupted";
+      job.cancelledBy = "admin";
+      job.cancelReason = "Force-cancelled by admin (orphaned job — no active worker)";
       job.updatedAt = Date.now();
       job.errors = Array.isArray(job.errors) ? job.errors : [];
       job.errors.push("Admin force-cancelled an orphaned job with no active worker.");
     } else {
       job.status = "cancelled";
+      job.cancelledBy = "admin";
+      job.cancelReason = removedFromQueue ? "Cancelled by admin (was queued)" : "Cancelled by admin";
       job.updatedAt = Date.now();
     }
     job.phase = null;
@@ -8716,6 +8909,7 @@ app.post("/api/admin/requests/:jobId/cancel", requireAdmin, async (req, res) => 
     });
   }
 
+  if (jobs[jobId]) { jobs[jobId].cancelledBy = "admin"; jobs[jobId].cancelReason = "Cancelled by admin"; }
   engineBus.emit(`cmd:${jobId}`, "cancel");
   res.json({ ok: true, jobId, message: "Cancellation signal sent." });
 });
@@ -10614,7 +10808,7 @@ app.post("/api/corrections/apply", requireAuth, enforceStorageQuota, largeJson, 
             files: { source: [], processed: [], corrections: [] },
             relationships: { sourceToProcessed: [], sourceToCorrections: [] }
           };
-          fs.writeFileSync(targetDatasetPaths.meta, JSON.stringify(datasetMeta, null, 2));
+          atomicWriteFileSync(targetDatasetPaths.meta, JSON.stringify(datasetMeta, null, 2));
           targetDatasetId = newDatasetId;
           console.log(`[DATASET] Created new dataset for correction: ${newDatasetId}`);
         } else {
