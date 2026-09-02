@@ -48,6 +48,7 @@ import {
   shutdownQueue,
 } from "./queue.js";
 import * as nodeRegistry from "./nodes.js";
+import { middlewareLogs, MIDDLEWARE_LOG_LIMIT } from "./state.js";
 
 /**
  * @typedef {Object} StoragePaths
@@ -2149,6 +2150,29 @@ app.use((req, res, next) => {
 // Body parsing with size limits
 app.use(express.json({ limit: "50mb" })); // JSON payloads up to 50MB
 app.use(express.urlencoded({ limit: "50mb", extended: true }));
+
+// Request logging ring buffer (powers /api/admin/middleware/logs)
+app.use((req, res, next) => {
+  const start = Date.now();
+  res.on("finish", () => {
+    const status = res.statusCode;
+    const entry = {
+      id: start + "_" + Math.random().toString(36).slice(2, 7),
+      ts: new Date(start).toISOString(),
+      method: req.method,
+      path: req.path,
+      status,
+      ms: Date.now() - start,
+      uid: req.user?.uid || null,
+      ip: req.ip,
+      level: status >= 500 ? "error" : status >= 400 ? "warn" : "info",
+    };
+    middlewareLogs.push(entry);
+    if (middlewareLogs.length > MIDDLEWARE_LOG_LIMIT)
+      middlewareLogs.splice(0, middlewareLogs.length - MIDDLEWARE_LOG_LIMIT);
+  });
+  next();
+});
 
 // Security: Prevent parameter pollution
 app.use((req, res, next) => {
@@ -5879,6 +5903,26 @@ async function runCmip6GeeDownload(jobId, payload = {}) {
       emitJobEvent(jobId, "error", { message: err.message });
     }
   }
+}
+
+// ── Profile store helper wrappers (used by admin resource management routes) ─
+function loadProfileFromStore(uid) {
+  return uid ? (localProfileStore[uid] ? { ...localProfileStore[uid] } : null) : null;
+}
+function saveProfileToStore(profile) {
+  if (!profile?.uid) return;
+  localProfileStore[profile.uid] = profile;
+  saveLocalProfileStore({ skipFirebase: true });
+}
+async function syncProfileToFirebase(profile) {
+  if (!FIREBASE_ADMIN_READY || !profile?.uid) return;
+  mirrorStoreToFirebase(`profiles/${profile.uid}`, profile, `profile:${profile.uid}`);
+}
+function loadAllProfiles() {
+  return Object.values(localProfileStore);
+}
+function getMembershipForProfile(profile) {
+  return getUserMembershipSnapshot(profile);
 }
 
 // ── Health & Readiness ──────────────────────────────────────────────────────
@@ -10109,6 +10153,21 @@ app.post("/api/admin/bootstrap-modules", requireAdmin, async (req, res) => {
   }
 });
 
+// ── Middleware Logs ──────────────────────────────────────────────────────────
+app.get("/api/admin/middleware/logs", requireAdmin, (req, res) => {
+  const levelFilter = String(req.query.level || "all").toLowerCase();
+  const prefix = String(req.query.prefix || "").trim();
+  const limit = Math.max(1, Math.min(Number(req.query.limit) || 200, 1000));
+  const offset = Math.max(0, Number(req.query.offset) || 0);
+
+  let logs = middlewareLogs.slice().reverse(); // newest first
+  if (levelFilter !== "all") logs = logs.filter(e => e.level === levelFilter);
+  if (prefix) logs = logs.filter(e => (e.path || "").startsWith(prefix));
+
+  const total = logs.length;
+  res.json({ ok: true, total, offset, limit, logs: logs.slice(offset, offset + limit) });
+});
+
 // ── AI Engine Designer Endpoints ──────────────────────────────────────────
 app.post("/api/designer/generate", requireAdmin, async (req, res) => {
     const { provider, apiKey, prompt } = req.body;
@@ -10673,8 +10732,19 @@ app.use((req, res, next) => {
     // SPA fallback for admin subdomain
     return res.sendFile(path.join(ADMIN_DIR, "index.html"));
   }
-  // Check if accessing via the docs subdomain
-  if (host.startsWith("doc.")) {
+  // app.* subdomain → serve the dashboard / logged-in app
+  if (host.startsWith("app.")) {
+    if (req.path.startsWith("/api/") || req.path.startsWith("/socket.io")) return next();
+    const reqPath = req.path.replace(/^\/dashboard\/?/, "").replace(/^\//, "") || "index.html";
+    const dashAssetPath = path.join(DASHBOARD_DIR, reqPath);
+    if (reqPath !== "index.html" && fs.existsSync(dashAssetPath) && fs.statSync(dashAssetPath).isFile()) {
+      return res.sendFile(dashAssetPath);
+    }
+    // All app.* paths (including /dashboard, /home, /files, /settings, /account) get the SPA shell
+    return res.sendFile(path.join(DASHBOARD_DIR, "index.html"));
+  }
+  // docs.* or doc.* subdomain → serve the documentation site
+  if (host.startsWith("docs.") || host.startsWith("doc.")) {
     // API routes must not be intercepted on the docs subdomain either.
     if (req.path.startsWith("/api/") || req.path.startsWith("/socket.io")) return next();
     if (req.path === "/" || req.path === "/index.html") {
@@ -10694,12 +10764,9 @@ app.use((req, res, next) => {
 // Explicit route for manifest.json (PWA)
 app.get("/manifest.json", (req, res) => {
   const host = String(req.headers.host || "").split(":")[0].toLowerCase();
-  if (host.startsWith("admin.")) {
-    return res.sendFile(path.join(ADMIN_DIR, "manifest.json"));
-  }
-  if (host.startsWith("doc.")) {
-    return res.sendFile(path.join(DOCS_DIR, "manifest.json"));
-  }
+  if (host.startsWith("admin.")) return res.sendFile(path.join(ADMIN_DIR, "manifest.json"));
+  if (host.startsWith("app."))   return res.sendFile(path.join(DASHBOARD_DIR, "manifest.json"));
+  if (host.startsWith("docs.") || host.startsWith("doc.")) return res.sendFile(path.join(DOCS_DIR, "manifest.json"));
   return res.sendFile(path.join(LANDING_DIR, "manifest.json"));
 });
 
