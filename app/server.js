@@ -5135,8 +5135,16 @@ function spawnPython(args, onEvent, jobId = null, extraEnv = {}) {
       if (!message) return;
 
       console.error("[python stderr]", message);
-      if (jobId && /error|exception/i.test(message)) {
-        emitJobEvent(jobId, "info", { message: `STDERR: ${message.split("\n")[0]}` });
+      if (jobId) {
+        // Always capture stderr into the admin log buffer so crash tracebacks
+        // are visible even when the process exits before emitting any JSON events.
+        for (const line of message.split("\n")) {
+          const trimmedLine = line.trim();
+          if (trimmedLine) appendJobLog(jobId, "error", `STDERR: ${trimmedLine}`);
+        }
+        if (/error|exception/i.test(message)) {
+          emitJobEvent(jobId, "info", { message: `STDERR: ${message.split("\n")[0]}` });
+        }
       }
     });
 
@@ -5648,6 +5656,7 @@ function guardHandshakePhase(jobId, guardedPhase, timeoutMs, errMessage) {
     if (currentJob?.phase !== guardedPhase) return;
     // Stamp reason before bus emit so handleCommand preserves it
     if (currentJob) { currentJob.cancelledBy = "timeout"; currentJob.cancelReason = errMessage; }
+    appendJobLog(jobId, "error", `TIMEOUT: ${errMessage}`);
     // Ask the worker to stop; spawnPython escalates SIGTERM→SIGKILL for the
     // C-extension/network blocks that cause these hangs in the first place.
     engineBus.emit(`cmd:${jobId}`, "cancel");
@@ -6047,6 +6056,7 @@ async function runCmip6GeeDownload(jobId, payload = {}) {
       const currentJob = jobs[jobId];
       if (currentJob?.phase === "authenticating") {
         if (currentJob) { currentJob.cancelledBy = "timeout"; currentJob.cancelReason = "GEE authentication timed out (30 min) — token may be expired or revoked"; }
+        appendJobLog(jobId, "error", "TIMEOUT: GEE authentication timed out (30 min) — token may be expired or revoked");
         engineBus.emit(`cmd:${jobId}`, "cancel");
         setTimeout(() => {
           const j = jobs[jobId];
