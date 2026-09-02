@@ -229,9 +229,9 @@ const PUBLIC_BASE_URL = String(
 // user's credentials.json and NEVER live in this process's environment.
 const GEE_CLIENT_ID = process.env.GEE_CLIENT_ID || "";
 const GEE_CLIENT_SECRET = process.env.GEE_CLIENT_SECRET || "";
-const GEE_REDIRECT_URI =
-  process.env.GEE_REDIRECT_URI ||
-  (PUBLIC_BASE_URL ? `${PUBLIC_BASE_URL}/api/auth/gee/callback` : "");
+// GEE_REDIRECT_URI: use explicit env var if set; otherwise derive per-request
+// from req.hostname so the URI matches the domain the server is actually reached on.
+const GEE_REDIRECT_URI = process.env.GEE_REDIRECT_URI || "";
 const GEE_DEFAULT_PROJECT = process.env.GEE_DEFAULT_PROJECT || "";
 
 const STORAGE_MOUNT_CANDIDATES = ["/mnt/netcdf-storage", "/mnt/imdaa-storage"];
