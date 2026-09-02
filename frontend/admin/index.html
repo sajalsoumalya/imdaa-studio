@@ -94,6 +94,9 @@
                     <button class="nav-item" data-page="pageNodes" data-title="NODES">
                         <i class="fa-solid fa-network-wired"></i> NODES
                     </button>
+                    <button class="nav-item" data-page="pageDisk" data-title="DISK">
+                        <i class="fa-solid fa-hard-drive"></i> DISK
+                    </button>
                 </div>
             </nav>
             
@@ -983,6 +986,77 @@
                                             </div>
                                         </td>
                                     </tr>
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+                </section>
+
+                <!-- Disk Analytics -->
+                <section id="pageDisk" class="admin-page hidden">
+                    <div style="display:flex; align-items:center; justify-content:space-between; margin-bottom:16px;">
+                        <h2 style="margin:0; font-size:1rem; letter-spacing:0.05em;">DISK ANALYTICS</h2>
+                        <button class="btn btn-ghost btn-sm" id="btnRefreshDisk">
+                            <i class="fa-solid fa-rotate-right"></i> Refresh
+                        </button>
+                    </div>
+
+                    <!-- System primary storage -->
+                    <div class="card" style="margin-bottom:16px;">
+                        <div class="card-header">
+                            <h2>System — Primary Storage</h2>
+                        </div>
+                        <div id="diskPrimaryPanel" style="padding:12px 16px;">
+                            <div class="empty-state">Loading…</div>
+                        </div>
+                    </div>
+
+                    <!-- All mounts -->
+                    <div class="card" style="margin-bottom:16px;">
+                        <div class="card-header card-header-split">
+                            <h2>System — Mounted Filesystems</h2>
+                            <span style="font-size:0.68rem; color:var(--muted);" id="diskMountCount">—</span>
+                        </div>
+                        <div class="table-wrap">
+                            <table class="data-table">
+                                <thead>
+                                    <tr>
+                                        <th>MOUNT POINT</th>
+                                        <th>FILESYSTEM</th>
+                                        <th>TOTAL</th>
+                                        <th>USED</th>
+                                        <th>FREE</th>
+                                        <th>UTILIZATION</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="diskMountsBody">
+                                    <tr><td colspan="6" class="table-empty-cell"><div class="empty-state-full"><i class="fa-solid fa-hard-drive"></i><p>Loading…</p></div></td></tr>
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+
+                    <!-- Node disk -->
+                    <div class="card">
+                        <div class="card-header card-header-split">
+                            <h2>Node — Disk (per connected node)</h2>
+                            <span style="font-size:0.68rem; color:var(--muted);" id="diskNodeCount">—</span>
+                        </div>
+                        <div class="table-wrap">
+                            <table class="data-table">
+                                <thead>
+                                    <tr>
+                                        <th>NODE</th>
+                                        <th>STATUS</th>
+                                        <th>ROLES</th>
+                                        <th>FREE DISK</th>
+                                        <th>RAM</th>
+                                        <th>CORES</th>
+                                        <th>LAST SEEN</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="diskNodesBody">
+                                    <tr><td colspan="7" class="table-empty-cell"><div class="empty-state-full"><i class="fa-solid fa-network-wired"></i><p>No nodes registered.</p></div></td></tr>
                                 </tbody>
                             </table>
                         </div>

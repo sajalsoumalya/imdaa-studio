@@ -2711,6 +2711,8 @@ function switchPage(pageId, title, updateUrl = true) {
     void ensureUsersLoaded().then(() => { try { renderSettingsOverview(); } catch(e) { console.error("renderSettingsOverview error:", e); } }).catch(() => undefined);
   } else if (pageId === "pageNodes") {
     void renderNodes();
+  } else if (pageId === "pageDisk") {
+    void renderDiskAnalytics();
   }
 }
 
@@ -3614,3 +3616,122 @@ if (!_isAdminContext && "serviceWorker" in navigator) {
       console.error("Admin Service Worker failed", err);
     });
 }
+
+// ── Disk Analytics ────────────────────────────────────────────────────────────
+
+function fmtBytes(bytes) {
+  if (bytes === null || bytes === undefined) return "—";
+  if (bytes >= 1099511627776) return (bytes / 1099511627776).toFixed(1) + " TB";
+  if (bytes >= 1073741824)    return (bytes / 1073741824).toFixed(1) + " GB";
+  if (bytes >= 1048576)       return (bytes / 1048576).toFixed(0) + " MB";
+  return (bytes / 1024).toFixed(0) + " KB";
+}
+
+function diskBar(pct, warn = 80, danger = 90) {
+  const color = pct >= danger ? "#e05252" : pct >= warn ? "#f0a030" : "#4caf8a";
+  return `<div style="display:flex;align-items:center;gap:8px;">
+    <div style="flex:1;height:8px;background:var(--border);border-radius:2px;min-width:80px;">
+      <div style="width:${Math.min(100,pct).toFixed(1)}%;height:100%;background:${color};border-radius:2px;"></div>
+    </div>
+    <span style="font-size:0.7rem;width:38px;text-align:right;">${pct.toFixed(1)}%</span>
+  </div>`;
+}
+
+async function renderDiskAnalytics() {
+  const primaryPanel = document.getElementById("diskPrimaryPanel");
+  const mountsBody   = document.getElementById("diskMountsBody");
+  const nodesBody    = document.getElementById("diskNodesBody");
+  const mountCount   = document.getElementById("diskMountCount");
+  const nodeCount    = document.getElementById("diskNodeCount");
+
+  if (primaryPanel) primaryPanel.innerHTML = '<div class="empty-state">Loading…</div>';
+  if (mountsBody)   mountsBody.innerHTML   = '<tr><td colspan="6" class="table-empty-cell"><div class="empty-state-full"><i class="fa-solid fa-spinner fa-spin"></i><p>Loading…</p></div></td></tr>';
+  if (nodesBody)    nodesBody.innerHTML    = '<tr><td colspan="7" class="table-empty-cell"><div class="empty-state-full"><i class="fa-solid fa-spinner fa-spin"></i><p>Loading…</p></div></td></tr>';
+
+  let data;
+  try {
+    const res = await adminFetch("/api/admin/disk");
+    data = await res.json();
+    if (!data.ok) throw new Error(data.error || "API error");
+  } catch (err) {
+    const msg = `<div class="empty-state" style="color:var(--danger);">Failed to load disk data: ${err.message}</div>`;
+    if (primaryPanel) primaryPanel.innerHTML = msg;
+    if (mountsBody)   mountsBody.innerHTML   = `<tr><td colspan="6" class="table-empty-cell">${msg}</td></tr>`;
+    if (nodesBody)    nodesBody.innerHTML    = `<tr><td colspan="7" class="table-empty-cell">${msg}</td></tr>`;
+    return;
+  }
+
+  // Primary storage
+  if (primaryPanel) {
+    const d = data.primary;
+    if (!d) {
+      primaryPanel.innerHTML = '<div class="empty-state">Storage metrics unavailable on this platform.</div>';
+    } else {
+      primaryPanel.innerHTML = `
+        <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:16px;margin-bottom:14px;">
+          <div style="text-align:center;">
+            <div style="font-size:0.65rem;color:var(--muted);margin-bottom:4px;">TOTAL</div>
+            <div style="font-size:1.1rem;font-weight:700;">${fmtBytes(d.total)}</div>
+          </div>
+          <div style="text-align:center;">
+            <div style="font-size:0.65rem;color:var(--muted);margin-bottom:4px;">USED</div>
+            <div style="font-size:1.1rem;font-weight:700;">${fmtBytes(d.used)}</div>
+          </div>
+          <div style="text-align:center;">
+            <div style="font-size:0.65rem;color:var(--muted);margin-bottom:4px;">FREE</div>
+            <div style="font-size:1.1rem;font-weight:700;color:var(--success);">${fmtBytes(d.free)}</div>
+          </div>
+        </div>
+        ${diskBar(d.usedPercent)}`;
+    }
+  }
+
+  // Mounted filesystems
+  if (mountsBody) {
+    const mounts = data.mounts || [];
+    if (mountCount) mountCount.textContent = `${mounts.length} mount${mounts.length !== 1 ? "s" : ""}`;
+    if (!mounts.length) {
+      mountsBody.innerHTML = '<tr><td colspan="6" class="table-empty-cell"><div class="empty-state-full"><i class="fa-solid fa-hard-drive"></i><p>No mount data returned.</p></div></td></tr>';
+    } else {
+      mountsBody.innerHTML = mounts.map(m => `
+        <tr>
+          <td><code style="font-size:0.72rem;">${m.mountPoint}</code></td>
+          <td style="font-size:0.68rem;color:var(--muted);max-width:160px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;" title="${m.filesystem}">${m.filesystem}</td>
+          <td>${fmtBytes(m.total)}</td>
+          <td>${fmtBytes(m.used)}</td>
+          <td style="color:var(--success);">${fmtBytes(m.free)}</td>
+          <td style="min-width:140px;">${diskBar(m.usedPercent)}</td>
+        </tr>`).join("");
+    }
+  }
+
+  // Node disk
+  if (nodesBody) {
+    const nodes = data.nodes || [];
+    if (nodeCount) nodeCount.textContent = `${nodes.length} node${nodes.length !== 1 ? "s" : ""}`;
+    if (!nodes.length) {
+      nodesBody.innerHTML = '<tr><td colspan="7" class="table-empty-cell"><div class="empty-state-full"><i class="fa-solid fa-network-wired"></i><p>No nodes registered.</p></div></td></tr>';
+    } else {
+      nodesBody.innerHTML = nodes.map(n => {
+        const statusColor = n.online ? "var(--success)" : "var(--danger)";
+        const statusLabel = n.online ? "ONLINE" : "OFFLINE";
+        const freeDisk = n.freeDiskBytes !== null
+          ? `${fmtBytes(n.freeDiskBytes)} free`
+          : "—";
+        const ram = n.totalMemBytes !== null ? fmtBytes(n.totalMemBytes) : "—";
+        const lastSeen = n.lastSeenAt ? formatLastSeen(n.lastSeenAt) : "never";
+        return `<tr>
+          <td><strong>${n.name || n.id}</strong></td>
+          <td><span style="color:${statusColor};font-weight:700;font-size:0.68rem;">${statusLabel}</span></td>
+          <td style="font-size:0.68rem;">${(n.roles || []).join(", ") || "—"}</td>
+          <td>${freeDisk}</td>
+          <td>${ram}</td>
+          <td>${n.cores ?? "—"}</td>
+          <td style="font-size:0.68rem;color:var(--muted);">${lastSeen}</td>
+        </tr>`;
+      }).join("");
+    }
+  }
+}
+
+document.getElementById("btnRefreshDisk")?.addEventListener("click", () => void renderDiskAnalytics());
