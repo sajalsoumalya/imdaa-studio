@@ -3934,6 +3934,7 @@ function hydratePersistedJob(jobId, persisted, user) {
     // path than a live one and skips addFileToDataset() after conversion.
     datasetId: persisted.datasetId || null,
     kind: persisted.kind || "convert",
+    jobType: persisted.jobType || null,
     region: normalizeRegion(persisted.region, persisted),
     source: persisted.source || null,
     phase: persisted.phase || null,
@@ -3943,6 +3944,8 @@ function hydratePersistedJob(jobId, persisted, user) {
     sourceReclaimedAt: persisted.sourceReclaimedAt || null,
     etaSeconds: Number.isFinite(persisted.etaSeconds) ? persisted.etaSeconds : null,
     throughput: Number.isFinite(persisted.throughput) ? persisted.throughput : null,
+    cancelledBy: persisted.cancelledBy || null,
+    cancelReason: persisted.cancelReason || null,
     queuePosition: null, // live-only; recomputed from Redis, never trusted from disk
   };
 }
@@ -7681,60 +7684,61 @@ app.post("/api/jobs/restart/:jobId", requireAuth, async (req, res) => {
     return;
   }
 
-  // Handle conversion jobs
-  if (!isCorrectionJob(job)) {
-    const variants = job.variants || [];
-    const outputPath = getOutputPath(jobId, job);
+  if (isCorrectionJob(job)) {
+    return res.json({ ok: false, error: "Correction jobs cannot be restarted directly. Please re-apply the correction module from the original processed CSV in the Corrections page.", jobType: "correction" });
+  }
 
-    if (!variants.length || !outputPath) {
-      res.status(400).json({ error: "Missing conversion metadata (variants or output path) for restart." });
-      return;
+  const allocatedThreads = Math.max(1, Math.min(policy.threadLimit, Math.round(Number(job.threads) || policy.threadLimit)));
+  const outputPath = getOutputPath(jobId, job);
+
+  // Download jobs (ERA5, CMIP6, CMIP6-GEE)
+  if (job.kind === "download") {
+    if (!job.source || !outputPath) {
+      return res.status(400).json({ error: "Missing download metadata (source or output path) for restart." });
     }
-
-    const allocatedThreads = Math.max(
-      1,
-      Math.min(policy.threadLimit, Math.round(Number(job.threads) || policy.threadLimit))
-    );
-
     markJob(jobId, {
-      status: isQueueEnabled() ? "queued" : "converting",
-      done: 0,
-      percent: 0,
-      error: null,
-      phase: isQueueEnabled() ? "queued" : "converting",
-      threads: allocatedThreads,
+      status: isQueueEnabled() ? "queued" : "downloading",
+      done: 0, percent: 0, error: null,
+      phase: isQueueEnabled() ? "queued" : "submitting",
+      cancelledBy: null, cancelReason: null,
     });
     resetEta(jobs[jobId]);
     await persistJobSnapshot(jobId, { force: true });
     emitJobUpdate(jobId);
 
-    // Restart must go through the queue as well, or it would bypass both the
-    // concurrency cap and the per-user fairness gate that /api/convert honours.
-    const region = normalizeRegion(job.region, job);
     const { queued, position } = await enqueue(
-      "convert",
-      jobId,
-      {
-        variants,
-        outputPath,
-        threads: allocatedThreads,
-        spatialFilters: job.spatialFilters,
-        distanceThreshold: job.distanceThreshold,
-        region,
-      },
+      "download", jobId,
+      { source: job.source, outputPath, threads: allocatedThreads },
       { uid: job.uid || req.user.uid }
     );
-
-    if (queued) {
-      markJob(jobId, { queuePosition: position });
-      emitJobUpdate(jobId);
-    }
-
-    res.json({ ok: true, queued, queuePosition: position });
-  } else {
-    // Handle correction jobs (Limited support if input data is still on disk)
-    res.json({ ok: false, error: "Correction jobs cannot be restarted directly. Please re-apply the correction module from the original processed CSV in the Corrections page.", jobType: "correction" });
+    if (queued) { markJob(jobId, { queuePosition: position }); emitJobUpdate(jobId); }
+    return res.json({ ok: true, queued, queuePosition: position });
   }
+
+  // Conversion jobs
+  const variants = job.variants || [];
+  if (!variants.length || !outputPath) {
+    return res.status(400).json({ error: "Missing conversion metadata (variants or output path) for restart." });
+  }
+
+  markJob(jobId, {
+    status: isQueueEnabled() ? "queued" : "converting",
+    done: 0, percent: 0, error: null,
+    phase: isQueueEnabled() ? "queued" : "converting",
+    threads: allocatedThreads, cancelledBy: null, cancelReason: null,
+  });
+  resetEta(jobs[jobId]);
+  await persistJobSnapshot(jobId, { force: true });
+  emitJobUpdate(jobId);
+
+  const region = normalizeRegion(job.region, job);
+  const { queued, position } = await enqueue(
+    "convert", jobId,
+    { variants, outputPath, threads: allocatedThreads, spatialFilters: job.spatialFilters, distanceThreshold: job.distanceThreshold, region },
+    { uid: job.uid || req.user.uid }
+  );
+  if (queued) { markJob(jobId, { queuePosition: position }); emitJobUpdate(jobId); }
+  res.json({ ok: true, queued, queuePosition: position });
 });
 
 app.post("/api/job/:jobId/cancel", requireAuth, async (req, res) => {
@@ -8927,64 +8931,62 @@ app.post("/api/admin/requests/:jobId/restart", requireAdmin, async (req, res) =>
     return res.status(400).json({ error: "Job is already running or cannot be restarted." });
   }
 
-  if (!isCorrectionJob(job)) {
-    const variants = job.variants || [];
-    const outputPath = getOutputPath(jobId, job);
-    const policy = getUserPolicySnapshot(job.uid);
+  if (isCorrectionJob(job)) {
+    return res.json({ ok: false, error: "Correction jobs cannot be restarted. The user should re-apply the correction from the original processed CSV.", jobType: "correction" });
+  }
 
-    if (!variants.length || !outputPath) {
-      return res.status(400).json({ error: "Missing conversion metadata (variants or output path) for restart." });
+  const policy = getUserPolicySnapshot(job.uid);
+  const allocatedThreads = Math.max(1, Math.min(policy.threadLimit, Math.round(Number(job.threads) || policy.threadLimit)));
+  const outputPath = getOutputPath(jobId, job);
+
+  // Download jobs (ERA5, CMIP6, CMIP6-GEE) — re-enqueue with original source spec
+  if (job.kind === "download") {
+    if (!job.source || !outputPath) {
+      return res.status(400).json({ error: "Missing download metadata (source or output path) for restart." });
     }
-
-    const allocatedThreads = Math.max(
-      1,
-      Math.min(policy.threadLimit, Math.round(Number(job.threads) || policy.threadLimit))
-    );
-
     markJob(jobId, {
-      status: isQueueEnabled() ? "queued" : "converting",
-      done: 0,
-      percent: 0,
-      error: null,
-      phase: isQueueEnabled() ? "queued" : "converting",
-      threads: allocatedThreads,
+      status: isQueueEnabled() ? "queued" : "downloading",
+      done: 0, percent: 0, error: null,
+      phase: isQueueEnabled() ? "queued" : "submitting",
+      cancelledBy: null, cancelReason: null,
     });
     resetEta(jobs[jobId]);
     await persistJobSnapshot(jobId, { force: true });
     emitJobUpdate(jobId);
 
-    // Same reasoning as the user-facing restart route: go through the queue so
-    // an admin restart cannot exceed the global concurrency cap.
     const { queued, position } = await enqueue(
-      "convert",
-      jobId,
-      {
-        variants,
-        outputPath,
-        threads: allocatedThreads,
-        spatialFilters: job.spatialFilters,
-        distanceThreshold: job.distanceThreshold,
-        region: normalizeRegion(job.region, job),
-      },
+      "download", jobId,
+      { source: job.source, outputPath, threads: allocatedThreads },
       { uid: job.uid || null }
     );
-
-    if (queued) {
-      markJob(jobId, { queuePosition: position });
-      emitJobUpdate(jobId);
-    }
-
-    res.json({
-      ok: true,
-      jobId,
-      queued,
-      queuePosition: position,
-      message: queued ? `Restart queued (position ${position ?? "?"}).` : "Restart initiated.",
-    });
-    return;
+    if (queued) { markJob(jobId, { queuePosition: position }); emitJobUpdate(jobId); }
+    return res.json({ ok: true, jobId, queued, queuePosition: position, message: queued ? `Download restart queued (position ${position ?? "?"}).` : "Download restart initiated." });
   }
 
-  res.json({ ok: false, error: "Correction jobs cannot be restarted. The user should re-apply the correction from the original processed CSV.", jobType: "correction" });
+  // Conversion jobs
+  const variants = job.variants || [];
+  if (!variants.length || !outputPath) {
+    return res.status(400).json({ error: "Missing conversion metadata (variants or output path) for restart." });
+  }
+
+  markJob(jobId, {
+    status: isQueueEnabled() ? "queued" : "converting",
+    done: 0, percent: 0, error: null,
+    phase: isQueueEnabled() ? "queued" : "converting",
+    threads: allocatedThreads,
+    cancelledBy: null, cancelReason: null,
+  });
+  resetEta(jobs[jobId]);
+  await persistJobSnapshot(jobId, { force: true });
+  emitJobUpdate(jobId);
+
+  const { queued, position } = await enqueue(
+    "convert", jobId,
+    { variants, outputPath, threads: allocatedThreads, spatialFilters: job.spatialFilters, distanceThreshold: job.distanceThreshold, region: normalizeRegion(job.region, job) },
+    { uid: job.uid || null }
+  );
+  if (queued) { markJob(jobId, { queuePosition: position }); emitJobUpdate(jobId); }
+  res.json({ ok: true, jobId, queued, queuePosition: position, message: queued ? `Restart queued (position ${position ?? "?"}).` : "Restart initiated." });
 });
 
 app.delete("/api/admin/requests/:jobId", requireAdmin, async (req, res) => {
