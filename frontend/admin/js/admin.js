@@ -3587,8 +3587,7 @@ async function renderDiskAnalytics() {
 
   let data;
   try {
-    const res = await adminFetch("/api/admin/disk");
-    data = await res.json();
+    data = await fetchAdminJSON("/api/admin/disk");
     if (!data.ok) throw new Error(data.error || "API error");
   } catch (err) {
     const msg = `<div class="empty-state" style="color:var(--danger);">Failed to load disk data: ${err.message}</div>`;
@@ -3687,10 +3686,14 @@ async function renderMiddlewareLogs() {
 
   let data;
   try {
-    const res = await fetch(url, { credentials: "include" });
-    data = await res.json();
+    // Must go through fetchAdminJSON: requireAdmin authenticates via the
+    // Authorization: Bearer header, not cookies, so a raw credentials:"include"
+    // fetch always 401s in production.
+    data = await fetchAdminJSON(url);
   } catch (err) {
     console.error("Failed to fetch middleware logs:", err);
+    const tbody = document.getElementById("middlewareLogsBody");
+    if (tbody) tbody.innerHTML = `<tr><td colspan="7" class="table-empty-cell"><div class="empty-state" style="color:var(--danger);">Failed to load logs: ${escapeHtml(err.message || String(err))}</div></td></tr>`;
     return;
   }
 

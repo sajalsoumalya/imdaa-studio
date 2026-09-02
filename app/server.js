@@ -1232,6 +1232,7 @@ async function verifyFirebaseTokenWithPublicCerts(token) {
   return {
     uid: payload.user_id || payload.sub,
     email: payload.email || null,
+    emailVerified: payload.email_verified === true,
     displayName: payload.name || null,
     authType: "firebase",
     deviceId: null,
@@ -2048,8 +2049,15 @@ const heavyLimiter = rateLimit({
 });
 
 // Apply limiters
-app.use("/api/auth/gee/", geeOAuthLimiter); // must be before generic authLimiter
-app.use("/api/auth/", authLimiter);
+app.use("/api/auth/gee/", geeOAuthLimiter);
+// authLimiter also path-matches /api/auth/gee/*, and because these are all
+// app.use() middlewares they BOTH run — so without this skip the stricter 10/15min
+// authLimiter would override the intended 30/15min geeOAuthLimiter. originalUrl is
+// used because the mount strips the prefix from req.path/req.url.
+app.use("/api/auth/", (req, res, next) => {
+  if (req.originalUrl.startsWith("/api/auth/gee/")) return next();
+  return authLimiter(req, res, next);
+});
 app.use("/api/membership/request", authLimiter);
 app.use("/api/upload", heavyLimiter);
 app.use("/api/convert", heavyLimiter);
@@ -2072,7 +2080,11 @@ if (_publicOrigin) {
 const ALLOWED_ORIGINS = [
   ...(  _publicOrigin ? [
     _publicOrigin,
+    // The logged-in app is served on app.* and is the PRIMARY Socket.IO client —
+    // without this entry realtime job/progress updates are refused there.
+    `https://app.${_publicHost}`,
     `https://admin.${_publicHost}`,
+    `https://docs.${_publicHost}`,
     `https://doc.${_publicHost}`,
   ] : []),
   "http://localhost:3000",
@@ -2207,8 +2219,21 @@ app.use((req, res, next) => {
 // on a 100 GB volume. multer's own fileSize limit is only a backstop; it cannot
 // vary per request.
 async function enforceStorageQuota(req, res, next) {
+  if (!req.user) return next();
+
   const contentLength = parseInt(req.get("Content-Length"), 10);
-  if (!contentLength || !req.user) return next();
+
+  // A request with no valid Content-Length (e.g. Transfer-Encoding: chunked)
+  // would otherwise skip the entire quota + per-plan cap check, letting a user
+  // stream past their plan up to the multer fileSize backstop. Browsers and
+  // curl always send Content-Length for uploads on these endpoints, so a missing
+  // one is anomalous — require it rather than wave the request through.
+  if (!Number.isFinite(contentLength) || contentLength <= 0) {
+    return res.status(411).json({
+      error: "Length Required: uploads must declare a Content-Length.",
+      code: "length_required",
+    });
+  }
 
   const fmt = (b) => b >= 1073741824 ? (b / 1073741824).toFixed(2) + "GB" : b >= 1048576 ? (b / 1048576).toFixed(2) + "MB" : (b / 1024).toFixed(2) + "KB";
 
@@ -2264,7 +2289,9 @@ async function cleanupStuckJobs() {
   for (const uid in localJobStore) {
     for (const jobId in localJobStore[uid]) {
       const job = localJobStore[uid][jobId];
-      if (!["queued", "peeking", "converting", "processing", "uploaded"].includes(job.status)) continue;
+      // "downloading"/"authenticating" are ERA5/CMIP6/GEE phases — without them a
+      // download interrupted by a redeploy stays pinned forever and is never repaired.
+      if (!["queued", "peeking", "converting", "processing", "uploaded", "downloading", "authenticating"].includes(job.status)) continue;
 
       if (isQueueEnabled()) {
         let pending = false;
@@ -3068,6 +3095,7 @@ async function verifyFirebaseToken(token) {
       return {
         uid: decoded.uid,
         email: decoded.email || null,
+        emailVerified: decoded.email_verified === true,
         displayName: decoded.name || decoded.displayName || null,
         authType: "firebase",
         deviceId: null,
@@ -4947,12 +4975,23 @@ function spawnPython(args, onEvent, jobId = null, extraEnv = {}) {
     });
 
     let cancelled = false;
+    let closed = false;
+    let killTimer = null;
     let buffer = "";
 
     const handleCommand = (cmd) => {
       if (cmd !== "cancel" || cancelled) return;
       cancelled = true;
       proc.kill("SIGTERM");
+      // Escalate to SIGKILL if the worker ignores SIGTERM — a worker blocked in a
+      // C extension (netCDF4/xarray) or a network syscall (GEE/CDS/ESGF) will not
+      // honour SIGTERM, and without this the cancel only flips job STATE while the
+      // process lives on holding CPU/sockets. This is what makes the auth-timeout
+      // and delete/cleanup cancels actually stop the work.
+      killTimer = setTimeout(() => {
+        if (!closed) { try { proc.kill("SIGKILL"); } catch { /* already gone */ } }
+      }, 5000);
+      if (typeof killTimer.unref === "function") killTimer.unref();
 
       const job = jobs[jobId];
       if (!job) return;
@@ -4997,11 +5036,15 @@ function spawnPython(args, onEvent, jobId = null, extraEnv = {}) {
     });
 
     proc.on("error", (err) => {
+      closed = true;
+      if (killTimer) clearTimeout(killTimer);
       if (jobId) engineBus.off(`cmd:${jobId}`, commandListener);
       reject(err);
     });
 
     proc.on("close", (code, signal) => {
+      closed = true;
+      if (killTimer) clearTimeout(killTimer);
       if (jobId) engineBus.off(`cmd:${jobId}`, commandListener);
 
       if (cancelled) {
@@ -7532,7 +7575,10 @@ app.post("/api/job/:jobId/cancel", requireAuth, async (req, res) => {
     return;
   }
 
-  const activeStatuses = ["peeking", "converting"];
+  // "downloading"/"authenticating" are active worker phases too — omitting them
+  // meant an orphaned (post-restart) download could neither be marked interrupted
+  // here nor stopped, because the emit below hits a zero-listener bus.
+  const activeStatuses = ["peeking", "converting", "downloading", "authenticating"];
   const idleStatuses   = ["peeked", "uploaded", "interrupted"];
 
   // Queued but not yet started: drop it from the queue. Must be checked BEFORE
@@ -7668,9 +7714,14 @@ async function requireAdmin(req, res, next) {
     const userEmail = String(user.email || "").toLowerCase().trim();
     const role = normalizeAdminRoleValue(profile.role);
 
-    // Grant admin if email matches OR if role is already admin OR if UID matches ADMIN_UID in offline/insecure mode
+    // Grant admin if email matches OR if role is already admin OR if UID matches ADMIN_UID in offline/insecure mode.
+    // The hardcoded-email grant REQUIRES a Firebase-verified email: otherwise anyone
+    // who registers that address via Email/Password (email_verified=false) would be
+    // handed admin. Google-provider tokens are always verified, so this is transparent
+    // for the real admin while closing the impersonation path.
 const uidMatch = (ALLOW_INSECURE_LOCAL_AUTH || MODE === "offline") && ADMIN_UID && user.uid === ADMIN_UID;
-if (userEmail === adminEmail || role === "admin" || uidMatch) {
+const emailIsAdmin = userEmail === adminEmail && user.emailVerified === true;
+if (emailIsAdmin || role === "admin" || uidMatch) {
       req.user = user;
       req.profile = { ...profile, role };
 
@@ -8764,6 +8815,9 @@ app.delete("/api/admin/requests/:jobId", requireAdmin, async (req, res) => {
     deviceId: job.deviceId || null,
   };
 
+  // Cancel any running worker before clearing its files/state (see /api/job DELETE).
+  engineBus.emit(`cmd:${jobId}`, "cancel");
+
   if (await shouldDeleteUpload(ownerRef, job.uploadName, jobId)) {
     getZipPaths(jobId, job).forEach(filePath => deleteIfExists(filePath));
   }
@@ -9272,6 +9326,11 @@ app.delete("/api/job/:jobId", requireAuth, async (req, res) => {
     }
   }
 
+  // Stop any running worker BEFORE removing files/state. Without this the worker
+  // keeps executing and re-writes its just-deleted output back to disk as an
+  // orphan (consuming quota), while its event handlers no-op on the missing job.
+  engineBus.emit(`cmd:${jobId}`, "cancel");
+
   if (await shouldDeleteUpload(req.user, job.uploadName, jobId)) {
     getZipPaths(jobId, job).forEach(p => deleteIfExists(p));
   }
@@ -9309,6 +9368,8 @@ app.post("/api/cleanup", requireAuth, async (req, res) => {
   const allJobs = await listUserJobs(req.user);
   for (const [jobId, jobLike] of Object.entries(allJobs)) {
     const job = getUserJobSnapshot(req.user, jobId, jobLike);
+    // Cancel any running worker first so it doesn't re-create files we just cleared.
+    engineBus.emit(`cmd:${jobId}`, "cancel");
     await removePersistedJob(job);
     delete jobs[jobId];
     emitJobRemoved(job);
@@ -10757,6 +10818,22 @@ const DOC_HOSTS = new Set([
   ...(_publicHost ? [`doc.${_publicHost}`] : []),
 ]);
 
+// Safely serve a request-supplied relative path from within `baseDir`, guarding
+// against `..` traversal. `res.sendFile` with an absolute path does NOT reject
+// dot-segments, so we resolve the target and verify it stays inside baseDir
+// before sending. When the target escapes, is missing, or is not a regular
+// file, we serve `shellFile` (a hardcoded, trusted filename) as the SPA shell.
+function serveFromDir(res, baseDir, relPath, shellFile) {
+  const base = path.resolve(baseDir);
+  const cleaned = String(relPath || "").replace(/^[\\/]+/, "");
+  const target = path.resolve(base, cleaned);
+  const inside = target === base || target.startsWith(base + path.sep);
+  if (inside && cleaned && fs.existsSync(target) && fs.statSync(target).isFile()) {
+    return res.sendFile(target);
+  }
+  return res.sendFile(path.join(base, shellFile));
+}
+
 app.use((req, res, next) => {
   const host = String(req.headers.host || "").split(":")[0].toLowerCase();
   // /shared/* is already handled by express.static above; nothing to do here.
@@ -10766,43 +10843,24 @@ app.use((req, res, next) => {
     // API routes and socket.io must NOT be intercepted — they fall through to
     // the actual route handlers so admin.js API calls get real JSON responses.
     if (req.path.startsWith("/api/") || req.path.startsWith("/socket.io")) return next();
-    if (req.path === "/" || req.path === "/index.html") {
-      return res.sendFile(path.join(ADMIN_DIR, "index.html"));
-    }
     // Strip leading /admin/ if present (avoids double-admin path when accessed via both subdomain + path prefix)
-    const reqPath = req.path.replace(/^\/admin\/?/, "").replace(/^\//, "") || "index.html";
-    const adminAssetPath = path.join(ADMIN_DIR, reqPath);
-    if (fs.existsSync(adminAssetPath) && fs.statSync(adminAssetPath).isFile()) {
-      return res.sendFile(adminAssetPath);
-    }
-    // SPA fallback for admin subdomain
-    return res.sendFile(path.join(ADMIN_DIR, "index.html"));
+    const reqPath = req.path.replace(/^\/admin\/?/, "");
+    return serveFromDir(res, ADMIN_DIR, reqPath, "index.html");
   }
   // app.* subdomain → serve the dashboard / logged-in app
   if (host.startsWith("app.")) {
     if (req.path.startsWith("/api/") || req.path.startsWith("/socket.io")) return next();
-    const reqPath = req.path.replace(/^\/dashboard\/?/, "").replace(/^\//, "") || "index.html";
-    const dashAssetPath = path.join(DASHBOARD_DIR, reqPath);
-    if (reqPath !== "index.html" && fs.existsSync(dashAssetPath) && fs.statSync(dashAssetPath).isFile()) {
-      return res.sendFile(dashAssetPath);
-    }
-    // All app.* paths (including /dashboard, /home, /files, /settings, /account) get the SPA shell
-    return res.sendFile(path.join(DASHBOARD_DIR, "index.html"));
+    // All app.* SPA paths (/dashboard, /home, /files, /settings, /account, …)
+    // fall back to dashboard.html — the dashboard dir has no index.html.
+    const reqPath = req.path.replace(/^\/dashboard\/?/, "");
+    return serveFromDir(res, DASHBOARD_DIR, reqPath, "dashboard.html");
   }
   // docs.* or doc.* subdomain → serve the documentation site
   if (host.startsWith("docs.") || host.startsWith("doc.")) {
     // API routes must not be intercepted on the docs subdomain either.
     if (req.path.startsWith("/api/") || req.path.startsWith("/socket.io")) return next();
-    if (req.path === "/" || req.path === "/index.html") {
-      return res.sendFile(path.join(DOCS_DIR, "index.html"));
-    }
-    const reqPath = req.path.replace(/^\/docs\/?/, "").replace(/^\//, "") || "index.html";
-    const docAssetPath = path.join(DOCS_DIR, reqPath);
-    if (fs.existsSync(docAssetPath) && fs.statSync(docAssetPath).isFile()) {
-      return res.sendFile(docAssetPath);
-    }
-    // SPA fallback for docs subdomain
-    return res.sendFile(path.join(DOCS_DIR, "index.html"));
+    const reqPath = req.path.replace(/^\/docs\/?/, "");
+    return serveFromDir(res, DOCS_DIR, reqPath, "index.html");
   }
   next();
 });
@@ -10848,20 +10906,12 @@ app.get("/admin/:view", (req, res) => {
     return res.sendFile(path.join(ADMIN_DIR, "index.html"));
   }
   // Try serving as a static asset under admin/ (strip /admin/ prefix from path)
-  const adminAssetPath = path.join(ADMIN_DIR, req.path.replace(/^\/admin\/?/, ""));
-  if (fs.existsSync(adminAssetPath) && fs.statSync(adminAssetPath).isFile()) {
-    return res.sendFile(adminAssetPath);
-  }
-  return res.sendFile(path.join(ADMIN_DIR, "index.html"));
+  return serveFromDir(res, ADMIN_DIR, req.path.replace(/^\/admin\/?/, ""), "index.html");
 });
 
 // Serve admin subdirectory assets (css, js) — handles /admin/css/* and /admin/js/*
 app.get("/admin/:subdir/:file", (req, res) => {
-  const assetPath = path.join(ADMIN_DIR, req.params.subdir, req.params.file);
-  if (fs.existsSync(assetPath) && fs.statSync(assetPath).isFile()) {
-    return res.sendFile(assetPath);
-  }
-  res.status(404).send("Not found");
+  return serveFromDir(res, ADMIN_DIR, path.join(req.params.subdir, req.params.file), "index.html");
 });
 
 // Clean docs URLs: /docs, /docs/offline-mode, etc.
@@ -10870,13 +10920,8 @@ app.get("/docs", (req, res) => {
 });
 
 app.get("/docs/*", (req, res) => {
-  // Try serving as an asset first (css, js, images)
-  const docAssetPath = path.join(DOCS_DIR, req.path.replace("/docs", ""));
-  if (fs.existsSync(docAssetPath) && fs.statSync(docAssetPath).isFile()) {
-    return res.sendFile(docAssetPath);
-  }
-  // SPA fallback
-  return res.sendFile(path.join(DOCS_DIR, "index.html"));
+  // Try serving as an asset first (css, js, images); serveFromDir guards `..`.
+  return serveFromDir(res, DOCS_DIR, req.path.replace(/^\/docs\/?/, ""), "index.html");
 });
 
 // Explicit manifest route to ensure correct MIME type (must be before static middleware)

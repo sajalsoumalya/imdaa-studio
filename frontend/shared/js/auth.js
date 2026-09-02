@@ -331,7 +331,18 @@ if (authAvailable) {
                 document.body?.classList.add("dashboard-auth-pending");
                 setAuthScrollLock(true);
                 const nextPath = sanitizeNextPath(`${window.location.pathname || "/dashboard"}${window.location.search || ""}`);
-                window.location.replace(`/login?next=${encodeURIComponent(nextPath)}`);
+                const host = window.location.hostname;
+                // The login page lives on the ROOT domain. On app.* the server serves
+                // the dashboard shell for every path (incl. /login), so redirecting to
+                // /login on this same host reloads this dashboard page → infinite loop.
+                // Send logged-out app.* users to the root-domain login; getPostAuthPath
+                // then brings them back to app.* after a successful sign-in.
+                if (host.startsWith("app.")) {
+                    const rootHost = host.slice(4);
+                    window.location.replace(`${window.location.protocol}//${rootHost}/login?next=${encodeURIComponent(nextPath)}`);
+                } else {
+                    window.location.replace(`/login?next=${encodeURIComponent(nextPath)}`);
+                }
                 return;
             }
 

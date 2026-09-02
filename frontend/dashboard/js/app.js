@@ -1026,7 +1026,7 @@ function renderHomeArchiveList() {
           style="width:18px; height:18px; accent-color:var(--accent); cursor:pointer; flex-shrink:0;">
         <div style="width: 32px; height: 32px; background: hsla(32, 100%, 60%, 0.1); border-radius: 8px; display: flex; align-items: center; justify-content: center; font-size: 1rem; flex-shrink:0;">📦</div>
         <div style="flex: 1; min-width:0;">
-          <div style="font-size: 0.82rem; font-weight: 700; color: var(--fg); white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">${archive.filename || "Uploaded Archive.zip"}</div>
+          <div style="font-size: 0.82rem; font-weight: 700; color: var(--fg); white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">${escapeHtml(archive.filename || "Uploaded Archive.zip")}</div>
           <div style="font-size: 0.68rem; color: var(--text-3); font-weight: 500;">
             ${fmtSize(archive.zipSize || archive.uploadSize || 0)} · ${new Date(archive.updatedAt || archive.timestamp).toLocaleDateString()} · ${(archive.status || "unknown").toUpperCase()}
           </div>
