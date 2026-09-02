@@ -2147,6 +2147,23 @@ app.use((req, res, next) => {
   })(req, res, next);
 });
 
+// Block probes for sensitive files (.env, config files, backups, etc.)
+// These return the SPA shell with 200 via the static fallback — this early
+// middleware ensures they always get a 404 before reaching any static handler.
+app.use((req, res, next) => {
+  const p = decodeURIComponent(req.path).toLowerCase();
+  if (
+    /\.env(\.|$)/.test(p) ||
+    /(^|\/)\.git(\/|$)/.test(p) ||
+    /(^|\/)\.htaccess$/.test(p) ||
+    /\.(bak|backup|swp|orig|sql|dump|log)$/.test(p) ||
+    /(^|\/)(wp-admin|wp-login|phpmyadmin|actuator|\.well-known\/cgit)/.test(p)
+  ) {
+    return res.status(404).end();
+  }
+  next();
+});
+
 // Body parsing with size limits
 app.use(express.json({ limit: "50mb" })); // JSON payloads up to 50MB
 app.use(express.urlencoded({ limit: "50mb", extended: true }));
@@ -5802,6 +5819,27 @@ async function runCmip6GeeDownload(jobId, payload = {}) {
       GEE_PROJECT: geeCreds.project || GEE_DEFAULT_PROJECT || "",
     };
 
+    // If GEE authentication hangs (revoked/expired token), kill after 2 minutes
+    const AUTH_TIMEOUT_MS = 2 * 60 * 1000;
+    let authTimeoutId = setTimeout(() => {
+      const currentJob = jobs[jobId];
+      if (currentJob?.phase === "authenticating") {
+        engineBus.emit(`cmd:${jobId}`, "cancel");
+        setTimeout(() => {
+          const j = jobs[jobId];
+          if (j && j.phase === "authenticating") {
+            j.status = "error";
+            j.phase = null;
+            j.errors = Array.isArray(j.errors) ? j.errors : [];
+            j.errors.push("GEE authentication timed out. Please reconnect your Google Earth Engine account from the CMIP6 panel.");
+            j.updatedAt = now();
+            void persistJobSnapshot(jobId, { force: true });
+            emitJobUpdate(jobId);
+          }
+        }, 5000);
+      }
+    }, AUTH_TIMEOUT_MS);
+
     const result = await runWorker(
       pythonArgs,
       (evt) => {
@@ -5817,6 +5855,11 @@ async function runCmip6GeeDownload(jobId, payload = {}) {
             evt.phase === "converting" ? "converting"
             : evt.phase === "authenticating" ? "downloading"
             : "downloading";
+          // Authentication phase passed — cancel the timeout
+          if (authTimeoutId && evt.phase !== "authenticating") {
+            clearTimeout(authTimeoutId);
+            authTimeoutId = null;
+          }
           resetEta(currentJob);
         } else if (evt.event === "start") {
           currentJob.total = evt.total || 0;
@@ -5834,6 +5877,7 @@ async function runCmip6GeeDownload(jobId, payload = {}) {
           currentJob.percent = evt.total ? Math.round((evt.done / evt.total) * 100) : 0;
           updateEta(currentJob, currentJob.done, currentJob.total);
         } else if (evt.event === "done") {
+          if (authTimeoutId) { clearTimeout(authTimeoutId); authTimeoutId = null; }
           currentJob.columns = cloneArray(evt.columns);
           currentJob.errors = Array.isArray(evt.errors) ? evt.errors : [];
           currentJob.status = "done";
@@ -5842,6 +5886,7 @@ async function runCmip6GeeDownload(jobId, payload = {}) {
           currentJob.phase = null;
           resetEta(currentJob);
         } else if (evt.event === "error") {
+          if (authTimeoutId) { clearTimeout(authTimeoutId); authTimeoutId = null; }
           currentJob.status = "error";
           currentJob.errors.push(evt.message);
           currentJob.phase = null;
@@ -5858,6 +5903,7 @@ async function runCmip6GeeDownload(jobId, payload = {}) {
       extraEnv,
       { kind: "download", transfersInput: false }
     );
+    if (authTimeoutId) { clearTimeout(authTimeoutId); authTimeoutId = null; }
 
     const currentJob = jobs[jobId];
     if (!currentJob) return;
