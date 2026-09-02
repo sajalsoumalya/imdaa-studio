@@ -2350,6 +2350,12 @@ async function cleanupStuckJobs() {
       if (!job.errors.some((e) => e.includes("redeploy"))) {
         job.errors.push("Process interrupted by server redeploy/restart. You can safely restart or delete this request.");
       }
+      // Also patch the live in-memory entry if it was loaded before cleanup ran
+      if (jobs[jobId]) {
+        jobs[jobId].status = "interrupted";
+        jobs[jobId].updatedAt = job.updatedAt;
+        jobs[jobId].errors = job.errors;
+      }
       repaired++;
     }
   }
@@ -4034,7 +4040,7 @@ function serializeJob(jobId, jobLike) {
       jobLike.outputFilename,
       jobLike.filename || "Untitled.zip"
     ),
-    jobType: jobLike.jobType || (isCorrectionJob(jobLike) ? "correction" : "conversion"),
+    jobType: jobLike.jobType || jobLike.source?.type || (isCorrectionJob(jobLike) ? "correction" : "conversion"),
     status: jobLike.status || "unknown",
     mode: jobLike.mode || MODE,
     timestamp: jobLike.timestamp || 0,
@@ -4116,7 +4122,7 @@ function buildJobPersistPayload(job) {
     uploadExt: job.uploadExt,
     uploadSize: job.uploadSize || 0,
     authType: job.authType || null,
-    jobType: job.jobType || (isCorrectionJob(job) ? "correction" : "conversion"),
+    jobType: job.jobType || job.source?.type || (isCorrectionJob(job) ? "correction" : "conversion"),
     deviceId: job.deviceId || null,
     errors: cloneArray(job.errors),
     columns: cloneArray(job.columns),
@@ -7009,7 +7015,7 @@ app.post("/api/sources/era5/request", requireAuth, async (req, res) => {
     outputFilename,
     outputPath,
     kind: "download",
-    jobType: "conversion",
+    jobType: "era5",
     status: isQueueEnabled() ? "queued" : "downloading",
     phase: isQueueEnabled() ? "queued" : "submitting",
     mode: MODE,
@@ -8926,7 +8932,7 @@ app.post("/api/admin/requests/:jobId/restart", requireAdmin, async (req, res) =>
     return res.status(404).json({ error: "Job not found." });
   }
 
-  const restartable = ["interrupted", "error", "cancelled", "done", "uploaded"].includes(job.status);
+  const restartable = ["interrupted", "error", "cancelled", "done", "uploaded", "downloading"].includes(job.status);
   if (!restartable) {
     return res.status(400).json({ error: "Job is already running or cannot be restarted." });
   }

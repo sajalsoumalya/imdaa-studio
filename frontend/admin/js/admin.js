@@ -2284,8 +2284,7 @@ async function openRequestDetails(jobId) {
         btn.textContent = "Loading…";
         btn.disabled = true;
         try {
-          const res = await fetchAdminJSON(`/api/admin/jobs/${encodeURIComponent(jobId)}/logs`);
-          const data = await res.json();
+          const data = await fetchAdminJSON(`/api/admin/jobs/${encodeURIComponent(jobId)}/logs`);
           if (!data.ok) throw new Error(data.error || "Failed");
           const logs = data.logs || [];
           if (!logs.length) {
