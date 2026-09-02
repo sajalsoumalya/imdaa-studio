@@ -3639,6 +3639,10 @@ async function openGeeOAuthPopup({ loginHint = "" } = {}) {
       body: JSON.stringify({ loginHint: loginHint || currentUser?.email || "" }),
     });
     const data = await res.json().catch(() => ({}));
+    if (res.status === 503) {
+      // Server OAuth credentials not configured — fall back to Firebase token path.
+      return reconnectGeeFromGoogle();
+    }
     if (!res.ok) {
       toast(`GEE sign-in failed: ${data?.error || res.statusText || "Server error."}`, "error");
       return;
