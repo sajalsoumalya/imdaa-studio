@@ -121,23 +121,6 @@ adminAuthUI.innerHTML = `
         <span>Sign in with Google</span>
       </button>
     </div>
-    <div style="margin-top: 16px; padding-top: 16px; border-top: 1px solid var(--border);">
-      <div style="display:flex; align-items:center; gap:8px; margin-bottom:12px;">
-        <span style="font-size:0.6rem; font-weight:800; color:var(--fg-dark); letter-spacing:1px;">OFFLINE_MODE</span>
-        <button id="btnToggleOfflineLogin" class="btn btn-ghost" style="font-size:0.65rem; padding:4px 10px;">SHOW</button>
-      </div>
-      <div id="offlineLoginSection" style="display:none;">
-        <label style="font-size:0.6rem; font-weight:800; color:var(--fg-dark); letter-spacing:1px; display:block; margin-bottom:4px;">ADMIN_UID</label>
-        <input type="text" id="adminUidInput" class="tui-input" placeholder="e.g. netcdf-admin" style="width:100%; box-sizing:border-box; padding:10px; margin-bottom:12px;">
-        <div style="font-size:0.55rem; color:var(--fg-dark); margin-bottom:12px; line-height:1.5;">
-          For offline/dev mode only. Set the same UID as your <code>ADMIN_UID</code> env var on the server.<br>
-          Example: <code>ADMIN_UID=netcdf-admin</code> when starting the server.
-        </div>
-        <button id="btnOfflineLogin" class="btn btn-primary" style="width:100%;">
-          <i class="fa-solid fa-server"></i> OFFLINE_LOGIN
-        </button>
-      </div>
-    </div>
   </div>
 `;
 
@@ -145,13 +128,6 @@ const btnAdminLogin = document.getElementById("btnAdminLogin");
 const adminEmailInput = document.getElementById("adminEmailInput");
 const adminPassInput = document.getElementById("adminPassInput");
 const btnAdminGoogleSignIn = document.getElementById("btnAdminGoogleSignIn");
-const btnToggleOfflineLogin = document.getElementById("btnToggleOfflineLogin");
-const offlineLoginSection = document.getElementById("offlineLoginSection");
-const adminUidInput = document.getElementById("adminUidInput");
-const btnOfflineLogin = document.getElementById("btnOfflineLogin");
-
-// Offline admin auth state
-let offlineAdminUid = localStorage.getItem("imdaa_admin_uid") || "";
 
 // Google Sign-In handler
 btnAdminGoogleSignIn?.addEventListener("click", async () => {
@@ -177,45 +153,6 @@ btnAdminGoogleSignIn?.addEventListener("click", async () => {
     btn.innerHTML = originalHTML;
   }
 });
-
-// Toggle offline login section
-btnToggleOfflineLogin?.addEventListener("click", () => {
-  const isHidden = offlineLoginSection?.style.display === "none";
-  if (offlineLoginSection) offlineLoginSection.style.display = isHidden ? "" : "none";
-  if (btnToggleOfflineLogin) btnToggleOfflineLogin.textContent = isHidden ? "HIDE" : "SHOW";
-});
-
-// Offline login handler
-btnOfflineLogin?.addEventListener("click", async () => {
-  const uid = adminUidInput?.value?.trim();
-  if (!uid) { window.toast("Admin UID is required.", "error"); return; }
-  try {
-    btnOfflineLogin.disabled = true;
-    btnOfflineLogin.textContent = "VERIFYING...";
-    const res = await fetch(`${CONFIG.API_BASE}/api/admin/verify`, {
-      headers: { "x-uid": uid, "x-device": "admin-console" }
-    });
-    if (!res.ok) {
-      const err = await res.json().catch(() => ({}));
-      throw new Error(err.error || `Verification failed (${res.status}).`);
-    }
-    offlineAdminUid = uid;
-    localStorage.setItem("imdaa_admin_uid", uid);
-    currentAdmin = { uid, email: `${uid}@offline`, displayName: "OFFLINE_ADMIN", authType: "offline" };
-    await Promise.all([loadOverviewData(), ensureUsersLoaded(true)]);
-    showAdminPanel();
-    startRefreshLoop();
-    window.toast("Offline admin login successful!", "success");
-  } catch (err) {
-    window.toast(`Offline Login Failed: ${err.message}`, "error");
-  } finally {
-    btnOfflineLogin.disabled = false;
-    btnOfflineLogin.innerHTML = '<i class="fa-solid fa-server"></i> OFFLINE_LOGIN';
-  }
-});
-
-// Auto-fill saved offline UID
-if (offlineAdminUid && adminUidInput) adminUidInput.value = offlineAdminUid;
 
 let currentAdmin = null;
 let currentStats = null;
@@ -539,31 +476,6 @@ function askConfirm({
 }
 
 async function fetchAdminJSON(path, options = {}) {
-  // Offline mode: use x-uid header
-  if (offlineAdminUid && !auth.currentUser) {
-    const headers = {
-      ...(options.headers || {}),
-      "x-uid": offlineAdminUid,
-      "x-device": "admin-console",
-    };
-    let body = options.body;
-    if (body && !(body instanceof FormData) && typeof body !== "string") {
-      body = JSON.stringify(body);
-      headers["Content-Type"] = "application/json";
-    }
-    const res = await fetch(`${CONFIG.API_BASE}${path}`, {
-      ...options,
-      headers,
-      body,
-    });
-    if (!res.ok) {
-      let message = `Request failed with status ${res.status}.`;
-      try { const errData = await res.json(); if (errData?.error) message = errData.error; } catch (_err) {}
-      throw new Error(message);
-    }
-    return res.json();
-  }
-
   const user = auth.currentUser;
   if (!user) {
     throw new Error("Unauthorized.");
@@ -2678,8 +2590,7 @@ function showAuthOverlay() {
 
 function handleAuthError(message) {
   window.toast(message, "error");
-  // Only sign out of Firebase if we're using Firebase auth (not offline)
-  if (!offlineAdminUid && auth.currentUser) {
+  if (auth.currentUser) {
     signOut(auth).catch(() => undefined);
   }
 }
@@ -3238,22 +3149,12 @@ onAuthStateChanged(auth, async user => {
   const loadingOverlay = document.getElementById("adminLoadingOverlay");
   if (loadingOverlay) loadingOverlay.classList.add("hidden");
 
-  // If offline admin is already logged in, don't interfere
-  if (offlineAdminUid && !user) {
-    await Promise.all([loadOverviewData(), ensureUsersLoaded(true)]);
-    showAdminPanel();
-    startRefreshLoop();
-    return;
-  }
-
-  if (!user && !offlineAdminUid) {
+  if (!user) {
     currentAdmin = null;
     stopRefreshLoop();
     showAuthOverlay();
     return;
   }
-
-  if (!user) return;
 
   // Show loading state while verifying
   adminAuthOverlay?.classList.add("hidden");
@@ -3266,8 +3167,6 @@ onAuthStateChanged(auth, async user => {
     }
 
     currentAdmin = user;
-    offlineAdminUid = "";
-    localStorage.removeItem("imdaa_admin_uid");
     await Promise.all([loadOverviewData(), ensureUsersLoaded(true)]);
     showAdminPanel();
     startRefreshLoop();
@@ -3308,10 +3207,6 @@ if (btnRunCleanup) {
 
 btnExitAdmin?.addEventListener("click", async () => {
   try {
-    // Clear offline admin state
-    offlineAdminUid = "";
-    localStorage.removeItem("imdaa_admin_uid");
-    // Also sign out of Firebase if logged in
     if (auth.currentUser) await signOut(auth);
   } catch (err) {
     console.warn("Admin sign-out failed:", err);

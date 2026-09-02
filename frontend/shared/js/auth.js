@@ -62,7 +62,14 @@ function sanitizeNextPath(rawPath) {
 
 function getPostAuthPath() {
     const params = new URLSearchParams(window.location.search);
-    return sanitizeNextPath(params.get("next"));
+    const relativePath = sanitizeNextPath(params.get("next"));
+    const host = window.location.hostname;
+    const isLocalDev = host === "localhost" || host === "127.0.0.1" || host.endsWith(".local");
+    // On root domain (not app.*, not localhost), redirect to app subdomain
+    if (!isLocalDev && !host.startsWith("app.") && !host.startsWith("admin.")) {
+        return `${window.location.protocol}//app.${host}${relativePath}`;
+    }
+    return relativePath;
 }
 
 // ── Auth Scroll Lock ────────────────────────────────────────────────────────
