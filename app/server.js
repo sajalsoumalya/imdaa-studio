@@ -5649,12 +5649,20 @@ async function runEra5Download(jobId, payload = {}) {
       );
     }
 
+    // Resolve region geometry: the persisted source carries regionId (safe for
+    // the browser), but Python needs a real file path. resolveRegionForWorker
+    // handles "geojson" mode, is a no-op for bbox/points/all.
+    const resolvedSource = { ...source };
+    if (resolvedSource.region) {
+      resolvedSource.region = resolveRegionForWorker(resolvedSource.region, job.uid);
+    }
+
     // The spec goes through argv; the TOKEN goes through the environment. argv
     // is readable via /proc by anything sharing the container, the environment
     // is not — see spawnPython's extraEnv parameter.
     const pythonArgs = [
       "--mode", "era5-download",
-      "--source", JSON.stringify(source),
+      "--source", JSON.stringify(resolvedSource),
       "--output", outputPath,
       "--threads", String(Math.max(1, Number(threads) || 1)),
     ];
@@ -7596,7 +7604,7 @@ app.post("/api/jobs/restart/:jobId", requireAuth, async (req, res) => {
     }
     markJob(jobId, {
       status: isQueueEnabled() ? "queued" : "downloading",
-      done: 0, percent: 0, error: null,
+      done: 0, percent: 0, error: null, errors: [],
       phase: isQueueEnabled() ? "queued" : "submitting",
       cancelledBy: null, cancelReason: null,
     });
@@ -7621,7 +7629,7 @@ app.post("/api/jobs/restart/:jobId", requireAuth, async (req, res) => {
 
   markJob(jobId, {
     status: isQueueEnabled() ? "queued" : "converting",
-    done: 0, percent: 0, error: null,
+    done: 0, percent: 0, error: null, errors: [],
     phase: isQueueEnabled() ? "queued" : "converting",
     threads: allocatedThreads, cancelledBy: null, cancelReason: null,
   });
@@ -8843,7 +8851,7 @@ app.post("/api/admin/requests/:jobId/restart", requireAdmin, async (req, res) =>
     }
     markJob(jobId, {
       status: isQueueEnabled() ? "queued" : "downloading",
-      done: 0, percent: 0, error: null,
+      done: 0, percent: 0, error: null, errors: [],
       phase: isQueueEnabled() ? "queued" : "submitting",
       cancelledBy: null, cancelReason: null,
     });
@@ -8868,7 +8876,7 @@ app.post("/api/admin/requests/:jobId/restart", requireAdmin, async (req, res) =>
 
   markJob(jobId, {
     status: isQueueEnabled() ? "queued" : "converting",
-    done: 0, percent: 0, error: null,
+    done: 0, percent: 0, error: null, errors: [],
     phase: isQueueEnabled() ? "queued" : "converting",
     threads: allocatedThreads,
     cancelledBy: null, cancelReason: null,

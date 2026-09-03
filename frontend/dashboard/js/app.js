@@ -2708,18 +2708,24 @@ function buildVariantChips(variants) {
 
 function renderFilterTable() {
   const body = document.getElementById("filterBody");
-  if (!body) return;
-  if (spatialFilters.length === 0) {
-    body.innerHTML = '<tr><td colspan="3" style="text-align:center; color:var(--fg-dark);">No points added. All data will be included.</td></tr>';
-    return;
-  }
-  body.innerHTML = spatialFilters.map((p, i) => `
+  if (body) {
+    if (spatialFilters.length === 0) {
+      body.innerHTML = '<tr><td colspan="3" style="text-align:center; color:var(--fg-dark);">No points added. All data will be included.</td></tr>';
+    } else {
+      body.innerHTML = spatialFilters.map((p, i) => `
         <tr>
             <td style="padding: 8px;">${p.lat.toFixed(2)}</td>
             <td style="padding: 8px;">${p.lon.toFixed(2)}</td>
             <td style="padding: 8px; text-align: right;"><button class="btn-icon" onclick="removeFilter(${i})" style="color:var(--error); background:none; border:none; cursor:pointer;">✕</button></td>
         </tr>
     `).join("");
+    }
+  }
+  // The point count decides ERA5 region validity (points → enclosing box), so
+  // keep the Convert button, the required marker and the wizard's Next in sync
+  // on every add/remove/preset edit.
+  refreshConvertButton();
+  if (homeWizard) homeWizard.updateUI();
 }
 
 window.removeFilter = function (index) {
@@ -2815,6 +2821,9 @@ function setRegionTab(mode, { silent = false } = {}) {
   });
   if (!silent && homeWizard) homeWizard.updateUI();
   if (mode === "bbox") updateBboxEstimate();
+  // Region requirement + Convert enablement depend on the active sub-tab (esp.
+  // for ERA5, where "all" is invalid and points become a box), so re-sync both.
+  refreshConvertButton();
 }
 
 /** Read the four bbox inputs into regionBbox, coercing blanks to null. */
@@ -2841,11 +2850,25 @@ function readBboxInputs() {
  * told at the step, not after a rejected convert.
  */
 function regionSelectionErrors() {
-  if (regionMode === "all") return [];
+  const era5 = selectedSource === "era5";
+
+  if (regionMode === "all") {
+    // ERA5 has no "whole grid" — CDS must be given a rectangle.
+    return era5
+      ? ["ERA5 needs a region: draw a bounding box, upload a boundary, or place points."]
+      : [];
+  }
 
   if (regionMode === "points") {
-    // Points mode is optional-empty by long-standing behaviour: no points just
-    // means the whole grid, exactly as before this picker existed.
+    if (era5) {
+      // Points are honoured for ERA5 by downloading their enclosing box, so at
+      // least one point is required; empty points is not "whole grid" here.
+      return spatialFilters.length
+        ? []
+        : ["Place at least one point — ERA5 downloads the box that covers them."];
+    }
+    // Upload/CMIP6: points mode is optional-empty by long-standing behaviour —
+    // no points just means the whole grid, exactly as before this picker existed.
     return [];
   }
 
@@ -2876,13 +2899,48 @@ function regionSelectionErrors() {
 }
 
 /**
+ * Smallest bounding box covering the placed points, padded by one grid cell so
+ * every point keeps its surrounding cells (and so a single point or a collinear
+ * set never collapses into a degenerate box the server would reject). Returns
+ * null when there are no points. Mirrors how the CMIP6/GEE path turns points
+ * into an enclosing rectangle.
+ */
+function pointsToBbox(padDeg = 0.25) {
+  if (!spatialFilters.length) return null;
+  const lats = spatialFilters.map(p => p.lat).filter(Number.isFinite);
+  const lons = spatialFilters.map(p => p.lon).filter(Number.isFinite);
+  if (!lats.length || !lons.length) return null;
+  const clampLat = v => Math.max(-90, Math.min(90, v));
+  const clampLon = v => Math.max(-180, Math.min(180, v));
+  return {
+    south: clampLat(Math.min(...lats) - padDeg),
+    north: clampLat(Math.max(...lats) + padDeg),
+    west: clampLon(Math.min(...lons) - padDeg),
+    east: clampLon(Math.max(...lons) + padDeg),
+  };
+}
+
+/**
  * Build the region object for the convert payload, or null to send none
- * (whole grid / legacy points). Points mode returns null on purpose: the
- * server still receives spatialFilters/distanceThreshold and synthesizes the
- * identical points region, keeping legacy CSVs byte-identical.
+ * (whole grid / legacy points). Points mode returns null on purpose for the
+ * upload/CMIP6 flows: the server still receives spatialFilters/distanceThreshold
+ * and synthesizes the identical points region, keeping legacy CSVs byte-identical.
+ *
+ * ERA5 is the exception — CDS can only subset by rectangle, so points are turned
+ * into their enclosing bounding box here (chosen behaviour) rather than rejected.
  */
 function buildRegionPayload() {
-  if (regionMode === "all" || regionMode === "points") return null;
+  if (regionMode === "points") {
+    if (selectedSource === "era5") {
+      const bbox = pointsToBbox();
+      if (!bbox) return null;
+      const region = { mode: "bbox", bbox };
+      if (regionGridStepDeg && regionGridStepDeg > 0) region.gridStepDeg = regionGridStepDeg;
+      return region;
+    }
+    return null;
+  }
+  if (regionMode === "all") return null;
 
   if (regionMode === "bbox") {
     readBboxInputs();
@@ -3850,6 +3908,7 @@ function setSelectedSource(source) {
   else if (source === "cmip6") selectedSource = "cmip6";
   else selectedSource = "upload";
   renderSourceSelection();
+  updateRegionRequiredMark();
 
   if (selectedSource === "era5") {
     renderEra5Controls();
@@ -3866,6 +3925,7 @@ function setSelectedSource(source) {
 function clearSelectedSource() {
   selectedSource = null;
   renderSourceSelection();
+  updateRegionRequiredMark();
   if (homeWizard) homeWizard.updateUI();
 }
 
@@ -3965,6 +4025,14 @@ function generateJobSummary() {
 /** One-line description of the region selection for the job manifest. */
 function describeRegionSelection(thresholdVal) {
   if (regionMode === "points" || regionMode === "all") {
+    // ERA5 can't subset by points, so it ships the enclosing box — say so plainly
+    // instead of implying a per-point extraction the CDS download doesn't do.
+    if (selectedSource === "era5" && regionMode === "points" && spatialFilters.length > 0) {
+      const b = pointsToBbox();
+      return b
+        ? `Bounding box covering ${spatialFilters.length} point${spatialFilters.length === 1 ? "" : "s"} (lat ${b.south.toFixed(2)}…${b.north.toFixed(2)}, lon ${b.west.toFixed(2)}…${b.east.toFixed(2)})`
+        : `${spatialFilters.length} point(s)`;
+    }
     // Points still describes itself even in "all" mode, because a user who added
     // points and then switched tabs is still sending them — the server keeps
     // honouring spatialFilters for backwards compatibility.
@@ -4002,6 +4070,29 @@ function describeRegionSelection(thresholdVal) {
  * token, variables and dates. Keying this off the variant chips alone left
  * Convert permanently disabled for ERA5, which has no chips.
  */
+/**
+ * ERA5 requires a region (CDS subsets by rectangle); every other source treats
+ * region as optional. Reflect that in the step title: a red * + "(Required)" for
+ * ERA5, plain "(Optional)" otherwise, and tailor the sub-line so a points user
+ * knows their points become an enclosing box rather than being rejected.
+ */
+function updateRegionRequiredMark() {
+  const star = document.getElementById("regionReqStar");
+  const tag = document.getElementById("regionReqTag");
+  const sub = document.getElementById("regionStepSub");
+  const required = selectedSource === "era5";
+  if (star) star.style.display = required ? "" : "none";
+  if (tag) {
+    tag.textContent = required ? "(Required)" : "(Optional)";
+    tag.style.color = required ? "#ff5555" : "var(--fg-dark)";
+  }
+  if (sub) {
+    sub.textContent = required
+      ? "ERA5 needs a region: draw a bounding box, upload a boundary, or place points (downloaded as their enclosing box)."
+      : "Restrict output to points, a bounding box, or an uploaded boundary";
+  }
+}
+
 function refreshConvertButton() {
   if (!btnConvert) return;
   if (!hasWorkspaceMembershipAccess()) {
@@ -4009,9 +4100,12 @@ function refreshConvertButton() {
     return;
   }
   if (selectedSource === "era5") {
-    // buildRegionPayload() returns null for "all" and "points" — both are valid
-    const regionOk = regionMode === "all" || regionMode === "points" || buildRegionPayload() !== null;
+    // ERA5 always needs a rectangle: bbox, uploaded boundary, or points turned
+    // into their enclosing box. "Whole grid" and empty points yield null here,
+    // so the button stays disabled instead of enabling then failing at submit.
+    const regionOk = buildRegionPayload() !== null;
     btnConvert.disabled = era5SelectionErrors().length > 0 || !regionOk;
+    updateRegionRequiredMark();
   } else if (selectedSource === "cmip6") {
     btnConvert.disabled = cmip6SelectionErrors().length > 0;
   } else {
@@ -4053,7 +4147,10 @@ async function submitEra5Request() {
   const region = buildRegionPayload();
   if (!region) {
     // CDS subsets by rectangle: "no region" would download the whole globe.
-    toast("Choose a bounding box or upload a boundary — ERA5 needs a region.", "warn");
+    const msg = regionMode === "points"
+      ? "Place at least one point — ERA5 downloads the box that covers them."
+      : "ERA5 needs a region: draw a bounding box, upload a boundary, or place points.";
+    toast(msg, "warn");
     if (homeWizard) homeWizard.goTo("region");
     return;
   }
