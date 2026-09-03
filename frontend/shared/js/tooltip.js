@@ -61,13 +61,10 @@ const GLOSSARY = {
   "cancelled": "Manually stopped by user.",
   
   // General
-  "online mode": "Process on cloud servers. 3GB upload limit. Access from any device.",
-  "offline mode": "Process locally on your machine. No upload limits. Data never leaves device.",
-  "pwa": "Progressive Web App. Install for offline mode and native-like experience.",
+  "pwa": "Progressive Web App. Install for a native-like experience and faster repeat loads.",
   "imdaa": "Indian Monsoon Data Assimilation and Analysis — high-resolution climate reanalysis dataset.",
   "netcdf": "Network Common Data Form — scientific binary format for gridded data.",
   "csv": "Comma-Separated Values — plain text tabular format readable by Excel, Python, R, GIS.",
-  "pwa": "Progressive Web App — installable web app with offline capabilities.",
 };
 
 // Create help icon element

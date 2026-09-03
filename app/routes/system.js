@@ -1,5 +1,5 @@
 /**
- * System routes: /api/health, /api/ready, /api/setup, /api/start, /api/docs/*
+ * System routes: /api/health, /api/ready, /api/docs/*
  */
 
 import express from "express";
@@ -9,8 +9,8 @@ import os from "os";
 
 export function createSystemRouter(ctx) {
   const {
-    MODE, STORAGE_ROOT, PYTHON_BIN, ROOT,
-    FIREBASE_ADMIN_READY, FIREBASE_TOKEN_VERIFICATION_READY, ALLOW_INSECURE_LOCAL_AUTH,
+    STORAGE_ROOT, PYTHON_BIN, ROOT,
+    FIREBASE_ADMIN_READY, FIREBASE_TOKEN_VERIFICATION_READY,
     jobs, activeCorrectionRuns, sysSettings,
     isShuttingDown,
   } = ctx;
@@ -18,7 +18,6 @@ export function createSystemRouter(ctx) {
   const router = express.Router();
 
   let _cachedPyVersion = null;
-  let _serverStarted = false;
 
   async function checkPythonAvailable() {
     try {
@@ -50,7 +49,7 @@ export function createSystemRouter(ctx) {
     res.status(isHealthy ? 200 : 503).json({
       ok: isHealthy,
       status: isHealthy ? "healthy" : "degraded",
-      mode: MODE,
+      mode: "online",
       version: "2.0.0",
       node: process.version,
       python: pyVersion,
@@ -64,10 +63,8 @@ export function createSystemRouter(ctx) {
       },
       storage: { root: STORAGE_ROOT, available: storageAvailable },
       authConfigured:
-        MODE === "offline" ||
         FIREBASE_ADMIN_READY ||
-        FIREBASE_TOKEN_VERIFICATION_READY ||
-        ALLOW_INSECURE_LOCAL_AUTH,
+        FIREBASE_TOKEN_VERIFICATION_READY,
       firebase: FIREBASE_ADMIN_READY ? "connected" : "disconnected",
       activeJobs: Object.keys(jobs).length,
       activeCorrectionRuns: activeCorrectionRuns.size,
@@ -91,33 +88,6 @@ export function createSystemRouter(ctx) {
         shuttingDown: isShuttingDown(),
       },
     });
-  });
-
-  router.post("/setup", async (req, res) => {
-    if (MODE !== "offline") {
-      return res.status(403).json({ success: false, error: "Setup only available in offline mode" });
-    }
-    try {
-      const { execFileSync } = await import("child_process");
-      let output = "";
-      output += "Installing Node dependencies...\n";
-      execFileSync("npm", ["install"], { cwd: ROOT, stdio: "pipe" });
-      output += "Installing Python dependencies...\n";
-      const pyReq = path.join(ROOT, "python", "requirements.txt");
-      execFileSync(PYTHON_BIN, ["-m", "pip", "install", "-r", pyReq], { cwd: ROOT, stdio: "pipe" });
-      output += "Setup complete!";
-      res.json({ success: true, message: output });
-    } catch (err) {
-      res.json({ success: false, error: err.message });
-    }
-  });
-
-  router.post("/start", async (req, res) => {
-    if (MODE !== "offline") {
-      return res.status(403).json({ success: false, error: "Start only available in offline mode" });
-    }
-    if (_serverStarted) return res.json({ running: true, url: "http://localhost:3000" });
-    res.json({ running: true, url: "http://localhost:3000" });
   });
 
   router.get("/docs/correction-engine", async (_req, res) => {

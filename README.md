@@ -17,14 +17,19 @@ Python Worker (python/convert.py) ← xarray, NetCDF4, pandas (your original log
 
 ---
 
-## Modes
+## How It Works
 
-| | 🌐 Online | 📴 Offline |
-|---|---|---|
-| **Server** | Cloud / remote | `localhost:3000` (your machine) |
-| **File size** | Up to **5 GB** per file | **Unlimited** |
-| **Data privacy** | Uploaded to server | Never leaves your device |
-| **Processing** | Python on server | Python on your machine |
+NetCDF Studio is an **online web app**. You upload IMDAA `.zip` archives, the
+server runs the Python conversion + correction pipeline, and you download the
+resulting CSV. To add processing capacity, connect one or more **Compute Nodes**
+(secondary machines running the `netcdf-studio-node` agent).
+
+| | Details |
+|---|---|
+| **Server** | Cloud / remote |
+| **File size** | Up to **3 GB** per uploaded file |
+| **Processing** | Python on the server (+ optional Compute Nodes) |
+| **Auth** | Email or Google Sign-In |
 
 ---
 
@@ -39,15 +44,17 @@ Python Worker (python/convert.py) ← xarray, NetCDF4, pandas (your original log
 
 ```bash
 # Clone/open the project folder, then:
-bash start.sh             # Online mode  (5 GB max per file)
-bash start.sh offline     # Offline mode (unlimited, fully local)
+bash start.sh
 ```
 
 This script automatically:
-- Detects Node.js (nvm, Homebrew, Volta)
+- Detects Node.js and Python 3
 - Installs Python deps (`xarray`, `pandas`, `netCDF4`)
 - Installs Node deps (`express`, `socket.io`, `multer`)
 - Starts the server at **http://localhost:3000**
+
+> For production, set a real, persistent `SERVER_SECRET`. Local runs use an
+> ephemeral dev secret when `NODE_ENV` is not `production`.
 
 ### 2. Open the App
 
@@ -56,7 +63,7 @@ Navigate to **http://localhost:3000** in your browser.
 ### 3. Install as PWA (optional)
 
 In Chrome/Edge: click the **⊕ Install** icon in the address bar.  
-The app works offline after installation.
+Installing adds the app to your desktop and speeds up repeat loads via the service-worker cache.
 
 ---
 
@@ -69,11 +76,8 @@ pip install -r python/requirements.txt
 # Node deps
 cd app && npm install
 
-# Start: Online mode (5 GB per-file limit)
-MODE=online node server.js
-
-# Start: Offline mode (unlimited)
-MODE=offline node server.js
+# Start the server
+node server.js
 ```
 
 ---

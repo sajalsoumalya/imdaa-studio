@@ -15,7 +15,7 @@
 //
 // DEGRADATION: if REDIS_URL is unset, Redis is unreachable, or `bullmq` is not
 // installed, we log once and fall back to the original fire-and-forget direct
-// spawn. This keeps MODE=offline and the packaged CLI working with no Redis.
+// spawn. This keeps single-host deployments working with no Redis.
 
 let queueEnabled = false;
 let queueInitAttempted = false;

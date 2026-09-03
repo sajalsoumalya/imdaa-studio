@@ -23,7 +23,7 @@ export function createSettingsRouter(ctx) {
     sysSettings, saveSettings,
     canUserAccessModule, resolveModuleTheoryPath, resolveModuleStorageDir,
     attachModuleSchema,
-    GLOBAL_DIR, MODE, ALLOW_CUSTOM_MODULE_UPLOADS,
+    GLOBAL_DIR, ALLOW_CUSTOM_MODULE_UPLOADS,
     getStoragePaths, resolveRequestUser,
     uuidv4, now, multer,
   } = ctx;
@@ -125,7 +125,7 @@ export function createSettingsRouter(ctx) {
     const theoryFile = req.files["theory"]?.[0];
 
     if (!label || !scriptFile) return res.status(400).json({ error: "Label and script required" });
-    if (MODE !== "offline" && user.uid !== "system-admin" && !ALLOW_CUSTOM_MODULE_UPLOADS) {
+    if (user.uid !== "system-admin" && !ALLOW_CUSTOM_MODULE_UPLOADS) {
       return res.status(403).json({ error: "Custom module uploads are disabled on this server." });
     }
     if (requestedShared && !shared) {

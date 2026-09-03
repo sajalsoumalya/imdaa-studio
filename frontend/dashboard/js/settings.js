@@ -130,7 +130,7 @@
 
   // Documentation link
   const docsLink = document.createElement("a");
-  docsLink.href = "/docs.html";
+  docsLink.href = "https://netcdfstudio.soumalya.in/docs";
   docsLink.target = "_blank";
   docsLink.rel = "noopener";
   docsLink.className = "btn btn-ghost";

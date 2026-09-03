@@ -1516,7 +1516,6 @@ async function renderServerConfig() {
     el.innerHTML = `
       <div class="server-config-section">
         <div class="server-config-label">Runtime</div>
-        <div class="config-item"><span class="config-label">Mode</span><span class="config-value config-badge-${d.mode==="offline"?"warn":"ok"}">${escapeHtml(d.mode?.toUpperCase() || "UNKNOWN")}</span></div>
         <div class="config-item"><span class="config-label">Node.js</span><span class="config-value">${escapeHtml(d.node || "—")}</span></div>
         <div class="config-item"><span class="config-label">Python</span><span class="config-value">${escapeHtml(d.python || "—")}</span></div>
         <div class="config-item"><span class="config-label">Uptime</span><span class="config-value">${uptimeFmt(d.uptime || 0)}</span></div>
@@ -3149,9 +3148,7 @@ document.getElementById("btnEditServerConfig")?.addEventListener("click", () => 
           Server configuration is set via environment variables and requires a server restart to change.
           Common variables are listed below.
         </p>
-        <div class="config-item"><span class="config-label">MODE</span><span class="config-value">offline | online</span></div>
         <div class="config-item"><span class="config-label">PORT</span><span class="config-value">3000 (default)</span></div>
-        <div class="config-item"><span class="config-label">ADMIN_UID</span><span class="config-value">offline admin UID</span></div>
         <div class="config-item"><span class="config-label">SERVER_SECRET</span><span class="config-value">AES encryption key</span></div>
         <div class="config-item"><span class="config-label">STORAGE_ROOT</span><span class="config-value">data directory path</span></div>
         <div class="config-item"><span class="config-label">PUBLIC_BASE_URL</span><span class="config-value">canonical origin URL</span></div>

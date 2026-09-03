@@ -18,7 +18,7 @@ import { spawn, spawnSync } from "child_process";
 export function createCorrectionsRouter(ctx) {
   const {
     requireAuth, requireAdmin, enforceStorageQuota,
-    jobs, uuidv4, now, MODE,
+    jobs, uuidv4, now,
     sysSettings, activeCorrectionRuns,
     getUserPolicySnapshot, getUserStorageUsage,
     getStoragePaths, getDatasetPaths, listDatasets,
@@ -174,7 +174,7 @@ export function createCorrectionsRouter(ctx) {
           jobs[jobId] = {
             id: jobId, uid: req.user.uid, authType: req.user.authType, deviceId: req.user.deviceId || null,
             filename: correctionMeta?.sourceDisplayName || `NetCDF_Studio_Result_${runId.substring(0, 8)}.csv`,
-            outputFilename: primaryOutput, status: "done", mode: MODE, timestamp: createdAt, updatedAt: createdAt,
+            outputFilename: primaryOutput, status: "done", mode: "online", timestamp: createdAt, updatedAt: createdAt,
             zipPath: null, uploadName: null, uploadExt: null, uploadSize: 0,
             outputPath: primaryOutputPath, datasetId: targetDatasetId,
             percent: 100, done: files.length, total: files.length, size: primaryStat?.size || 0,

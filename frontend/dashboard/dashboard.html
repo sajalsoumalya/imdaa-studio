@@ -374,95 +374,6 @@
       </div>
     </section>
 
-      <!-- Offline Setup Wizard -->
-      <div class="card hidden" id="cardSetup" style="padding: 0; overflow: hidden;">
-        <div style="padding: 20px 24px; border-bottom: 1px solid var(--border); display: flex; justify-content: space-between; align-items: center;">
-          <div>
-            <div style="font-size: 0.65rem; font-weight: 800; color: var(--cyan); letter-spacing: 1.5px;">Offline Engine Setup</div>
-            <div style="font-size: 0.8rem; font-weight: 700; color: var(--fg); margin-top: 4px;">Follow these steps to run NetCDF Studio locally</div>
-          </div>
-          <button class="btn btn-ghost" id="btnCheckAgain" style="font-size: 0.65rem; padding: 6px 14px;">
-            <i class="fa-solid fa-arrows-rotate"></i> RE-CHECK
-          </button>
-        </div>
-
-        <!-- Status Bar -->
-        <div id="offlineStatusBar" style="padding: 12px 24px; font-family: var(--font-mono); font-size: 0.72rem; display: flex; align-items: center; gap: 10px; border-bottom: 1px solid var(--border); background: rgba(0,200,255,0.04);">
-          <span id="offlineStatusIcon" style="font-size: 1rem;">⏳</span>
-          <span id="offlineStatusText" style="color: var(--fg-dim);">Checking system status...</span>
-        </div>
-
-        <div style="padding: 20px 24px;">
-          <!-- Step 1: Node.js -->
-          <div class="offline-step" id="offStep1" style="margin-bottom: 16px; padding: 16px; border: 1px solid var(--border); border-radius: 8px; transition: all 0.3s;">
-            <div style="display: flex; align-items: center; gap: 12px; margin-bottom: 10px;">
-              <div class="offline-step-num" style="width: 28px; height: 28px; border-radius: 50%; border: 2px solid var(--border); display: flex; align-items: center; justify-content: center; font-family: var(--font-mono); font-size: 0.7rem; font-weight: 800; color: var(--fg-dim); flex-shrink: 0;">1</div>
-              <div>
-                <div style="font-size: 0.82rem; font-weight: 700;">Install Node.js</div>
-                <div style="font-size: 0.65rem; color: var(--fg-dim);">Runtime v18+ required</div>
-              </div>
-            </div>
-            <div class="offline-step-body" id="offStep1Body" style="font-size: 0.75rem; line-height: 1.6; color: var(--fg);">
-              <p>Check if Node.js is installed:</p>
-              <code style="display: block; background: #0d1117; color: #c9d1d9; padding: 10px 14px; border-radius: 6px; font-family: var(--font-mono); font-size: 0.72rem; margin: 8px 0; border: 1px solid #30363d;"><span style="color:#7ee787; user-select:none;">$ </span>node --version</code>
-              <div id="offNodeInstallGuide" style="display: none; margin-top: 12px;">
-                <div style="display: flex; gap: 4px; margin-bottom: 8px;">
-                  <button class="os-sel-btn" onclick="offSwitchOS('mac',this)" style="padding:4px 10px; border:1px solid var(--border); border-radius:4px; background:var(--cyan); color:var(--bg); font-family:var(--font-mono); font-size:0.62rem; cursor:pointer;">macOS</button>
-                  <button class="os-sel-btn" onclick="offSwitchOS('linux',this)" style="padding:4px 10px; border:1px solid var(--border); border-radius:4px; background:transparent; color:var(--fg-dim); font-family:var(--font-mono); font-size:0.62rem; cursor:pointer;">Linux</button>
-                  <button class="os-sel-btn" onclick="offSwitchOS('win',this)" style="padding:4px 10px; border:1px solid var(--border); border-radius:4px; background:transparent; color:var(--fg-dim); font-family:var(--font-mono); font-size:0.62rem; cursor:pointer;">Windows</button>
-                </div>
-                <div id="offOsMac"><code style="display:block; background:#0d1117; color:#c9d1d9; padding:10px 14px; border-radius:6px; font-family:var(--font-mono); font-size:0.72rem; margin:6px 0; border:1px solid #30363d; line-height:1.5;"><span style="color:#7ee787; user-select:none;">$ </span>curl -o- https://raw.githubusercontent.com/nvm-sh/nvm/v0.40.3/install.sh | bash<br><span style="color:#7ee787; user-select:none;">$ </span>nvm install --lts</code></div>
-                <div id="offOsLinux" style="display:none"><code style="display:block; background:#0d1117; color:#c9d1d9; padding:10px 14px; border-radius:6px; font-family:var(--font-mono); font-size:0.72rem; margin:6px 0; border:1px solid #30363d; line-height:1.5;"><span style="color:#7ee787; user-select:none;">$ </span>curl -o- https://raw.githubusercontent.com/nvm-sh/nvm/v0.40.3/install.sh | bash<br><span style="color:#7ee787; user-select:none;">$ </span>source ~/.bashrc && nvm install --lts</code></div>
-                <div id="offOsWin" style="display:none"><p>Download from <a href="https://nodejs.org" target="_blank" style="color:var(--cyan)">nodejs.org</a> or run:</p><code style="display:block; background:#0d1117; color:#c9d1d9; padding:10px 14px; border-radius:6px; font-family:var(--font-mono); font-size:0.72rem; margin:6px 0; border:1px solid #30363d;"><span style="color:#7ee787; user-select:none;">> </span>winget install OpenJS.NodeJS.LTS</code></div>
-              </div>
-            </div>
-          </div>
-
-          <!-- Step 2: Install Package -->
-          <div class="offline-step" id="offStep2" style="margin-bottom: 16px; padding: 16px; border: 1px solid var(--border); border-radius: 8px; transition: all 0.3s;">
-            <div style="display: flex; align-items: center; gap: 12px; margin-bottom: 10px;">
-              <div class="offline-step-num" style="width: 28px; height: 28px; border-radius: 50%; border: 2px solid var(--border); display: flex; align-items: center; justify-content: center; font-family: var(--font-mono); font-size: 0.7rem; font-weight: 800; color: var(--fg-dim); flex-shrink: 0;">2</div>
-              <div>
-                <div style="font-size: 0.82rem; font-weight: 700;">Install NetCDF Studio</div>
-                <div style="font-size: 0.65rem; color: var(--fg-dim);">Install the CLI package via npm</div>
-              </div>
-            </div>
-            <div class="offline-step-body" style="font-size: 0.75rem; line-height: 1.6;">
-              <code style="display: block; background: #0d1117; color: #c9d1d9; padding: 10px 14px; border-radius: 6px; font-family: var(--font-mono); font-size: 0.72rem; margin: 8px 0; border: 1px solid #30363d;"><span style="color:#7ee787; user-select:none;">$ </span>npm i netcdf-studio</code>
-            </div>
-          </div>
-
-          <!-- Step 3: Verify -->
-          <div class="offline-step" id="offStep3" style="margin-bottom: 16px; padding: 16px; border: 1px solid var(--border); border-radius: 8px; transition: all 0.3s;">
-            <div style="display: flex; align-items: center; gap: 12px; margin-bottom: 10px;">
-              <div class="offline-step-num" style="width: 28px; height: 28px; border-radius: 50%; border: 2px solid var(--border); display: flex; align-items: center; justify-content: center; font-family: var(--font-mono); font-size: 0.7rem; font-weight: 800; color: var(--fg-dim); flex-shrink: 0;">3</div>
-              <div>
-                <div style="font-size: 0.82rem; font-weight: 700;">Verify Installation</div>
-                <div style="font-size: 0.65rem; color: var(--fg-dim);">Confirm the CLI is available</div>
-              </div>
-            </div>
-            <div class="offline-step-body" style="font-size: 0.75rem; line-height: 1.6;">
-              <code style="display: block; background: #0d1117; color: #c9d1d9; padding: 10px 14px; border-radius: 6px; font-family: var(--font-mono); font-size: 0.72rem; margin: 8px 0; border: 1px solid #30363d;"><span style="color:#7ee787; user-select:none;">$ </span>netcdf-studio --version</code>
-            </div>
-          </div>
-
-          <!-- Step 4: Start -->
-          <div class="offline-step" id="offStep4" style="padding: 16px; border: 1px solid var(--border); border-radius: 8px; transition: all 0.3s;">
-            <div style="display: flex; align-items: center; gap: 12px; margin-bottom: 10px;">
-              <div class="offline-step-num" style="width: 28px; height: 28px; border-radius: 50%; border: 2px solid var(--border); display: flex; align-items: center; justify-content: center; font-family: var(--font-mono); font-size: 0.7rem; font-weight: 800; color: var(--fg-dim); flex-shrink: 0;">4</div>
-              <div>
-                <div style="font-size: 0.82rem; font-weight: 700;">Start the Server</div>
-                <div style="font-size: 0.65rem; color: var(--fg-dim);">Launch localhost:3000</div>
-              </div>
-            </div>
-            <div class="offline-step-body" style="font-size: 0.75rem; line-height: 1.6;">
-              <code style="display: block; background: #0d1117; color: #c9d1d9; padding: 10px 14px; border-radius: 6px; font-family: var(--font-mono); font-size: 0.72rem; margin: 8px 0; border: 1px solid #30363d;"><span style="color:#7ee787; user-select:none;">$ </span>netcdf-studio start</code>
-              <p style="margin-top: 8px; color: var(--fg-dim);">Then click <strong>RE-CHECK</strong> above to detect the running server.</p>
-            </div>
-          </div>
-        </div>
-      </div>
-
       <!-- Performance Settings -->
       <div class="card hidden" id="cardPerf">
         <div class="step-label">
@@ -1764,17 +1675,6 @@
               style="padding: 16px; background: rgba(255,255,255,0.02); border: 1px solid var(--border);">
               <div
                 style="font-size: 0.6rem; font-weight: 800; color: var(--cyan); letter-spacing: 1px; margin-bottom: 8px;">
-                ◎ PROCESSING_MODES</div>
-              <div style="font-size: 0.75rem; font-weight: 700; margin-bottom: 4px;">Hybrid Execution</div>
-              <p style="font-size: 0.65rem; color: var(--fg-dark); line-height: 1.5; margin: 0;">Use online mode for
-                cloud-backed sync and remote access. Use offline mode when you want the local engine to process very
-                large IMDAA archives on your own machine.</p>
-            </div>
-
-            <div class="card"
-              style="padding: 16px; background: rgba(255,255,255,0.02); border: 1px solid var(--border);">
-              <div
-                style="font-size: 0.6rem; font-weight: 800; color: var(--cyan); letter-spacing: 1px; margin-bottom: 8px;">
                 ◎ DATA_STEWARDSHIP</div>
               <div style="font-size: 0.75rem; font-weight: 700; margin-bottom: 4px;">Privacy & Purge</div>
               <p style="font-size: 0.65rem; color: var(--fg-dark); line-height: 1.5; margin: 0;">Your studio separates
@@ -1864,18 +1764,10 @@
               <span class="panel-icon"><i class="fa-solid fa-screwdriver-wrench"></i></span>
               <div class="panel-title-group">
                 <div class="panel-title">Studio Maintenance</div>
-                <div class="panel-sub">Control connectivity, cache state, and local processing artifacts.</div>
+                <div class="panel-sub">Control cache state and local processing artifacts.</div>
               </div>
             </div>
             <div class="panel-body">
-              <div class="workspace-theme-block">
-                <div class="workspace-theme-label">Studio Connectivity</div>
-                <div class="workspace-control-note">Switch between cloud-backed online work and local offline execution for large archive runs.</div>
-                <div class="mode-toggle account-mode-toggle">
-                  <button class="mode-btn active" id="modeOnline" style="flex: 1;">[ ONLINE ]</button>
-                  <button class="mode-btn" id="modeOffline" style="flex: 1;">[ OFFLINE ]</button>
-                </div>
-              </div>
               <div class="workspace-theme-block">
                 <div class="workspace-theme-label">Clean Workspace</div>
                 <div class="workspace-control-note">Remove website-entered files and refresh local engine artifacts when you need a clean studio state.</div>

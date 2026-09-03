@@ -105,8 +105,8 @@ describe("encryptSecret / decryptSecret", () => {
   });
 
   it("degrades to null after a SERVER_SECRET rotation", () => {
-    // The offline/dev path regenerates SERVER_SECRET on every boot, so this is
-    // the ordinary case, not an attack. It must read as "no token on file".
+    // The dev path regenerates an ephemeral SERVER_SECRET on every boot, so this
+    // is the ordinary case, not an attack. It must read as "no token on file".
     const blob = encryptSecret(TOKEN);
     const rotated = harnessFor("b".repeat(64));
     assert.equal(rotated.decryptSecret(blob), null);

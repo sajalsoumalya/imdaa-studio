@@ -11,9 +11,6 @@ import { randomBytes } from "crypto";
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.join(__dirname, "..");
 
-// ── Mode ─────────────────────────────────────────────────────────────────────
-export const MODE = process.env.MODE || "online";
-
 // ── Server secret ────────────────────────────────────────────────────────────
 export const SERVER_SECRET = process.env.SERVER_SECRET || randomBytes(32).toString("hex");
 
@@ -136,8 +133,6 @@ export const DEFAULT_MEMBERSHIP_CATALOG = {
 };
 
 // ── Auth / admin ──────────────────────────────────────────────────────────────
-export const ADMIN_UID = process.env.ADMIN_UID || "";
-export const ALLOW_INSECURE_LOCAL_AUTH = process.env.ALLOW_INSECURE_LOCAL_AUTH === "true";
 export const ALLOW_CUSTOM_MODULE_UPLOADS = process.env.ALLOW_CUSTOM_MODULE_UPLOADS === "true";
 export const FIREBASE_CERTS_URL =
   "https://www.googleapis.com/robot/v1/metadata/x509/securetoken@system.gserviceaccount.com";

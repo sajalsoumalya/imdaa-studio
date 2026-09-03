@@ -19,7 +19,7 @@ import fs from "fs";
 export function createSourcesRouter(ctx) {
   const {
     requireAuth,
-    jobs, uuidv4, now, MODE,
+    jobs, uuidv4, now,
     getUserPolicySnapshot, getUserStorageUsage,
     sanitizeOutputFilename, getStoragePaths, getOutputPath,
     normalizeRegion, validateRegion,
@@ -200,7 +200,7 @@ export function createSourcesRouter(ctx) {
       id: jobId, uid: req.user.uid, authType: req.user.authType, deviceId: req.user.deviceId || null,
       filename: label, outputFilename, outputPath, kind: "download", jobType: "conversion",
       status: isQueueEnabled() ? "queued" : "downloading", phase: isQueueEnabled() ? "queued" : "submitting",
-      mode: MODE, timestamp: createdAt, updatedAt: createdAt,
+      mode: "online", timestamp: createdAt, updatedAt: createdAt,
       source: { type: "era5", ...spec }, region, threads, estimate, attribution: COPERNICUS_ATTRIBUTION,
       percent: 0, done: 0, total: 0, size: 0, errors: [], columns: [], variants: [], peekRows: null, diagnosticCols: [],
     };
@@ -317,7 +317,7 @@ except Exception as e:
       id: jobId, uid: req.user.uid, authType: req.user.authType, deviceId: req.user.deviceId || null,
       filename: label, outputFilename, outputPath, kind: "download", jobType: "cmip6",
       status: isQueueEnabled() ? "queued" : "downloading", phase: isQueueEnabled() ? "queued" : "resolving",
-      mode: MODE, timestamp: createdAt, updatedAt: createdAt,
+      mode: "online", timestamp: createdAt, updatedAt: createdAt,
       source: { type: "cmip6", ...spec }, region: spec.region, threads, attribution: CMIP6_ATTRIBUTION,
       percent: 0, done: 0, total: 0, size: 0, errors: [], columns: [], variants: [], peekRows: null, diagnosticCols: [],
     };
@@ -377,7 +377,7 @@ except Exception as e:
       id: jobId, uid: req.user.uid, authType: req.user.authType, deviceId: req.user.deviceId || null,
       filename: label, outputFilename, outputPath, kind: "download", jobType: "cmip6-gee",
       status: isQueueEnabled() ? "queued" : "downloading", phase: isQueueEnabled() ? "queued" : "authenticating",
-      mode: MODE, timestamp: createdAt, updatedAt: createdAt,
+      mode: "online", timestamp: createdAt, updatedAt: createdAt,
       source: { type: "cmip6-gee", ...spec, attribution: GEE_CMIP6_ATTRIBUTION }, region: spec.region, threads, attribution: GEE_CMIP6_ATTRIBUTION,
       percent: 0, done: 0, total: 0, size: 0, errors: [], columns: [], variants: [], peekRows: null, diagnosticCols: [],
     };

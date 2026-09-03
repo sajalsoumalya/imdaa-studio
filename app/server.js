@@ -107,7 +107,7 @@ import { middlewareLogs, MIDDLEWARE_LOG_LIMIT } from "./state.js";
  * @property {string} filename
  * @property {string} outputFilename
  * @property {string} status - uploaded | queued | peeking | peeked | converting | done | error | cancelled | interrupted
- * @property {string} mode - online | offline
+ * @property {string} mode - online
  * @property {number} timestamp
  * @property {number} updatedAt
  * @property {number} percent
@@ -192,7 +192,7 @@ const ROOT = path.join(__dirname, "..");
 // file — the previous good copy stays intact until the new one is complete.
 // Every long-lived store (jobs, profiles, memberships, settings, credentials,
 // dataset meta) goes through this; a torn write to any of them used to mean
-// silent, permanent data loss in offline mode.
+// silent, permanent data loss.
 function atomicWriteFileSync(filePath, data, options = {}) {
   const dir = path.dirname(filePath);
   const buf = Buffer.isBuffer(data)
@@ -223,15 +223,14 @@ function atomicWriteFileSync(filePath, data, options = {}) {
   }
 }
 
-// ── Mode & Global Server Secret ────────────────────────────────────────────
-const MODE = process.env.MODE || "online";
+// ── Global Server Secret ───────────────────────────────────────────────────
 const SERVER_SECRET = process.env.SERVER_SECRET || randomBytes(32).toString("hex");
 if (!process.env.SERVER_SECRET) {
-  if (MODE === "online") {
-    console.error("FATAL: SERVER_SECRET env var is required in online mode. Refusing to start with an ephemeral secret.");
+  if (process.env.NODE_ENV === "production") {
+    console.error("FATAL: SERVER_SECRET env var is required. Refusing to start with an ephemeral secret.");
     process.exit(1);
   }
-  console.warn("\u26a0\ufe0f SERVER_SECRET not set. Using ephemeral secret (offline/dev only). Download tokens will not survive restarts.");
+  console.warn("\u26a0\ufe0f SERVER_SECRET not set. Using ephemeral secret (dev only). Download tokens will not survive restarts.");
 }
 
 // ── Copernicus Climate Data Store ─────────────────────────────────────────
@@ -736,11 +735,8 @@ const DEFAULT_MEMBERSHIP_CATALOG = {
   },
 };
 
-const ALLOW_INSECURE_LOCAL_AUTH = process.env.ALLOW_INSECURE_LOCAL_AUTH === "true";
-
 // Load settings after default constants are initialized to avoid TDZ issues
 const sysSettings = loadSettings();
-const ADMIN_UID = process.env.ADMIN_UID || "";
 const ALLOW_CUSTOM_MODULE_UPLOADS = process.env.ALLOW_CUSTOM_MODULE_UPLOADS === "true";
 const FIREBASE_CERTS_URL =
   "https://www.googleapis.com/robot/v1/metadata/x509/securetoken@system.gserviceaccount.com";
@@ -3140,13 +3136,6 @@ function jobRoom(jobId) {
   return `job:${jobId}`;
 }
 
-function normalizeDeviceId(raw) {
-  if (typeof raw !== "string") return null;
-  const trimmed = raw.trim();
-  if (!trimmed) return null;
-  return trimmed.replace(/[^a-zA-Z0-9._:-]/g, "_").slice(0, 128);
-}
-
 function getBearerToken(source) {
   if (typeof source !== "string") return null;
   const value = source.trim();
@@ -3186,92 +3175,29 @@ async function verifyFirebaseToken(token) {
 
 async function resolveRequestUser(req) {
   const token = getBearerToken(req.headers.authorization);
-  const deviceId = normalizeDeviceId(req.headers["x-device"]);
-  const insecureUid = ALLOW_INSECURE_LOCAL_AUTH && typeof req.headers["x-uid"] === "string"
-    ? req.headers["x-uid"].trim()
-    : "";
 
   if (token) {
-    const user = await verifyFirebaseToken(token);
-    user.deviceId = deviceId;
-    return user;
+    return await verifyFirebaseToken(token);
   }
 
-  // An explicit x-uid is checked BEFORE the device identity, because it is the
-  // more specific signal: the caller named who it is, while a device id only
-  // says which browser it is.
-  //
-  // The old order broke offline admin login outright. The admin console sends
-  // x-device: admin-console alongside x-uid, so the device branch won and the
-  // caller resolved to "device:admin-console" — never an admin — and
-  // /api/admin/verify answered 403 to a correct UID.
-  //
-  // Only reachable in offline mode with insecure local auth explicitly enabled,
-  // so production auth is untouched.
-  if (ALLOW_INSECURE_LOCAL_AUTH && MODE === "offline" && insecureUid) {
-    console.warn("⚠️  Using insecure local auth fallback for UID:", insecureUid);
-    return {
-      uid: insecureUid,
-      email: null,
-      authType: "insecure",
-      deviceId,
-    };
-  }
-
-  if (MODE === "offline" && deviceId) {
-    return {
-      uid: `device:${deviceId}`,
-      email: null,
-      authType: "device",
-      deviceId,
-    };
-  }
-
-  if (!token && !deviceId && !insecureUid) {
-    return {
-      uid: "anonymous",
-      email: null,
-      authType: "anonymous",
-    };
-  }
-
-  if (MODE === "offline") {
-    throw makeAuthError(400, "Offline mode requires a valid device identifier.");
-  }
-
-  throw makeAuthError(401, "Sign in to continue.");
+  // No credentials → anonymous. requireAuth rejects anonymous on endpoints
+  // that require sign-in; public endpoints tolerate it.
+  return {
+    uid: "anonymous",
+    email: null,
+    authType: "anonymous",
+  };
 }
 
 async function resolveSocketUser(auth = {}) {
   const token = getBearerToken(auth.token);
-  const deviceId = normalizeDeviceId(auth.deviceId);
 
   if (token) {
     try {
-      const user = await verifyFirebaseToken(token);
-      user.deviceId = deviceId;
-      return user;
+      return await verifyFirebaseToken(token);
     } catch (err) {
-      console.warn("⚠️  Socket token invalid, falling back to anonymous.");
+      console.warn("⚠️  Socket token invalid, rejecting.");
     }
-  }
-
-  if (MODE === "offline" && deviceId) {
-    return {
-      uid: `device:${deviceId}`,
-      email: null,
-      authType: "device",
-      deviceId,
-    };
-  }
-
-  if (ALLOW_INSECURE_LOCAL_AUTH && MODE === "offline" && typeof auth.uid === "string" && auth.uid.trim()) {
-    return {
-      uid: auth.uid.trim(),
-      email: null,
-      authType: "insecure",
-      deviceId,
-    };
   }
 
   throw new Error("Authentication required for realtime updates.");
@@ -3388,7 +3314,7 @@ function encryptSecret(plaintext) {
  * Returns null rather than throwing on any failure.
  *
  * The common cause is not tampering but a rotated or ephemeral SERVER_SECRET:
- * in offline/dev mode the secret is regenerated each boot, so every previously
+ * in dev mode the secret is regenerated each boot, so every previously
  * stored token becomes undecryptable. Callers treat null as "no token on file"
  * and ask the user to re-enter it, which is the correct outcome either way.
  */
@@ -3907,7 +3833,7 @@ function hydratePersistedJob(jobId, persisted, user) {
       persisted.filename || "Untitled.zip"
     ),
     status: persisted.status || "unknown",
-    mode: persisted.mode || MODE,
+    mode: persisted.mode || "online",
     timestamp: persisted.timestamp || now(),
     updatedAt: persisted.updatedAt || persisted.timestamp || now(),
     zipPath: getZipPath(jobId, { ...persisted, uid }),
@@ -4042,7 +3968,7 @@ function serializeJob(jobId, jobLike) {
     ),
     jobType: jobLike.jobType || jobLike.source?.type || (isCorrectionJob(jobLike) ? "correction" : "conversion"),
     status: jobLike.status || "unknown",
-    mode: jobLike.mode || MODE,
+    mode: jobLike.mode || "online",
     timestamp: jobLike.timestamp || 0,
     updatedAt: jobLike.updatedAt || jobLike.timestamp || 0,
     percent,
@@ -6227,7 +6153,7 @@ app.get("/api/health", async (_req, res) => {
   res.status(isHealthy ? 200 : 503).json({
     ok: isHealthy,
     status: isHealthy ? "healthy" : "degraded",
-    mode: MODE,
+    mode: "online",
     version: "2.0.0",
     node: process.version,
     python: pyVersion,
@@ -6244,10 +6170,8 @@ app.get("/api/health", async (_req, res) => {
       available: storageAvailable
     },
     authConfigured:
-      MODE === "offline" ||
       FIREBASE_ADMIN_READY ||
-      FIREBASE_TOKEN_VERIFICATION_READY ||
-      ALLOW_INSECURE_LOCAL_AUTH,
+      FIREBASE_TOKEN_VERIFICATION_READY,
     firebase: FIREBASE_ADMIN_READY ? "connected" : "disconnected",
     activeJobs: Object.keys(jobs).length,
     activeCorrectionRuns: activeCorrectionRuns.size,
@@ -6284,48 +6208,6 @@ async function checkPythonAvailable() {
     return false;
   }
 }
-
-// ── Offline Setup (Run dependencies install) ────────────────────────────
-app.post("/api/setup", async (req, res) => {
-  if (MODE !== "offline") {
-    return res.status(403).json({ success: false, error: "Setup only available in offline mode" });
-  }
-
-  try {
-    const { execFileSync } = await import("child_process");
-    let output = "";
-
-    // Install Node deps
-    output += "Installing Node dependencies...\n";
-    execFileSync("npm", ["install"], { cwd: ROOT, stdio: "pipe" });
-
-    // Install Python deps
-    output += "Installing Python dependencies...\n";
-    const pyReq = path.join(ROOT, "python", "requirements.txt");
-    execFileSync(PYTHON_BIN, ["-m", "pip", "install", "-r", pyReq], { cwd: ROOT, stdio: "pipe" });
-
-    output += "Setup complete!";
-    res.json({ success: true, message: output });
-  } catch (err) {
-    res.json({ success: false, error: err.message });
-  }
-});
-
-// ── Offline Start (Trigger server start) ─────────────────────────────────────
-let _serverStarted = false;
-app.post("/api/start", async (req, res) => {
-  if (MODE !== "offline") {
-    return res.status(403).json({ success: false, error: "Start only available in offline mode" });
-  }
-
-  if (_serverStarted) {
-    return res.json({ running: true, url: "http://localhost:3000" });
-  }
-
-  // Already running if health returns ok
-  res.json({ running: true, url: "http://localhost:3000" });
-});
-
 
 // ── Public Documentation Endpoints ────────────────────────────────────
 app.get("/api/docs/correction-engine", async (_req, res) => {
@@ -6427,7 +6309,7 @@ app.post("/api/upload", requireAuth, enforceStorageQuota, async (req, res) => {
         filename: movedFiles.length > 1 ? `Batch: ${originalName} (+${movedFiles.length - 1} more)` : originalName,
         outputFilename: sanitizeOutputFilename(null, originalName),
         status: "uploaded",
-        mode: MODE,
+        mode: "online",
         timestamp: createdAt,
         updatedAt: createdAt,
         zipFiles: movedFiles,   // each with its own correct path, name, storageName, size
@@ -6501,7 +6383,7 @@ app.post("/api/reuse/:jobId", requireAuth, async (req, res) => {
     filename: sourceJob.filename,
     outputFilename: sanitizeOutputFilename(null, sourceJob.filename),
     status: "uploaded",
-    mode: MODE,
+    mode: "online",
     timestamp: createdAt,
     updatedAt: createdAt,
     zipFiles: resolvedZipFiles,
@@ -6623,7 +6505,7 @@ app.post("/api/reuse-batch", requireAuth, async (req, res) => {
     filename: batchLabel,
     outputFilename: sanitizeOutputFilename(null, firstJob.filename),
     status: "uploaded",
-    mode: MODE,
+    mode: "online",
     timestamp: createdAt,
     updatedAt: createdAt,
     zipFiles: allNewZipFiles,
@@ -7028,7 +6910,7 @@ app.post("/api/sources/era5/request", requireAuth, async (req, res) => {
     jobType: "era5",
     status: isQueueEnabled() ? "queued" : "downloading",
     phase: isQueueEnabled() ? "queued" : "submitting",
-    mode: MODE,
+    mode: "online",
     timestamp: createdAt,
     updatedAt: createdAt,
     source: { type: "era5", ...spec },
@@ -7269,7 +7151,7 @@ app.post("/api/sources/cmip6/request", requireAuth, async (req, res) => {
     jobType: "cmip6",
     status: isQueueEnabled() ? "queued" : "downloading",
     phase: isQueueEnabled() ? "queued" : "resolving",
-    mode: MODE,
+    mode: "online",
     timestamp: createdAt,
     updatedAt: createdAt,
     source: { type: "cmip6", ...spec },
@@ -7431,7 +7313,7 @@ app.post("/api/sources/cmip6/gee/request", requireAuth, async (req, res) => {
     jobType: "cmip6-gee",
     status: isQueueEnabled() ? "queued" : "downloading",
     phase: isQueueEnabled() ? "queued" : "authenticating",
-    mode: MODE,
+    mode: "online",
     timestamp: createdAt,
     updatedAt: createdAt,
     source: { type: "cmip6-gee", ...spec, attribution: GEE_CMIP6_ATTRIBUTION },
@@ -7906,14 +7788,13 @@ async function requireAdmin(req, res, next) {
     const userEmail = String(user.email || "").toLowerCase().trim();
     const role = normalizeAdminRoleValue(profile.role);
 
-    // Grant admin if email matches OR if role is already admin OR if UID matches ADMIN_UID in offline/insecure mode.
+    // Grant admin if email matches OR if role is already admin.
     // The hardcoded-email grant REQUIRES a Firebase-verified email: otherwise anyone
     // who registers that address via Email/Password (email_verified=false) would be
     // handed admin. Google-provider tokens are always verified, so this is transparent
     // for the real admin while closing the impersonation path.
-const uidMatch = (ALLOW_INSECURE_LOCAL_AUTH || MODE === "offline") && ADMIN_UID && user.uid === ADMIN_UID;
 const emailIsAdmin = userEmail === adminEmail && user.emailVerified === true;
-if (emailIsAdmin || role === "admin" || uidMatch) {
+if (emailIsAdmin || role === "admin") {
       req.user = user;
       req.profile = { ...profile, role };
 
@@ -10347,7 +10228,7 @@ app.post("/api/settings/modules", requireAuth, (req, res, next) => {
   const theoryFile = req.files["theory"]?.[0];
 
   if (!label || !scriptFile) return res.status(400).json({ error: "Label and script required" });
-  if (MODE !== "offline" && user.uid !== "system-admin" && !ALLOW_CUSTOM_MODULE_UPLOADS) {
+  if (user.uid !== "system-admin" && !ALLOW_CUSTOM_MODULE_UPLOADS) {
     return res.status(403).json({ error: "Custom module uploads are disabled on this server." });
   }
   if (requestedShared && !shared) {
@@ -10894,7 +10775,7 @@ app.post("/api/corrections/apply", requireAuth, enforceStorageQuota, largeJson, 
           filename: correctionMeta?.sourceDisplayName || `NetCDF_Studio_Result_${runId.substring(0, 8)}.csv`,
           outputFilename: primaryOutput,
           status: "done",
-          mode: MODE,
+          mode: "online",
           timestamp: createdAt,
           updatedAt: createdAt,
           zipPath: null,
@@ -11126,7 +11007,7 @@ app.get("/admin/:subdir/:file", (req, res) => {
   return serveFromDir(res, ADMIN_DIR, path.join(req.params.subdir, req.params.file), "index.html");
 });
 
-// Clean docs URLs: /docs, /docs/offline-mode, etc.
+// Clean docs URLs: /docs, /docs/compute-nodes, etc.
 app.get("/docs", (req, res) => {
   return res.sendFile(path.join(DOCS_DIR, "index.html"));
 });
@@ -11473,22 +11354,17 @@ server.listen(PORT, "0.0.0.0", async () => {
   await cleanupStuckJobs();
 
   console.log(`\n🌧️  NetCDF Studio API`);
-  console.log(`   Mode  : ${MODE}`);
   console.log(`   Port  : http://0.0.0.0:${PORT}`);
   console.log(`   Frontend: ${FRONTEND_DIR}`);
   console.log(`   Python: ${PYTHON_BIN} ${WORKER_PY}`);
   console.log(`   Queue : ${isQueueEnabled() ? `redis (concurrency ${process.env.QUEUE_CONCURRENCY || 2})` : "direct-spawn (no redis)"}`);
   console.log(`   Upload timeout: ${UPLOAD_TIMEOUT_MS / 3600000}h`);
   console.log(
-    `   Auth  : ${MODE === "offline"
-      ? "device-local"
-      : FIREBASE_ADMIN_READY
-        ? "firebase-admin"
-        : FIREBASE_TOKEN_VERIFICATION_READY
-          ? `firebase-public-certs (${FIREBASE_PROJECT_ID})`
-          : ALLOW_INSECURE_LOCAL_AUTH
-            ? "insecure-local-override"
-            : "disabled"
+    `   Auth  : ${FIREBASE_ADMIN_READY
+      ? "firebase-admin"
+      : FIREBASE_TOKEN_VERIFICATION_READY
+        ? `firebase-public-certs (${FIREBASE_PROJECT_ID})`
+        : "disabled"
     }\n`
   );
 });

@@ -110,8 +110,8 @@ describe("eta.js — EWMA throughput", () => {
 });
 
 describe("queue.js — degradation when Redis is unavailable", () => {
-  // The whole point of these: MODE=offline and the upcoming NPM/install.sh
-  // local build have no Redis at all, and must behave exactly as before.
+  // The whole point of these: single-host deployments without Redis must behave
+  // exactly as before, running jobs by direct spawn.
   let savedRedisUrl;
 
   before(() => { savedRedisUrl = process.env.REDIS_URL; });

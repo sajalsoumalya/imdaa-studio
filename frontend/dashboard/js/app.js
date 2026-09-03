@@ -42,11 +42,10 @@
  * @property {string} id
  * @property {string} uid
  * @property {string} authType
- * @property {string|null} deviceId
  * @property {string} filename
  * @property {string} outputFilename
  * @property {string} status - uploaded | queued | peeking | peeked | converting | done | error | cancelled | interrupted
- * @property {string} mode - online | offline
+ * @property {string} mode - online
  * @property {number} timestamp
  * @property {number} updatedAt
  * @property {number} percent
@@ -70,7 +69,6 @@
  * @property {Object[]} spatialFilters
  * @property {number} distanceThreshold
  * @property {string} uploadName
- * @property {string} deviceId
  * @property {string} jobType - conversion | correction
  */
 
@@ -130,14 +128,12 @@ function escHtml(str) {
 }
 
 const CLOUD_API = "";           // empty = same origin
-const LOCAL_API = "http://localhost:3000";
 const APP_VERSION = "20260521-01";
 const APP_PROFILE_STORAGE_KEY = "atmonexus_pending_profile";
 const THEME_STORAGE_KEY = "atmonexus_theme";
 const QUOTA_LIMIT = 10 * 1024 * 1024 * 1024; // 10 GB
 
 let API_BASE = CLOUD_API;
-let currentMode = "online";
 let jobId = null;
 let selectedFiles = []; // Changed from selectedFile to support multiple archives
 let selectedRemoteArchive = null;  // kept for compat — single selection
@@ -179,13 +175,6 @@ let userPolicy = {
   },
 };
 
-// Unique Device ID for Offline Mode Download Guard
-let deviceId = localStorage.getItem("imdaa_device_id");
-if (!deviceId) {
-  deviceId = "dev_" + Math.random().toString(36).substring(2, 11);
-  localStorage.setItem("imdaa_device_id", deviceId);
-}
-
 let spatialFilters = [];
 let distanceThreshold = 50;
 
@@ -201,16 +190,12 @@ let datasetGrid = null;    // grid summary from the last peek, or null
 // ── DOM refs ──────────────────────────────────────────────────────────────
 const $ = id => document.getElementById(id);
 
-const cardSetup = $("cardSetup");
-const btnCheckAgain = $("btnCheckAgain");
 const cardPerf = $("cardPerf");
 const threadRange = $("threadRange");
 const threadVal = $("threadVal");
 const btnCleanup = $("btnCleanup");
 const cardUpload = $("cardUpload");
 
-const modeOnline = $("modeOnline");
-const modeOffline = $("modeOffline");
 const localStatus = $("localStatus");
 
 const dropZone = $("dropZone");
@@ -525,8 +510,6 @@ class Wizard {
 }
 
 let homeWizard;
-
-window.currentMode = currentMode;
 
 // ── Routing Module ───────────────────────────────────────────────────────
 const ROUTE_MAP = {
@@ -1067,7 +1050,6 @@ function renderHomeArchiveList() {
 
 async function buildAuthHeaders(extra = {}) {
   const headers = new Headers(extra);
-  headers.set("x-device", deviceId);
 
   const firebaseUser = firebase?.auth?.().currentUser;
   if (firebaseUser) {
@@ -1244,12 +1226,8 @@ function normalizeLocalProfile(profile = {}, user = currentUser) {
 }
 
 function shouldUseLocalProfileOnly() {
-  try {
-    const localOrigin = new URL(LOCAL_API).origin;
-    return currentMode === "offline" || window.location.origin === localOrigin;
-  } catch {
-    return currentMode === "offline";
-  }
+  // Online-only web app: profiles always sync through the cloud backend.
+  return false;
 }
 
 function isProfileComplete(profile = {}) {
@@ -1429,27 +1407,18 @@ function writeLocalProfileFallback(profileInput = {}, user = currentUser) {
 }
 
 function isProfileApiMissingResponse(response) {
-  // 404/501 = local engine doesn't expose profile API (expected)
-  // 503 in online mode = cloud server temporarily unreachable — treat as graceful offline
+  // 404/501 = profile API not exposed; 503 = cloud server temporarily
+  // unreachable — treat both as a graceful "profile unavailable" signal.
   return response?.status === 404 || response?.status === 501 ||
-    (response?.status === 503 && currentMode !== "offline");
+    response?.status === 503;
 }
 
 function getModePresentation() {
-  if (currentMode === "offline") {
-    return {
-      badge: "OFFLINE",
-      heroStatus: "Offline studio mode is selected. Use the local engine for large, device-bound IMDAA archive processing runs.",
-      workspaceSummary: "Offline mode uses the local engine on this device, which is best for very large IMDAA archives, long historical extractions, and local research-ready output generation.",
-      workspaceDetail: "Keep this mode selected when you want unlimited local IMDAA archive processing on the current machine instead of cloud-backed execution.",
-    };
-  }
-
   return {
     badge: "ONLINE",
     heroStatus: "NetCDF Studio is ready for secure archive upload, live progress, processed CSV generation, and shared access.",
-    workspaceSummary: "Online mode keeps request history, processed CSV files, previews, correction outputs, and research-ready data flow available in your signed-in studio.",
-    workspaceDetail: "Switch to offline mode when the local engine is better for exceptionally large IMDAA archives, mapping-heavy extractions, or long-running local jobs.",
+    workspaceSummary: "Your signed-in studio keeps request history, processed CSV files, previews, correction outputs, and research-ready data flow available.",
+    workspaceDetail: "Upload IMDAA archives, run extractions and corrections, and download research-ready output from your account.",
   };
 }
 
@@ -1936,8 +1905,8 @@ async function refreshJobs({ quiet = true } = {}) {
   try {
     const res = await apiFetch("/api/files");
     if (!res.ok) {
-      // 503 in online mode = cloud server temporarily down; don't throw to the user
-      if (res.status === 503 && currentMode !== "offline") return;
+      // 503 = cloud server temporarily down; don't throw to the user
+      if (res.status === 503) return;
       const payload = await res.json().catch(() => ({}));
       if (String(payload.code || "").startsWith("membership_")) {
         setJobStore([], { refresh: false });
@@ -2186,24 +2155,6 @@ threadRange.addEventListener("input", () => {
   renderThreadPolicyState();
 });
 
-// ── Mode Toggle ──────────────────────────────────────────────────────────
-async function probeLocalServer() {
-  // Only attempt localhost probe in contexts where it's allowed
-  const isStandalone = window.matchMedia("(display-mode: standalone)").matches;
-  const isLocalhost = window.location.hostname === "localhost" || window.location.hostname === "127.0.0.1";
-  
-  if (!isStandalone && !isLocalhost) {
-    return false; // Skip probe on production HTTPS domains
-  }
-  
-  try {
-    const c = new AbortController();
-    setTimeout(() => c.abort(), 1500);
-    const r = await fetch(`${LOCAL_API}/api/health`, { signal: c.signal });
-    return r.ok;
-  } catch { return false; }
-}
-
 function showCard(card) {
   [cardUpload, cardPeek, cardVariants].forEach(c => {
     if (c) c.classList.toggle("hidden", c !== card && c !== cardUpload);
@@ -2213,60 +2164,13 @@ function showCard(card) {
   }
 }
 
-async function setMode(m) {
-  currentMode = m;
-  window.currentMode = currentMode;
-  modeOnline.classList.toggle("active", m === "online");
-  modeOffline.classList.toggle("active", m === "offline");
-  API_BASE = m === "offline" ? LOCAL_API : CLOUD_API;
-
-  if (m === "offline") {
-    const isStandalone = window.matchMedia("(display-mode: standalone)").matches;
-    const isLocalhost = window.location.hostname === "localhost" || window.location.hostname === "127.0.0.1";
-    
-    if (!isStandalone && !isLocalhost) {
-      addLog("OFFLINE MODE REQUIRES INSTALLED PWA OR LOCALHOST", "error");
-      cardUpload.classList.add("hidden");
-      cardSetup.classList.remove("hidden");
-      offlineSetupStatus("missing");
-      const guide = $("offNodeInstallGuide");
-      if (guide) guide.style.display = "";
-      renderWorkspaceState();
-      if (localStatus) {
-        localStatus.textContent = "Offline mode requires the installed PWA application. Please install NetCDF Studio first, or run on localhost.";
-      }
-      return;
-    }
-    
-    const alive = await probeLocalServer();
-    if (!alive) {
-      addLog("OFFLINE ENGINE NOT DETECTED", "error");
-      cardUpload.classList.add("hidden");
-      cardSetup.classList.remove("hidden");
-      // Update the offline wizard status bar
-      offlineSetupStatus("missing");
-      // Show Node.js install guide by default
-      const guide = $("offNodeInstallGuide");
-      if (guide) guide.style.display = "";
-      renderWorkspaceState();
-      if (localStatus) {
-        localStatus.textContent = "Offline engine not detected. Follow the setup steps below to install and start the local engine.";
-      }
-      return;
-    }
-    cardSetup.classList.add("hidden");
-    cardPerf.classList.remove("hidden");
-    cardUpload.classList.remove("hidden");
-    if (dzLimit) dzLimit.textContent = "[ UNRESTRICTED_ACCESS ]";
-    addLog("LINKED TO LOCAL ENGINE", "success");
-  } else {
-    cardSetup.classList.add("hidden");
-    cardPerf.classList.add("hidden");
-    cardUpload.classList.remove("hidden");
-    renderUploadLimitHint();
-    addLog("CONNECTED TO CLOUD STATION", "info");
-  }
-
+// Online-only web studio: connect to the cloud backend and show the workspace.
+async function enterStudio() {
+  API_BASE = CLOUD_API;
+  cardPerf.classList.add("hidden");
+  cardUpload.classList.remove("hidden");
+  renderUploadLimitHint();
+  addLog("CONNECTED TO CLOUD STATION", "info");
   renderWorkspaceState();
 
   if (currentUser) {
@@ -2275,71 +2179,6 @@ async function setMode(m) {
   }
 }
 
-// ── Offline Setup Wizard Helpers ──────────────────────────────────────────
-function offlineSetupStatus(state) {
-  const icon = $("offlineStatusIcon");
-  const text = $("offlineStatusText");
-  const bar = $("offlineStatusBar");
-  if (!icon || !text || !bar) return;
-
-  if (state === "ok") {
-    icon.textContent = "✅";
-    text.textContent = "Server detected on localhost:3000 — all steps complete.";
-    text.style.color = "var(--green, #22c55e)";
-    bar.style.background = "rgba(34,197,94,0.06)";
-    // Mark all steps done
-    for (let i = 1; i <= 4; i++) {
-      const step = $("offStep" + i);
-      if (step) { step.style.opacity = "1"; step.style.borderColor = "var(--green, #22c55e)"; }
-      const num = step?.querySelector(".offline-step-num");
-      if (num) { num.style.borderColor = "var(--green, #22c55e)"; num.style.background = "var(--green, #22c55e)"; num.style.color = "#fff"; num.textContent = "✓"; }
-    }
-  } else {
-    icon.textContent = "⚠️";
-    text.textContent = "Local server not detected. Follow all steps below, then click RE-CHECK.";
-    text.style.color = "var(--orange, orange)";
-    bar.style.background = "rgba(255,165,0,0.05)";
-    // All steps visible — browser cannot detect individual step status
-    for (let i = 1; i <= 4; i++) {
-      const step = $("offStep" + i);
-      if (!step) continue;
-      step.style.opacity = "1";
-      step.style.borderColor = "var(--border)";
-      const num = step.querySelector(".offline-step-num");
-      if (num) { num.style.borderColor = "var(--border)"; num.style.color = "var(--fg-dim)"; num.style.background = "transparent"; num.textContent = String(i); }
-    }
-  }
-}
-
-window.offSwitchOS = function(os, btn) {
-  document.querySelectorAll(".os-sel-btn").forEach(b => {
-    b.style.background = "transparent"; b.style.color = "var(--fg-dim)";
-  });
-  btn.style.background = "var(--cyan)"; btn.style.color = "var(--bg)";
-  if ($("offOsMac")) $("offOsMac").style.display = os === "mac" ? "" : "none";
-  if ($("offOsLinux")) $("offOsLinux").style.display = os === "linux" ? "" : "none";
-  if ($("offOsWin")) $("offOsWin").style.display = os === "win" ? "" : "none";
-};
-
-// ── PWA-Only Offline Gate ─────────────────────────────────────────────────
-const isPwaInstalled = window.matchMedia("(display-mode: standalone)").matches || window.navigator.standalone === true;
-
-if (!isPwaInstalled && modeOffline) {
-  modeOffline.disabled = true;
-  modeOffline.style.opacity = "0.4";
-  modeOffline.style.cursor = "not-allowed";
-  modeOffline.title = "Install the NetCDF Studio PWA app to unlock offline mode";
-}
-
-btnCheckAgain.addEventListener("click", () => setMode("offline"));
-modeOnline.addEventListener("click", () => setMode("online"));
-modeOffline.addEventListener("click", () => {
-  if (!isPwaInstalled) {
-    toast("Install the NetCDF Studio app first to use offline mode.", "warn");
-    return;
-  }
-  setMode("offline");
-});
 if (themeLight) themeLight.addEventListener("click", () => applyTheme("light"));
 if (themeDark) themeDark.addEventListener("click", () => applyTheme("dark"));
 
@@ -2488,8 +2327,8 @@ function joinJobRoom(id) {
 }
 
 async function connectSocket(id) {
-  const socketUrl = currentMode === "offline" ? LOCAL_API : window.location.origin;
-  const auth = { deviceId };
+  const socketUrl = window.location.origin;
+  const auth = {};
 
   const firebaseUser = firebase?.auth?.().currentUser;
   if (firebaseUser) {
@@ -2646,8 +2485,8 @@ function handleFiles(files) {
   }
 
   const totalSize = validFiles.reduce((s, f) => s + f.size, 0);
-  if (currentMode === "online" && totalSize > 3221225472) {
-    toast("Combined size exceeds 3 GB limit. Use Offline Mode.", "warn", 6000);
+  if (totalSize > 3221225472) {
+    toast("Combined size exceeds the 3 GB upload limit. Split the archive into smaller batches.", "warn", 6000);
     return;
   }
 
@@ -3999,7 +3838,7 @@ function generateJobSummary() {
         <div style="padding-left:12px; color:var(--fg-dark);">${describeRegionSelection(thresholdVal)}</div>
         ${estimateLine}
         <div style="margin-top:10px; color:var(--fg-dim);">SYSTEM:</div>
-        <div style="padding-left:12px; color:var(--fg-dark);">THREADS=${threadRange.value} | MODE=${currentMode}</div>
+        <div style="padding-left:12px; color:var(--fg-dark);">THREADS=${threadRange.value}</div>
         ${attributionLine}
     `;
 }
@@ -4498,8 +4337,7 @@ function renderDashboard(jobsData) {
     const isQueued = job.status === "queued";
     const isActive = isConverting || isPeeking;
     const isUploaded = job.status === "uploaded";
-    const isOffline = job.mode === "offline";
-    const canDownload = !isOffline || job.deviceId === deviceId;
+    const canDownload = true;
     const canRestart = isError || isInterrupted; // restart for failed or server-interrupted jobs
 
     const statusIcon = isComplete ? "✅" : isConverting ? "⚙️" : isPeeking ? "🔍" : isPeeked ? "🧪" : isCancelled ? "❌" : isError ? "⚠️" : isInterrupted ? "🕒" : isUploaded ? "📦" : "⏳";
@@ -5360,8 +5198,6 @@ window.loadInventoryFileInUnits = (id) => {
 
 // ── Cleanup (Handled in early listener) ──────────────────────────────────
 
-// ── Setup Wizard (handled inline in the offline wizard card) ──────────────
-
 // ── PWA Service Worker ────────────────────────────────────────────────────
 if ("serviceWorker" in navigator) {
   let reloadedForNewWorker = false;
@@ -5398,15 +5234,7 @@ if ("serviceWorker" in navigator) {
 
 // ── Init ──────────────────────────────────────────────────────────────────
 async function init() {
-  const isStandalone = window.matchMedia("(display-mode: standalone)").matches;
-  if (isStandalone) {
-    const alive = await probeLocalServer();
-    if (alive) { setMode("offline"); addLog("Standalone Mode — Local Engine active.", "success"); }
-    else { setMode("online"); }
-  } else {
-    setMode("online");
-    // browser tab — mode toggle is PWA-only
-  }
+  await enterStudio();
 }
 
 init().then(async () => {
