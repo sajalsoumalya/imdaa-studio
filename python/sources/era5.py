@@ -320,16 +320,24 @@ def _write_member(zf: zipfile.ZipFile, subset, workdir: Path, member_name: str) 
         tmp.unlink(missing_ok=True)
 
 
-def download_era5(spec: dict, output_csv: str, threads: int = 4) -> dict:
+def download_era5(spec: dict, output_csv: str, threads: int = 4,
+                  job_id: str | None = None) -> dict:
     """
     Download an ERA5 request and convert it to CSV.
 
     Returns the same {"success": bool, ...} shape as convert_imdaa(), and emits
     the same start/progress/done/error events, so the queue, ETA, socket and
     persistence paths in server.js need no ERA5-specific handling.
+
+    When *job_id* is provided, the work directory is deterministic and survives
+    process death — a restart detects existing intermediate files and skips
+    completed phases (CDS download, repackage) instead of re-running them.
     """
-    workdir = Path(TEMP_DIR) / f"era5_{os.getpid()}"
+    dir_tag = f"era5_{job_id}" if job_id else f"era5_{os.getpid()}"
+    workdir = Path(TEMP_DIR) / dir_tag
     workdir.mkdir(parents=True, exist_ok=True)
+
+    result = {"success": False}
 
     def phase(name, message=None):
         emit("phase", phase=name, message=message)
@@ -345,19 +353,27 @@ def download_era5(spec: dict, output_csv: str, threads: int = 4) -> dict:
 
         dataset, request = build_cds_request(spec)
 
-        phase("submitting", f"Submitting {len(request['variable'])} variable(s) to Copernicus.")
-        client = _make_client(phase)
-
         target = workdir / "era5_download.nc"
-        # Blocking. Phase updates arrive via the info_callback wired above.
-        client.retrieve(dataset, request, str(target))
+        archive = workdir / "era5_archive.zip"
 
-        if not target.exists() or target.stat().st_size == 0:
-            raise Era5Error("Copernicus returned an empty response.")
+        # ── Checkpoint: skip CDS download if file exists from previous run ──
+        if target.exists() and target.stat().st_size > 0:
+            emit("info", message="Resuming: CDS download found from previous run, skipping re-download.")
+        else:
+            phase("submitting", f"Submitting {len(request['variable'])} variable(s) to Copernicus.")
+            client = _make_client(phase)
+            client.retrieve(dataset, request, str(target))
 
-        phase("converting", "Repackaging the download for conversion.")
-        nc_files = _extract_downloads(target, workdir)
-        archive = _repackage_to_archive(nc_files, workdir)
+            if not target.exists() or target.stat().st_size == 0:
+                raise Era5Error("Copernicus returned an empty response.")
+
+        # ── Checkpoint: skip repackage if archive exists from previous run ──
+        if archive.exists() and archive.stat().st_size > 0:
+            emit("info", message="Resuming: repackaged archive found, skipping repackage.")
+        else:
+            phase("converting", "Repackaging the download for conversion.")
+            nc_files = _extract_downloads(target, workdir)
+            archive = _repackage_to_archive(nc_files, workdir)
 
         # From here the ERA5 path IS the upload path.
         result = convert_imdaa(
@@ -366,6 +382,7 @@ def download_era5(spec: dict, output_csv: str, threads: int = 4) -> dict:
             None,
             threads=threads,
             region=spec.get("region"),
+            job_id=job_id,
         )
 
         if result.get("success"):
@@ -380,7 +397,10 @@ def download_era5(spec: dict, output_csv: str, threads: int = 4) -> dict:
         emit("error", message=f"ERA5 download failed: {exc}")
         return {"success": False, "error": str(exc)}
     finally:
-        _cleanup(workdir)
+        if result.get("success"):
+            _cleanup(workdir)
+        elif job_id:
+            emit("info", message="Checkpoint data preserved for resume on restart.")
 
 
 # Used only when the worker is invoked directly; server.js passes the canonical

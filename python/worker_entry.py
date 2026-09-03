@@ -54,6 +54,10 @@ def main():
     parser.add_argument("--source",   default=None,
                         help="JSON source spec (era5-download mode): variables, "
                              "dateStart, dateEnd, hours, levels, region")
+    parser.add_argument("--job-id",  default=None,
+                        help="Stable job identifier for checkpoint/resume. "
+                             "When set, work directories use this instead of PID, "
+                             "enabling restart without re-doing completed phases.")
     args = parser.parse_args()
 
     # region-inspect needs no ZIP, so validate inputs per mode rather than
@@ -99,7 +103,7 @@ def main():
             emit("error", message=f"ERA5 support is unavailable in this worker: {e}")
             sys.exit(1)
 
-        result = download_era5(spec, args.output, threads=args.threads)
+        result = download_era5(spec, args.output, threads=args.threads, job_id=args.job_id)
         if not result["success"]:
             sys.exit(1)
         return
@@ -123,7 +127,7 @@ def main():
             emit("error", message=f"CMIP6 support is unavailable in this worker: {e}")
             sys.exit(1)
 
-        result = download_cmip6(spec, args.output, threads=args.threads)
+        result = download_cmip6(spec, args.output, threads=args.threads, job_id=args.job_id)
         if not result["success"]:
             sys.exit(1)
         return
@@ -147,7 +151,7 @@ def main():
             emit("error", message=f"GEE CMIP6 support is unavailable in this worker: {e}")
             sys.exit(1)
 
-        result = download_cmip6_gee(spec, args.output, threads=args.threads)
+        result = download_cmip6_gee(spec, args.output, threads=args.threads, job_id=args.job_id)
         if not result["success"]:
             sys.exit(1)
         return
@@ -203,6 +207,7 @@ def main():
             spatial_filters=spatial_filters,
             threshold=args.threshold,
             region=region,
+            job_id=args.job_id,
         )
         if not result["success"]:
             sys.exit(1)

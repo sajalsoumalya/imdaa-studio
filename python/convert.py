@@ -548,7 +548,8 @@ def convert_imdaa(zip_paths: list[str], output_csv: str,
                   threads: int = 4,
                   spatial_filters: list | None = None,
                   threshold: float = 50.0,
-                  region: dict | None = None) -> dict:
+                  region: dict | None = None,
+                  job_id: str | None = None) -> dict:
     """
     Convert multiple ZIPs of IMDAA .nc files to a wide CSV.
 
@@ -652,10 +653,39 @@ def convert_imdaa(zip_paths: list[str], output_csv: str,
 
     # ── Main processing loop (Parallel) ───────────────────────────────────────
     error_log: list = []
-    chunk_dir = Path(tempfile.mkdtemp(prefix="chunk_frames_", dir=str(TEMP_DIR)))
+    if job_id:
+        chunk_dir = Path(TEMP_DIR) / f"chunks_{job_id}"
+        chunk_dir.mkdir(parents=True, exist_ok=True)
+    else:
+        chunk_dir = Path(tempfile.mkdtemp(prefix="chunk_frames_", dir=str(TEMP_DIR)))
     chunk_files: dict[str, Path] = {}
     present_key_cols: set[str] = set()
     discovered_value_cols: set[str] = set()
+
+    # ── Checkpoint: detect existing pickles from a previous partial run ───
+    preexisting: set[str] = set()
+    if job_id:
+        ts_key_set = set(all_ts)
+        for pkl_file in chunk_dir.glob("*.pkl"):
+            ts_candidate = pkl_file.stem
+            if ts_candidate not in ts_key_set:
+                continue
+            try:
+                frame = pd.read_pickle(pkl_file)
+                present_key_cols.update(c for c in KEY_COORDS if c in frame.columns)
+                discovered_value_cols.update(
+                    c for c in frame.columns if c not in KEY_COORDS
+                )
+                chunk_files[ts_candidate] = pkl_file
+                preexisting.add(ts_candidate)
+            except Exception:
+                pkl_file.unlink(missing_ok=True)
+
+    if preexisting:
+        emit("info", message=f"Resuming: {len(preexisting)} of {total_ts} timesteps already processed, skipping.")
+
+    remaining_ts = [tk for tk in all_ts if tk not in preexisting]
+    completed_count = len(preexisting)
 
     try:
         # We use a ProcessPool for true parallel CPU/Memory isolation.
@@ -666,10 +696,10 @@ def convert_imdaa(zip_paths: list[str], output_csv: str,
                                 spatial_filters=spatial_filters,
                                 threshold=threshold,
                                 region=region): tk
-                for tk in all_ts
+                for tk in remaining_ts
             }
 
-            for i, future in enumerate(as_completed(future_to_ts)):
+            for future in as_completed(future_to_ts):
                 ts_key = future_to_ts[future]
                 merged = None
                 try:
@@ -689,10 +719,11 @@ def convert_imdaa(zip_paths: list[str], output_csv: str,
                 except Exception as exc:
                     error_log.append(f"ts={ts_key}: Future error — {exc}")
 
+                completed_count += 1
                 emit("progress",
-                     done=i + 1,
+                     done=completed_count,
                      total=total_ts,
-                     percent=round((i + 1) / total_ts * 100, 1),
+                     percent=round(completed_count / total_ts * 100, 1),
                      ts_key=ts_key)
 
         header_cols = (
@@ -755,4 +786,7 @@ def convert_imdaa(zip_paths: list[str], output_csv: str,
             "errors": error_log,
         }
     finally:
-        shutil.rmtree(chunk_dir, ignore_errors=True)
+        if job_id and not csv_written:
+            emit("info", message=f"Checkpoint preserved ({len(chunk_files)} chunks) for resume on restart.")
+        else:
+            shutil.rmtree(chunk_dir, ignore_errors=True)

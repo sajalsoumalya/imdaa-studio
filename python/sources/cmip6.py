@@ -290,7 +290,8 @@ def _cleanup(workdir: Path) -> None:
 
 # ── Public entry point ────────────────────────────────────────────────────────
 
-def download_cmip6(spec: dict, output_csv: str, threads: int = 4) -> dict:
+def download_cmip6(spec: dict, output_csv: str, threads: int = 4,
+                   job_id: str | None = None) -> dict:
     """
     Download CMIP6 data and convert it to CSV.
 
@@ -298,10 +299,17 @@ def download_cmip6(spec: dict, output_csv: str, threads: int = 4) -> dict:
       dataset_id  — ESGF instance ID (resolved to file URLs via search API)
       file_url    — direct HTTPS URL to a .nc file on an ESGF HTTP node
 
+    When *job_id* is provided, the work directory is deterministic and survives
+    process death — a restart detects existing intermediate files and skips
+    completed phases (download, repackage) instead of re-running them.
+
     Returns the same {"success": bool, ...} shape as convert_imdaa().
     """
-    workdir = Path(TEMP_DIR) / f"cmip6_{os.getpid()}"
+    dir_tag = f"cmip6_{job_id}" if job_id else f"cmip6_{os.getpid()}"
+    workdir = Path(TEMP_DIR) / dir_tag
     workdir.mkdir(parents=True, exist_ok=True)
+
+    result = {"success": False}
 
     def phase(name, message=None):
         emit("phase", phase=name, message=message)
@@ -313,42 +321,48 @@ def download_cmip6(spec: dict, output_csv: str, threads: int = 4) -> dict:
         if not dataset_id and not file_url:
             raise Cmip6Error("Provide either a CMIP6 dataset ID or a direct HTTPS file URL.")
 
-        nc_files: list[Path] = []
+        archive = workdir / "cmip6_archive.zip"
 
-        if file_url:
-            if not _is_url(file_url):
-                raise Cmip6Error(f"Not a valid URL: {file_url!r}")
-            fname = Path(urlparse(file_url).path).name
-            dest = workdir / (fname if fname.lower().endswith(".nc") else "cmip6_download.nc")
-            phase("downloading", f"Downloading {dest.name}")
-            _download_file(file_url, dest, phase)
-            if not dest.exists() or dest.stat().st_size == 0:
-                raise Cmip6Error("Downloaded file is empty.")
-            nc_files.append(dest)
-
+        # ── Checkpoint: skip download + repackage if archive exists ────────
+        if archive.exists() and archive.stat().st_size > 0:
+            emit("info", message="Resuming: CMIP6 archive found from previous run, skipping re-download.")
         else:
-            if not _is_dataset_id(dataset_id):
-                raise Cmip6Error(
-                    f"'{dataset_id}' does not look like a CMIP6 dataset instance ID. "
-                    "Expected: CMIP6.<MIP>.<Institution>.<Model>.<Experiment>"
-                    ".<Member>.<Table>.<Variable>.<Grid>.<Version>"
-                )
-            phase("resolving", f"Looking up '{dataset_id}' on ESGF.")
-            files = resolve_dataset_id(dataset_id)
+            nc_files: list[Path] = []
 
-            phase("downloading", f"Downloading {len(files)} file(s) from ESGF.")
-            for i, f in enumerate(files):
-                emit("phase", phase="downloading", message=f"File {i + 1}/{len(files)}: {f['filename']}")
-                dest = workdir / f["filename"]
-                _download_file(f["url"], dest, phase)
-                if dest.exists() and dest.stat().st_size > 0:
-                    nc_files.append(dest)
+            if file_url:
+                if not _is_url(file_url):
+                    raise Cmip6Error(f"Not a valid URL: {file_url!r}")
+                fname = Path(urlparse(file_url).path).name
+                dest = workdir / (fname if fname.lower().endswith(".nc") else "cmip6_download.nc")
+                phase("downloading", f"Downloading {dest.name}")
+                _download_file(file_url, dest, phase)
+                if not dest.exists() or dest.stat().st_size == 0:
+                    raise Cmip6Error("Downloaded file is empty.")
+                nc_files.append(dest)
 
-        if not nc_files:
-            raise Cmip6Error("No NetCDF files were successfully downloaded.")
+            else:
+                if not _is_dataset_id(dataset_id):
+                    raise Cmip6Error(
+                        f"'{dataset_id}' does not look like a CMIP6 dataset instance ID. "
+                        "Expected: CMIP6.<MIP>.<Institution>.<Model>.<Experiment>"
+                        ".<Member>.<Table>.<Variable>.<Grid>.<Version>"
+                    )
+                phase("resolving", f"Looking up '{dataset_id}' on ESGF.")
+                files = resolve_dataset_id(dataset_id)
 
-        phase("converting", f"Repackaging {len(nc_files)} file(s) for conversion.")
-        archive = _repackage_to_archive(nc_files, workdir)
+                phase("downloading", f"Downloading {len(files)} file(s) from ESGF.")
+                for i, f in enumerate(files):
+                    emit("phase", phase="downloading", message=f"File {i + 1}/{len(files)}: {f['filename']}")
+                    dest = workdir / f["filename"]
+                    _download_file(f["url"], dest, phase)
+                    if dest.exists() and dest.stat().st_size > 0:
+                        nc_files.append(dest)
+
+            if not nc_files:
+                raise Cmip6Error("No NetCDF files were successfully downloaded.")
+
+            phase("converting", f"Repackaging {len(nc_files)} file(s) for conversion.")
+            archive = _repackage_to_archive(nc_files, workdir)
 
         result = convert_imdaa(
             [str(archive)],
@@ -356,6 +370,7 @@ def download_cmip6(spec: dict, output_csv: str, threads: int = 4) -> dict:
             None,
             threads=threads,
             region=spec.get("region"),
+            job_id=job_id,
         )
 
         if result.get("success"):
@@ -370,4 +385,7 @@ def download_cmip6(spec: dict, output_csv: str, threads: int = 4) -> dict:
         emit("error", message=f"CMIP6 download failed: {exc}")
         return {"success": False, "error": str(exc)}
     finally:
-        _cleanup(workdir)
+        if result.get("success"):
+            _cleanup(workdir)
+        elif job_id:
+            emit("info", message="Checkpoint data preserved for resume on restart.")

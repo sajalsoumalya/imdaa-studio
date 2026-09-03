@@ -426,7 +426,8 @@ def _merge_model_csvs_pandas(part_paths, output_csv):
 
 # ── Public entry point ────────────────────────────────────────────────────────
 
-def download_cmip6_gee(spec: dict, output_csv: str, threads: int = 4) -> dict:
+def download_cmip6_gee(spec: dict, output_csv: str, threads: int = 4,
+                       job_id: str | None = None) -> dict:
     """
     Download CMIP6 data from NASA/NEX-GDDP-CMIP6 via GEE and convert to CSV.
 
@@ -443,12 +444,19 @@ def download_cmip6_gee(spec: dict, output_csv: str, threads: int = 4) -> dict:
     `model` column. A single model keeps the historical output shape exactly (no
     `model` column), so single-model runs are byte-for-byte unchanged.
 
+    When *job_id* is provided, the work directory is deterministic and survives
+    process death.  On restart, models whose ``part.csv.gz`` already exists are
+    skipped — saving the GEE API calls that fetched them.
+
     Returns {"success": bool, ...} matching convert_imdaa() shape.
     """
     import convert as convert_mod  # module handle for muting per-model events
 
-    workdir = Path(TEMP_DIR) / f"cmip6_gee_{os.getpid()}"
+    dir_tag = f"cmip6_gee_{job_id}" if job_id else f"cmip6_gee_{os.getpid()}"
+    workdir = Path(TEMP_DIR) / dir_tag
     workdir.mkdir(parents=True, exist_ok=True)
+
+    result_final = {"success": False}
 
     def phase(name, message=None):
         emit("phase", phase=name, message=message)
@@ -495,12 +503,13 @@ def download_cmip6_gee(spec: dict, output_csv: str, threads: int = 4) -> dict:
             )
             phase("converting", f"Repackaging {len(rows)} row(s) for conversion")
             archive = _rows_to_archive(rows, variables, workdir)
-            result = convert_imdaa(
+            result_final = convert_imdaa(
                 [str(archive)], output_csv, None, threads=threads, region=region,
+                job_id=job_id,
             )
-            if result.get("success"):
+            if result_final.get("success"):
                 _write_attribution(output_csv)
-            return result
+            return result_final
 
         # ── Multiple models: per-model convert → combined CSV with model col ───
         # convert_imdaa emits its own start/done/error/progress; the Node download
@@ -523,6 +532,15 @@ def download_cmip6_gee(spec: dict, output_csv: str, threads: int = 4) -> dict:
             phase("fetching", f"Model {i + 1}/{n}: {model}")
             mdir = workdir / f"m{i}"
             mdir.mkdir(parents=True, exist_ok=True)
+
+            # ── Checkpoint: skip model if its output CSV already exists ────
+            part_gz = mdir / "part.csv.gz"
+            if part_gz.exists() and part_gz.stat().st_size > 0:
+                emit("info", message=f"Resuming: model {model} already processed, skipping.")
+                parts.append((model, str(part_gz)))
+                emit("progress", done=i + 1, total=n)
+                continue
+
             try:
                 rows = _fetch_collection(
                     model, scenario, variables, date_start, date_end, geometry, phase
@@ -533,6 +551,7 @@ def download_cmip6_gee(spec: dict, output_csv: str, threads: int = 4) -> dict:
                     result = convert_imdaa(
                         [str(archive)], str(mdir / "part.csv"), None,
                         threads=threads, region=region,
+                        job_id=f"{job_id}_m{i}" if job_id else None,
                     )
                 finally:
                     convert_mod.emit = orig_emit
@@ -570,13 +589,14 @@ def download_cmip6_gee(spec: dict, output_csv: str, threads: int = 4) -> dict:
             errors=errors,
             message=f"Combined {len(parts)} of {n} model(s) into one CSV.{note}",
         )
-        return {
+        result_final = {
             "success": True,
             "output": final_path,
             "compressed": True,
             "columns": columns,
             "errors": errors,
         }
+        return result_final
 
     except GeeError as exc:
         emit("error", message=str(exc))
@@ -585,4 +605,7 @@ def download_cmip6_gee(spec: dict, output_csv: str, threads: int = 4) -> dict:
         emit("error", message=f"GEE CMIP6 download failed: {exc}")
         return {"success": False, "error": str(exc)}
     finally:
-        _cleanup(workdir)
+        if result_final.get("success"):
+            _cleanup(workdir)
+        elif job_id:
+            emit("info", message="Checkpoint data preserved for resume on restart.")

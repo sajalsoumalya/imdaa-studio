@@ -1534,7 +1534,7 @@ const DEFAULT_RETENTION_POLICY = {
   // Grace before a converted job's source ZIP is reclaimed, so a user can
   // immediately re-run with different variables without re-uploading.
   sourceGraceHours: 24,
-  tempHours: 24,
+  tempHours: 48,
   // Above this, evict early. Below it, retention alone governs.
   diskWatermarkPercent: 85,
 };
@@ -5429,6 +5429,7 @@ async function runConvert(jobId, variants, outputPath, threads = 4, spatialFilte
 
     const pythonArgs = [
       "--mode", "convert",
+      "--job-id", jobId,
       "--zip", ...zipPaths,
       "--variants", variants.join(","),
       "--output", outputPath,
@@ -5662,6 +5663,7 @@ async function runEra5Download(jobId, payload = {}) {
     // is not — see spawnPython's extraEnv parameter.
     const pythonArgs = [
       "--mode", "era5-download",
+      "--job-id", jobId,
       "--source", JSON.stringify(resolvedSource),
       "--output", outputPath,
       "--threads", String(Math.max(1, Number(threads) || 1)),
@@ -5812,6 +5814,7 @@ async function runCmip6Download(jobId, payload = {}) {
   try {
     const pythonArgs = [
       "--mode", "cmip6-download",
+      "--job-id", jobId,
       "--source", JSON.stringify(source),
       "--output", outputPath,
       "--threads", String(Math.max(1, Number(threads) || 1)),
@@ -5966,6 +5969,7 @@ async function runCmip6GeeDownload(jobId, payload = {}) {
 
     const pythonArgs = [
       "--mode", "cmip6-gee-download",
+      "--job-id", jobId,
       "--source", JSON.stringify(source),
       "--output", outputPath,
       "--threads", String(Math.max(1, Number(threads) || 1)),
