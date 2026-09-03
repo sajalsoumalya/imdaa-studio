@@ -3347,6 +3347,8 @@ let geeTokenType = null;
 let geeExpiresAt = 0;
 let geeTokenExpired = false;
 const cmip6SelectedVars = new Set();
+const cmip6SelectedModels = new Set(["ACCESS-CM2"]);
+let cmip6ModelWired = false;
 
 function renderCmip6VarGrid() {
   const grid = document.getElementById("cmip6VarGrid");
@@ -3368,17 +3370,127 @@ function renderCmip6VarGrid() {
   });
 }
 
+// ── CMIP6 model multiselect (searchable tag dropdown) ─────────────────────────
+function renderCmip6ModelChips() {
+  const chips = document.getElementById("cmip6ModelChips");
+  if (!chips) return;
+  chips.innerHTML = [...cmip6SelectedModels].map(m => `
+    <span class="variant-chip selected" data-model="${m}"
+      style="font-size:0.7rem; padding:3px 8px; display:inline-flex; align-items:center; gap:6px; cursor:default;">
+      ${m}
+      <span data-remove="${m}" role="button" aria-label="Remove ${m}" title="Remove"
+        style="cursor:pointer; font-weight:700; opacity:0.8; line-height:1;">×</span>
+    </span>
+  `).join("");
+  chips.querySelectorAll("[data-remove]").forEach(x => {
+    x.addEventListener("click", (e) => {
+      e.stopPropagation();
+      cmip6SelectedModels.delete(x.dataset.remove);
+      renderCmip6ModelChips();
+      renderCmip6ModelMenu(document.getElementById("cmip6ModelSearch")?.value || "");
+      onCmip6FormChanged();
+    });
+  });
+}
+
+function renderCmip6ModelMenu(filter = "") {
+  const menu = document.getElementById("cmip6ModelMenu");
+  if (!menu) return;
+  const f = filter.trim().toLowerCase();
+  const matches = GEE_MODELS.filter(m => m.toLowerCase().includes(f));
+  if (!matches.length) {
+    menu.innerHTML = `<div style="padding:8px 10px; font-size:0.7rem; color:var(--fg-dark);">No models match “${filter}”.</div>`;
+    return;
+  }
+  menu.innerHTML = matches.map(m => {
+    const on = cmip6SelectedModels.has(m);
+    return `<div class="cmip6-model-option" data-model="${m}" role="option" aria-selected="${on}"
+      style="padding:6px 10px; font-size:0.72rem; cursor:pointer; display:flex; align-items:center;
+             justify-content:space-between; gap:8px; ${on ? "color:var(--cyan);" : "color:var(--fg);"}">
+      <span>${m}</span>${on ? '<span style="font-weight:700;">✓</span>' : ""}
+    </div>`;
+  }).join("");
+  menu.querySelectorAll(".cmip6-model-option").forEach(opt => {
+    // mousedown (not click) so the toggle fires before the search input blurs.
+    opt.addEventListener("mousedown", (e) => {
+      e.preventDefault();
+      const m = opt.dataset.model;
+      if (cmip6SelectedModels.has(m)) cmip6SelectedModels.delete(m);
+      else cmip6SelectedModels.add(m);
+      renderCmip6ModelChips();
+      renderCmip6ModelMenu(document.getElementById("cmip6ModelSearch")?.value || "");
+      onCmip6FormChanged();
+      document.getElementById("cmip6ModelSearch")?.focus();
+    });
+    opt.addEventListener("mouseenter", () => { opt.style.background = "rgba(255,255,255,0.06)"; });
+    opt.addEventListener("mouseleave", () => { opt.style.background = ""; });
+  });
+}
+
+function openCmip6ModelMenu() {
+  const menu = document.getElementById("cmip6ModelMenu");
+  const search = document.getElementById("cmip6ModelSearch");
+  if (!menu) return;
+  renderCmip6ModelMenu(search?.value || "");
+  menu.style.display = "block";
+  search?.setAttribute("aria-expanded", "true");
+}
+
+function closeCmip6ModelMenu() {
+  const menu = document.getElementById("cmip6ModelMenu");
+  if (!menu) return;
+  menu.style.display = "none";
+  document.getElementById("cmip6ModelSearch")?.setAttribute("aria-expanded", "false");
+}
+
 function populateCmip6Models() {
-  const sel = document.getElementById("selectCmip6Model");
-  if (!sel || sel.options.length > 1) return;
-  sel.innerHTML = GEE_MODELS.map(m => `<option value="${m}">${m}</option>`).join("");
-  sel.value = "ACCESS-CM2";
+  const control = document.getElementById("cmip6ModelControl");
+  const search = document.getElementById("cmip6ModelSearch");
+  if (!control || !search) return;
+  renderCmip6ModelChips();
+  if (cmip6ModelWired) return;
+  cmip6ModelWired = true;
+
+  control.addEventListener("click", () => { search.focus(); openCmip6ModelMenu(); });
+  search.addEventListener("focus", openCmip6ModelMenu);
+  search.addEventListener("input", () => openCmip6ModelMenu());
+  search.addEventListener("keydown", (e) => {
+    if (e.key === "Enter") {
+      e.preventDefault();
+      const f = search.value.trim().toLowerCase();
+      const top = GEE_MODELS.find(m => m.toLowerCase().includes(f));
+      if (top) {
+        cmip6SelectedModels.add(top);
+        search.value = "";
+        renderCmip6ModelChips();
+        renderCmip6ModelMenu("");
+        onCmip6FormChanged();
+      }
+    } else if (e.key === "Backspace" && !search.value) {
+      const last = [...cmip6SelectedModels].pop();
+      if (last) {
+        cmip6SelectedModels.delete(last);
+        renderCmip6ModelChips();
+        renderCmip6ModelMenu(search.value);
+        onCmip6FormChanged();
+      }
+    } else if (e.key === "Escape") {
+      closeCmip6ModelMenu();
+      search.blur();
+    }
+  });
+
+  // Close on outside click (menu + control live inside the same relative wrapper).
+  document.addEventListener("click", (e) => {
+    const wrap = control.parentElement;
+    if (wrap && !wrap.contains(e.target)) closeCmip6ModelMenu();
+  });
 }
 
 function buildCmip6Spec() {
   const region = buildRegionPayload();
   const spec = {
-    model: document.getElementById("selectCmip6Model")?.value || "",
+    models: [...cmip6SelectedModels],
     scenario: document.getElementById("selectCmip6Scenario")?.value || "",
     variables: [...cmip6SelectedVars],
     dateStart: document.getElementById("inputCmip6GeeStart")?.value || "",
@@ -3392,6 +3504,7 @@ function buildCmip6Spec() {
 function cmip6SelectionErrors() {
   const errors = [];
   if (!geeConnected) errors.push("Sign in with Google Earth Engine to continue.");
+  if (cmip6SelectedModels.size === 0) errors.push("Select at least one model.");
   if (cmip6SelectedVars.size === 0) errors.push("Select at least one variable.");
   const start = document.getElementById("inputCmip6GeeStart")?.value;
   const end = document.getElementById("inputCmip6GeeEnd")?.value;
@@ -3657,7 +3770,7 @@ document.addEventListener("click", async (e) => {
 });
 
 // Wire form inputs to refresh validation.
-["selectCmip6Model", "selectCmip6Scenario", "inputCmip6GeeStart", "inputCmip6GeeEnd", "inputGeeProject"]
+["selectCmip6Scenario", "inputCmip6GeeStart", "inputCmip6GeeEnd", "inputGeeProject"]
   .forEach(id => {
     document.getElementById(id)?.addEventListener("change", onCmip6FormChanged);
     document.getElementById(id)?.addEventListener("input", onCmip6FormChanged);
@@ -3672,7 +3785,10 @@ async function submitCmip6Request() {
   }
 
   const spec = buildCmip6Spec();
-  const shortLabel = `${spec.model} · ${spec.scenario} · ${spec.dateStart}–${spec.dateEnd}`;
+  const modelLabel = spec.models.length <= 3
+    ? spec.models.join(", ")
+    : `${spec.models.length} models`;
+  const shortLabel = `${modelLabel} · ${spec.scenario} · ${spec.dateStart}–${spec.dateEnd}`;
   const outputName = normalizeOutputName(
     outputNameInput?.value,
     `cmip6_gee_${Date.now()}.zip`
@@ -3793,7 +3909,10 @@ function generateJobSummary() {
     const hours = era5SelectedHours.size || 24;
     sourceLine = `ERA5 via Copernicus CDS · ${start} → ${end} · ${hours} hour(s)/day`;
   } else if (isCmip6) {
-    const model = document.getElementById("selectCmip6Model")?.value || "?";
+    const nModels = cmip6SelectedModels.size;
+    const model = nModels === 0 ? "?"
+      : nModels <= 3 ? [...cmip6SelectedModels].join(", ")
+      : `${nModels} models`;
     const scenario = document.getElementById("selectCmip6Scenario")?.value || "?";
     const start = document.getElementById("inputCmip6GeeStart")?.value || "?";
     const end = document.getElementById("inputCmip6GeeEnd")?.value || "?";

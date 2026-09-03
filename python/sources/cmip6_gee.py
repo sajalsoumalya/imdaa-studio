@@ -13,7 +13,8 @@ via /proc). The Node.js parent sets:
   GEE_PROJECT         — Google Cloud project ID for the EE session
 
 Supported spec fields:
-  model       — one of the 35 NEX-GDDP models (e.g. "ACCESS-CM2")
+  models      — list of NEX-GDDP models (e.g. ["ACCESS-CM2", "NorESM2-MM"]);
+                a single legacy `model` string is still accepted
   scenario    — "historical" | "ssp245" | "ssp585"
   variables   — list of variable names (e.g. ["tas", "pr"])
   dateStart   — "YYYY-MM-DD"
@@ -176,7 +177,31 @@ def _fetch_collection(model: str, scenario: str, variables: list[str],
         .select(variables)
     )
 
-    count = ic.size().getInfo()
+    try:
+        count = ic.size().getInfo()
+    except Exception as exc:
+        msg = str(exc)
+        # NEX-GDDP-CMIP6 is a PUBLIC asset, so "not found / does not exist or
+        # caller does not have access" here is almost never about the asset name —
+        # it means the Cloud project used to initialise Earth Engine is not
+        # registered/enabled for Earth Engine (or no project was supplied).
+        low = msg.lower()
+        if ("does not exist or caller does not have access" in low
+                or "not found" in low
+                or "earth engine" in low and "not" in low):
+            raise GeeError(
+                "Earth Engine could not load the NASA/NEX-GDDP-CMIP6 collection. "
+                "This dataset is public, so this almost always means your Google "
+                "Cloud project is not set up for Earth Engine. Fix it by: "
+                "(1) setting the 'GEE Project' field to a Cloud project ID you own; "
+                "(2) enabling the Earth Engine API on that project at "
+                "https://console.cloud.google.com/apis/library/earthengine.googleapis.com ; "
+                "(3) registering the project for Earth Engine at "
+                "https://code.earthengine.google.com/register . "
+                f"(Earth Engine said: {msg})"
+            ) from exc
+        raise GeeError(f"Earth Engine query failed: {msg}") from exc
+
     if count == 0:
         raise GeeError(
             f"No images found for model={model}, scenario={scenario}, "
@@ -311,6 +336,94 @@ def _cleanup(workdir: Path) -> None:
         pass
 
 
+def _csv_escape(value: str) -> str:
+    """Minimal RFC-4180 escaping for a single field. Model names are safe
+    identifiers today, but a stray comma/quote must never corrupt the merge."""
+    s = str(value)
+    if any(c in s for c in (",", '"', "\n", "\r")):
+        return '"' + s.replace('"', '""') + '"'
+    return s
+
+
+def _final_gz_path(output_csv: str) -> Path:
+    """convert_imdaa writes `<output_csv>.gz`; the combined file must land on the
+    exact same path so the Node side finds it via resolveStoredFile()."""
+    p = Path(output_csv)
+    return p.with_name(p.name + ".gz")
+
+
+def _merge_model_csvs(part_paths, output_csv):
+    """Stream per-model gzipped CSVs into one combined gzipped CSV with a leading
+    `model` column. `part_paths` is a list of (model, gz_path).
+
+    Headers are identical across models (same requested variables), so a line
+    stream is memory-safe and preserves the gzip-on-disk contract. If a header
+    mismatch is detected the whole merge falls back to a pandas reindex path.
+
+    Returns (final_gz_path_str, columns_list).
+    """
+    import gzip
+
+    final_path = _final_gz_path(output_csv)
+    final_path.parent.mkdir(parents=True, exist_ok=True)
+
+    ref_header = None
+    header_cols = None
+    mismatch = False
+
+    with gzip.open(final_path, "wt", newline="", encoding="utf-8") as out:
+        wrote_header = False
+        for model, gz in part_paths:
+            with gzip.open(gz, "rt", newline="", encoding="utf-8") as fh:
+                header_line = fh.readline()
+                if header_line == "":
+                    continue  # empty part — nothing to contribute
+                header_line = header_line.rstrip("\n").rstrip("\r")
+                if ref_header is None:
+                    ref_header = header_line
+                    header_cols = ["model"] + header_line.split(",")
+                elif header_line != ref_header:
+                    mismatch = True
+                    break
+                if not wrote_header:
+                    out.write("model," + header_line + "\n")
+                    wrote_header = True
+                prefix = _csv_escape(model) + ","
+                for line in fh:
+                    if not line.endswith("\n"):
+                        line += "\n"
+                    out.write(prefix + line)
+
+    if mismatch:
+        final_path.unlink(missing_ok=True)
+        return _merge_model_csvs_pandas(part_paths, output_csv)
+
+    return str(final_path), (header_cols or ["model"])
+
+
+def _merge_model_csvs_pandas(part_paths, output_csv):
+    """Fallback merge for the rare case of differing per-model headers: align on
+    column names via pandas, then write the same gzipped-CSV contract."""
+    import gzip
+
+    import pandas as pd
+
+    final_path = _final_gz_path(output_csv)
+    final_path.parent.mkdir(parents=True, exist_ok=True)
+
+    frames = []
+    for model, gz in part_paths:
+        df = pd.read_csv(gz)  # .gz auto-detected by extension
+        df.insert(0, "model", model)
+        frames.append(df)
+    combined = pd.concat(frames, ignore_index=True, sort=False)
+
+    with gzip.open(final_path, "wt", newline="", encoding="utf-8") as out:
+        combined.to_csv(out, index=False)
+
+    return str(final_path), list(combined.columns)
+
+
 # ── Public entry point ────────────────────────────────────────────────────────
 
 def download_cmip6_gee(spec: dict, output_csv: str, threads: int = 4) -> dict:
@@ -318,14 +431,22 @@ def download_cmip6_gee(spec: dict, output_csv: str, threads: int = 4) -> dict:
     Download CMIP6 data from NASA/NEX-GDDP-CMIP6 via GEE and convert to CSV.
 
     Required spec fields:
-      model, scenario, variables (list), dateStart, dateEnd
+      models (list) or model (str), scenario, variables (list), dateStart, dateEnd
 
     Optional:
       region  — IMDAA region dict
       project — GEE Cloud project (falls back to GEE_PROJECT env var)
 
+    Multi-model behaviour: each model runs the same per-model pipeline
+    (_fetch_collection → _rows_to_archive → convert_imdaa) into its own temp CSV;
+    the parts are then stream-merged into one combined gzipped CSV with a leading
+    `model` column. A single model keeps the historical output shape exactly (no
+    `model` column), so single-model runs are byte-for-byte unchanged.
+
     Returns {"success": bool, ...} matching convert_imdaa() shape.
     """
+    import convert as convert_mod  # module handle for muting per-model events
+
     workdir = Path(TEMP_DIR) / f"cmip6_gee_{os.getpid()}"
     workdir.mkdir(parents=True, exist_ok=True)
 
@@ -333,7 +454,19 @@ def download_cmip6_gee(spec: dict, output_csv: str, threads: int = 4) -> dict:
         emit("phase", phase=name, message=message)
 
     try:
-        model = (spec.get("model") or "").strip()
+        # Accept the new models[] list; fall back to the legacy scalar `model`.
+        raw_models = spec.get("models")
+        if not raw_models:
+            single = (spec.get("model") or "").strip()
+            raw_models = [single] if single else []
+        seen = set()
+        models = []
+        for m in raw_models:
+            name = str(m).strip()
+            if name and name not in seen:
+                seen.add(name)
+                models.append(name)
+
         scenario = (spec.get("scenario") or "").strip()
         variables = spec.get("variables") or []
         date_start = (spec.get("dateStart") or "").strip()
@@ -341,8 +474,8 @@ def download_cmip6_gee(spec: dict, output_csv: str, threads: int = 4) -> dict:
         region = spec.get("region")
         project = (spec.get("project") or os.environ.get("GEE_PROJECT") or "").strip()
 
-        if not model:
-            raise GeeError("A CMIP6 model name is required (e.g. ACCESS-CM2).")
+        if not models:
+            raise GeeError("At least one CMIP6 model is required (e.g. ACCESS-CM2).")
         if not scenario:
             raise GeeError("A scenario is required: historical, ssp245, or ssp585.")
         if not variables:
@@ -355,23 +488,95 @@ def download_cmip6_gee(spec: dict, output_csv: str, threads: int = 4) -> dict:
 
         geometry = _build_geometry(region)
 
-        rows = _fetch_collection(model, scenario, variables, date_start, date_end, geometry, phase)
+        # ── Single model: historical behaviour, no `model` column ──────────────
+        if len(models) == 1:
+            rows = _fetch_collection(
+                models[0], scenario, variables, date_start, date_end, geometry, phase
+            )
+            phase("converting", f"Repackaging {len(rows)} row(s) for conversion")
+            archive = _rows_to_archive(rows, variables, workdir)
+            result = convert_imdaa(
+                [str(archive)], output_csv, None, threads=threads, region=region,
+            )
+            if result.get("success"):
+                _write_attribution(output_csv)
+            return result
 
-        phase("converting", f"Repackaging {len(rows)} row(s) for conversion")
-        archive = _rows_to_archive(rows, variables, workdir)
+        # ── Multiple models: per-model convert → combined CSV with model col ───
+        # convert_imdaa emits its own start/done/error/progress; the Node download
+        # handler treats ANY of those as job completion/failure, so they must be
+        # muted while stepping through models. Only our final `done` reaches Node.
+        n = len(models)
+        parts = []    # (model, gz_path) for models that produced data
+        skipped = []  # (model, reason) for models that failed / were empty
 
-        result = convert_imdaa(
-            [str(archive)],
-            output_csv,
-            None,
-            threads=threads,
-            region=region,
+        orig_emit = convert_mod.emit
+
+        def _muted_emit(event, **kwargs):
+            # Drop the lifecycle events that would drive the parent job; keep the
+            # informational ones so worker logs still show per-model detail.
+            if event in ("start", "done", "error", "progress", "diagnostic"):
+                return
+            orig_emit(event, **kwargs)
+
+        for i, model in enumerate(models):
+            phase("fetching", f"Model {i + 1}/{n}: {model}")
+            mdir = workdir / f"m{i}"
+            mdir.mkdir(parents=True, exist_ok=True)
+            try:
+                rows = _fetch_collection(
+                    model, scenario, variables, date_start, date_end, geometry, phase
+                )
+                archive = _rows_to_archive(rows, variables, mdir)
+                convert_mod.emit = _muted_emit
+                try:
+                    result = convert_imdaa(
+                        [str(archive)], str(mdir / "part.csv"), None,
+                        threads=threads, region=region,
+                    )
+                finally:
+                    convert_mod.emit = orig_emit
+                out_path = result.get("output")
+                if result.get("success") and out_path and os.path.exists(out_path):
+                    parts.append((model, out_path))
+                else:
+                    skipped.append((model, result.get("error") or "no data produced"))
+            except GeeError as exc:
+                convert_mod.emit = orig_emit
+                skipped.append((model, str(exc)))
+            except Exception as exc:  # noqa: BLE001
+                convert_mod.emit = orig_emit
+                skipped.append((model, str(exc)))
+            # Coarse progress: one "step" per finished model.
+            emit("progress", done=i + 1, total=n)
+
+        if not parts:
+            reasons = "; ".join(f"{m}: {r}" for m, r in skipped) or "no data"
+            msg = f"No CMIP6 data could be produced for the selected models. {reasons}"
+            emit("error", message=msg)
+            return {"success": False, "error": msg}
+
+        phase("converting", f"Combining {len(parts)} model(s) into one CSV")
+        final_path, columns = _merge_model_csvs(parts, output_csv)
+
+        _write_attribution(output_csv)
+
+        errors = [f"{m}: {r}" for m, r in skipped]
+        note = ""
+        if skipped:
+            note = " Skipped: " + "; ".join(f"{m} ({r})" for m, r in skipped)
+        emit(
+            "done", output=final_path, compressed=True, columns=columns,
+            errors=errors,
+            message=f"Combined {len(parts)} of {n} model(s) into one CSV.{note}",
         )
-
-        if result.get("success"):
-            _write_attribution(output_csv)
-
-        return result
+        return {
+            "success": True,
+            "output": final_path,
+            "compressed": True,
+            "columns": columns,
+            "errors": errors,
+        }
 
     except GeeError as exc:
         emit("error", message=str(exc))

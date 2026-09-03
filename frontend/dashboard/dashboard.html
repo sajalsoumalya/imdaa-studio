@@ -640,9 +640,23 @@
                 </div>
 
                 <div style="display:grid; grid-template-columns:1fr 1fr; gap:12px; margin-bottom:14px;">
-                  <div>
-                    <label class="input-label" for="selectCmip6Model">MODEL</label>
-                    <select id="selectCmip6Model" class="tui-input" style="width:100%;"></select>
+                  <div style="position:relative;">
+                    <label class="input-label" for="cmip6ModelSearch">MODEL(S)</label>
+                    <div id="cmip6ModelControl" class="tui-input"
+                      style="width:100%; display:flex; flex-wrap:wrap; align-items:center;
+                             gap:6px; min-height:38px; cursor:text; padding:6px 8px;">
+                      <span id="cmip6ModelChips" style="display:contents;"></span>
+                      <input id="cmip6ModelSearch" type="text" autocomplete="off"
+                        placeholder="Search models…" aria-label="Search CMIP6 models"
+                        role="combobox" aria-expanded="false" aria-controls="cmip6ModelMenu"
+                        style="flex:1; min-width:90px; border:none; outline:none;
+                               background:transparent; color:inherit; font:inherit; padding:2px;">
+                    </div>
+                    <div id="cmip6ModelMenu" role="listbox" aria-label="CMIP6 models"
+                      style="display:none; position:absolute; z-index:40; left:0; right:0; top:100%;
+                             margin-top:2px; max-height:220px; overflow-y:auto; background:var(--bg);
+                             border:1px solid var(--border); border-radius:4px;
+                             box-shadow:0 6px 18px rgba(0,0,0,0.35);"></div>
                   </div>
                   <div>
                     <label class="input-label" for="selectCmip6Scenario">SCENARIO</label>
