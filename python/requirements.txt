@@ -33,3 +33,12 @@ geopandas>=0.14.0
 # the CDS-Beta / ADS backend that the legacy endpoint was retired in favour of;
 # older clients authenticate against a URL that no longer accepts requests.
 cdsapi>=0.7.0
+
+# ── CMIP6 downloads via Google Earth Engine (python/sources/cmip6_gee.py) ─────
+# earthengine-api provides the `ee` client used to pull NASA/NEX-GDDP-CMIP6.
+# google-auth is imported directly (google.oauth2.credentials.Credentials) to
+# build an OAuth2 session from the refresh/access token the Node parent passes
+# in via env vars — declared explicitly even though earthengine-api pulls it in
+# transitively, because the code imports it directly.
+earthengine-api>=0.1.400
+google-auth>=2.20.0

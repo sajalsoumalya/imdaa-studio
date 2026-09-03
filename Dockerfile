@@ -28,7 +28,7 @@ WORKDIR /app
 COPY python/requirements.txt ./python/requirements.txt
 RUN pip3 install --no-cache-dir --upgrade pip && \
     pip3 install --no-cache-dir -r python/requirements.txt && \
-    python3 -c "import xarray, pandas, netCDF4, scipy, numpy, shapely, pyogrio; print('python deps ok')"
+    python3 -c "import xarray, pandas, netCDF4, scipy, numpy, shapely, pyogrio, ee, google.auth; print('python deps ok')"
 
 # Copy frontend FIRST so changes invalidate npm install cache too
 COPY frontend/ ./frontend/
