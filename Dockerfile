@@ -26,8 +26,8 @@ WORKDIR /app
 # them. The flag was only ever safe because the previous five packages happened
 # to depend on nothing but numpy.
 COPY python/requirements.txt ./python/requirements.txt
-RUN pip3 install --no-cache-dir --upgrade pip && \
-    pip3 install --no-cache-dir -r python/requirements.txt && \
+RUN pip3 install --no-cache-dir --break-system-packages --upgrade pip && \
+    pip3 install --no-cache-dir --break-system-packages -r python/requirements.txt && \
     python3 -c "import xarray, pandas, netCDF4, scipy, numpy, shapely, pyogrio, ee, google.auth; print('python deps ok')"
 
 # Copy frontend FIRST so changes invalidate npm install cache too
