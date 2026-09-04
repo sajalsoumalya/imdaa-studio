@@ -740,8 +740,16 @@
     .step-title-tui { font-weight: 700; color: var(--fg); margin-bottom: 8px; }
     .step-desc-tui { color: var(--fg-dim); font-size: 0.75rem; line-height: 1.6; }
 
+    /* Landing 3-col grid */
+    .landing-grid-3 {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 16px;
+    }
+
     /* Mobile responsive */
     @media (max-width: 768px) {
+      .landing-grid-3 { grid-template-columns: 1fr; }
       .stat-bar { gap: 16px; }
       .stat-value { font-size: 1.2rem; }
       .hero-grid { grid-template-columns: 1fr; }
@@ -974,7 +982,7 @@
         <p style="color: var(--fg-dim);">Transparent, reproducible, auditable. Every step logged.</p>
       </div>
 
-      <div style="display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px;">
+      <div class="landing-grid-3">
         <article class="pipeline-step-tui">
           <span class="step-num-tui">01</span>
           <div class="step-title-tui">Parse NetCDF</div>
@@ -1001,7 +1009,7 @@
         <p style="color: var(--fg-dim);">The published dataset and standards this tool is built on — every reference below links to its official source.</p>
       </div>
 
-      <div style="display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px;">
+      <div class="landing-grid-3">
         <article class="citation-card">
           <div class="citation-title">IMDAA: High-Resolution Reanalysis for the Indian Monsoon Region</div>
           <div class="citation-meta">Rani et al. • <em>Journal of Climate</em> • 2021<br>The reanalysis dataset NetCDF Studio reads and converts.</div>
@@ -1037,7 +1045,7 @@
         <p style="color: var(--fg-dim);">Install NetCDF Studio as an app today. Packaged command-line and Python tools — for processing files of any size fully on your own machine, where data never leaves it — are on the way.</p>
       </div>
 
-      <div style="display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px;">
+      <div class="landing-grid-3">
         <article class="install-option">
           <div class="install-icon"><i class="fa-brands fa-chrome"></i></div>
           <div class="install-title">Chrome / Edge (PWA)</div>

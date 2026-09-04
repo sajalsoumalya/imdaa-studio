@@ -5343,7 +5343,7 @@ async function runPeek(jobId) {
           currentJob.status = "peeked";
         } else if (evt.event === "error") {
           currentJob.status = "error";
-          currentJob.errors.push(evt.message);
+          if (!currentJob.errors.includes(evt.message)) currentJob.errors.push(evt.message);
         }
 
         currentJob.updatedAt = now();
@@ -5371,7 +5371,9 @@ async function runPeek(jobId) {
 
     ensureJobArrays(currentJob);
     currentJob.status = "error";
-    currentJob.errors.push(err.message);
+    if (!currentJob.errors.includes(err.message)) {
+      currentJob.errors.push(err.message);
+    }
     currentJob.updatedAt = now();
     await persistJobSnapshot(jobId, { force: true });
     emitJobUpdate(jobId);
@@ -5491,7 +5493,7 @@ async function runConvert(jobId, variants, outputPath, threads = 4, spatialFilte
           resetEta(currentJob);
         } else if (evt.event === "error") {
           currentJob.status = "error";
-          currentJob.errors.push(evt.message);
+          if (!currentJob.errors.includes(evt.message)) currentJob.errors.push(evt.message);
           currentJob.phase = null;
           resetEta(currentJob);
         }
@@ -5723,7 +5725,7 @@ async function runEra5Download(jobId, payload = {}) {
           resetEta(currentJob);
         } else if (evt.event === "error") {
           currentJob.status = "error";
-          currentJob.errors.push(evt.message);
+          if (!currentJob.errors.includes(evt.message)) currentJob.errors.push(evt.message);
           currentJob.phase = null;
           resetEta(currentJob);
         }
@@ -5812,10 +5814,15 @@ async function runCmip6Download(jobId, payload = {}) {
   emitJobUpdate(jobId);
 
   try {
+    const resolvedSource = { ...source };
+    if (resolvedSource.region) {
+      resolvedSource.region = resolveRegionForWorker(resolvedSource.region, job.uid);
+    }
+
     const pythonArgs = [
       "--mode", "cmip6-download",
       "--job-id", jobId,
-      "--source", JSON.stringify(source),
+      "--source", JSON.stringify(resolvedSource),
       "--output", outputPath,
       "--threads", String(Math.max(1, Number(threads) || 1)),
     ];
@@ -5869,7 +5876,7 @@ async function runCmip6Download(jobId, payload = {}) {
           resetEta(currentJob);
         } else if (evt.event === "error") {
           currentJob.status = "error";
-          currentJob.errors.push(evt.message);
+          if (!currentJob.errors.includes(evt.message)) currentJob.errors.push(evt.message);
           currentJob.phase = null;
           resetEta(currentJob);
         }
@@ -5967,10 +5974,15 @@ async function runCmip6GeeDownload(jobId, payload = {}) {
       }
     }
 
+    const resolvedSource = { ...source };
+    if (resolvedSource.region) {
+      resolvedSource.region = resolveRegionForWorker(resolvedSource.region, job.uid);
+    }
+
     const pythonArgs = [
       "--mode", "cmip6-gee-download",
       "--job-id", jobId,
-      "--source", JSON.stringify(source),
+      "--source", JSON.stringify(resolvedSource),
       "--output", outputPath,
       "--threads", String(Math.max(1, Number(threads) || 1)),
     ];
@@ -6059,7 +6071,7 @@ async function runCmip6GeeDownload(jobId, payload = {}) {
         } else if (evt.event === "error") {
           if (authTimeoutId) { clearTimeout(authTimeoutId); authTimeoutId = null; }
           currentJob.status = "error";
-          currentJob.errors.push(evt.message);
+          if (!currentJob.errors.includes(evt.message)) currentJob.errors.push(evt.message);
           currentJob.phase = null;
           resetEta(currentJob);
         }
