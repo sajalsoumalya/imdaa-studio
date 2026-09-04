@@ -1,4 +1,4 @@
-FROM node:20-bullseye
+FROM node:20-bookworm
 
 # Build argument to force cache bust on each deploy
 # CACHE_BUST: 2026-08-17T19:15:00Z
