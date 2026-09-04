@@ -7243,8 +7243,11 @@ const GEE_CMIP6_ATTRIBUTION =
 
 function validateCmip6GeeSpec(spec) {
   const errors = [];
-  if (!spec.model || !GEE_MODELS.includes(spec.model)) {
-    errors.push(`Unknown model: ${spec.model}. Choose from the supported NEX-GDDP models.`);
+  if (!Array.isArray(spec.models) || spec.models.length === 0) {
+    errors.push("Select at least one CMIP6 model.");
+  } else {
+    const bad = spec.models.filter(m => !GEE_MODELS.includes(m));
+    if (bad.length) errors.push(`Unknown model(s): ${bad.join(", ")}. Choose from the supported NEX-GDDP models.`);
   }
   const validScenarios = ["historical", "ssp245", "ssp585"];
   if (!spec.scenario || !validScenarios.includes(spec.scenario)) {
@@ -7278,8 +7281,11 @@ app.post("/api/sources/cmip6/gee/request", requireAuth, async (req, res) => {
 
   const policy = getUserPolicySnapshot(req.user);
 
+  const rawModels = Array.isArray(req.body?.models) ? req.body.models
+    : typeof req.body?.model === "string" && req.body.model.trim() ? [req.body.model.trim()]
+    : [];
   const spec = {
-    model: (req.body?.model || "").trim(),
+    models: [...new Set(rawModels.map(m => String(m).trim()).filter(Boolean))],
     scenario: (req.body?.scenario || "").trim(),
     variables: Array.isArray(req.body?.variables) ? req.body.variables : [],
     dateStart: (req.body?.dateStart || "").trim(),
@@ -7308,7 +7314,10 @@ app.post("/api/sources/cmip6/gee/request", requireAuth, async (req, res) => {
 
   const jobId = uuidv4();
   const createdAt = now();
-  const label = `CMIP6 GEE · ${spec.model} · ${spec.scenario} · ${spec.variables.join(",")}`;
+  const modelLabel = spec.models.length <= 3
+    ? spec.models.join(", ")
+    : `${spec.models.length} models`;
+  const label = `CMIP6 GEE · ${modelLabel} · ${spec.scenario} · ${spec.variables.join(",")}`;
   const outputFilename = sanitizeOutputFilename(
     req.body?.outputName,
     `cmip6_gee_${Date.now()}.zip`

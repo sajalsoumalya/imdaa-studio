@@ -12,6 +12,7 @@ app/firebase-service-key.json
 node_modules/
 dist/
 .env*
+!.env.example
 __pycache__/
 *.py[cod]
 *$py.class
@@ -23,3 +24,4 @@ docker-compose copy.yml
 scratch/
 .claude
 /remember/
+graphify-out/

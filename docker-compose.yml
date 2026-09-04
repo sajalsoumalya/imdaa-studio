@@ -15,14 +15,17 @@ services:
       context: .
       dockerfile: Dockerfile
     restart: unless-stopped
+    env_file:
+      - .env
     environment:
       PORT: 3000
+      NODE_ENV: production
       MODE: online
       REDIS_URL: redis://redis:6379
       PYTHON_BIN: python3
       MAX_UPLOAD_SIZE: 107374182400   # 100GB in bytes — read this in your app
       UPLOAD_TIMEOUT: 7200000         # 2hrs in ms — read this in your app
-      SERVER_SECRET: ${SERVER_SECRET:-}
+      SERVER_SECRET: ${SERVER_SECRET}
     volumes:
       # Host path kept as-is across the NetCDF Studio rename: this is a live
       # mount holding user data. Override with STORAGE_MOUNT on new installs.
