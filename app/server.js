@@ -3537,11 +3537,13 @@ async function writeCredentials(uid, store) {
   }
 }
 
-async function getCdsToken(uid) {
-  return decryptSecret((await readCredentials(uid)).cds?.secret);
+async function getCdsToken(uid, session) {
+  const token = decryptSecret((await readCredentials(uid)).cds?.secret);
+  if (token) return token;
+  return session?.cdsToken || null;
 }
 
-async function setCdsToken(uid, token) {
+async function setCdsToken(uid, token, session) {
   const store = await readCredentials(uid);
   store.cds = {
     secret: encryptSecret(token),
@@ -3549,34 +3551,42 @@ async function setCdsToken(uid, token) {
     updatedAt: now(),
   };
   await writeCredentials(uid, store);
+  if (session) session.cdsToken = token;
 }
 
-async function clearCdsToken(uid) {
+async function clearCdsToken(uid, session) {
   const store = await readCredentials(uid);
   delete store.cds;
   await writeCredentials(uid, store);
+  if (session) delete session.cdsToken;
 }
 
 // ── Google Earth Engine credential helpers ────────────────────────────────
 // The refresh token is the only long-lived secret; the access token is derived
 // from it on every worker run and never stored. Everything at rest is encrypted.
 
-async function getGeeCredentials(uid) {
+async function getGeeCredentials(uid, session) {
   const record = (await readCredentials(uid)).gee;
-  if (!record) return null;
+  if (!record) {
+    if (session?.geeProject) return { refreshToken: null, accessToken: null, expiresAt: 0, email: null, project: session.geeProject };
+    return null;
+  }
   const refreshToken = record.refreshToken ? decryptSecret(record.refreshToken) : null;
   const accessToken = record.accessToken ? decryptSecret(record.accessToken) : null;
-  if (!refreshToken && !accessToken) return null;
+  if (!refreshToken && !accessToken) {
+    if (session?.geeProject) return { refreshToken: null, accessToken: null, expiresAt: 0, email: null, project: session.geeProject };
+    return null;
+  }
   return {
     refreshToken: refreshToken || null,
     accessToken: accessToken || null,
     expiresAt: record.expiresAt || 0,
     email: record.email || null,
-    project: record.project || null,
+    project: record.project || session?.geeProject || null,
   };
 }
 
-async function setGeeCredentials(uid, { refreshToken, accessToken, expiresAt, email, project }) {
+async function setGeeCredentials(uid, { refreshToken, accessToken, expiresAt, email, project }, session) {
   const store = await readCredentials(uid);
   store.gee = {
     ...(refreshToken ? { refreshToken: encryptSecret(refreshToken) } : {}),
@@ -3586,12 +3596,14 @@ async function setGeeCredentials(uid, { refreshToken, accessToken, expiresAt, em
     updatedAt: now(),
   };
   await writeCredentials(uid, store);
+  if (session && project) session.geeProject = project;
 }
 
-async function clearGeeCredentials(uid) {
+async function clearGeeCredentials(uid, session) {
   const store = await readCredentials(uid);
   delete store.gee;
   await writeCredentials(uid, store);
+  if (session) delete session.geeProject;
 }
 
 // Short-lived state blobs for the OAuth2 popup handshake.
@@ -7622,7 +7634,7 @@ function validateCmip6GeeSpec(spec) {
 }
 
 app.post("/api/sources/cmip6/gee/request", requireAuth, async (req, res) => {
-  const creds = await getGeeCredentials(req.user.uid);
+  const creds = await getGeeCredentials(req.user.uid, req.session);
   if (!creds?.refreshToken) {
     return res.status(401).json({
       error: "Google Earth Engine is not connected. Sign in from the CMIP6 panel first.",
@@ -9966,7 +9978,7 @@ app.put("/api/profile", requireAuth, async (req, res) => {
 
 app.get("/api/credentials/cds", requireAuth, async (req, res) => {
   const record = (await readCredentials(req.user.uid)).cds;
-  const usable = Boolean(record) && (await getCdsToken(req.user.uid)) !== null;
+  const usable = Boolean(record) && (await getCdsToken(req.user.uid, req.session)) !== null;
   res.json({
     ok: true,
     hasToken: usable,
@@ -9987,7 +9999,7 @@ app.put("/api/credentials/cds", requireAuth, async (req, res) => {
     return;
   }
   try {
-    await setCdsToken(req.user.uid, token);
+    await setCdsToken(req.user.uid, token, req.session);
     // Deliberately no token echo, not even truncated beyond last4.
     res.json({ ok: true, hasToken: true, last4: token.slice(-4) });
   } catch (err) {
@@ -9998,7 +10010,7 @@ app.put("/api/credentials/cds", requireAuth, async (req, res) => {
 
 app.delete("/api/credentials/cds", requireAuth, async (req, res) => {
   try {
-    await clearCdsToken(req.user.uid);
+    await clearCdsToken(req.user.uid, req.session);
     res.json({ ok: true, hasToken: false });
   } catch (err) {
     log.system.error(`[CREDENTIALS] Failed to clear CDS token: ${err.message}`);
@@ -10146,7 +10158,7 @@ app.get("/api/auth/gee/callback", async (req, res) => {
 });
 
 app.get("/api/credentials/gee", requireAuth, async (req, res) => {
-  const creds = await getGeeCredentials(req.user.uid);
+  const creds = await getGeeCredentials(req.user.uid, req.session);
   const record = (await readCredentials(req.user.uid)).gee;
   const stale = Boolean(record) && !creds;
   const tokenType = creds?.refreshToken ? "oauth" : (creds?.accessToken ? "google_signin" : null);
@@ -10166,7 +10178,7 @@ app.get("/api/credentials/gee", requireAuth, async (req, res) => {
 
 app.delete("/api/credentials/gee", requireAuth, async (req, res) => {
   try {
-    await clearGeeCredentials(req.user.uid);
+    await clearGeeCredentials(req.user.uid, req.session);
     res.json({ ok: true, connected: false });
   } catch (err) {
     log.system.error(`[CREDENTIALS] Failed to clear GEE token: ${err.message}`);
@@ -10190,14 +10202,14 @@ app.post("/api/auth/gee/connect-google", requireAuth, async (req, res) => {
     }
     const info = await infoRes.json();
     const resolvedEmail = info.email || email || null;
-    const creds = await getGeeCredentials(req.user.uid);
+    const creds = await getGeeCredentials(req.user.uid, req.session);
     await setGeeCredentials(req.user.uid, {
       refreshToken: creds?.refreshToken || null,
       accessToken,
       expiresAt,
       email: resolvedEmail,
       project: creds?.project || null,
-    });
+    }, req.session);
     log.system.info(`[GEE] Google-token connect for uid=${req.user.uid} email=${resolvedEmail}`);
     res.json({ ok: true, connected: true, email: resolvedEmail, tokenType: "google_signin" });
   } catch (err) {
@@ -10208,7 +10220,7 @@ app.post("/api/auth/gee/connect-google", requireAuth, async (req, res) => {
 
 app.put("/api/credentials/gee/project", requireAuth, async (req, res) => {
   const project = typeof req.body?.project === "string" ? req.body.project.trim() : "";
-  const creds = await getGeeCredentials(req.user.uid);
+  const creds = await getGeeCredentials(req.user.uid, req.session);
   if (!creds) {
     return res.status(400).json({ error: "GEE is not connected. Sign in with Google first." });
   }
@@ -10258,7 +10270,7 @@ app.put("/api/credentials/gee/project", requireAuth, async (req, res) => {
   }
 
   try {
-    await setGeeCredentials(req.user.uid, { ...creds, project });
+    await setGeeCredentials(req.user.uid, { ...creds, project }, req.session);
     res.json({ ok: true, project, validated: Boolean(project) });
   } catch (err) {
     res.status(500).json({ error: "Could not update project." });
