@@ -10172,12 +10172,56 @@ app.put("/api/credentials/gee/project", requireAuth, async (req, res) => {
   const project = typeof req.body?.project === "string" ? req.body.project.trim() : "";
   const creds = await getGeeCredentials(req.user.uid);
   if (!creds) {
-    res.status(400).json({ error: "GEE is not connected. Sign in first." });
-    return;
+    return res.status(400).json({ error: "GEE is not connected. Sign in with Google first." });
   }
+
+  if (project) {
+    if (!/^[a-z][a-z0-9-]{4,28}[a-z0-9]$/.test(project)) {
+      return res.status(400).json({ error: "Invalid project ID format. Must be 6-30 lowercase alphanumeric/hyphens." });
+    }
+
+    let accessToken = creds.accessToken;
+    if (creds.refreshToken) {
+      try {
+        const tokenRes = await fetch("https://oauth2.googleapis.com/token", {
+          method: "POST",
+          headers: { "Content-Type": "application/x-www-form-urlencoded" },
+          body: new URLSearchParams({
+            grant_type: "refresh_token",
+            refresh_token: creds.refreshToken,
+            client_id: GEE_CLIENT_ID,
+            client_secret: GEE_CLIENT_SECRET,
+          }),
+        });
+        const tokenData = await tokenRes.json();
+        if (tokenData.access_token) accessToken = tokenData.access_token;
+      } catch (_) {}
+    }
+
+    if (accessToken) {
+      try {
+        const eeUrl = `https://earthengine.googleapis.com/v1/projects/${encodeURIComponent(project)}/assets/NASA/NEX-GDDP-CMIP6`;
+        const probe = await fetch(eeUrl, {
+          headers: { Authorization: `Bearer ${accessToken}` },
+        });
+        if (!probe.ok) {
+          const body = await probe.json().catch(() => ({}));
+          const msg = body?.error?.message || `HTTP ${probe.status}`;
+          return res.status(400).json({
+            error: `Earth Engine rejected project "${project}": ${msg}. Ensure the EE API is enabled and the project is registered.`,
+          });
+        }
+      } catch (err) {
+        return res.status(400).json({
+          error: `Could not reach Earth Engine to validate project: ${err.message}`,
+        });
+      }
+    }
+  }
+
   try {
     await setGeeCredentials(req.user.uid, { ...creds, project });
-    res.json({ ok: true, project });
+    res.json({ ok: true, project, validated: Boolean(project) });
   } catch (err) {
     res.status(500).json({ error: "Could not update project." });
   }

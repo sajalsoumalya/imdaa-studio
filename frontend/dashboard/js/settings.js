@@ -477,7 +477,9 @@
     btnSaveGee?.addEventListener("click", async () => {
         const project = geeProjectInput?.value?.trim();
         if (!project) { window.toast?.("Enter a project ID first.", "warn"); return; }
+        const origLabel = btnSaveGee.textContent;
         btnSaveGee.disabled = true;
+        btnSaveGee.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> Validating...';
         try {
             const res = await window.apiFetch("/api/credentials/gee/project", {
                 method: "PUT",
@@ -486,12 +488,13 @@
             });
             if (!res.ok) { const d = await res.json().catch(() => ({})); throw new Error(d?.error || "Could not save project."); }
             geeProjectInput.value = "";
-            window.toast?.("GEE project saved.", "success");
+            window.toast?.("GEE project validated and saved.", "success");
             await refreshGeeProjectStatus();
         } catch (err) {
             window.toast?.(err.message, "error");
         } finally {
             btnSaveGee.disabled = false;
+            btnSaveGee.textContent = origLabel;
         }
     });
 
