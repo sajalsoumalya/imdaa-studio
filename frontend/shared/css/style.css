@@ -2033,20 +2033,20 @@ html[data-theme="dark"] .public-membership-panel {
 
 /* ── TUI Membership Wizard ─────────────────────────────────────────── */
 .tui-wizard-modal {
-  width: 540px !important;
-  height: 600px !important;
+  width: 620px;
+  max-height: 88vh;
   border: 1px solid var(--border);
   background: var(--surface);
-  box-shadow: 0 32px 64px rgba(0,0,0,0.4);
+  box-shadow: 0 32px 64px rgba(0,0,0,0.35), 0 0 0 1px rgba(0,0,0,0.08);
   display: flex;
   flex-direction: column;
-  overflow: hidden !important; /* Let body handle scroll */
+  overflow: hidden;
 }
 
 .mw-header-tui {
   flex-shrink: 0;
-  padding: 14px 20px;
-  background: var(--surface);
+  padding: 18px 28px;
+  background: var(--panel-soft-bg);
   border-bottom: 1px solid var(--border);
   display: flex;
   align-items: center;
@@ -2055,127 +2055,164 @@ html[data-theme="dark"] .public-membership-panel {
 
 .mw-tui-title {
   font-family: 'JetBrains Mono', monospace;
-  font-size: 0.85rem;
-  font-weight: 800;
-  color: var(--cyan);
+  font-size: 0.8rem;
+  font-weight: 700;
+  color: var(--fg-dim);
+  letter-spacing: 0.5px;
+  text-transform: uppercase;
+}
+
+.mw-close-tui {
+  background: none;
+  border: 1px solid var(--border);
+  color: var(--fg-dim);
+  width: 28px;
+  height: 28px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  font-size: 1rem;
+  transition: var(--t);
+}
+
+.mw-close-tui:hover {
+  border-color: var(--fg-dim);
+  color: var(--fg);
 }
 
 .mw-tui-steps {
   flex-shrink: 0;
   display: flex;
-  gap: 10px;
-  padding: 16px 20px 0;
-  justify-content: flex-end;
+  gap: 6px;
+  padding: 20px 28px 0;
+  justify-content: center;
+  position: relative;
+}
+
+.mw-tui-steps::before {
+  content: "";
+  position: absolute;
+  top: 34px;
+  left: 28px;
+  right: 28px;
+  height: 1px;
+  background: var(--border);
+  z-index: 0;
 }
 
 .mw-tui-step {
-  width: 30px;
-  height: 30px;
-  border: 1px solid var(--border);
+  width: 32px;
+  height: 32px;
+  border: 2px solid var(--border);
   display: flex;
   align-items: center;
   justify-content: center;
-  font-size: 0.75rem;
-  font-weight: 800;
-  color: var(--fg-dim);
+  font-size: 0.7rem;
+  font-weight: 700;
+  color: var(--fg-dark);
   background: var(--surface);
-  transition: var(--t);
+  transition: all 0.25s ease;
+  position: relative;
+  z-index: 1;
 }
 
 .mw-tui-step.active {
   border-color: var(--cyan);
   color: var(--cyan);
-  background: rgba(80, 200, 200, 0.05);
-  box-shadow: 0 0 10px var(--cyan-dim);
+  background: var(--surface);
+  box-shadow: 0 0 0 3px rgba(80, 200, 200, 0.12);
 }
 
 .mw-tui-step.done {
   border-color: var(--green);
-  color: var(--green);
-  background: rgba(76, 210, 131, 0.05);
+  color: #fff;
+  background: var(--green);
 }
 
 .mw-tui-body {
-  flex-grow: 1;
-  padding: 20px;
-  overflow-y: auto; /* Scrollable content */
+  flex: 1 1 auto;
+  padding: 28px;
+  overflow-y: auto;
   display: flex;
   flex-direction: column;
 }
 
 .mw-tui-body h2 {
-  font-size: 1.1rem;
+  font-size: 1.2rem;
   font-weight: 800;
-  margin-bottom: 4px;
+  margin-bottom: 6px;
   color: var(--fg);
+  letter-spacing: -0.3px;
 }
 
 .mw-tui-sub {
-  font-size: 0.75rem;
+  font-size: 0.78rem;
   color: var(--fg-dim);
-  margin-bottom: 16px;
+  margin-bottom: 24px;
+  line-height: 1.5;
 }
 
 .mw-step-panel {
   display: flex;
   flex-direction: column;
-  height: 100%;
+  flex: 1;
+  animation: mwFadeSlide 0.35s ease-out;
+}
+
+@keyframes mwFadeSlide {
+  from { opacity: 0; transform: translateY(6px); }
+  to   { opacity: 1; transform: translateY(0); }
 }
 
 .mw-tui-actions {
-  margin-top: auto; /* Push to bottom */
+  margin-top: auto;
   display: flex;
   justify-content: flex-end;
   gap: 12px;
-  padding-top: 20px;
+  padding-top: 24px;
   border-top: 1px solid var(--border);
 }
 
-/* Even more compact plans */
+.mw-tui-loading {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 40px 0;
+  color: var(--fg-dim);
+  font-size: 0.85rem;
+}
+
+/* ── Plan Cards ─────────────────────── */
 .mw-plans-grid {
   display: grid;
   grid-template-columns: 1fr 1fr;
-  gap: 12px;
-  margin-top: 16px;
-  min-height: 200px;
-  flex-grow: 1;
-}
-
-@media (max-width: 900px) {
-  .mw-plans-grid {
-    grid-template-columns: 1fr !important;
-  }
-
-  .mw-plan-card-tui,
-  .mw-plan-card-tui.full-width {
-    grid-column: 1 / -1 !important;
-    width: 100%;
-    min-width: 0;
-  }
+  gap: 14px;
+  margin-top: 8px;
 }
 
 .mw-plan-card-tui {
   border: 1px solid var(--border);
   background: var(--surface);
-  padding: 16px;
+  padding: 18px 16px;
   cursor: pointer;
-  transition: var(--t);
+  transition: all 0.2s ease;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
   position: relative;
-  display: flex;
-  flex-direction: column;
-  justify-content: space-between;
 }
 
-.mw-plan-card-tui {
-  border: 1px solid var(--border);
-  background: var(--surface);
-  padding: 14px;
-  cursor: pointer;
-  transition: var(--t);
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  position: relative; /* For tick mark */
+.mw-plan-card-tui:hover {
+  border-color: var(--border-hi);
+  background: var(--panel-soft-bg);
+}
+
+.mw-plan-card-tui.selected {
+  border-color: var(--cyan);
+  background: rgba(80, 200, 200, 0.04);
+  box-shadow: 0 0 0 2px rgba(80, 200, 200, 0.15);
 }
 
 .mw-plan-card-tui.full-width {
@@ -2184,13 +2221,13 @@ html[data-theme="dark"] .public-membership-panel {
 
 .mw-plan-tick {
   position: absolute;
-  top: 10px;
-  right: 10px;
+  top: 12px;
+  right: 12px;
   color: var(--cyan);
-  font-size: 1.1rem;
+  font-size: 1rem;
   opacity: 0;
-  transform: scale(0.8);
-  transition: var(--t);
+  transform: scale(0.7);
+  transition: all 0.2s ease;
 }
 
 .mw-plan-card-tui.selected .mw-plan-tick {
@@ -2202,28 +2239,27 @@ html[data-theme="dark"] .public-membership-panel {
   font-size: 0.95rem;
   font-weight: 800;
   color: var(--fg);
-  margin-right: 25px; /* Space for tick */
+  margin-right: 24px;
 }
 
 .mw-plan-specs-tui {
   font-size: 0.75rem;
   color: var(--fg-dim);
-  font-style: italic;
-  opacity: 0.7;
+  opacity: 0.8;
 }
 
 .mw-plan-price-tui {
-  font-size: 0.9rem;
-  font-weight: 700;
+  font-size: 0.85rem;
+  font-weight: 800;
   color: var(--magenta);
-  margin-top: 2px; /* Tight spacing */
+  margin-top: 4px;
 }
 
 .mw-plan-desc-tui {
-  font-size: 0.8rem;
+  font-size: 0.78rem;
   color: var(--fg-dim);
-  line-height: 1.4;
-  margin: 6px 0;
+  line-height: 1.5;
+  margin: 4px 0;
 }
 
 .mw-plan-status-tui {
@@ -2234,144 +2270,120 @@ html[data-theme="dark"] .public-membership-panel {
   padding-top: 4px;
 }
 
-.mw-welcome-box {
-  border: 1px solid var(--border);
-  background: var(--surface-alt);
-  padding: 20px;
-  margin-bottom: 20px;
+.mw-plan-status-tui.discuss {
+  color: var(--orange);
 }
 
+/* ── Welcome & Terms ────────────────── */
+.mw-welcome-box {
+  border: 1px solid var(--border);
+  background: var(--panel-soft-bg);
+  padding: 24px;
+  margin-bottom: 24px;
+}
+
+.mw-field-check {
+  margin-bottom: 14px;
+}
+
+.mw-field-check:last-child {
+  margin-bottom: 0;
+}
+
+.tui-checkbox-label {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  cursor: pointer;
+  font-size: 0.82rem;
+  color: var(--fg-dim);
+  line-height: 1.5;
+}
+
+.tui-checkbox-label input[type="checkbox"] {
+  margin-top: 3px;
+  accent-color: var(--cyan);
+}
+
+/* ── Form Inputs ────────────────────── */
 .tui-input {
   width: 100%;
-  background: transparent !important;
-  border: none !important;
-  border-bottom: 1px solid var(--border) !important;
-  border-radius: 0 !important;
-  padding: 10px 0;
+  background: var(--input-bg);
+  border: 1px solid var(--border);
+  border-radius: 0;
+  padding: 10px 12px;
   font-family: 'JetBrains Mono', monospace;
-  font-size: 0.9rem;
+  font-size: 0.85rem;
   color: var(--fg);
   transition: var(--t);
   outline: none;
 }
 
 .tui-input:focus {
-  border-bottom-color: var(--cyan) !important;
+  border-color: var(--cyan);
+  background: var(--input-bg-focus);
+  box-shadow: 0 0 0 2px rgba(80, 200, 200, 0.1);
 }
 
-/* Mobile Responsiveness for Wizard */
-@media (max-width: 900px) {
-  .tui-wizard-modal {
-    width: 95% !important;
-    height: 90vh !important;
-  }
-
-  .mw-tui-body {
-    padding: 16px;
-  }
-
-  .mw-step-panel {
-    height: auto;
-    min-height: 0;
-    padding: 20px;
-  }
-  
-  .mw-form-grid {
-    display: flex;
-    flex-direction: column;
-    gap: 16px;
-  }
-  
-  .mw-field {
-    width: 100% !important;
-  }
-
-  .mw-plans-grid {
-    grid-template-columns: 1fr !important;
-  }
-
-  .mw-plan-card-tui,
-  .mw-plan-card-tui.full-width {
-    grid-column: 1 / -1 !important;
-    width: 100%;
-    min-width: 0;
-  }
-
-  .mw-tui-actions {
-    margin-top: 20px;
-    padding-top: 16px;
-    flex-wrap: wrap;
-    justify-content: stretch;
-  }
-
-  .mw-tui-actions .btn {
-    flex: 1 1 100%;
-    width: 100%;
-    justify-content: center;
-  }
-
-  #mwPanel5 {
-    display: block;
-    height: auto;
-  }
-
-  #mwPanel5 .mw-plans-grid {
-    display: flex;
-    flex-direction: column;
-    gap: 16px;
-    min-height: 0;
-    flex-grow: 0;
-    margin-bottom: 24px;
-  }
-
-  #mwPanel5 .mw-tui-actions {
-    display: grid;
-    grid-template-columns: 1fr;
-    gap: 12px;
-    margin-top: 0;
-    padding-top: 0;
-    border-top: 0;
-    position: static;
-    background: transparent;
-  }
-
-  #mwPanel5 .mw-tui-actions .btn {
-    margin: 0;
-  }
+.tui-input::placeholder {
+  color: var(--fg-dark);
 }
 
-.mw-field-check {
-  margin-bottom: 12px;
+textarea.tui-input {
+  resize: vertical;
+  min-height: 72px;
 }
 
-/* Option Cards for Step 3 */
+/* ── Form Grid ──────────────────────── */
+.mw-form-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 20px;
+}
+
+.mw-field label,
+.input-label {
+  font-size: 0.65rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+  color: var(--fg-dim);
+  margin-bottom: 8px;
+  display: block;
+}
+
+.mw-field-full {
+  grid-column: 1 / -1;
+}
+
+/* ── Option Cards (Work Type) ───────── */
 .mw-options-list {
   display: flex;
   flex-direction: column;
-  gap: 12px;
+  gap: 10px;
 }
 
 .mw-option-card {
   border: 1px solid var(--border);
   background: var(--surface);
-  padding: 16px;
+  padding: 16px 18px;
   cursor: pointer;
-  transition: var(--t);
+  transition: all 0.2s ease;
 }
 
 .mw-option-card:hover {
-  border-color: var(--cyan-dim);
-  background: var(--surface-alt);
+  border-color: var(--border-hi);
+  background: var(--panel-soft-bg);
 }
 
 .mw-option-card.selected {
   border-color: var(--cyan);
-  background: rgba(80, 200, 200, 0.05);
-  box-shadow: 0 0 10px var(--cyan-dim);
+  background: rgba(80, 200, 200, 0.04);
+  box-shadow: 0 0 0 2px rgba(80, 200, 200, 0.12);
 }
 
 .mw-opt-title {
-  font-size: 0.95rem;
+  font-size: 0.9rem;
   font-weight: 800;
   color: var(--fg);
   margin-bottom: 4px;
@@ -2380,320 +2392,94 @@ html[data-theme="dark"] .public-membership-panel {
 .mw-opt-desc {
   font-size: 0.75rem;
   color: var(--fg-dim);
-  line-height: 1.4;
+  line-height: 1.5;
 }
 
-/* Compact Plan Cards (TUI) */
-.mw-plan-card-tui {
-  border: 1px solid var(--border);
-  background: var(--surface);
-  padding: 16px;
-  margin-bottom: 12px;
-  cursor: pointer;
-  transition: var(--t);
-  position: relative;
+/* ── Status / Review ────────────────── */
+.mw-status-card {
+  text-align: center;
+  padding: 20px 0;
 }
 
-.mw-plan-card-tui:hover {
-  border-color: var(--cyan-dim);
-  background: var(--surface-alt);
-}
-
-.mw-plan-card-tui.selected {
-  border-color: var(--cyan);
-  background: rgba(80, 200, 200, 0.05);
-  box-shadow: 0 0 15px var(--cyan-dim);
-}
-
-.mw-plan-row {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  margin-bottom: 8px;
-}
-
-.mw-plan-name-tui {
-  font-size: 1.2rem;
-  font-weight: 900;
-  color: var(--fg);
-  text-transform: uppercase;
-  letter-spacing: 0.5px;
-}
-
-.mw-plan-price-tui {
-  font-size: 1rem;
-  font-weight: 700;
-  color: var(--cyan);
-}
-
-.mw-plan-specs-tui {
-  font-size: 0.85rem;
-  color: var(--fg-dim);
-  margin-bottom: 12px;
-  display: flex;
-  align-items: center;
-  gap: 10px;
-}
-
-.mw-sep {
-  color: var(--border-hi);
-  opacity: 0.5;
-}
-
-.mw-plan-status-tui {
-  font-size: 0.75rem;
-  font-weight: 800;
-  color: var(--green);
-}
-
-.mw-plan-status-tui.discuss {
-  color: var(--orange);
-}
-
-.hero-kicker#mwKicker {
-  background: var(--magenta);
-  color: #fff;
-  padding: 2px 8px;
-  font-size: 0.6rem;
-  font-weight: 900;
-  text-transform: uppercase;
-  letter-spacing: 1.5px;
-  display: inline-block;
-  margin-bottom: 8px;
-}
-
-.mw-title {
-  font-size: 1.25rem;
-  font-weight: 800;
-  margin: 0;
-  letter-spacing: -0.5px;
-}
-
-/* Enhanced Step Progress Bar */
-.mw-steps-bar {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding: 24px 60px;
-  background: var(--panel-soft-bg);
-  position: relative;
-}
-
-/* The line behind the dots */
-.mw-steps-bar::before {
-  content: "";
-  position: absolute;
-  top: 40px;
-  left: 80px;
-  right: 80px;
-  height: 2px;
-  background: var(--border);
-  z-index: 0;
-}
-
-.mw-step-indicator {
-  position: relative;
-  z-index: 1;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 8px;
-  flex: 1;
-}
-
-.mw-step-dot {
-  width: 34px;
-  height: 34px;
-  border-radius: 50%;
-  border: 2px solid var(--border);
-  background: var(--surface);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  font-size: 0.75rem;
-  font-weight: 900;
-  color: var(--fg-dark);
-  transition: all 0.3s ease;
-}
-
-.mw-dot-active {
-  border-color: var(--cyan);
-  color: var(--cyan);
-  box-shadow: 0 0 15px rgba(80, 200, 200, 0.3);
-  transform: scale(1.1);
-}
-
-.mw-dot-done {
-  border-color: var(--green);
-  background: var(--green);
-  color: #fff;
-}
-
-.mw-step-label {
-  font-size: 0.6rem;
-  font-weight: 800;
-  letter-spacing: 0.5px;
-  text-transform: uppercase;
-  color: var(--fg-dark);
-}
-
-.mw-dot-active + .mw-step-label {
-  color: var(--cyan);
-}
-
-/* Connector is now handled by the ::before line, hide old ones */
-.mw-step-connector { display: none; }
-
-/* Panels */
-.mw-step-panel {
-  padding: 32px;
-  animation: mwFadeSlide 0.4s ease-out;
-}
-
-@keyframes mwFadeSlide {
-  from { opacity: 0; transform: translateX(10px); }
-  to { opacity: 1; transform: translateX(0); }
-}
-
-.mw-panel-title {
-  font-size: 1rem;
-  font-weight: 800;
-  margin-bottom: 8px;
-  color: var(--fg);
-}
-
-.mw-panel-sub {
-  font-size: 0.82rem;
-  color: var(--fg-dim);
-  margin-bottom: 28px;
-  line-height: 1.6;
-}
-
-/* Forms */
-.mw-form-grid {
+.mw-review-grid {
   display: grid;
   grid-template-columns: 1fr 1fr;
-  gap: 20px;
-}
-
-.mw-field label {
-  font-size: 0.65rem;
-  font-weight: 800;
-  text-transform: uppercase;
-  letter-spacing: 0.5px;
-  color: var(--fg-dark);
-  margin-bottom: 8px;
-  display: block;
-}
-
-/* Plan Selection Enhancements */
-.mw-plans-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
   gap: 16px;
-}
-
-.mw-plan-card {
   border: 1px solid var(--border);
-  padding: 24px;
-  background: var(--surface);
-  transition: all 0.2s ease;
-  position: relative;
-  overflow: hidden;
-}
-
-.mw-plan-card:hover {
-  border-color: var(--cyan);
-  transform: translateY(-2px);
-}
-
-.mw-plan-card.selected {
-  border-color: var(--cyan);
-  background: rgba(80, 200, 200, 0.04);
-}
-
-.mw-plan-card.selected::after {
-  content: "SELECTED";
-  position: absolute;
-  top: 10px;
-  right: -25px;
-  background: var(--cyan);
-  color: #000;
-  font-size: 0.5rem;
-  font-weight: 900;
-  padding: 4px 30px;
-  transform: rotate(45deg);
-}
-
-/* Review Card Premium Look */
-.mw-review-card {
+  padding: 16px;
   background: var(--panel-soft-bg);
-  border: 1px solid var(--border);
-  padding: 24px;
 }
 
 .mw-review-item {
-  border: none;
-  background: transparent;
-  padding: 0;
-  margin-bottom: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
 }
 
 .mw-review-label {
-  color: var(--cyan);
-  font-weight: 800;
-  margin-bottom: 4px;
+  font-size: 0.65rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+  color: var(--fg-dim);
 }
 
 .mw-review-value {
-  font-size: 0.95rem;
-  font-weight: 600;
+  font-size: 0.9rem;
+  font-weight: 700;
+  color: var(--fg);
 }
 
-/* Status & Membership Section */
-.mw-status-card {
-  background: var(--panel-soft-bg);
-  padding: 32px;
-  border-radius: 4px;
-}
-
-.mw-auth-code-wrap {
-  border: 2px solid var(--cyan);
-  background: #000;
-  border-radius: 8px;
-  padding: 24px;
-  margin-bottom: 24px;
-}
-
-.mw-auth-code {
-  font-size: 2rem;
-  color: var(--cyan);
-  text-shadow: 0 0 10px rgba(80, 200, 200, 0.4);
-}
-
-.mw-wa-btn {
-  height: 52px;
-  border-radius: 8px;
-  font-weight: 800;
-  text-transform: uppercase;
-  letter-spacing: 1px;
-}
-
-/* Mobile Overrides */
-@media (max-width: 640px) {
-  .mw-steps-bar { padding: 20px 24px; }
-  .mw-steps-bar::before { left: 40px; right: 40px; top: 36px; }
-  .mw-step-dot { width: 30px; height: 30px; }
-  .mw-step-panel { padding: 20px; }
-  .mw-form-grid { grid-template-columns: 1fr; }
-
-  /* Modal notch protection */
+/* ── Mobile ─────────────────────────── */
+@media (max-width: 900px) {
   .tui-wizard-modal {
-    padding-top: 32px;
-    border-radius: 12px 12px 0 0;
-    max-height: 95vh;
+    width: 95%;
+    max-height: 92vh;
+  }
+
+  .mw-tui-body {
+    padding: 20px;
+  }
+
+  .mw-tui-steps {
+    padding: 16px 20px 0;
+  }
+
+  .mw-header-tui {
+    padding: 14px 20px;
+  }
+
+  .mw-form-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .mw-field {
+    width: 100%;
+  }
+
+  .mw-plans-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .mw-plan-card-tui,
+  .mw-plan-card-tui.full-width {
+    grid-column: 1 / -1;
+  }
+
+  .mw-tui-actions {
+    flex-wrap: wrap;
+  }
+
+  .mw-tui-actions .btn {
+    flex: 1 1 100%;
+    justify-content: center;
+  }
+
+  .mw-review-grid {
+    grid-template-columns: 1fr;
   }
 }
+
 
 /* ── Shared Brand Mark ─────────────────────────────────────────────────── */
 .brand-emblem {

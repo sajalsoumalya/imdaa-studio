@@ -296,10 +296,10 @@
 
   function syncActionLabels(panelIndex) {
     if (btnConfirmPlan && panelIndex === 4) {
-      btnConfirmPlan.textContent = wizardFlow.mode === "renewal" ? "SEND_RENEWAL_REQUEST" : "SEND_FOR_APPROVAL";
+      btnConfirmPlan.textContent = wizardFlow.mode === "renewal" ? "Send Renewal Request" : "Send for Approval";
     }
     if (btnDismiss && panelIndex === 5) {
-      btnDismiss.textContent = "RETURN_TO_DASHBOARD";
+      btnDismiss.textContent = "Return to Dashboard";
     }
     if (btnClose) {
       btnClose.classList.toggle("hidden", panelIndex !== 5);
@@ -386,7 +386,7 @@
     ensureSelectedPlan();
 
     if (plans.length === 0) {
-      grid.innerHTML = '<div class="mw-tui-loading">[ FETCHING_PLANS... ]</div>';
+      grid.innerHTML = '<div class="mw-tui-loading"><i class="fa-solid fa-spinner fa-spin"></i> Loading plans...</div>';
       if (btnConfirmPlan) btnConfirmPlan.disabled = true;
       return;
     }
@@ -585,11 +585,11 @@
     };
 
     const button = document.getElementById("mwBtnNext4");
-    const originalLabel = button?.textContent || "CONTINUE";
+    const originalLabel = button?.textContent || "Continue";
 
     if (button) {
       button.disabled = true;
-      button.textContent = "SAVING...";
+      button.textContent = "Saving...";
     }
 
     try {
@@ -631,9 +631,9 @@
       return;
     }
 
-    const originalLabel = btnConfirmPlan.textContent || "SEND_FOR_APPROVAL";
+    const originalLabel = btnConfirmPlan.textContent || "Send for Approval";
     btnConfirmPlan.disabled = true;
-    btnConfirmPlan.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> SUBMITTING...';
+    btnConfirmPlan.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> Submitting...';
 
     try {
       const result = await submitMembershipRequest({

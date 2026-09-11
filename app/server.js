@@ -5581,6 +5581,29 @@ async function runWorker(args, onEvent, jobId = null, extraEnv = {}, opts = {}) 
   }
 }
 
+async function ensureLocalZips(zipPaths) {
+  if (!fileBackend?.isS3 || !zipPaths.length) return zipPaths;
+  const localPaths = [];
+  for (const virtualPath of zipPaths) {
+    const key = fileBackend.toKey(virtualPath);
+    const localDir = path.dirname(virtualPath);
+    fs.mkdirSync(localDir, { recursive: true });
+    const stream = await fileBackend.get(key);
+    const chunks = [];
+    for await (const chunk of stream) chunks.push(chunk);
+    fs.writeFileSync(virtualPath, Buffer.concat(chunks));
+    localPaths.push(virtualPath);
+  }
+  return localPaths;
+}
+
+function cleanupLocalZips(zipPaths) {
+  if (!fileBackend?.isS3) return;
+  for (const p of zipPaths) {
+    try { fs.unlinkSync(p); } catch (_) {}
+  }
+}
+
 /** Total bytes of a job's input archives — drives the remote-dispatch threshold. */
 function getZipBytes(zipPaths) {
   if (!Array.isArray(zipPaths)) return 0;
@@ -5591,21 +5614,20 @@ async function runPeek(jobId) {
   const job = jobs[jobId];
   if (!job) return;
 
+  let localZips = [];
   try {
     const zipPaths = getZipPaths(jobId, job);
     if (!zipPaths.length) throw new Error("No ZIP files found for peeking.");
+    localZips = await ensureLocalZips(zipPaths);
 
     await runWorker(
-      ["--mode", "peek", "--zip", ...zipPaths],
+      ["--mode", "peek", "--zip", ...localZips],
       (evt) => {
         const currentJob = jobs[jobId];
         if (!currentJob) return;
 
         ensureJobArrays(currentJob);
 
-        // Sanitize BEFORE emitting, not after: emitJobEvent forwards this object
-        // to the browser verbatim, so normalizing later would still ship the raw
-        // Python payload over the socket.
         if (evt.event === "peek_result") {
           evt.grid = normalizeGrid(evt.grid);
         }
@@ -5614,8 +5636,6 @@ async function runPeek(jobId) {
 
         if (evt.event === "peek_result") {
           currentJob.peekRows = evt.rows;
-          // The dataset's real horizontal grid, used by the dashboard to size a
-          // bbox selection. Already sanitized above.
           currentJob.grid = evt.grid;
           currentJob.status = "peeked";
         } else if (evt.event === "error") {
@@ -5631,9 +5651,7 @@ async function runPeek(jobId) {
       },
       jobId,
       {},
-      // Peek reads the uploaded archive, so the transfer cost of shipping it to
-      // a node applies and the size threshold is enforced.
-      { kind: "peek", inputBytes: getZipBytes(zipPaths) }
+      { kind: "peek", inputBytes: getZipBytes(localZips) }
     );
 
     const currentJob = jobs[jobId];
@@ -5655,6 +5673,8 @@ async function runPeek(jobId) {
     await persistJobSnapshot(jobId, { force: true });
     emitJobUpdate(jobId);
     emitJobEvent(jobId, "error", { message: err.message });
+  } finally {
+    cleanupLocalZips(localZips);
   }
 }
 
@@ -5702,30 +5722,26 @@ async function runConvert(jobId, variants, outputPath, threads = 4, spatialFilte
   await persistJobSnapshot(jobId);
   emitJobUpdate(jobId);
 
+  let localZips = [];
   try {
     const zipPaths = getZipPaths(jobId, job);
     if (!zipPaths.length) throw new Error("No ZIP files found for conversion.");
+    localZips = await ensureLocalZips(zipPaths);
 
     const pythonArgs = [
       "--mode", "convert",
       "--job-id", jobId,
-      "--zip", ...zipPaths,
+      "--zip", ...localZips,
       "--variants", variants.join(","),
       "--output", outputPath,
       "--threads", String(Math.max(1, Number(threads) || 1)),
     ];
 
-    // --filters/--threshold stay on the wire even when a region is present:
-    // Python normalises whichever it gets into one canonical region, and
-    // sending both means an older worker image still filters correctly.
     if (spatialFilters && spatialFilters.length > 0) {
       pythonArgs.push("--filters", JSON.stringify(spatialFilters));
       pythonArgs.push("--threshold", String(distanceThreshold || 50.0));
     }
 
-    // Only send a region that actually constrains the output. Passing
-    // {mode:"all"} would be harmless but makes worker command lines noisier to
-    // read in logs, and "absent" already means "whole grid" on the Python side.
     if (region && region.mode && region.mode !== "all") {
       pythonArgs.push("--region", JSON.stringify(await resolveRegionForWorker(region, job.uid)));
     }
@@ -5748,8 +5764,6 @@ async function runConvert(jobId, variants, outputPath, threads = 4, spatialFilte
         } else if (evt.event === "diagnostic") {
           currentJob.diagnosticCols = Array.isArray(evt.columns) ? evt.columns : [];
         } else if (evt.event === "phase") {
-          // Long-running sources (e.g. ERA5) report coarse phases instead of a
-          // smooth item count, because the upstream API gives no progress hook.
           currentJob.phase = evt.phase || currentJob.phase;
         } else if (evt.event === "progress") {
           currentJob.done = evt.done || 0;
@@ -5776,8 +5790,6 @@ async function runConvert(jobId, variants, outputPath, threads = 4, spatialFilte
         }
 
         currentJob.updatedAt = now();
-        // Terminal states are flushed synchronously; progress writes coalesce
-        // via the throttle inside persistJobSnapshot().
         void persistJobSnapshot(jobId, {
           force: ["done", "error", "cancelled"].includes(currentJob.status),
         });
@@ -5785,7 +5797,7 @@ async function runConvert(jobId, variants, outputPath, threads = 4, spatialFilte
       },
       jobId,
       {},
-      { kind: "convert", inputBytes: getZipBytes(zipPaths) }
+      { kind: "convert", inputBytes: getZipBytes(localZips) }
     );
 
     const currentJob = jobs[jobId];
@@ -5799,8 +5811,6 @@ async function runConvert(jobId, variants, outputPath, threads = 4, spatialFilte
       return;
     }
 
-    // The worker writes the gzipped form, so stat the file that actually
-    // exists rather than the logical .csv name we handed it.
     const storedOutput = resolveStoredFile(outputPath) || outputPath;
     const csvStat = statIfExists(storedOutput);
     currentJob.size = csvStat?.size || 0;
@@ -5810,7 +5820,6 @@ async function runConvert(jobId, variants, outputPath, threads = 4, spatialFilte
       currentJob.percent = 100;
       currentJob.done = currentJob.total || currentJob.done;
 
-      // NEW: Update dataset with output file info
       if (currentJob.datasetId && currentJob.outputFilename) {
         try {
           addFileToDataset(currentJob.uid, currentJob.datasetId, "processed", currentJob.outputFilename);
@@ -5845,6 +5854,8 @@ async function runConvert(jobId, variants, outputPath, threads = 4, spatialFilte
       emitJobUpdate(jobId);
       emitJobEvent(jobId, "error", { message: err.message });
     }
+  } finally {
+    cleanupLocalZips(localZips);
   }
 }
 
