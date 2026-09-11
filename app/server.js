@@ -10238,7 +10238,7 @@ app.put("/api/credentials/gee/project", requireAuth, async (req, res) => {
 
     if (accessToken) {
       try {
-        const eeUrl = `https://earthengine.googleapis.com/v1/projects/${encodeURIComponent(project)}/assets/NASA/NEX-GDDP-CMIP6`;
+        const eeUrl = `https://earthengine.googleapis.com/v1/projects/${encodeURIComponent(project)}/assets`;
         const probe = await fetch(eeUrl, {
           headers: { Authorization: `Bearer ${accessToken}` },
         });
@@ -10246,7 +10246,7 @@ app.put("/api/credentials/gee/project", requireAuth, async (req, res) => {
           const body = await probe.json().catch(() => ({}));
           const msg = body?.error?.message || `HTTP ${probe.status}`;
           return res.status(400).json({
-            error: `Earth Engine rejected project "${project}": ${msg}. Ensure the EE API is enabled and the project is registered.`,
+            error: `Earth Engine rejected project "${project}": ${msg}. Ensure the EE API is enabled and the project is registered at code.earthengine.google.com.`,
           });
         }
       } catch (err) {
