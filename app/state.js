@@ -69,6 +69,10 @@ export const adminAuthLogState = new Map();
 export const middlewareLogs = [];
 export const MIDDLEWARE_LOG_LIMIT = 2000;
 
+// ── Admin audit log ring buffer ─────────────────────────────────────────────
+export const adminAuditLog = [];
+export const ADMIN_AUDIT_LOG_LIMIT = 5000;
+
 // ── Socket.IO instance (set by server.js after http server is created) ───────
 export let io = null;
 export function setIo(instance) { io = instance; }

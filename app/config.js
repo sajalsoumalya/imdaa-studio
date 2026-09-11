@@ -59,7 +59,6 @@ export const JOB_STORE_PATH = path.join(SETTINGS_DIR, "job-store.json");
 export const PROFILE_STORE_PATH = path.join(SETTINGS_DIR, "profile-store.json");
 export const SETTINGS_PATH = path.join(SETTINGS_DIR, "settings.json");
 export const MEMBERSHIP_REQUESTS_PATH = path.join(SETTINGS_DIR, "membership-requests.json");
-export const DB_BACKUPS_DIR = path.join(STORAGE_ROOT, "db-backups");
 
 // ── Python worker ─────────────────────────────────────────────────────────────
 export const PYTHON_BIN = process.env.PYTHON_BIN || "python3";
@@ -133,6 +132,8 @@ export const DEFAULT_MEMBERSHIP_CATALOG = {
 };
 
 // ── Auth / admin ──────────────────────────────────────────────────────────────
+export const ADMIN_EMAILS = (process.env.ADMIN_EMAILS || "soumalya9862@gmail.com")
+  .split(",").map(e => e.trim().toLowerCase()).filter(Boolean);
 export const ALLOW_CUSTOM_MODULE_UPLOADS = process.env.ALLOW_CUSTOM_MODULE_UPLOADS === "true";
 export const FIREBASE_CERTS_URL =
   "https://www.googleapis.com/robot/v1/metadata/x509/securetoken@system.gserviceaccount.com";
@@ -144,8 +145,16 @@ export const FIREBASE_STORE_PATHS = {
   membershipRequests: "membershipRequests",
   settings: "settings",
 };
-export const FIREBASE_BACKUP_INTERVAL_MS = 2 * 60 * 60 * 1000;
-export const FIREBASE_BACKUP_RETENTION_MS = 10 * 24 * 60 * 60 * 1000;
+
+// ── S3 / MinIO Object Storage (optional) ─────────────────────────────────────
+export const S3_ENABLED = process.env.S3_ENABLED === "true";
+export const S3_ENDPOINT = process.env.S3_ENDPOINT || "";
+export const S3_ACCESS_KEY = process.env.S3_ACCESS_KEY || "";
+export const S3_SECRET_KEY = process.env.S3_SECRET_KEY || "";
+export const S3_BUCKET = process.env.S3_BUCKET || "netcdfstudio";
+export const S3_REGION = process.env.S3_REGION || "us-east-1";
+export const S3_FORCE_PATH_STYLE = process.env.S3_FORCE_PATH_STYLE !== "false";
+export const S3_SIGNED_URL_EXPIRY = parseInt(process.env.S3_SIGNED_URL_EXPIRY || "3600", 10);
 
 // ── Misc ──────────────────────────────────────────────────────────────────────
 export const ADMIN_AUTH_LOG_THROTTLE_MS = 60 * 1000;

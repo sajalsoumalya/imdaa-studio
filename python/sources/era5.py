@@ -291,7 +291,7 @@ def _stamp(value) -> str:
 
         return pd.Timestamp(value).strftime("%Y%m%d")
     except Exception:
-        return datetime.utcfromtimestamp(int(value) / 1e9).strftime("%Y%m%d")
+        return datetime.fromtimestamp(int(value) / 1e9, tz=datetime.timezone.utc).strftime("%Y%m%d")
 
 
 # Encoding keys that describe the SOURCE file's on-disk layout. They are copied
@@ -360,12 +360,15 @@ def download_era5(spec: dict, output_csv: str, threads: int = 4,
         if target.exists() and target.stat().st_size > 0:
             emit("info", message="Resuming: CDS download found from previous run, skipping re-download.")
         else:
+            target_part = target.with_suffix(".nc.part")
+            target_part.unlink(missing_ok=True)
             phase("submitting", f"Submitting {len(request['variable'])} variable(s) to Copernicus.")
             client = _make_client(phase)
-            client.retrieve(dataset, request, str(target))
+            client.retrieve(dataset, request, str(target_part))
 
-            if not target.exists() or target.stat().st_size == 0:
+            if not target_part.exists() or target_part.stat().st_size == 0:
                 raise Era5Error("Copernicus returned an empty response.")
+            target_part.rename(target)
 
         # ── Checkpoint: skip repackage if archive exists from previous run ──
         if archive.exists() and archive.stat().st_size > 0:

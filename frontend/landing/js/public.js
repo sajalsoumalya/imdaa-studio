@@ -1,10 +1,3 @@
-// HTML escaping utility
-function escHtml(str) {
-  const el = document.createElement("span");
-  el.textContent = String(str || "");
-  return el.innerHTML;
-}
-
 // Safe local alias — the Firebase SDK is optional on the landing page
 // (auth.js degrades gracefully, so we must never reference a bare `firebase`).
 const firebase = typeof window.firebase !== "undefined" ? window.firebase : null;
@@ -251,10 +244,10 @@ function renderMembershipPlanCards() {
       <article class="public-membership-card ${selectedMembershipPlanId === plan.id ? "active" : ""}">
         <div class="public-membership-card-head">
           <div>
-            <strong>${plan.label || plan.id}</strong>
-            <span>${plan.headline || plan.description || "Membership plan"}</span>
+            <strong>${escHtml(plan.label || plan.id)}</strong>
+            <span>${escHtml(plan.headline || plan.description || "Membership plan")}</span>
           </div>
-          <div class="public-membership-price">${plan.priceLabel || "Discussion required"}</div>
+          <div class="public-membership-price">${escHtml(plan.priceLabel || "Discussion required")}</div>
         </div>
         <div class="public-membership-feature-grid">
           <div class="public-membership-feature">
@@ -274,7 +267,7 @@ function renderMembershipPlanCards() {
             <strong>${plan.active === false ? "Hidden" : "Available"}</strong>
           </div>
         </div>
-        <div class="public-membership-copy">${plan.description || "Plan details will appear here."}</div>
+        <div class="public-membership-copy">${escHtml(plan.description || "Plan details will appear here.")}</div>
         <div class="public-btn-row" style="margin-top:auto;">
           <a href="/signup?plan=${escHtml(plan.id)}" class="btn btn-primary" style="width:100%; text-align:center; text-decoration:none;">Get Started with ${escHtml(plan.label || plan.id)}</a>
         </div>
@@ -302,36 +295,27 @@ membershipPendingCard.innerHTML = "";
     <div class="public-snapshot-label">${membership?.canProcess ? "Active Membership" : membership?.isPending ? "Approval Pending" : "Membership Status"}</div>
     <div class="public-membership-note">
       ${membership?.canProcess
-        ? `${membership.label || "Membership"} is active. Server allowance is visible in your protected profile and dashboard.`
+        ? `${escHtml(membership.label || "Membership")} is active. Server allowance is visible in your protected profile and dashboard.`
         : membership?.isPending
           ? `Your request is waiting for admin approval. The admin will review and activate your plan.`
           : `Your previous membership is not active. Submit a fresh request to continue.`}
     </div>
     <div class="public-membership-feature-grid" style="margin-top: 14px;">
       <div class="public-membership-feature">
-        <span>STATUS</span>
-        <strong>${membership?.state || request?.status || "NONE"}</strong>
-      </div>
-      <div class="public-membership-feature">
-        <span>PLAN</span>
-        <strong>${membership?.plan?.label || membership?.planId || "—"}</strong>
-      </div>
-    <div class="public-membership-feature-grid" style="margin-top: 14px;">
-      <div class="public-membership-feature">
         <span>AUTH_CODE</span>
-        <strong>${escHtml(requestCode)}</strong>
+        <strong>${escHtml(request?.requestId || "—")}</strong>
       </div>
       <div class="public-membership-feature">
         <span>STATUS</span>
-        <strong>${membership?.state || request?.status || "NONE"}</strong>
+        <strong>${escHtml(membership?.state || request?.status || "NONE")}</strong>
       </div>
       <div class="public-membership-feature">
         <span>PLAN</span>
-        <strong>${membership?.label || request?.requestedPlanLabel || request?.requestedPlanId || "Membership"}</strong>
+        <strong>${escHtml(membership?.label || request?.requestedPlanLabel || request?.requestedPlanId || "Membership")}</strong>
       </div>
       <div class="public-membership-feature">
         <span>EXPIRY</span>
-        <strong>${expiryCopy}</strong>
+        <strong>${escHtml(expiryCopy)}</strong>
       </div>
     </div>
     <div class="public-btn-row" style="margin-top: 16px;">

@@ -15,6 +15,7 @@ import cors from "cors";
 import rateLimit, { ipKeyGenerator } from "express-rate-limit";
 import helmet from "helmet";
 import compression from "compression";
+import cookieSession from "cookie-session";
 import * as multerPkg from "multer";
 import { createServer } from "http";
 import { Server } from "socket.io";
@@ -48,7 +49,9 @@ import {
   shutdownQueue,
 } from "./queue.js";
 import * as nodeRegistry from "./nodes.js";
-import { middlewareLogs, MIDDLEWARE_LOG_LIMIT } from "./state.js";
+import { middlewareLogs, MIDDLEWARE_LOG_LIMIT, adminAuditLog, ADMIN_AUDIT_LOG_LIMIT } from "./state.js";
+import { ADMIN_EMAILS, S3_ENABLED } from "./config.js";
+import { createStorage } from "./storage-backend.js";
 
 /**
  * @typedef {Object} StoragePaths
@@ -296,7 +299,7 @@ const PYTHON_TEMP_DIR = process.env.NETCDF_TEMP_DIR
  * Legacy structure: storage/users/<UID>/{uploads,outputs,corrected}
  */
 function getStoragePaths(uid) {
-  if (!uid) return null;
+  if (!uid || typeof uid !== "string" || uid.includes("..") || uid.includes("/") || uid.includes("\\")) return null;
   const userRoot = path.join(STORAGE_ROOT, "users", uid);
   const paths = {
     root: userRoot,
@@ -375,6 +378,7 @@ function createDataset(uid, uploadFilename, metadata = {}) {
   };
 
   atomicWriteFileSync(paths.meta, JSON.stringify(meta, null, 2));
+  mirrorDatasetMeta(uid, datasetId, meta);
   return { datasetId, paths, meta };
 }
 
@@ -388,6 +392,7 @@ function updateDatasetMeta(uid, datasetId, updates) {
   const meta = JSON.parse(fs.readFileSync(paths.meta, "utf8"));
   const updated = { ...meta, ...updates, updatedAt: Date.now() };
   atomicWriteFileSync(paths.meta, JSON.stringify(updated, null, 2));
+  mirrorDatasetMeta(uid, datasetId, updated);
   return updated;
 }
 
@@ -421,6 +426,7 @@ function addFileToDataset(uid, datasetId, fileType, filename) {
   }
 
   atomicWriteFileSync(paths.meta, JSON.stringify(meta, null, 2));
+  mirrorDatasetMeta(uid, datasetId, meta);
   return meta;
 }
 
@@ -459,6 +465,9 @@ function deleteDataset(uid, datasetId) {
 
   // Delete dataset root
   try { fs.rmdirSync(paths.root); } catch { /* ignore */ }
+
+  if (fileBackend?.isS3) void fileBackend.deletePrefix(fileBackend.toKey(paths.root));
+  deleteDatasetMetaFromFirebase(uid, datasetId);
 
   return true;
 }
@@ -507,6 +516,7 @@ function deleteSourceFromDataset(uid, datasetId) {
   meta.relationships = { sourceToProcessed: [], sourceToCorrections: [] };
   meta.updatedAt = Date.now();
   atomicWriteFileSync(paths.meta, JSON.stringify(meta, null, 2));
+  mirrorDatasetMeta(uid, datasetId, meta);
 
   return { success: true, deletedFiles };
 }
@@ -542,6 +552,7 @@ function deleteDatasetFile(uid, datasetId, subfolder, filename) {
   }
   meta.updatedAt = Date.now();
   atomicWriteFileSync(paths.meta, JSON.stringify(meta, null, 2));
+  mirrorDatasetMeta(uid, datasetId, meta);
 
   return { success: true, deletedFile: filename };
 }
@@ -549,39 +560,55 @@ function deleteDatasetFile(uid, datasetId, subfolder, filename) {
 /**
  * List all datasets for a user with their file counts
  */
-function listDatasets(uid) {
+function datasetMetaToSummary(id, meta) {
+  return {
+    id: meta.id || id,
+    name: meta.name,
+    createdAt: meta.createdAt,
+    updatedAt: meta.updatedAt,
+    sourceFile: meta.sourceFile,
+    fileCount: (meta.files?.source?.length || 0) +
+               (meta.files?.processed?.length || 0) +
+               (meta.files?.corrections?.length || 0),
+    hasSource: (meta.files?.source?.length || 0) > 0,
+    hasProcessed: (meta.files?.processed?.length || 0) > 0,
+    hasCorrections: (meta.files?.corrections?.length || 0) > 0
+  };
+}
+
+async function listDatasets(uid) {
   const userPaths = getStoragePaths(uid);
-  if (!userPaths.datasets || !fs.existsSync(userPaths.datasets)) return [];
+  const hasLocalDir = userPaths.datasets && fs.existsSync(userPaths.datasets);
 
-  const datasetIds = fs.readdirSync(userPaths.datasets).filter(d => {
-    try {
-      return fs.statSync(path.join(userPaths.datasets, d)).isDirectory();
-    } catch { return false; }
-  });
+  if (hasLocalDir) {
+    const datasetIds = fs.readdirSync(userPaths.datasets).filter(d => {
+      try {
+        return fs.statSync(path.join(userPaths.datasets, d)).isDirectory();
+      } catch { return false; }
+    });
 
-  return datasetIds.map(id => {
-    const metaPath = path.join(userPaths.datasets, id, "meta.json");
-    if (!fs.existsSync(metaPath)) return { id, name: "Unknown", fileCount: 0 };
-
-    try {
-      const meta = JSON.parse(fs.readFileSync(metaPath, "utf8"));
-      return {
-        id: meta.id,
-        name: meta.name,
-        createdAt: meta.createdAt,
-        updatedAt: meta.updatedAt,
-        sourceFile: meta.sourceFile,
-        fileCount: (meta.files.source?.length || 0) +
-                   (meta.files.processed?.length || 0) +
-                   (meta.files.corrections?.length || 0),
-        hasSource: (meta.files.source?.length || 0) > 0,
-        hasProcessed: (meta.files.processed?.length || 0) > 0,
-        hasCorrections: (meta.files.corrections?.length || 0) > 0
-      };
-    } catch {
-      return { id, name: "Corrupted", fileCount: 0 };
+    if (datasetIds.length > 0) {
+      return datasetIds.map(id => {
+        const metaPath = path.join(userPaths.datasets, id, "meta.json");
+        if (!fs.existsSync(metaPath)) return { id, name: "Unknown", fileCount: 0 };
+        try {
+          return datasetMetaToSummary(id, JSON.parse(fs.readFileSync(metaPath, "utf8")));
+        } catch {
+          return { id, name: "Corrupted", fileCount: 0 };
+        }
+      });
     }
-  });
+  }
+
+  const fbData = await listDatasetMetaFromFirebase(uid);
+  if (fbData && typeof fbData === "object") {
+    return Object.entries(fbData).map(([id, meta]) => {
+      try { return datasetMetaToSummary(id, meta); }
+      catch { return { id, name: "Unknown", fileCount: 0 }; }
+    });
+  }
+
+  return [];
 }
 
 /**
@@ -628,14 +655,8 @@ const JOB_STORE_PATH = path.join(SETTINGS_DIR, "job-store.json");
 const PROFILE_STORE_PATH = path.join(SETTINGS_DIR, "profile-store.json");
 const SETTINGS_PATH = path.join(SETTINGS_DIR, "settings.json");
 const MEMBERSHIP_REQUESTS_PATH = path.join(SETTINGS_DIR, "membership-requests.json");
-const DB_BACKUPS_DIR = path.join(STORAGE_ROOT, "db-backups");
 
 // ── Settings (must be loaded before bootstrap functions) ──────────────────────
-
-
-if (!fs.existsSync(DB_BACKUPS_DIR)) {
-  fs.mkdirSync(DB_BACKUPS_DIR, { recursive: true });
-}
 
 function isPopulatedJsonFile(filePath) {
   try {
@@ -748,6 +769,7 @@ const activeCorrectionRuns = new Set();
 
 // ── Firebase Admin Setup ──────────────────────────────────────────────────
 let db = null;
+let fileBackend = null; // initialized in server.listen callback via createStorage()
 try {
   const serviceAccountPath = path.join(__dirname, "firebase-service-key.json");
 const serviceAccountRaw = process.env.FIREBASE_SERVICE_ACCOUNT_JSON?.trim();
@@ -799,8 +821,6 @@ const FIREBASE_STORE_PATHS = {
   membershipRequests: "membershipRequests",
   settings: "settings",
 };
-const FIREBASE_BACKUP_INTERVAL_MS = 2 * 60 * 60 * 1000;
-const FIREBASE_BACKUP_RETENTION_MS = 10 * 24 * 60 * 60 * 1000;
 let firebaseMirrorQueue = Promise.resolve();
 const ADMIN_AUTH_LOG_THROTTLE_MS = 60 * 1000;
 const adminAuthLogState = new Map();
@@ -841,27 +861,6 @@ function replaceObjectContents(target, source) {
   }
 }
 
-function formatBackupStamp(timestamp = Date.now()) {
-  return new Date(timestamp).toISOString().replace(/[:.]/g, "-");
-}
-
-function pruneExpiredFirebaseBackups() {
-  try {
-    const cutoff = Date.now() - FIREBASE_BACKUP_RETENTION_MS;
-    fs.readdirSync(DB_BACKUPS_DIR)
-      .filter(name => name.startsWith("firebase-rtdb-backup-") && name.endsWith(".json"))
-      .forEach(name => {
-        const filePath = path.join(DB_BACKUPS_DIR, name);
-        const stat = fs.statSync(filePath);
-        if ((stat.mtimeMs || 0) < cutoff) {
-          fs.unlinkSync(filePath);
-        }
-      });
-  } catch (err) {
-    console.warn("⚠️  Failed to prune old Firebase backups:", err.message);
-  }
-}
-
 async function readFirebaseStore(pathName) {
   if (!FIREBASE_ADMIN_READY) return null;
   const snap = await db.ref(pathName).once("value");
@@ -890,6 +889,70 @@ function enqueueFirebaseMirror(task, label) {
 function mirrorStoreToFirebase(pathName, payload, label) {
   if (!FIREBASE_ADMIN_READY) return;
   void enqueueFirebaseMirror(() => db.ref(pathName).set(clonePlain(payload)), label);
+}
+
+function mirrorDatasetMeta(uid, datasetId, meta) {
+  if (!FIREBASE_ADMIN_READY || !uid || !datasetId) return;
+  void enqueueFirebaseMirror(
+    () => db.ref(`datasets/${uid}/${datasetId}`).set(clonePlain(meta)),
+    `dataset-meta:${datasetId}`
+  );
+}
+
+function deleteDatasetMetaFromFirebase(uid, datasetId) {
+  if (!FIREBASE_ADMIN_READY || !uid || !datasetId) return;
+  void enqueueFirebaseMirror(
+    () => db.ref(`datasets/${uid}/${datasetId}`).remove(),
+    `dataset-meta-delete:${datasetId}`
+  );
+}
+
+function mirrorRegionMeta(uid, regionId, meta) {
+  if (!FIREBASE_ADMIN_READY || !uid || !regionId) return;
+  void enqueueFirebaseMirror(
+    () => db.ref(`regions/${uid}/${regionId}`).set(clonePlain(meta)),
+    `region-meta:${regionId}`
+  );
+}
+
+function deleteRegionMetaFromFirebase(uid, regionId) {
+  if (!FIREBASE_ADMIN_READY || !uid || !regionId) return;
+  void enqueueFirebaseMirror(
+    () => db.ref(`regions/${uid}/${regionId}`).remove(),
+    `region-meta-delete:${regionId}`
+  );
+}
+
+async function readDatasetMetaFromFirebase(uid, datasetId) {
+  if (!FIREBASE_ADMIN_READY || !uid || !datasetId) return null;
+  try {
+    const snap = await db.ref(`datasets/${uid}/${datasetId}`).once("value");
+    return snap.exists() ? snap.val() : null;
+  } catch { return null; }
+}
+
+async function readRegionMetaFromFirebase(uid, regionId) {
+  if (!FIREBASE_ADMIN_READY || !uid || !regionId) return null;
+  try {
+    const snap = await db.ref(`regions/${uid}/${regionId}`).once("value");
+    return snap.exists() ? snap.val() : null;
+  } catch { return null; }
+}
+
+async function listDatasetMetaFromFirebase(uid) {
+  if (!FIREBASE_ADMIN_READY || !uid) return null;
+  try {
+    const snap = await db.ref(`datasets/${uid}`).once("value");
+    return snap.exists() ? snap.val() : null;
+  } catch { return null; }
+}
+
+async function listRegionMetaFromFirebase(uid) {
+  if (!FIREBASE_ADMIN_READY || !uid) return null;
+  try {
+    const snap = await db.ref(`regions/${uid}`).once("value");
+    return snap.exists() ? snap.val() : null;
+  } catch { return null; }
 }
 
 function loadLocalJobStore() {
@@ -1100,10 +1163,12 @@ function loadMembershipRequestStore() {
 const membershipRequestStore = loadMembershipRequestStore();
 
 function saveLocalProfileStore({ skipFirebase = false } = {}) {
-  try {
-    atomicWriteFileSync(PROFILE_STORE_PATH, JSON.stringify(localProfileStore, null, 2));
-  } catch (err) {
-    console.error("Failed to save local profile store:", err.message);
+  if (!FIREBASE_ADMIN_READY) {
+    try {
+      atomicWriteFileSync(PROFILE_STORE_PATH, JSON.stringify(localProfileStore, null, 2));
+    } catch (err) {
+      console.error("Failed to save local profile store:", err.message);
+    }
   }
   if (!skipFirebase) {
     mirrorStoreToFirebase(FIREBASE_STORE_PATHS.profiles, localProfileStore, "profiles");
@@ -1111,10 +1176,12 @@ function saveLocalProfileStore({ skipFirebase = false } = {}) {
 }
 
 function saveLocalJobStore({ skipFirebase = false } = {}) {
-  try {
-    atomicWriteFileSync(JOB_STORE_PATH, JSON.stringify(localJobStore, null, 2));
-  } catch (err) {
-    console.error("Failed to save local job store:", err.message);
+  if (!FIREBASE_ADMIN_READY) {
+    try {
+      atomicWriteFileSync(JOB_STORE_PATH, JSON.stringify(localJobStore, null, 2));
+    } catch (err) {
+      console.error("Failed to save local job store:", err.message);
+    }
   }
   if (!skipFirebase) {
     mirrorStoreToFirebase(FIREBASE_STORE_PATHS.jobs, localJobStore, "jobs");
@@ -1122,10 +1189,12 @@ function saveLocalJobStore({ skipFirebase = false } = {}) {
 }
 
 function saveMembershipRequestStore({ skipFirebase = false } = {}) {
-  try {
-    atomicWriteFileSync(MEMBERSHIP_REQUESTS_PATH, JSON.stringify(membershipRequestStore, null, 2));
-  } catch (err) {
-    console.error("Failed to save membership request store:", err.message);
+  if (!FIREBASE_ADMIN_READY) {
+    try {
+      atomicWriteFileSync(MEMBERSHIP_REQUESTS_PATH, JSON.stringify(membershipRequestStore, null, 2));
+    } catch (err) {
+      console.error("Failed to save membership request store:", err.message);
+    }
   }
   if (!skipFirebase) {
     mirrorStoreToFirebase(FIREBASE_STORE_PATHS.membershipRequests, membershipRequestStore, "membershipRequests");
@@ -1292,12 +1361,19 @@ const storage = multer.diskStorage({
   },
 });
 
+const ALLOWED_UPLOAD_EXTENSIONS = new Set([".nc", ".nc4", ".nc3", ".hdf", ".hdf5", ".h5", ".grib", ".grib2", ".csv", ".zip", ".gz", ".tar", ".geojson", ".json", ".tif", ".tiff"]);
 const upload = multer({
   storage,
   limits: {
-    // Backstop only — the per-plan cap is applied by enforceStorageQuota()
-    // before multer ever runs. See MAX_UPLOAD_BYTES_CEILING.
     fileSize: MAX_UPLOAD_BYTES_CEILING,
+  },
+  fileFilter: (req, file, cb) => {
+    const ext = path.extname(file.originalname).toLowerCase();
+    if (ALLOWED_UPLOAD_EXTENSIONS.has(ext)) {
+      cb(null, true);
+    } else {
+      cb(new Error(`File type "${ext}" is not allowed. Accepted: ${[...ALLOWED_UPLOAD_EXTENSIONS].join(", ")}`));
+    }
   },
 });
 
@@ -1359,7 +1435,7 @@ function bootstrapScientificModules(creatorUid = "system-admin") {
         let schema = null;
         let reqVars = ["Target Variable"];
         try {
-            const inspect = spawnSync(PYTHON_BIN, [INSPECT_MODULE_PY, "--module_path", pyPath]);
+            const inspect = spawnSync(PYTHON_BIN, [INSPECT_MODULE_PY, "--module_path", pyPath], { timeout: 15_000 });
             if (inspect.status === 0) {
                 const out = JSON.parse(inspect.stdout.toString());
                 schema = out.aggregationSchema;
@@ -1469,41 +1545,11 @@ async function restorePersistentStoresFromFirebase() {
       const remoteSettings = await readFirebaseStore(FIREBASE_STORE_PATHS.settings);
       if (isObjectLike(remoteSettings) && Object.keys(remoteSettings).length > 0) {
         replaceObjectContents(sysSettings, normalizeMembershipSettings(remoteSettings));
-        atomicWriteFileSync(SETTINGS_PATH, JSON.stringify(sysSettings, null, 2));
         console.log("☁️  Restored settings store from Firebase.");
       }
     }
   } catch (err) {
     console.warn("⚠️  Firebase restore bootstrap failed:", err.message);
-  }
-}
-
-async function backupFirebaseToDisk(reason = "scheduled") {
-  if (!FIREBASE_ADMIN_READY) return false;
-
-  try {
-    await firebaseMirrorQueue;
-    const snapshot = {
-      createdAt: now(),
-      reason,
-      source: "firebase-realtime-database",
-      projectId: resolveFirebaseProjectId() || "",
-      data: {
-        profiles: (await readFirebaseStore(FIREBASE_STORE_PATHS.profiles)) || {},
-        jobs: (await readFirebaseStore(FIREBASE_STORE_PATHS.jobs)) || {},
-        membershipRequests: (await readFirebaseStore(FIREBASE_STORE_PATHS.membershipRequests)) || {},
-        settings: (await readFirebaseStore(FIREBASE_STORE_PATHS.settings)) || {},
-      },
-    };
-
-    const filePath = path.join(DB_BACKUPS_DIR, `firebase-rtdb-backup-${formatBackupStamp(snapshot.createdAt)}.json`);
-    atomicWriteFileSync(filePath, JSON.stringify(snapshot, null, 2));
-    pruneExpiredFirebaseBackups();
-    console.log(`💾 Firebase backup saved (${reason}): ${filePath}`);
-    return true;
-  } catch (err) {
-    console.warn("⚠️  Firebase backup failed:", err.message);
-    return false;
   }
 }
 
@@ -1852,10 +1898,7 @@ function startStorageMaintenance() {
 
 bootstrapUnits();
 syncAllPersistentStoresToFirebase();
-void enqueueFirebaseMirror(async () => true, "startup-sync-flush").then(() => backupFirebaseToDisk("startup"));
-const _backupInterval = setInterval(() => {
-  void backupFirebaseToDisk("scheduled");
-}, FIREBASE_BACKUP_INTERVAL_MS);
+void enqueueFirebaseMirror(async () => true, "startup-sync-flush");
 
 // Graceful shutdown: clear intervals, persist state, close connections
 let isShuttingDown = false;
@@ -1867,7 +1910,6 @@ async function gracefulShutdown(signal) {
 
   // Stop accepting new connections
   clearInterval(_cleanupInterval);
-  clearInterval(_backupInterval);
   
   // Mark all active jobs as interrupted for recovery on restart
   let interruptedCount = 0;
@@ -1908,14 +1950,6 @@ async function gracefulShutdown(signal) {
     log.system.warn({ err: e.message }, "Firebase mirror flush failed");
   }
 
-  // Final backup
-  try {
-    await backupFirebaseToDisk(`shutdown-${signal}`);
-    log.system.info("Final backup completed");
-  } catch (e) {
-    log.system.warn({ err: e.message }, "Final backup failed");
-  }
-
   // Close HTTP server
   server.close(() => {
     log.system.info("HTTP server closed");
@@ -1954,11 +1988,13 @@ setInterval(() => {
 
 // Health check endpoint with detailed status
 function saveSettings() {
-  try {
-    const redacted = JSON.parse(JSON.stringify(sysSettings));
-    atomicWriteFileSync(SETTINGS_PATH, JSON.stringify(redacted, null, 2));
-  } catch (err) {
-    console.error("Failed to save settings:", err.message);
+  if (!FIREBASE_ADMIN_READY) {
+    try {
+      const redacted = JSON.parse(JSON.stringify(sysSettings));
+      atomicWriteFileSync(SETTINGS_PATH, JSON.stringify(redacted, null, 2));
+    } catch (err) {
+      console.error("Failed to save settings:", err.message);
+    }
   }
   mirrorStoreToFirebase(FIREBASE_STORE_PATHS.settings, sysSettings, "settings");
 }
@@ -2210,8 +2246,17 @@ app.use((req, res, next) => {
 });
 
 // Body parsing with size limits
-app.use(express.json({ limit: "50mb" })); // JSON payloads up to 50MB
+app.use(express.json({ limit: "50mb" }));
 app.use(express.urlencoded({ limit: "50mb", extended: true }));
+
+app.use(cookieSession({
+  name: "imdaa_session",
+  keys: [SERVER_SECRET],
+  maxAge: 7 * 24 * 60 * 60 * 1000,
+  httpOnly: true,
+  secure: process.env.NODE_ENV === "production",
+  sameSite: "lax",
+}));
 
 // Request logging ring buffer (powers /api/admin/middleware/logs)
 app.use((req, res, next) => {
@@ -2886,6 +2931,7 @@ function inspectModuleAggregationSchema(modulePath) {
     const result = spawnSync(PYTHON_BIN, [INSPECT_MODULE_PY, "--module_path", modulePath], {
       encoding: "utf8",
       maxBuffer: 1024 * 1024,
+      timeout: 15_000,
     });
 
     if (result.error) {
@@ -2948,16 +2994,34 @@ function buildDownloadDisposition(filename) {
   );
 }
 
+async function syncToS3(localPath) {
+  if (!fileBackend?.isS3 || !localPath) return;
+  try {
+    const key = fileBackend.toKey(localPath);
+    await fileBackend.put(key, localPath);
+    console.log(`[S3] Synced ${key}`);
+  } catch (err) {
+    console.error(`[S3] Sync failed for ${localPath}: ${err.message}`);
+  }
+}
+
+async function deleteFromS3(localPath) {
+  if (!fileBackend?.isS3 || !localPath) return;
+  try {
+    const key = fileBackend.toKey(localPath);
+    await fileBackend.delete(key);
+  } catch (err) {
+    console.error(`[S3] Delete failed for ${localPath}: ${err.message}`);
+  }
+}
+
 function sendFileDownload(res, filePath, filename, contentType = "application/octet-stream") {
   const stat = statIfExists(filePath);
-  if (!stat) return false;
+  if (!stat) {
+    if (fileBackend?.isS3) return sendFileDownloadFromS3(res, filePath, filename, contentType);
+    return false;
+  }
 
-  // Outputs are stored gzipped. Declaring Content-Encoding lets the browser (and
-  // curl --compressed, and requests/urllib) decompress transparently, so the
-  // user still receives a plain .csv and nothing downstream has to change.
-  //
-  // The .gz is stripped from the presented filename for the same reason: the
-  // compression is a storage detail, not something the researcher asked for.
   const isGzipped = filePath.endsWith(GZ_SUFFIX);
   const presentedName = isGzipped ? logicalOutputName(filename || filePath) : filename;
 
@@ -2971,8 +3035,6 @@ function sendFileDownload(res, filePath, filename, contentType = "application/oc
   res.setHeader("Content-Type", contentType);
   if (isGzipped) {
     res.setHeader("Content-Encoding", "gzip");
-    // Content-Length would describe the COMPRESSED size while the client sees
-    // the decompressed stream; sending it makes the transfer look truncated.
     res.removeHeader("Content-Length");
   } else {
     res.setHeader("Content-Length", stat.size);
@@ -2995,6 +3057,38 @@ function sendFileDownload(res, filePath, filename, contentType = "application/oc
   return true;
 }
 
+async function sendFileDownloadFromS3(res, filePath, filename, contentType) {
+  const key = fileBackend.toKey(filePath);
+  const s3Stat = await fileBackend.stat(key);
+  if (!s3Stat) return false;
+
+  const isGzipped = filePath.endsWith(GZ_SUFFIX);
+  const presentedName = isGzipped ? logicalOutputName(filename || filePath) : filename;
+
+  if (isGzipped) {
+    const { safeName, header } = buildAttachmentDisposition(presentedName);
+    res.setHeader("Access-Control-Expose-Headers",
+      "Content-Disposition, X-Download-Filename, Content-Type, Content-Encoding");
+    res.setHeader("Content-Disposition", header);
+    res.setHeader("X-Download-Filename", safeName);
+    res.setHeader("Content-Type", contentType);
+    res.setHeader("Content-Encoding", "gzip");
+    res.removeHeader("Content-Length");
+    res.setHeader("Cache-Control", "no-store");
+    res.setHeader("X-Content-Type-Options", "nosniff");
+    const stream = await fileBackend.get(key);
+    stream.pipe(res);
+    return true;
+  }
+
+  const url = await fileBackend.getSignedUrl(key);
+  if (url) {
+    res.redirect(302, url);
+    return true;
+  }
+  return false;
+}
+
 function sendCsvDownload(res, filePath, filename) {
   return sendFileDownload(res, filePath, filename, "text/csv; charset=utf-8");
 }
@@ -3008,7 +3102,17 @@ function getPreviewRowLimit(rawValue) {
 async function readCsvPreview(filePath, maxRows = 12) {
   const maxLines = maxRows + 1;
   const MAX_LINE_BYTES = 1024 * 1024; // 1 MB per line max
-  const stream = fs.createReadStream(filePath, { encoding: "utf8" });
+  let stream;
+  if (fs.existsSync(filePath)) {
+    stream = fs.createReadStream(filePath, { encoding: "utf8" });
+  } else if (fileBackend?.isS3) {
+    const key = fileBackend.toKey(filePath);
+    if (!(await fileBackend.exists(key))) return { previewText: "", truncated: false, displayedRows: 0 };
+    stream = await fileBackend.get(key);
+    stream.setEncoding("utf8");
+  } else {
+    return { previewText: "", truncated: false, displayedRows: 0 };
+  }
   const rl = readline.createInterface({
     input: stream,
     crlfDelay: Infinity,
@@ -3337,7 +3441,16 @@ function credentialsPath(uid) {
   return paths ? path.join(paths.root, "credentials.json") : null;
 }
 
-function readCredentials(uid) {
+async function readCredentials(uid) {
+  if (FIREBASE_ADMIN_READY) {
+    try {
+      const snap = await db.ref(`credentials/${uid}`).once("value");
+      const val = snap.val();
+      if (val && typeof val === "object") return val;
+    } catch (err) {
+      log.system.warn(`[CREDENTIALS] Firebase read failed for ${uid}: ${err.message}`);
+    }
+  }
   const file = credentialsPath(uid);
   if (!file || !fs.existsSync(file)) return {};
   try {
@@ -3348,48 +3461,52 @@ function readCredentials(uid) {
   }
 }
 
-function writeCredentials(uid, store) {
-  const file = credentialsPath(uid);
-  if (!file) throw new Error("No storage path for user.");
-  // 0600: the token is encrypted, but there is no reason for it to be readable
-  // by anything but this process even so.
-  atomicWriteFileSync(file, JSON.stringify(store, null, 2), { mode: 0o600 });
-  try {
-    fs.chmodSync(file, 0o600);
-  } catch {
-    /* best effort — some volume drivers ignore chmod */
+async function writeCredentials(uid, store) {
+  if (FIREBASE_ADMIN_READY) {
+    try {
+      await db.ref(`credentials/${uid}`).set(store);
+    } catch (err) {
+      log.system.warn(`[CREDENTIALS] Firebase write failed for ${uid}: ${err.message}`);
+    }
+  }
+  if (!FIREBASE_ADMIN_READY) {
+    const file = credentialsPath(uid);
+    if (!file) throw new Error("No storage path for user.");
+    atomicWriteFileSync(file, JSON.stringify(store, null, 2), { mode: 0o600 });
+    try {
+      fs.chmodSync(file, 0o600);
+    } catch {
+      /* best effort — some volume drivers ignore chmod */
+    }
   }
 }
 
-/** The decrypted CDS token, or null when absent/undecryptable. Never logged. */
-function getCdsToken(uid) {
-  return decryptSecret(readCredentials(uid).cds?.secret);
+async function getCdsToken(uid) {
+  return decryptSecret((await readCredentials(uid)).cds?.secret);
 }
 
-function setCdsToken(uid, token) {
-  const store = readCredentials(uid);
+async function setCdsToken(uid, token) {
+  const store = await readCredentials(uid);
   store.cds = {
     secret: encryptSecret(token),
-    // Enough for the user to recognise which token is on file, not enough to
-    // reconstruct it. This is the ONLY part ever sent to the client.
     last4: String(token).slice(-4),
     updatedAt: now(),
   };
-  writeCredentials(uid, store);
+  await writeCredentials(uid, store);
 }
 
-function clearCdsToken(uid) {
-  const store = readCredentials(uid);
+async function clearCdsToken(uid) {
+  const store = await readCredentials(uid);
   delete store.cds;
-  writeCredentials(uid, store);
+  await writeCredentials(uid, store);
 }
 
 // ── Google Earth Engine credential helpers ────────────────────────────────
 // The refresh token is the only long-lived secret; the access token is derived
 // from it on every worker run and never stored. Everything at rest is encrypted.
 
-function getGeeCredentials(uid) {
-  const record = readCredentials(uid).gee;
+async function getGeeCredentials(uid) {
+  const record = (await readCredentials(uid)).gee;
   if (!record) return null;
   const refreshToken = record.refreshToken ? decryptSecret(record.refreshToken) : null;
   const accessToken = record.accessToken ? decryptSecret(record.accessToken) : null;
@@ -3403,8 +3520,8 @@ function getGeeCredentials(uid) {
   };
 }
 
-function setGeeCredentials(uid, { refreshToken, accessToken, expiresAt, email, project }) {
-  const store = readCredentials(uid);
+async function setGeeCredentials(uid, { refreshToken, accessToken, expiresAt, email, project }) {
+  const store = await readCredentials(uid);
   store.gee = {
     ...(refreshToken ? { refreshToken: encryptSecret(refreshToken) } : {}),
     ...(accessToken ? { accessToken: encryptSecret(accessToken), expiresAt: expiresAt || 0 } : {}),
@@ -3412,13 +3529,13 @@ function setGeeCredentials(uid, { refreshToken, accessToken, expiresAt, email, p
     project: project || GEE_DEFAULT_PROJECT || null,
     updatedAt: now(),
   };
-  writeCredentials(uid, store);
+  await writeCredentials(uid, store);
 }
 
-function clearGeeCredentials(uid) {
-  const store = readCredentials(uid);
+async function clearGeeCredentials(uid) {
+  const store = await readCredentials(uid);
   delete store.gee;
-  writeCredentials(uid, store);
+  await writeCredentials(uid, store);
 }
 
 // Short-lived state blobs for the OAuth2 popup handshake.
@@ -4687,7 +4804,7 @@ function resolveRootSourceJob(job, hydratedJobs = {}) {
   return currentJob || job || null;
 }
 
-function buildUserFileInventory(user, hydratedJobs = {}) {
+async function buildUserFileInventory(user, hydratedJobs = {}) {
   const userPaths = getStoragePaths(user.uid);
   if (!userPaths) return [];
 
@@ -4835,6 +4952,129 @@ function buildUserFileInventory(user, hydratedJobs = {}) {
     } catch { /* skip unreadable datasets folder */ }
   }
 
+  if (inventory.length === 0 && fileBackend?.isS3 && Object.keys(hydratedJobs).length > 0) {
+    for (const [jobId, job] of Object.entries(hydratedJobs)) {
+      if (!job) continue;
+      if (job.uploadName) {
+        const encodedName = encodeURIComponent(job.uploadName);
+        const displayName = job.filename || job.uploadName;
+        inventory.push({
+          id: buildStorageFileId("uploads", job.uploadName),
+          bucket: "uploads",
+          kind: "uploads",
+          storageName: job.uploadName,
+          datasetId: job.datasetId || null,
+          datasetFolder: job.datasetId ? "source" : null,
+          filename: displayName,
+          outputFilename: null,
+          sourceFilename: null,
+          archiveStorageName: job.uploadName,
+          archiveFilename: displayName,
+          status: job.status === "error" ? "error" : "stored",
+          percent: 100,
+          timestamp: job.timestamp || now(),
+          updatedAt: job.updatedAt || job.timestamp || now(),
+          size: job.zipSize || 0,
+          zipSize: job.zipSize || 0,
+          csvSize: 0,
+          totalSize: job.zipSize || 0,
+          hasZip: true,
+          hasCsv: false,
+          runId: null,
+          allZips: Array.isArray(job.allZips) ? job.allZips : [],
+          relatedJobId: jobId,
+          files: Array.isArray(job.files) ? [...job.files] : [],
+          correctionMeta: null,
+          downloadUrl: `/api/storage/download/uploads/${encodedName}?name=${encodeURIComponent(displayName)}`,
+          previewUrl: null,
+          deleteUrl: `/api/storage/uploads/${encodedName}`,
+        });
+      }
+      if (job.outputFilename && job.status !== "error") {
+        const encodedOut = encodeURIComponent(job.outputFilename);
+        const bucket = job.correctionMeta ? "corrected" : "processed";
+        inventory.push({
+          id: buildStorageFileId(bucket, job.outputFilename),
+          bucket,
+          kind: bucket,
+          storageName: job.outputFilename,
+          datasetId: job.datasetId || null,
+          datasetFolder: job.correctionMeta ? "corrections" : "processed",
+          filename: job.filename || null,
+          outputFilename: job.outputFilename,
+          sourceFilename: job.filename || null,
+          archiveStorageName: job.uploadName || null,
+          archiveFilename: job.filename || null,
+          status: "stored",
+          percent: 100,
+          timestamp: job.updatedAt || job.timestamp || now(),
+          updatedAt: job.updatedAt || job.timestamp || now(),
+          size: job.csvSize || 0,
+          zipSize: 0,
+          csvSize: job.csvSize || 0,
+          totalSize: job.csvSize || 0,
+          hasZip: false,
+          hasCsv: true,
+          runId: job.runId || null,
+          allZips: [],
+          relatedJobId: jobId,
+          files: Array.isArray(job.files) ? [...job.files] : [],
+          correctionMeta: normalizeCorrectionMeta(job.correctionMeta),
+          downloadUrl: `/api/storage/download/${bucket}/${encodedOut}?name=${encodedOut}`,
+          previewUrl: `/api/storage/preview/${bucket}/${encodedOut}?name=${encodedOut}`,
+          deleteUrl: `/api/storage/${bucket}/${encodedOut}`,
+        });
+      }
+    }
+
+    const fbDatasets = await listDatasetMetaFromFirebase(user.uid);
+    if (fbDatasets && typeof fbDatasets === "object") {
+      for (const [dsId, meta] of Object.entries(fbDatasets)) {
+        if (!meta?.files) continue;
+        for (const [subFolder, fileList] of Object.entries(meta.files)) {
+          if (!Array.isArray(fileList)) continue;
+          const bucketType = subFolder === "source" ? "uploads" : (subFolder === "processed" ? "processed" : "corrected");
+          for (const fileName of fileList) {
+            if (!fileName || typeof fileName !== "string") continue;
+            const entryId = `dataset_${dsId}_${subFolder}_${fileName}`;
+            if (inventory.some(e => e.id === entryId)) continue;
+            inventory.push({
+              id: entryId,
+              bucket: bucketType,
+              kind: subFolder,
+              storageName: fileName,
+              datasetId: dsId,
+              datasetFolder: subFolder,
+              filename: fileName,
+              outputFilename: subFolder !== "source" ? fileName : null,
+              sourceFilename: null,
+              archiveStorageName: null,
+              archiveFilename: null,
+              status: "stored",
+              percent: 100,
+              timestamp: meta.updatedAt || meta.createdAt || now(),
+              updatedAt: meta.updatedAt || meta.createdAt || now(),
+              size: 0,
+              zipSize: subFolder === "source" ? 0 : 0,
+              csvSize: subFolder !== "source" ? 0 : 0,
+              totalSize: 0,
+              hasZip: subFolder === "source",
+              hasCsv: subFolder !== "source",
+              runId: null,
+              allZips: [],
+              relatedJobId: null,
+              files: [],
+              correctionMeta: null,
+              downloadUrl: `/api/storage/download/datasets/${encodeURIComponent(dsId)}/${subFolder}/${encodeURIComponent(fileName)}?name=${encodeURIComponent(fileName)}`,
+              previewUrl: subFolder !== "source" ? `/api/storage/preview/datasets/${encodeURIComponent(dsId)}/${subFolder}/${encodeURIComponent(fileName)}?name=${encodeURIComponent(fileName)}` : null,
+              deleteUrl: `/api/datasets/${encodeURIComponent(dsId)}/files/${subFolder}/${encodeURIComponent(fileName)}`,
+            });
+          }
+        }
+      }
+    }
+  }
+
   return inventory.sort(sortByRecent);
 }
 
@@ -4844,7 +5084,7 @@ async function buildUserDashboardPayload(user) {
   const jobsList = Object.entries(hydratedJobs)
     .map(([jobId, job]) => serializeJob(jobId, job))
     .sort(sortByRecent);
-  const files = buildUserFileInventory(user, hydratedJobs);
+  const files = await buildUserFileInventory(user, hydratedJobs);
   const used = files.reduce((total, file) => total + (file.size || 0), 0);
   const policy = getUserPolicySnapshot(user);
 
@@ -4968,6 +5208,7 @@ function deleteIfExists(filePath) {
   } catch (err) {
     console.error("Delete failed:", err.message);
   }
+  void deleteFromS3(filePath);
 }
 
 function ensureJobArrays(job) {
@@ -5542,6 +5783,8 @@ async function runConvert(jobId, variants, outputPath, threads = 4, spatialFilte
           console.error(`[DATASET] Failed to update dataset:`, e.message);
         }
       }
+
+      void syncToS3(storedOutput);
     }
 
     currentJob.updatedAt = now();
@@ -5645,7 +5888,7 @@ async function runEra5Download(jobId, payload = {}) {
   emitJobUpdate(jobId);
 
   try {
-    const token = getCdsToken(job.uid);
+    const token = await getCdsToken(job.uid);
     if (!token) {
       throw new Error(
         "No Copernicus token on file. Add your CDS personal access token in Settings, then retry."
@@ -5768,6 +6011,7 @@ async function runEra5Download(jobId, payload = {}) {
       currentJob.status = "done";
       currentJob.percent = 100;
       currentJob.done = currentJob.total || currentJob.done;
+      void syncToS3(storedOutput);
     }
 
     currentJob.updatedAt = now();
@@ -5912,6 +6156,7 @@ async function runCmip6Download(jobId, payload = {}) {
       currentJob.status = "done";
       currentJob.percent = 100;
       currentJob.done = currentJob.total || currentJob.done;
+      void syncToS3(storedOutput);
     }
 
     currentJob.updatedAt = now();
@@ -5958,8 +6203,7 @@ async function runCmip6GeeDownload(jobId, payload = {}) {
   emitJobUpdate(jobId);
 
   try {
-    // Retrieve stored GEE credentials for this user — never passed via argv.
-    const geeCreds = getGeeCredentials(job.uid);
+    const geeCreds = await getGeeCredentials(job.uid);
     if (!geeCreds?.refreshToken && !geeCreds?.accessToken) {
       throw new Error(
         "Google Earth Engine is not connected. Sign in with Google from the CMIP6 panel."
@@ -6107,6 +6351,7 @@ async function runCmip6GeeDownload(jobId, payload = {}) {
       currentJob.status = "done";
       currentJob.percent = 100;
       currentJob.done = currentJob.total || currentJob.done;
+      void syncToS3(storedOutput);
     }
 
     currentJob.updatedAt = now();
@@ -6324,6 +6569,7 @@ app.post("/api/upload", requireAuth, enforceStorageQuota, async (req, res) => {
         relationships: { sourceToProcessed: [], sourceToCorrections: [] },
       };
       atomicWriteFileSync(datasetPaths.meta, JSON.stringify(datasetMeta, null, 2));
+      mirrorDatasetMeta(user.uid, datasetId, datasetMeta);
 
       jobs[jobId] = {
         id: jobId,
@@ -6357,6 +6603,12 @@ app.post("/api/upload", requireAuth, enforceStorageQuota, async (req, res) => {
 
 
       await persistJobSnapshot(jobId);
+
+      if (fileBackend?.isS3) {
+        for (const f of movedFiles) void syncToS3(f.path);
+        void syncToS3(datasetPaths.meta);
+      }
+
       emitJobUpdate(jobId);
 
       res.json({
@@ -7272,7 +7524,7 @@ function validateCmip6GeeSpec(spec) {
 }
 
 app.post("/api/sources/cmip6/gee/request", requireAuth, async (req, res) => {
-  const creds = getGeeCredentials(req.user.uid);
+  const creds = await getGeeCredentials(req.user.uid);
   if (!creds?.refreshToken) {
     return res.status(401).json({
       error: "Google Earth Engine is not connected. Sign in from the CMIP6 panel first.",
@@ -7523,6 +7775,12 @@ app.post(
         uploadedAt: now(),
       };
       atomicWriteFileSync(paths.meta, JSON.stringify(meta, null, 2));
+      mirrorRegionMeta(uid, regionId, meta);
+
+      if (fileBackend?.isS3) {
+        void syncToS3(req.file.path);
+        void syncToS3(paths.meta);
+      }
 
       res.json({
         ok: true,
@@ -7539,7 +7797,7 @@ app.post(
   }
 );
 
-app.get("/api/region/:regionId", requireAuth, (req, res) => {
+app.get("/api/region/:regionId", requireAuth, async (req, res) => {
   const { regionId } = req.params;
   if (!isValidUuid(regionId)) {
     res.status(400).json({ error: "Invalid region identifier." });
@@ -7547,16 +7805,20 @@ app.get("/api/region/:regionId", requireAuth, (req, res) => {
   }
 
   const paths = getRegionPaths(req.user.uid, regionId);
-  if (!paths || !fs.existsSync(paths.meta)) {
-    res.status(404).json({ error: "Region not found." });
+  if (paths && fs.existsSync(paths.meta)) {
+    try {
+      res.json({ ok: true, info: JSON.parse(fs.readFileSync(paths.meta, "utf8")) });
+      return;
+    } catch { /* fall through to Firebase */ }
+  }
+
+  const fbMeta = await readRegionMetaFromFirebase(req.user.uid, regionId);
+  if (fbMeta) {
+    res.json({ ok: true, info: fbMeta });
     return;
   }
 
-  try {
-    res.json({ ok: true, info: JSON.parse(fs.readFileSync(paths.meta, "utf8")) });
-  } catch {
-    res.status(500).json({ error: "Region metadata is unreadable." });
-  }
+  res.status(404).json({ error: "Region not found." });
 });
 
 app.delete("/api/region/:regionId", requireAuth, (req, res) => {
@@ -7573,6 +7835,8 @@ app.delete("/api/region/:regionId", requireAuth, (req, res) => {
   }
 
   fs.rmSync(paths.root, { recursive: true, force: true });
+  if (fileBackend?.isS3) void fileBackend.deletePrefix(fileBackend.toKey(paths.root));
+  deleteRegionMetaFromFirebase(req.user.uid, regionId);
   res.json({ ok: true });
 });
 
@@ -7817,16 +8081,13 @@ async function requireAdmin(req, res, next) {
     if (!user || !user.uid) return res.status(401).json({ error: "Unauthorized." });
 
     const profile = localProfileStore[user.uid] || {};
-    const adminEmail = "soumalya9862@gmail.com".toLowerCase();
     const userEmail = String(user.email || "").toLowerCase().trim();
     const role = normalizeAdminRoleValue(profile.role);
 
-    // Grant admin if email matches OR if role is already admin.
-    // The hardcoded-email grant REQUIRES a Firebase-verified email: otherwise anyone
-    // who registers that address via Email/Password (email_verified=false) would be
-    // handed admin. Google-provider tokens are always verified, so this is transparent
-    // for the real admin while closing the impersonation path.
-const emailIsAdmin = userEmail === adminEmail && user.emailVerified === true;
+    // Grant admin if email is in ADMIN_EMAILS list OR if role is already admin.
+    // Requires Firebase-verified email to prevent impersonation via unverified
+    // Email/Password signups.
+const emailIsAdmin = ADMIN_EMAILS.includes(userEmail) && user.emailVerified === true;
 if (emailIsAdmin || role === "admin") {
       req.user = user;
       req.profile = { ...profile, role };
@@ -7854,10 +8115,33 @@ if (emailIsAdmin || role === "admin") {
   }
 }
 
+// ── Admin Audit Logger ────────────────────────────────────────────────────
+function logAdminAction(req, action, details = {}) {
+  const entry = {
+    ts: Date.now(),
+    uid: req.user?.uid || "unknown",
+    email: req.user?.email || "unknown",
+    action,
+    details,
+    ip: req.ip,
+  };
+  adminAuditLog.push(entry);
+  if (adminAuditLog.length > ADMIN_AUDIT_LOG_LIMIT) {
+    adminAuditLog.splice(0, adminAuditLog.length - ADMIN_AUDIT_LOG_LIMIT);
+  }
+  log.info({ adminAudit: entry }, `[ADMIN_AUDIT] ${action}`);
+}
+
 // ── Admin APIs ────────────────────────────────────────────────────────────
 
 app.get("/api/admin/verify", requireAdmin, (req, res) => {
   res.json({ ok: true, role: "admin", user: req.user });
+});
+
+app.get("/api/admin/audit-log", requireAdmin, (req, res) => {
+  const limit = Math.min(Number(req.query.limit) || 100, 500);
+  const entries = adminAuditLog.slice(-limit).reverse();
+  res.json({ ok: true, entries });
 });
 
 function buildAdminStatsSnapshot() {
@@ -7970,6 +8254,7 @@ app.put("/api/admin/membership/plans/:planId", requireAdmin, (req, res) => {
   });
   sysSettings.memberships.plans[planId] = nextPlan;
   saveSettings();
+  logAdminAction(req, "membership.plan.update", { planId });
   res.json({ ok: true, plan: serializeMembershipPlan(nextPlan) });
 });
 
@@ -7982,6 +8267,7 @@ app.put("/api/admin/membership/config", requireAdmin, (req, res) => {
       : getMembershipConfig().defaultTermDays || DEFAULT_MEMBERSHIP_TERM_DAYS,
   };
   saveSettings();
+  logAdminAction(req, "membership.config.update", { defaultTermDays: sysSettings.memberships.config.defaultTermDays });
   res.json({ ok: true, config: getMembershipConfig() });
 });
 
@@ -7989,6 +8275,7 @@ app.put("/api/admin/membership/config", requireAdmin, (req, res) => {
 app.post("/api/admin/membership/requests/:requestId/approve", requireAdmin, async (req, res) => {
   try {
     const request = await approveMembershipRequest(req.params.requestId, req.body || {}, req.user);
+    logAdminAction(req, "membership.request.approve", { requestId: req.params.requestId, uid: request.uid });
     const userRequests = listAdminRequestRecords().filter(record => record.uid === request.uid);
     const user = buildAdminUserView(request.uid, userRequests);
     res.json({ ok: true, request: serializeMembershipRequestForClient(request), user });
@@ -8000,6 +8287,7 @@ app.post("/api/admin/membership/requests/:requestId/approve", requireAdmin, asyn
 app.post("/api/admin/membership/requests/:requestId/decline", requireAdmin, async (req, res) => {
   try {
     const request = await declineMembershipRequest(req.params.requestId, req.body?.adminNote || "", req.user);
+    logAdminAction(req, "membership.request.decline", { requestId: req.params.requestId, uid: request.uid });
     const userRequests = listAdminRequestRecords().filter(record => record.uid === request.uid);
     const user = buildAdminUserView(request.uid, userRequests);
     res.json({ ok: true, request: serializeMembershipRequestForClient(request), user });
@@ -8011,6 +8299,7 @@ app.post("/api/admin/membership/requests/:requestId/decline", requireAdmin, asyn
 app.post("/api/admin/membership/users/:uid/expire", requireAdmin, async (req, res) => {
   try {
     const membership = await expireMembershipForUser(req.params.uid, req.body?.adminNote || "", req.user?.uid || "");
+    logAdminAction(req, "membership.expire", { targetUid: req.params.uid });
     const userRequests = listAdminRequestRecords().filter(record => record.uid === req.params.uid);
     const user = buildAdminUserView(req.params.uid, userRequests);
     res.json({ ok: true, membership, user });
@@ -8597,6 +8886,7 @@ async function handleAdminUserUpdate(req, res) {
   }
 
   const profile = await persistAdminProfileChanges(uid, req.body || {});
+  logAdminAction(req, "user.update", { targetUid: uid, fields: Object.keys(req.body || {}) });
   const requests = listAdminRequestRecords().filter(request => request.uid === uid);
   const user = buildAdminUserView(uid, requests);
 
@@ -8698,6 +8988,7 @@ app.put("/api/admin/users/:uid/resources", requireAdmin, async (req, res) => {
 
     saveProfileToStore(profile);
     await syncProfileToFirebase(profile);
+    logAdminAction(req, "user.resources.update", { targetUid: uid, storageLimitGb, threadLimit, planId, extendDays });
   }
 
   const updatedMembership = getMembershipForProfile(profile);
@@ -8845,6 +9136,7 @@ app.post("/api/admin/requests/:jobId/cancel", requireAdmin, async (req, res) => 
 
   if (jobs[jobId]) { jobs[jobId].cancelledBy = "admin"; jobs[jobId].cancelReason = "Cancelled by admin"; }
   engineBus.emit(`cmd:${jobId}`, "cancel");
+  logAdminAction(req, "job.cancel", { jobId });
   res.json({ ok: true, jobId, message: "Cancellation signal sent." });
 });
 
@@ -8916,6 +9208,7 @@ app.post("/api/admin/requests/:jobId/restart", requireAdmin, async (req, res) =>
     { uid: job.uid || null }
   );
   if (queued) { markJob(jobId, { queuePosition: position }); emitJobUpdate(jobId); }
+  logAdminAction(req, "job.restart", { jobId, kind: job.kind || "convert" });
   res.json({ ok: true, jobId, queued, queuePosition: position, message: queued ? `Restart queued (position ${position ?? "?"}).` : "Restart initiated." });
 });
 
@@ -8952,6 +9245,7 @@ app.delete("/api/admin/requests/:jobId", requireAdmin, async (req, res) => {
   await removePersistedJob(job);
   delete jobs[jobId];
   emitJobRemoved(job);
+  logAdminAction(req, "job.delete", { jobId, uid: job.uid });
 
   res.json({ ok: true, message: "Job files cleared by admin." });
 });
@@ -8961,6 +9255,7 @@ app.post("/api/admin/cleanup", requireAdmin, async (req, res) => {
   // a function that took no arguments, so pressing Cleanup did nothing unless
   // something was already 30 days old.
   const report = await runStorageMaintenance({ force: req.body?.force !== false });
+  logAdminAction(req, "storage.cleanup", { force: req.body?.force !== false, reclaimedMB: (report.reclaimedBytes / 1048576).toFixed(1) });
   const mb = (report.reclaimedBytes / 1048576).toFixed(1);
   res.json({
     ok: true,
@@ -8977,6 +9272,7 @@ app.get("/api/admin/storage/policy", requireAdmin, (req, res) => {
 });
 
 app.put("/api/admin/storage/policy", requireAdmin, (req, res) => {
+  logAdminAction(req, "storage.policy.update", { fields: Object.keys(req.body || {}) });
   res.json({ ok: true, policy: setRetentionPolicy(req.body || {}) });
 });
 
@@ -9046,8 +9342,8 @@ app.get("/api/storage/inventory", identifyUser, async (req, res) => {
     console.log(`[STORAGE] Inventory requested for UID: ${user.uid}`);
     
     const hydratedJobs = await loadHydratedUserJobsMap(user);
-    const files = buildUserFileInventory(user, hydratedJobs);
-    
+    const files = await buildUserFileInventory(user, hydratedJobs);
+
     console.log(`[STORAGE] Found ${files.length} files in inventory for ${user.uid}`);
     res.json(files);
   } catch (err) {
@@ -9250,7 +9546,7 @@ app.delete("/api/storage/:bucket/:filename", requireAuth, async (req, res) => {
 // List all datasets for user
 app.get("/api/datasets", requireAuth, async (req, res) => {
   try {
-    const datasets = listDatasets(req.user.uid);
+    const datasets = await listDatasets(req.user.uid);
     res.json({ ok: true, datasets });
   } catch (err) {
     console.error("Failed to list datasets:", err.message);
@@ -9270,15 +9566,19 @@ app.get("/api/datasets/:datasetId", requireAuth, async (req, res) => {
   const userPaths = getStoragePaths(req.user.uid);
   const metaPath = path.join(userPaths.datasets, safeDatasetId, "meta.json");
 
-  if (!fs.existsSync(metaPath)) {
+  let meta = null;
+  if (fs.existsSync(metaPath)) {
+    try { meta = JSON.parse(fs.readFileSync(metaPath, "utf8")); } catch { /* fall through */ }
+  }
+  if (!meta) {
+    meta = await readDatasetMetaFromFirebase(req.user.uid, safeDatasetId);
+  }
+  if (!meta) {
     res.status(404).json({ error: "Dataset not found." });
     return;
   }
 
   try {
-    const meta = JSON.parse(fs.readFileSync(metaPath, "utf8"));
-
-    // Get file details with sizes (with defensive error handling)
     const getFileDetails = (dir, files) => {
       if (!files || !Array.isArray(files) || !fs.existsSync(dir)) return [];
       return files.map(f => {
@@ -9303,9 +9603,9 @@ app.get("/api/datasets/:datasetId", requireAuth, async (req, res) => {
         createdAt: meta.createdAt,
         updatedAt: meta.updatedAt,
         sourceFile: meta.sourceFile,
-        sourceFiles: getFileDetails(path.join(userPaths.datasets, datasetId, "source"), meta.files.source),
-        processedFiles: getFileDetails(path.join(userPaths.datasets, datasetId, "processed"), meta.files.processed),
-        correctionFiles: getFileDetails(path.join(userPaths.datasets, datasetId, "corrections"), meta.files.corrections),
+        sourceFiles: getFileDetails(path.join(userPaths.datasets, safeDatasetId, "source"), meta.files?.source),
+        processedFiles: getFileDetails(path.join(userPaths.datasets, safeDatasetId, "processed"), meta.files?.processed),
+        correctionFiles: getFileDetails(path.join(userPaths.datasets, safeDatasetId, "corrections"), meta.files?.corrections),
         relationships: meta.relationships
       }
     });
@@ -9501,6 +9801,13 @@ app.post("/api/cleanup", requireAuth, async (req, res) => {
     emitJobRemoved(job);
   }
 
+  if (fileBackend?.isS3) void fileBackend.deletePrefix(fileBackend.toKey(userPaths.root));
+
+  if (FIREBASE_ADMIN_READY) {
+    void enqueueFirebaseMirror(() => db.ref(`datasets/${req.user.uid}`).remove(), "cleanup-datasets");
+    void enqueueFirebaseMirror(() => db.ref(`regions/${req.user.uid}`).remove(), "cleanup-regions");
+  }
+
   res.json({
     ok: true,
     message: "Your storage was cleared successfully.",
@@ -9536,13 +9843,9 @@ app.put("/api/profile", requireAuth, async (req, res) => {
 // cleared, but no route ever returns it. `last4` exists so the user can tell
 // which token is on file without the server having to hand it back.
 
-app.get("/api/credentials/cds", requireAuth, (req, res) => {
-  const record = readCredentials(req.user.uid).cds;
-  // hasToken reflects decryptability, not mere presence: after a SERVER_SECRET
-  // rotation the blob is still on disk but unusable, and reporting it as
-  // present would strand the user on "already configured" with a token that
-  // silently fails at request time.
-  const usable = Boolean(record) && getCdsToken(req.user.uid) !== null;
+app.get("/api/credentials/cds", requireAuth, async (req, res) => {
+  const record = (await readCredentials(req.user.uid)).cds;
+  const usable = Boolean(record) && (await getCdsToken(req.user.uid)) !== null;
   res.json({
     ok: true,
     hasToken: usable,
@@ -9552,7 +9855,7 @@ app.get("/api/credentials/cds", requireAuth, (req, res) => {
   });
 });
 
-app.put("/api/credentials/cds", requireAuth, (req, res) => {
+app.put("/api/credentials/cds", requireAuth, async (req, res) => {
   const token = typeof req.body?.token === "string" ? req.body.token.trim() : "";
   if (!token) {
     res.status(400).json({ error: "A Copernicus personal access token is required." });
@@ -9563,7 +9866,7 @@ app.put("/api/credentials/cds", requireAuth, (req, res) => {
     return;
   }
   try {
-    setCdsToken(req.user.uid, token);
+    await setCdsToken(req.user.uid, token);
     // Deliberately no token echo, not even truncated beyond last4.
     res.json({ ok: true, hasToken: true, last4: token.slice(-4) });
   } catch (err) {
@@ -9572,9 +9875,9 @@ app.put("/api/credentials/cds", requireAuth, (req, res) => {
   }
 });
 
-app.delete("/api/credentials/cds", requireAuth, (req, res) => {
+app.delete("/api/credentials/cds", requireAuth, async (req, res) => {
   try {
-    clearCdsToken(req.user.uid);
+    await clearCdsToken(req.user.uid);
     res.json({ ok: true, hasToken: false });
   } catch (err) {
     log.system.error(`[CREDENTIALS] Failed to clear CDS token: ${err.message}`);
@@ -9707,7 +10010,7 @@ app.get("/api/auth/gee/callback", async (req, res) => {
       email = info.email || null;
     } catch { /* non-fatal */ }
 
-    setGeeCredentials(stateData.uid, {
+    await setGeeCredentials(stateData.uid, {
       refreshToken: tokenData.refresh_token,
       email,
       project: GEE_DEFAULT_PROJECT || null,
@@ -9721,9 +10024,9 @@ app.get("/api/auth/gee/callback", async (req, res) => {
   }
 });
 
-app.get("/api/credentials/gee", requireAuth, (req, res) => {
-  const creds = getGeeCredentials(req.user.uid);
-  const record = readCredentials(req.user.uid).gee;
+app.get("/api/credentials/gee", requireAuth, async (req, res) => {
+  const creds = await getGeeCredentials(req.user.uid);
+  const record = (await readCredentials(req.user.uid)).gee;
   const stale = Boolean(record) && !creds;
   const tokenType = creds?.refreshToken ? "oauth" : (creds?.accessToken ? "google_signin" : null);
   const isExpired = tokenType === "google_signin" && creds.expiresAt && Date.now() > creds.expiresAt;
@@ -9740,9 +10043,9 @@ app.get("/api/credentials/gee", requireAuth, (req, res) => {
   });
 });
 
-app.delete("/api/credentials/gee", requireAuth, (req, res) => {
+app.delete("/api/credentials/gee", requireAuth, async (req, res) => {
   try {
-    clearGeeCredentials(req.user.uid);
+    await clearGeeCredentials(req.user.uid);
     res.json({ ok: true, connected: false });
   } catch (err) {
     log.system.error(`[CREDENTIALS] Failed to clear GEE token: ${err.message}`);
@@ -9766,8 +10069,8 @@ app.post("/api/auth/gee/connect-google", requireAuth, async (req, res) => {
     }
     const info = await infoRes.json();
     const resolvedEmail = info.email || email || null;
-    const creds = getGeeCredentials(req.user.uid);
-    setGeeCredentials(req.user.uid, {
+    const creds = await getGeeCredentials(req.user.uid);
+    await setGeeCredentials(req.user.uid, {
       refreshToken: creds?.refreshToken || null,
       accessToken,
       expiresAt,
@@ -9782,15 +10085,15 @@ app.post("/api/auth/gee/connect-google", requireAuth, async (req, res) => {
   }
 });
 
-app.put("/api/credentials/gee/project", requireAuth, (req, res) => {
+app.put("/api/credentials/gee/project", requireAuth, async (req, res) => {
   const project = typeof req.body?.project === "string" ? req.body.project.trim() : "";
-  const creds = getGeeCredentials(req.user.uid);
+  const creds = await getGeeCredentials(req.user.uid);
   if (!creds) {
     res.status(400).json({ error: "GEE is not connected. Sign in first." });
     return;
   }
   try {
-    setGeeCredentials(req.user.uid, { ...creds, project });
+    await setGeeCredentials(req.user.uid, { ...creds, project });
     res.json({ ok: true, project });
   } catch (err) {
     res.status(500).json({ error: "Could not update project." });
@@ -10052,8 +10355,7 @@ app.post("/api/admin/nodes", requireAdmin, (req, res) => {
     concurrency: req.body?.concurrency,
     allowCustomModules: req.body?.allowCustomModules,
   });
-  // The only time the plaintext token exists outside the agent. It is not
-  // recoverable afterwards — a lost token means enrolling the node again.
+  logAdminAction(req, "node.create", { name: req.body?.name });
   res.json({ ok: true, node, token, tokenShownOnce: true });
 });
 
@@ -10063,6 +10365,7 @@ app.put("/api/admin/nodes/:nodeId", requireAdmin, (req, res) => {
     res.status(404).json({ error: "Node not found." });
     return;
   }
+  logAdminAction(req, "node.update", { nodeId: req.params.nodeId });
   res.json({ ok: true, node: updated });
 });
 
@@ -10072,13 +10375,13 @@ app.delete("/api/admin/nodes/:nodeId", requireAdmin, (req, res) => {
     res.status(404).json({ error: "Node not found." });
     return;
   }
-  // Kick it now; otherwise a revoked node keeps its current connection until
-  // the socket happens to drop.
   if (socketId) agentNamespace.sockets.get(socketId)?.disconnect(true);
+  logAdminAction(req, "node.delete", { nodeId: req.params.nodeId });
   res.json({ ok: true });
 });
 
 app.put("/api/admin/nodes-policy", requireAdmin, (req, res) => {
+  logAdminAction(req, "node.policy.update", { fields: Object.keys(req.body || {}) });
   res.json({ ok: true, policy: nodeRegistry.setPolicy(req.body || {}) });
 });
 
@@ -10246,7 +10549,19 @@ const moduleStorage = multerPkg.diskStorage({
     cb(null, `${id}${path.extname(file.originalname)}`);
   },
 });
-const uploadModule = multer({ storage: moduleStorage });
+const uploadModule = multer({
+  storage: moduleStorage,
+  fileFilter: (_req, file, cb) => {
+    const ext = path.extname(file.originalname).toLowerCase();
+    if (file.fieldname === "script" && ext !== ".py") {
+      return cb(new Error("Script must be a .py file."));
+    }
+    if (file.fieldname === "theory" && ![".md", ".txt"].includes(ext)) {
+      return cb(new Error("Theory must be a .md or .txt file."));
+    }
+    cb(null, true);
+  },
+});
 
 app.post("/api/settings/modules", requireAuth, (req, res, next) => {
   req.generatedModuleId = uuidv4();
@@ -10289,6 +10604,11 @@ app.post("/api/settings/modules", requireAuth, (req, res, next) => {
     createdAt: metadata.createdAt
   });
   saveSettings();
+
+  if (fileBackend?.isS3) {
+    void syncToS3(scriptFile.path);
+    if (theoryFile) void syncToS3(theoryFile.path);
+  }
 
   res.json({ ok: true, module: metadata });
 });
@@ -10348,7 +10668,7 @@ app.delete("/api/settings/modules/:id", requireAuth, async (req, res) => {
 });
 
 // Unlimited JSON limit for corrections (uplinking massive CSV data)
-const largeJson = express.json({ limit: "500mb" });
+const largeJson = express.json({ limit: "50mb" });
 
 app.post("/api/admin/notify/broadcast", requireAdmin, (req, res) => {
   const { message, level, targetGroup } = req.body || {};
@@ -10374,12 +10694,14 @@ app.post("/api/admin/notify/broadcast", requireAdmin, (req, res) => {
       if (m.planId === targetGroup) { io.to(userRoom(uid)).emit("admin_notification", payload); count++; }
     }
   }
+  logAdminAction(req, "notify.broadcast", { level: safeLevel, targetGroup: targetGroup || "all", count });
   res.json({ ok: true, count });
 });
 
 app.post("/api/admin/bootstrap-modules", requireAdmin, async (req, res) => {
   try {
     bootstrapScientificModules("system-admin");
+    logAdminAction(req, "modules.bootstrap", {});
     res.json({ message: "Bootstrap successful", registered: sysSettings.corrections.map(c => c.id) });
   } catch (err) {
     res.status(500).json({ error: err.message });
@@ -10543,7 +10865,7 @@ except Exception as e:
         `;
         fs.writeFileSync(runnerScript, runnerCode);
 
-        const proc = spawnSync(PYTHON_BIN, [runnerScript], { cwd: testDir });
+        const proc = spawnSync(PYTHON_BIN, [runnerScript], { cwd: testDir, timeout: 30_000, maxBuffer: 10 * 1024 * 1024 });
         const output = proc.stdout.toString() + proc.stderr.toString();
         const logs = output.split("\n").filter(l => l.startsWith("[LOG]")).map(l => l.replace("[LOG] ", ""));
         const success = output.includes("SUCCESS");
@@ -10716,7 +11038,7 @@ app.post("/api/corrections/apply", requireAuth, enforceStorageQuota, largeJson, 
           targetDatasetId = jobs[sourceContext.sourceJobId].datasetId;
         } else if (sourceContext?.sourceArchiveStorageName) {
           // Find dataset by source filename
-          const datasets = listDatasets(user.uid);
+          const datasets = await listDatasets(user.uid);
           const found = datasets.find(d => d.sourceFile === sourceContext.sourceArchiveStorageName);
           if (found) targetDatasetId = found.id;
         }
@@ -10741,6 +11063,7 @@ app.post("/api/corrections/apply", requireAuth, enforceStorageQuota, largeJson, 
             relationships: { sourceToProcessed: [], sourceToCorrections: [] }
           };
           atomicWriteFileSync(targetDatasetPaths.meta, JSON.stringify(datasetMeta, null, 2));
+          mirrorDatasetMeta(user.uid, newDatasetId, datasetMeta);
           targetDatasetId = newDatasetId;
           console.log(`[DATASET] Created new dataset for correction: ${newDatasetId}`);
         } else {
@@ -10868,7 +11191,8 @@ app.post("/api/corrections/apply", requireAuth, enforceStorageQuota, largeJson, 
 app.get("/api/corrections/result/:runId/:filename", requireAuth, (req, res) => {
   const { runId, filename } = req.params;
   const { t: token } = req.query;
-  
+
+  if (!isSafePathComponent(runId)) return res.status(400).json({ error: "Invalid run ID." });
   const decodedName = decodeStorageFilename(filename);
   if (!decodedName) return res.status(400).json({ error: "Invalid filename." });
 
@@ -10899,6 +11223,7 @@ app.get("/api/corrections/preview/:runId/:filename", requireAuth, async (req, re
   const { runId, filename } = req.params;
   const { t: token } = req.query;
 
+  if (!isSafePathComponent(runId)) return res.status(400).json({ error: "Invalid run ID." });
   const decodedName = decodeStorageFilename(filename);
   if (!decodedName) return res.status(400).json({ error: "Invalid filename." });
   const ottUid = verifyDownloadToken(runId, decodedName, token);
@@ -11013,8 +11338,12 @@ app.get("/dashboard/manifest.json", (req, res) => {
 
 // Serve admin icons from /admin/icons/ path
 app.get("/admin/icons/:file", (req, res) => {
-  const iconPath = path.join(ADMIN_DIR, "icons", req.params.file);
-  if (fs.existsSync(iconPath)) {
+  const file = req.params.file;
+  if (file.includes("..") || file.includes("/") || file.includes("\\")) {
+    return res.status(400).json({ error: "Invalid filename" });
+  }
+  const iconPath = path.join(ADMIN_DIR, "icons", file);
+  if (fs.existsSync(iconPath) && fs.statSync(iconPath).isFile()) {
     return res.sendFile(iconPath);
   }
   res.status(404).json({ error: "Icon not found" });
@@ -11149,6 +11478,29 @@ app.get("*", (req, res, next) => {
   // content, generating unbounded duplicate content and hiding genuinely broken
   // links. Search engines treat that as a quality signal against the site.
   res.status(404).sendFile(path.join(LANDING_DIR, "index.html"));
+});
+
+// ── Socket.IO rate limiting ───────────────────────────────────────────────
+const WS_RATE_WINDOW_MS = 10_000;
+const WS_RATE_MAX_EVENTS = 100;
+
+io.use((socket, next) => {
+  let eventCount = 0;
+  let windowStart = Date.now();
+
+  socket.onAny(() => {
+    const now = Date.now();
+    if (now - windowStart > WS_RATE_WINDOW_MS) {
+      eventCount = 0;
+      windowStart = now;
+    }
+    eventCount++;
+    if (eventCount > WS_RATE_MAX_EVENTS) {
+      log.warn(`[WS_RATE] disconnecting ${socket.id} — exceeded ${WS_RATE_MAX_EVENTS} events/${WS_RATE_WINDOW_MS}ms`);
+      socket.disconnect(true);
+    }
+  });
+  next();
 });
 
 // ── Socket.IO auth + rooms ────────────────────────────────────────────────
@@ -11330,6 +11682,9 @@ app.use("/api/*", (req, res) => {
 const PORT = process.env.PORT || 3000;
 
 server.listen(PORT, "0.0.0.0", async () => {
+  // Storage backend — must be first so all routes and maintenance can use it.
+  fileBackend = await createStorage();
+
   // Node registry before the queue: a handler may dispatch remotely on its very
   // first job, and chooseNode() must not be consulted against an unloaded
   // registry (which would silently answer "no nodes" and run everything here).

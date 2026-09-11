@@ -42,9 +42,13 @@ COPY python/ ./python/
 COPY correction/ ./correction/
 COPY units.json ./
 
-# Create storage directories (will be overwritten by volume mount in production)
+# Create non-root user
+RUN groupadd --gid 1001 appuser && \
+    useradd --uid 1001 --gid appuser --shell /bin/sh --create-home appuser
+
+# Create storage directories and hand ownership to appuser
 RUN mkdir -p /app/app/storage/settings /app/app/storage/users /app/app/storage/global && \
-    chmod -R 777 /app/app/storage
+    chown -R appuser:appuser /app
 
 ENV PORT=3000
 ENV PYTHON_BIN=python3
@@ -54,7 +58,6 @@ EXPOSE 3000
 HEALTHCHECK --interval=30s --timeout=5s --start-period=10s --retries=3 \
   CMD node -e "fetch('http://localhost:3000/api/health').then(r => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))"
 
-# Run as root to ensure write access to mounted volumes
-USER root
+USER appuser
 
 CMD ["node", "app/server.js"]

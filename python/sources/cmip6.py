@@ -207,8 +207,8 @@ def _stamp(value) -> str:
         import pandas as pd
         return pd.Timestamp(value).strftime("%Y%m%d")
     except Exception:
-        from datetime import datetime
-        return datetime.utcfromtimestamp(int(value) / 1e9).strftime("%Y%m%d")
+        from datetime import datetime, timezone
+        return datetime.fromtimestamp(int(value) / 1e9, tz=timezone.utc).strftime("%Y%m%d")
 
 
 def _write_member(

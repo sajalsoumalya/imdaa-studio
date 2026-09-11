@@ -67,14 +67,14 @@
             
             return `
             <tr>
-                <td>${u.label}</td>
-                <td><span class="badge badge-blue">${u.source}</span></td>
-                <td><span class="badge badge-green">${u.target}</span></td>
-                <td><code>${u.formula}</code></td>
+                <td>${escapeHtml(u.label)}</td>
+                <td><span class="badge badge-blue">${escapeHtml(u.source)}</span></td>
+                <td><span class="badge badge-green">${escapeHtml(u.target)}</span></td>
+                <td><code>${escapeHtml(u.formula)}</code></td>
                 <td>${scopeBadge}${ownerTag}</td>
                 <td>
-                    ${isOwner 
-                        ? `<button class="btn btn-ghost btn-sm" onclick="deleteUnit('${u.id}')" style="color:var(--red);">✕</button>`
+                    ${isOwner
+                        ? `<button class="btn btn-ghost btn-sm" data-delete-unit="${escapeHtml(u.id)}" style="color:var(--red);">✕</button>`
                         : `<span style="font-size:0.55rem; color:var(--fg-dark);">READ-ONLY</span>`
                     }
                 </td>
@@ -82,7 +82,12 @@
         }).join("");
     }
 
-    btnAddUnit.addEventListener("click", async () => {
+    listUnits?.addEventListener("click", (e) => {
+        const btn = e.target.closest("[data-delete-unit]");
+        if (btn) window.deleteUnit(btn.dataset.deleteUnit);
+    });
+
+    btnAddUnit?.addEventListener("click", async () => {
         const body = {
             label: inUnitLabel.value.trim(),
             formula: inUnitFormula.value.trim(),
@@ -152,9 +157,9 @@
             return `
             <div class="card" style="padding: 16px; border: 1px solid var(--border); display:flex; flex-direction:column; gap:12px;">
                 <div style="display:flex; justify-content:space-between; align-items:center;">
-                    <b style="font-size:0.8rem; color:var(--yellow);">${m.label}</b>
-                    ${isOwner 
-                        ? `<button class="btn btn-ghost btn-sm" onclick="deleteModule('${m.id}')" style="color:var(--red);">✕</button>`
+                    <b style="font-size:0.8rem; color:var(--yellow);">${escapeHtml(m.label)}</b>
+                    ${isOwner
+                        ? `<button class="btn btn-ghost btn-sm" data-delete-module="${escapeHtml(m.id)}" style="color:var(--red);">✕</button>`
                         : `<span style="font-size:0.55rem; color:var(--fg-dark);">READ-ONLY</span>`
                     }
                 </div>
@@ -163,13 +168,18 @@
                     ${m.theory ? '<span class="badge badge-orange">THEORY</span>' : ''}
                     ${scopeBadge}${ownerTag}
                 </div>
-                ${m.script?.originalName ? `<div style="font-size:0.6rem; color:var(--fg-dark);">📄 ${m.script.originalName}</div>` : ''}
-                <div style="font-size:0.6rem; color:var(--fg-dark);">ID: ${m.id?.slice(0,8) || '?'}...</div>
+                ${m.script?.originalName ? `<div style="font-size:0.6rem; color:var(--fg-dark);">${escapeHtml(m.script.originalName)}</div>` : ''}
+                <div style="font-size:0.6rem; color:var(--fg-dark);">ID: ${escapeHtml(m.id?.slice(0,8) || '?')}...</div>
             </div>`;
         }).join("");
     }
 
-    btnUploadModule.addEventListener("click", async () => {
+    listCorrections?.addEventListener("click", (e) => {
+        const btn = e.target.closest("[data-delete-module]");
+        if (btn) window.deleteModule(btn.dataset.deleteModule);
+    });
+
+    btnUploadModule?.addEventListener("click", async () => {
         const label = inCorrLabel.value.trim();
         const script = inCorrScript.files[0];
         const theory = inCorrTheory.files[0];
@@ -283,25 +293,25 @@
         document.getElementById("userEmptyState")?.classList.add("hidden");
 
         userTableBody.innerHTML = users.map(u => {
-            const initials = (u.email || "?").substring(0, 2).toUpperCase();
-            const statusClass = u.status || "pending";
+            const initials = escapeHtml((u.email || "?").substring(0, 2).toUpperCase());
+            const statusClass = escapeHtml(u.status || "pending");
             const storagePercent = Math.min((u.storageUsed / u.storageLimit) * 100, 100);
             const storageClass = storagePercent > 90 ? "danger" : storagePercent > 70 ? "warning" : "";
 
             return `
             <tr>
-                <td><input type="checkbox" data-user-id="${u.id}"></td>
+                <td><input type="checkbox" data-user-id="${escapeHtml(u.id)}"></td>
                 <td>
                     <div class="admin-user-cell">
                         <div class="admin-user-avatar">${initials}</div>
                         <div class="admin-user-info">
-                            <span class="admin-user-email">${u.email || "Unknown"}</span>
-                            <span class="admin-user-name">${u.displayName || "No name"}</span>
+                            <span class="admin-user-email">${escapeHtml(u.email || "Unknown")}</span>
+                            <span class="admin-user-name">${escapeHtml(u.displayName || "No name")}</span>
                         </div>
                     </div>
                 </td>
-                <td><span class="admin-status-badge ${statusClass}">${u.status || "pending"}</span></td>
-                <td><span class="admin-plan-badge">${u.plan || "FREE"}</span></td>
+                <td><span class="admin-status-badge ${statusClass}">${escapeHtml(u.status || "pending")}</span></td>
+                <td><span class="admin-plan-badge">${escapeHtml(u.plan || "FREE")}</span></td>
                 <td>
                     <div style="font-size:0.7rem;">${formatBytes(u.storageUsed || 0)} / ${formatBytes(u.storageLimit || 0)}</div>
                     <div class="admin-storage-bar">
@@ -311,13 +321,20 @@
                 <td style="color:var(--fg-dim); font-size:0.7rem;">${u.lastActive ? new Date(u.lastActive).toLocaleString() : "Never"}</td>
                 <td>
                     <div class="admin-action-btns">
-                        <button class="admin-action-btn" onclick="viewUserDetails('${u.id}')">VIEW</button>
-                        <button class="admin-action-btn danger" onclick="suspendUser('${u.id}')">SUSPEND</button>
+                        <button class="admin-action-btn" data-view-user="${escapeHtml(u.id)}">VIEW</button>
+                        <button class="admin-action-btn danger" data-suspend-user="${escapeHtml(u.id)}">SUSPEND</button>
                     </div>
                 </td>
             </tr>`;
         }).join("");
     }
+
+    userTableBody?.addEventListener("click", (e) => {
+        const viewBtn = e.target.closest("[data-view-user]");
+        if (viewBtn) { window.viewUserDetails?.(viewBtn.dataset.viewUser); return; }
+        const susBtn = e.target.closest("[data-suspend-user]");
+        if (susBtn) window.suspendUser?.(susBtn.dataset.suspendUser);
+    });
 
     function formatBytes(bytes) {
         if (!bytes) return "0 B";
@@ -396,10 +413,6 @@
         } catch (err) {
             cdsStatusBox.textContent = `Could not check your Copernicus credentials: ${err.message}`;
         }
-    }
-
-    function escapeHtml(s) {
-        return String(s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
     }
 
     btnSaveCds?.addEventListener("click", async () => {

@@ -653,6 +653,7 @@ def convert_imdaa(zip_paths: list[str], output_csv: str,
 
     # ── Main processing loop (Parallel) ───────────────────────────────────────
     error_log: list = []
+    csv_written = False
     if job_id:
         chunk_dir = Path(TEMP_DIR) / f"chunks_{job_id}"
         chunk_dir.mkdir(parents=True, exist_ok=True)
@@ -745,8 +746,9 @@ def convert_imdaa(zip_paths: list[str], output_csv: str,
         # needlessly awkward for anything reading the file with a plain
         # decompressor.
         final_path = output_csv.with_name(output_csv.name + ".gz")
+        tmp_gz = final_path.with_suffix(".gz.part")
 
-        with gzip.open(final_path, "wt", newline="", encoding="utf-8", compresslevel=6) as handle:
+        with gzip.open(tmp_gz, "wt", newline="", encoding="utf-8", compresslevel=6) as handle:
             for ts_key in all_ts:
                 chunk_path = chunk_files.get(ts_key)
                 if not chunk_path:
@@ -758,9 +760,9 @@ def convert_imdaa(zip_paths: list[str], output_csv: str,
                 csv_written = True
 
         if not csv_written:
-            # No rows: drop the empty archive rather than leaving a 20-byte
-            # gzip file that looks like a successful conversion.
-            final_path.unlink(missing_ok=True)
+            tmp_gz.unlink(missing_ok=True)
+        else:
+            tmp_gz.rename(final_path)
 
         # ── Summary ───────────────────────────────────────────────────────────
         if csv_written:

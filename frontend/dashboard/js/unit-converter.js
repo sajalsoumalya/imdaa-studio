@@ -157,9 +157,9 @@
                         <div style="display:flex; align-items:center; gap:10px;">
                             <span style="font-size:1rem;">📄</span>
                             <div>
-                                <b style="font-size:0.68rem; color:var(--fg);">${displayName}</b>
+                                <b style="font-size:0.68rem; color:var(--fg);">${escapeHtml(displayName)}</b>
                                 <div style="font-size:0.58rem; color:var(--fg-dark); margin-top:2px;">
-                                    ${sourceName ? sourceName + " · " : ""}${dateStr}${sizeStr}
+                                    ${sourceName ? escapeHtml(sourceName) + " · " : ""}${escapeHtml(dateStr)}${escapeHtml(sizeStr)}
                                 </div>
                             </div>
                         </div>
@@ -181,7 +181,7 @@
                     };
                 });
             } catch (e) {
-                unitMyFilesList.innerHTML = `<div style="text-align:center; padding:20px; color:var(--magenta); font-size:0.6rem;">⚠ FAILED_TO_LOAD: ${e.message}</div>`;
+                unitMyFilesList.innerHTML = `<div style="text-align:center; padding:20px; color:var(--magenta); font-size:0.6rem;">⚠ FAILED_TO_LOAD: ${escapeHtml(e.message)}</div>`;
             }
         };
     }
@@ -341,7 +341,7 @@
 
         const currentSource = srcSelect.value;
         const targets = UNIT_REGISTRY[currentSource] || [];
-        tgtSelect.innerHTML = `<option value="">No Change</option>` + targets.map(u => `<option value="${u}">${u}</option>`).join("");
+        tgtSelect.innerHTML = `<option value="">No Change</option>` + targets.map(u => `<option value="${escapeHtml(u)}">${escapeHtml(u)}</option>`).join("");
 
         moduleMapping[slotIdx] = { colIndex: colIdx, sourceUnit: currentSource, targetUnit: tgtSelect.value };
     }
@@ -362,7 +362,10 @@
             if (!res.ok) throw new Error("Theory not found.");
   const content = await res.text();
             if (window.marked && typeof window.marked.parse === "function") {
-                moduleTheoryContent.innerHTML = window.marked.parse(content);
+                const rawHtml = window.marked.parse(content);
+                const sanitized = rawHtml.replace(/<script\b[^<]*(?:(?!<\/script>)<[^<]*)*<\/script>/gi, "")
+                                         .replace(/\bon\w+\s*=/gi, "data-removed=");
+                moduleTheoryContent.innerHTML = sanitized;
                 // Render KaTeX Formulas
                 if (window.renderMathInElement) {
                     window.renderMathInElement(moduleTheoryContent, {
@@ -379,7 +382,7 @@
                 moduleTheoryContent.textContent = content;
             }
         } catch (err) {
-            moduleTheoryContent.innerHTML = `<div style="color:var(--magenta); font-size:0.6rem;">FAILED_TO_LOAD_THEORY: ${err.message}</div>`;
+            moduleTheoryContent.innerHTML = `<div style="color:var(--magenta); font-size:0.6rem;">FAILED_TO_LOAD_THEORY: ${escapeHtml(err.message)}</div>`;
         }
     }
 
@@ -456,8 +459,8 @@
                 <div style="display:flex; align-items:center; gap:12px;">
                     <span style="font-size:1.2rem;">📄</span>
                     <div>
-                        <b style="font-size:0.75rem; color:var(--fg);">${file.name}</b>
-                        <div style="font-size:0.55rem; color:var(--fg-dark);">${file.rows} rows · ${file.columns} cols</div>
+                        <b style="font-size:0.75rem; color:var(--fg);">${escapeHtml(file.name)}</b>
+                        <div style="font-size:0.55rem; color:var(--fg-dark);">${escapeHtml(file.rows)} rows · ${escapeHtml(file.columns)} cols</div>
                     </div>
                 </div>
                 <div style="display:flex; align-items:center; gap:10px;">

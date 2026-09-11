@@ -131,13 +131,14 @@ def _build_geometry(region: dict | None):
 
     import ee
 
-    rtype = region.get("type", "")
+    rtype = region.get("mode") or region.get("type", "")
 
     if rtype == "bbox":
-        w = region.get("west", -180)
-        e = region.get("east", 180)
-        s = region.get("south", -90)
-        n = region.get("north", 90)
+        bb = region.get("bbox", region)
+        w = bb.get("west", -180)
+        e = bb.get("east", 180)
+        s = bb.get("south", -90)
+        n = bb.get("north", 90)
         return ee.Geometry.Rectangle([w, s, e, n])
 
     if rtype in ("polygon", "Polygon"):
@@ -248,7 +249,7 @@ def _fetch_collection(model: str, scenario: str, variables: list[str],
         ms = row[time_i]
         try:
             import datetime
-            date_str = datetime.datetime.utcfromtimestamp(ms / 1000).strftime("%Y-%m-%d")
+            date_str = datetime.datetime.fromtimestamp(ms / 1000, tz=datetime.timezone.utc).strftime("%Y-%m-%d")
         except Exception:
             date_str = str(ms)
         entry = {"date": date_str, "lon": row[lon_i], "lat": row[lat_i]}
@@ -371,13 +372,14 @@ def _merge_model_csvs(part_paths, output_csv):
     header_cols = None
     mismatch = False
 
-    with gzip.open(final_path, "wt", newline="", encoding="utf-8") as out:
+    tmp_path = final_path.with_suffix(".gz.part")
+    with gzip.open(tmp_path, "wt", newline="", encoding="utf-8") as out:
         wrote_header = False
         for model, gz in part_paths:
             with gzip.open(gz, "rt", newline="", encoding="utf-8") as fh:
                 header_line = fh.readline()
                 if header_line == "":
-                    continue  # empty part — nothing to contribute
+                    continue
                 header_line = header_line.rstrip("\n").rstrip("\r")
                 if ref_header is None:
                     ref_header = header_line
@@ -395,8 +397,10 @@ def _merge_model_csvs(part_paths, output_csv):
                     out.write(prefix + line)
 
     if mismatch:
-        final_path.unlink(missing_ok=True)
+        tmp_path.unlink(missing_ok=True)
         return _merge_model_csvs_pandas(part_paths, output_csv)
+
+    tmp_path.rename(final_path)
 
     return str(final_path), (header_cols or ["model"])
 

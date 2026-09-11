@@ -54,4 +54,4 @@ export const heavyLimiter = rateLimit({
 });
 
 // ── Large JSON body parser (corrections apply endpoint) ──────────────────────
-export const largeJson = express.json({ limit: "500mb" });
+export const largeJson = express.json({ limit: "50mb" });

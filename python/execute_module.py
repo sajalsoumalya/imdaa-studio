@@ -1,13 +1,59 @@
 import argparse
+import ast
 import importlib.util
 import inspect
 import json
+import math
+import operator
 import os
 
 import pandas as pd
 
 
 META_COLUMNS = {"lat", "lon", "time", "station", "height", "grid", "loc_id", "date"}
+
+_SAFE_BINOPS = {
+    ast.Add: operator.add,
+    ast.Sub: operator.sub,
+    ast.Mult: operator.mul,
+    ast.Div: operator.truediv,
+    ast.Pow: operator.pow,
+    ast.Mod: operator.mod,
+    ast.FloorDiv: operator.floordiv,
+}
+_SAFE_UNARYOPS = {
+    ast.USub: operator.neg,
+    ast.UAdd: operator.pos,
+}
+_SAFE_FUNCS = {"abs": abs, "round": round, "min": min, "max": max,
+               "sqrt": math.sqrt, "log": math.log, "log10": math.log10,
+               "exp": math.exp, "ceil": math.ceil, "floor": math.floor}
+
+
+def _safe_eval_node(node, val):
+    if isinstance(node, ast.Expression):
+        return _safe_eval_node(node.body, val)
+    if isinstance(node, ast.Constant) and isinstance(node.value, (int, float)):
+        return node.value
+    if isinstance(node, ast.Name) and node.id in ("val", "x"):
+        return val
+    if isinstance(node, ast.BinOp) and type(node.op) in _SAFE_BINOPS:
+        left = _safe_eval_node(node.left, val)
+        right = _safe_eval_node(node.right, val)
+        return _SAFE_BINOPS[type(node.op)](left, right)
+    if isinstance(node, ast.UnaryOp) and type(node.op) in _SAFE_UNARYOPS:
+        return _SAFE_UNARYOPS[type(node.op)](_safe_eval_node(node.operand, val))
+    if isinstance(node, ast.Call) and isinstance(node.func, ast.Name):
+        fname = node.func.id
+        if fname in _SAFE_FUNCS:
+            args = [_safe_eval_node(a, val) for a in node.args]
+            return _SAFE_FUNCS[fname](*args)
+    raise ValueError(f"Unsafe expression node: {ast.dump(node)}")
+
+
+def safe_formula_eval(formula_str, val):
+    tree = ast.parse(formula_str, mode="eval")
+    return _safe_eval_node(tree, val)
 
 
 def load_user_module(module_path):
@@ -39,9 +85,8 @@ def select_inputs_dataframe(df, indices, unit_formulas=None):
                 continue
             col = target_cols[i]
             try:
-                # Basic x replacement for security/simplicity in this context
                 f_safe = formula.replace("x", "val")
-                df[col] = df[col].apply(lambda val: eval(f_safe, {"__builtins__": None}, {"val": val}))
+                df[col] = df[col].apply(lambda val, expr=f_safe: safe_formula_eval(expr, val))
             except Exception as e:
                 print(f"Warning: Failed to apply formula '{formula}' to {col}: {e}")
 
@@ -142,6 +187,7 @@ def write_results(output_dir, output_prefix, results):
                 if str(name_or_suffix).lower().endswith(".csv")
                 else f"{output_prefix}_{name_or_suffix}.csv"
             )
+            out_name = _safe_name(out_name)
             out_path = os.path.join(output_dir, out_name)
             result_df.to_csv(out_path, index=True)
             # Count actual rows/cols in the written CSV (index=True adds 1 extra col)

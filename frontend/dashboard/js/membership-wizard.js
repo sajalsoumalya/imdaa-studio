@@ -492,12 +492,6 @@
     `;
   }
 
-  function escHtml(str) {
-    const el = document.createElement("span");
-    el.textContent = String(str || "");
-    return el.innerHTML;
-  }
-
   function escAttr(str) {
     return String(str || "")
       .replace(/&/g, "&amp;")

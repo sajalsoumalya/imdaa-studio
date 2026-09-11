@@ -121,12 +121,6 @@
  */
 
 // ── API Base URL ─────────────────────────────────────────────────────────
-function escHtml(str) {
-  const el = document.createElement("span");
-  el.textContent = String(str || "");
-  return el.innerHTML;
-}
-
 const CLOUD_API = "";           // empty = same origin
 const APP_VERSION = "20260521-01";
 const APP_PROFILE_STORAGE_KEY = "atmonexus_pending_profile";
@@ -1681,15 +1675,6 @@ async function flushPendingProfile() {
 
 window.saveUserProfileToServer = saveUserProfileToServer;
 
-function escapeHtml(value) {
-  return String(value ?? "")
-    .replace(/&/g, "&amp;")
-    .replace(/</g, "&lt;")
-    .replace(/>/g, "&gt;")
-    .replace(/"/g, "&quot;")
-    .replace(/'/g, "&#39;");
-}
-
 function parseCsvPreviewText(csvText) {
   const rows = [];
   let row = [];
@@ -2139,7 +2124,7 @@ function addLog(msg, type = "info") {
   if (type === "warn") { color = "var(--yellow)"; prefix = "??"; }
 
   el.style.color = color;
-  el.innerHTML = `<span style="color:var(--fg-dark)">[${time}s]</span> ${prefix} ${msg.toUpperCase()}`;
+  el.innerHTML = `<span style="color:var(--fg-dark)">[${time}s]</span> ${prefix} ${escapeHtml(msg.toUpperCase())}`;
 
   tuiLog.appendChild(el);
   tuiLog.scrollTop = tuiLog.scrollHeight;
@@ -2151,7 +2136,7 @@ function clearLog() {
 }
 
 // ── Thread Range ──────────────────────────────────────────────────────────
-threadRange.addEventListener("input", () => {
+threadRange?.addEventListener("input", () => {
   renderThreadPolicyState();
 });
 
@@ -2402,36 +2387,38 @@ async function connectSocket(id) {
 }
 
 // ── File Upload (XHR with progress) ───────────────────────────────────────
-dropZone.addEventListener("click", () => {
-  if (!hasWorkspaceMembershipAccess()) {
-    toast("Activate a membership before uploading archives.", "warn");
-    navigateTo("pageAccount", "/profile");
-    return;
-  }
-  fileInput.click();
-});
-dropZone.addEventListener("keydown", e => {
-  if (e.key !== "Enter") return;
-  if (!hasWorkspaceMembershipAccess()) {
-    toast("Activate a membership before uploading archives.", "warn");
-    navigateTo("pageAccount", "/profile");
-    return;
-  }
-  fileInput.click();
-});
-dropZone.addEventListener("dragover", e => { e.preventDefault(); dropZone.classList.add("drag-over"); });
-dropZone.addEventListener("dragleave", () => dropZone.classList.remove("drag-over"));
-dropZone.addEventListener("drop", e => {
-  e.preventDefault();
-  dropZone.classList.remove("drag-over");
-  if (!hasWorkspaceMembershipAccess()) {
-    toast("Activate a membership before uploading archives.", "warn");
-    navigateTo("pageAccount", "/profile");
-    return;
-  }
-  if (e.dataTransfer.files.length) handleFiles(e.dataTransfer.files);
-});
-fileInput.addEventListener("change", () => {
+if (dropZone) {
+  dropZone.addEventListener("click", () => {
+    if (!hasWorkspaceMembershipAccess()) {
+      toast("Activate a membership before uploading archives.", "warn");
+      navigateTo("pageAccount", "/profile");
+      return;
+    }
+    fileInput.click();
+  });
+  dropZone.addEventListener("keydown", e => {
+    if (e.key !== "Enter") return;
+    if (!hasWorkspaceMembershipAccess()) {
+      toast("Activate a membership before uploading archives.", "warn");
+      navigateTo("pageAccount", "/profile");
+      return;
+    }
+    fileInput.click();
+  });
+  dropZone.addEventListener("dragover", e => { e.preventDefault(); dropZone.classList.add("drag-over"); });
+  dropZone.addEventListener("dragleave", () => dropZone.classList.remove("drag-over"));
+  dropZone.addEventListener("drop", e => {
+    e.preventDefault();
+    dropZone.classList.remove("drag-over");
+    if (!hasWorkspaceMembershipAccess()) {
+      toast("Activate a membership before uploading archives.", "warn");
+      navigateTo("pageAccount", "/profile");
+      return;
+    }
+    if (e.dataTransfer.files.length) handleFiles(e.dataTransfer.files);
+  });
+}
+fileInput?.addEventListener("change", () => {
   if (!hasWorkspaceMembershipAccess()) {
     fileInput.value = "";
     toast("Activate a membership before uploading archives.", "warn");
@@ -2440,7 +2427,7 @@ fileInput.addEventListener("change", () => {
   }
   if (fileInput.files.length) handleFiles(fileInput.files);
 });
-fcClear.addEventListener("click", () => {
+fcClear?.addEventListener("click", () => {
   selectedFiles = [];
   selectedRemoteArchive = null;
   selectedRemoteArchives = [];
@@ -2650,19 +2637,19 @@ function renderPeekTable(rows) {
 
     const hasHeight = row.height_labels && row.height_labels.length > 0;
     const heightCell = hasHeight
-      ? `<span class="badge badge-orange">${row.height_dim} · ${row.height_labels.length} level${row.height_labels.length > 1 ? "s" : ""}</span><br>
-         <span style="color:var(--text-3);font-size:.72em">${row.height_labels.join(", ")}</span>`
+      ? `<span class="badge badge-orange">${escapeHtml(row.height_dim)} · ${row.height_labels.length} level${row.height_labels.length > 1 ? "s" : ""}</span><br>
+         <span style="color:var(--text-3);font-size:.72em">${escapeHtml(row.height_labels.join(", "))}</span>`
       : `<span style="color:var(--text-3)">— no height dim</span>`;
 
-    const colBadges = (row.csv_columns || []).map(c => `<span class="col-badge">${c}</span>`).join("");
+    const colBadges = (row.csv_columns || []).map(c => `<span class="col-badge">${escapeHtml(c)}</span>`).join("");
 
     const tr = document.createElement("tr");
     tr.innerHTML = `
-      <td><b>${row.fname_var}</b></td>
-      <td><span class="badge badge-blue">${row.internal_var || "—"}</span></td>
+      <td><b>${escapeHtml(row.fname_var)}</b></td>
+      <td><span class="badge badge-blue">${escapeHtml(row.internal_var || "—")}</span></td>
       <td>
-        <span style="color:var(--text-2)">${row.long_name || "—"}</span><br>
-        <span style="color:var(--accent-2);font-size:.72em">${row.units || "—"}</span>
+        <span style="color:var(--text-2)">${escapeHtml(row.long_name || "—")}</span><br>
+        <span style="color:var(--accent-2);font-size:.72em">${escapeHtml(row.units || "—")}</span>
       </td>
       <td>${heightCell}</td>
       <td>${colBadges || "—"}</td>
@@ -2690,11 +2677,11 @@ function buildVariantChips(variants) {
     const chip = document.createElement("div");
     chip.className = "variant-chip selected tooltip";
     chip.dataset.fv = fv;
-    chip.setAttribute("data-tooltip", `Variable: ${fv}. Click to include/exclude from CSV output.`);
-    chip.setAttribute("aria-label", `Variable ${fv}, click to toggle`);
+    chip.setAttribute("data-tooltip", `Variable: ${escapeHtml(fv)}. Click to include/exclude from CSV output.`);
+    chip.setAttribute("aria-label", `Variable ${escapeHtml(fv)}, click to toggle`);
     chip.innerHTML = `
       <span class="vc-icon">📄</span>
-      <span>${fv}</span>
+      <span>${escapeHtml(fv)}</span>
       <span class="vc-check">✓</span>
     `;
     chip.addEventListener("click", () => { chip.classList.toggle("selected"); updateSelCount(); });
@@ -3353,7 +3340,7 @@ async function refreshEra5TokenStatus() {
     era5TokenReady = Boolean(data?.hasToken);
 
     if (data?.hasToken) {
-      box.innerHTML = `<span style="color: var(--success)">✓</span> Copernicus token on file (ending ${data.last4 || "????"}).`;
+      box.innerHTML = `<span style="color: var(--success)">✓</span> Copernicus token on file (ending ${escapeHtml(data.last4 || "????")}).`;
     } else if (data?.stale) {
       // The blob is on disk but no longer decryptable — almost always a
       // SERVER_SECRET rotation. Say what to do, not just that it failed.
@@ -4611,7 +4598,7 @@ function renderDashboard(jobsData) {
             <div class="request-output-action">
               ${job.hasCsv 
                 ? (canDownload
-                  ? `<button class="btn btn-primary" style="padding: 6px 14px; font-size: 0.7rem; text-transform: none;" onclick="downloadJob('${id}')">💾 Save CSV</button>`
+                  ? `<button class="btn btn-primary" style="padding: 6px 14px; font-size: 0.7rem; text-transform: none;" onclick="downloadJob('${escapeHtml(id)}')">💾 Save CSV</button>`
                   : `<span style="font-size:0.65rem; color:var(--text-3);">Remote Device</span>`)
                 : `<div style="font-size:0.62rem; color:var(--red); font-weight:700; letter-spacing:0.3px; text-transform:uppercase; background:rgba(224,85,85,0.08); padding:6px 10px; border:1px solid rgba(224,85,85,0.15); border-radius:4px; display:flex; align-items:center; gap:6px;">
                      <i class="fa-solid fa-circle-exclamation"></i> File Purged/Deleted
@@ -4622,12 +4609,12 @@ function renderDashboard(jobsData) {
         ` : ""}
 
         <div class="job-controls" style="margin-top: 14px; border-top: 1px solid rgba(255,255,255,0.03); padding-top: 12px;">
-          <button class="btn-detail-toggle" onclick="toggleJobDetails('${id}')" style="font-size: 0.6rem; letter-spacing: 1px;">📋 SHOW REQUEST DETAILS</button>
+          <button class="btn-detail-toggle" onclick="toggleJobDetails('${escapeHtml(id)}')" style="font-size: 0.6rem; letter-spacing: 1px;">📋 SHOW REQUEST DETAILS</button>
           <div style="margin-left: auto; display: flex; gap: 8px;">
-            ${isActive || isQueued ? `<button class="btn-icon cancel" title="Cancel Job" onclick="controlJob('${id}', 'cancel')" style="padding:5px 9px;font-size:0.9rem;line-height:1;"><i class="fa-solid fa-xmark"></i></button>` : ""}
-            ${canRestart ? `<button class="btn-icon" title="Restart Job" onclick="restartJob('${id}')" style="padding:5px 9px;font-size:0.9rem;line-height:1;color:var(--cyan);border-color:var(--cyan);"><i class="fa-solid fa-rotate-right"></i></button>` : ""}
-            ${isPeeked ? `<button class="btn-icon cancel" title="Cancel Job" onclick="controlJob('${id}', 'cancel')" style="padding:5px 9px;font-size:0.9rem;line-height:1;"><i class="fa-solid fa-xmark"></i></button>` : ""}
-            ${isPeeked ? `<button class="btn-icon" title="Continue to Conversion Setup" onclick="resumePeekedJob('${id}')" style="padding:5px 12px;font-size:0.9rem;line-height:1;color:var(--accent);border-color:var(--accent);font-weight:700;"><i class="fa-solid fa-arrow-right"></i></button>` : ""}
+            ${isActive || isQueued ? `<button class="btn-icon cancel" title="Cancel Job" onclick="controlJob('${escapeHtml(id)}', 'cancel')" style="padding:5px 9px;font-size:0.9rem;line-height:1;"><i class="fa-solid fa-xmark"></i></button>` : ""}
+            ${canRestart ? `<button class="btn-icon" title="Restart Job" onclick="restartJob('${escapeHtml(id)}')" style="padding:5px 9px;font-size:0.9rem;line-height:1;color:var(--cyan);border-color:var(--cyan);"><i class="fa-solid fa-rotate-right"></i></button>` : ""}
+            ${isPeeked ? `<button class="btn-icon cancel" title="Cancel Job" onclick="controlJob('${escapeHtml(id)}', 'cancel')" style="padding:5px 9px;font-size:0.9rem;line-height:1;"><i class="fa-solid fa-xmark"></i></button>` : ""}
+            ${isPeeked ? `<button class="btn-icon" title="Continue to Conversion Setup" onclick="resumePeekedJob('${escapeHtml(id)}')" style="padding:5px 12px;font-size:0.9rem;line-height:1;color:var(--accent);border-color:var(--accent);font-weight:700;"><i class="fa-solid fa-arrow-right"></i></button>` : ""}
           </div>
         </div>
 
@@ -5316,13 +5303,13 @@ function renderFileManager() {
   fmFileGrid.innerHTML = pageRows.map((row) => {
     const actions = [];
     if (row.canLoadCorrections)
-      actions.push(`<button class="btn-icon tooltip" data-tooltip="Load this CSV into the Unit Converter for unit transformations and corrections." aria-label="Load in Corrections" onclick="loadInventoryFileInUnits('${row.id}')">🌡️</button>`);
+      actions.push(`<button class="btn-icon tooltip" data-tooltip="Load this CSV into the Unit Converter for unit transformations and corrections." aria-label="Load in Corrections" onclick="loadInventoryFileInUnits('${escapeHtml(row.id)}')">🌡️</button>`);
     if (row.previewUrl)
-      actions.push(`<button class="btn-icon tooltip" data-tooltip="Preview the first 12 rows of this CSV file before downloading." aria-label="Preview CSV" onclick="previewInventoryFileCsv('${row.id}')" style="color: var(--cyan);">👁️</button>`);
+      actions.push(`<button class="btn-icon tooltip" data-tooltip="Preview the first 12 rows of this CSV file before downloading." aria-label="Preview CSV" onclick="previewInventoryFileCsv('${escapeHtml(row.id)}')" style="color: var(--cyan);">👁️</button>`);
     if (row.downloadUrl)
-      actions.push(`<button class="btn-icon tooltip" data-tooltip="Download this CSV file to your computer." aria-label="Download" onclick="downloadInventoryFile('${row.id}')" style="color: var(--success);">💾</button>`);
+      actions.push(`<button class="btn-icon tooltip" data-tooltip="Download this CSV file to your computer." aria-label="Download" onclick="downloadInventoryFile('${escapeHtml(row.id)}')" style="color: var(--success);">💾</button>`);
     if (row.canDelete)
-      actions.push(`<button class="btn-icon cancel tooltip" data-tooltip="Permanently delete this file from the server. This action cannot be undone." aria-label="Delete" onclick="deleteFileFromManager('${row.id}')">🗑️</button>`);
+      actions.push(`<button class="btn-icon cancel tooltip" data-tooltip="Permanently delete this file from the server. This action cannot be undone." aria-label="Delete" onclick="deleteFileFromManager('${escapeHtml(row.id)}')">🗑️</button>`);
 
     return `
       <div class="fm-flat-row">
