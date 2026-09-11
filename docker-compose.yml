@@ -41,11 +41,13 @@ services:
       S3_BUCKET: ${S3_BUCKET:-netcdfstudio}
       S3_REGION: ${S3_REGION:-us-east-1}
       S3_FORCE_PATH_STYLE: ${S3_FORCE_PATH_STYLE:-true}
-    # When S3_ENABLED=true: no volume mount needed — files go directly to S3,
-    # container-local /app/app/storage (owned by appuser) serves as ephemeral staging.
-    # When S3_ENABLED=false: mount persistent host storage for local-disk mode.
-    volumes:
-      - ${STORAGE_MOUNT:-/mnt/imdaa-storage}:/app/app/storage
+    # No volume mount — all files go to S3/MinIO, all data to Firebase RTDB.
+    # Container-local /app/app/storage (owned by appuser) serves as ephemeral
+    # staging for Python worker scratch files; lost on restart, which is fine.
+    #
+    # For local-disk mode (S3_ENABLED=false), uncomment:
+    # volumes:
+    #   - ${STORAGE_MOUNT:-/mnt/imdaa-storage}:/app/app/storage
     depends_on:
       redis:
         condition: service_healthy
