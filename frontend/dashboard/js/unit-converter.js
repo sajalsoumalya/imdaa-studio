@@ -219,7 +219,7 @@
         }
         
         aggregationContainer.innerHTML = `
-            <div style="font-weight: 800; font-size: 0.5rem; color: var(--fg-dark); letter-spacing: 1px; margin-bottom: 12px; text-transform: uppercase;">Output Selection Plan</div>
+            <div style="font-weight: 800; font-size: 0.5rem; color: var(--fg-dark); letter-spacing: 1px; margin-bottom: 12px;">Output Selection Plan</div>
             ${note ? `<div style="font-size: 0.55rem; color: var(--text-2); margin-bottom: 12px; font-style: italic;">${note}</div>` : ""}
             
             <div style="display: flex; flex-direction: column; gap: 16px;">
@@ -251,8 +251,8 @@
                                        data-type="${typeId}" 
                                        ${isDefault ? "checked" : ""}>
                                 <span style="font-size: 0.65rem; color: var(--fg); line-height: 1.4;">
-                                    <span style="color: var(--cyan); font-weight: 800; font-size: 0.55rem; display: block; margin-bottom: 2px;">${(agg.label || agg.temporal || "").toUpperCase()}</span>
-                                    ${typeLabel.toUpperCase()}
+                                    <span style="color: var(--cyan); font-weight: 800; font-size: 0.55rem; display: block; margin-bottom: 2px;">${agg.label || agg.temporal || ""}</span>
+                                    ${typeLabel}
                                 </span>
                             </label>
                         `;
@@ -297,27 +297,27 @@
         const allUnitSources = Object.keys(UNIT_REGISTRY);
 
         return `
-            <div class="card" style="padding: 16px; border: 1px solid var(--border); background: hsla(0,0%,100%,0.01);">
-                <div style="display: flex; align-items: center; gap: 10px; margin-bottom: 12px; border-bottom: 1px solid rgba(255,255,255,0.05); padding-bottom: 8px;">
+            <div class="card" style="padding: 12px; border: 1px solid var(--border); background: hsla(0,0%,100%,0.01);">
+                <div style="display: flex; align-items: center; gap: 10px; margin-bottom: 10px; border-bottom: 1px solid rgba(255,255,255,0.05); padding-bottom: 8px;">
                     <span style="font-size: 0.8rem; color: var(--cyan);">📍</span>
-                    <b style="font-size: 0.65rem; color: var(--fg); letter-spacing: 1px; text-transform: uppercase;">${label}</b>
+                    <b style="font-size: 0.65rem; color: var(--fg); letter-spacing: 1px;">${label}</b>
                 </div>
                 <div style="display: grid; grid-template-columns: 1.5fr 1fr 1fr; gap: 12px;">
                     <div>
-                        <label class="input-label" style="font-size: 0.5rem; margin-bottom: 4px;">CSV COLUMN</label>
+                        <label class="input-label" style="font-size: 0.5rem; margin-bottom: 4px;">Column</label>
                         <select id="colSelect_${slotIdx}" class="tui-input js-col-select" data-slot="${slotIdx}" style="width: 100%; font-size: 0.7rem; padding: 6px;">
                             <option value="">-- Choose Column --</option>
                             ${availableHeaders.map(h => `<option value="${h.index}">${h.name}</option>`).join("")}
                         </select>
                     </div>
                     <div>
-                        <label class="input-label" style="font-size: 0.5rem; margin-bottom: 4px;">SOURCE UNIT</label>
+                        <label class="input-label" style="font-size: 0.5rem; margin-bottom: 4px;">Source Unit</label>
                         <select id="srcUnit_${slotIdx}" class="tui-input js-src-unit" data-slot="${slotIdx}" style="width: 100%; font-size: 0.7rem; padding: 6px;">
                             ${allUnitSources.map(s => `<option value="${s}">${s}</option>`).join("")}
                         </select>
                     </div>
                     <div>
-                        <label class="input-label" style="font-size: 0.5rem; margin-bottom: 4px;">TARGET UNIT</label>
+                        <label class="input-label" style="font-size: 0.5rem; margin-bottom: 4px;">Target Unit</label>
                         <select id="tgtUnit_${slotIdx}" class="tui-input js-tgt-unit" data-slot="${slotIdx}" style="width: 100%; font-size: 0.7rem; padding: 6px;">
                             <option value="">No Change</option>
                         </select>

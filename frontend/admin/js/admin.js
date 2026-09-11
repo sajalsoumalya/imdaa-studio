@@ -1786,24 +1786,24 @@ function renderSettingsOverview() {
   const uniqueThreadValues = Array.from(new Set(threadValues));
   const threadBaseline = uniqueThreadValues.length === 1 && uniqueThreadValues[0] > 0
     ? String(uniqueThreadValues[0])
-    : "MIXED (DEFAULT 4)";
+    : "Mixed (default 4)";
 
   const setText = (id, value) => {
     const el = document.getElementById(id);
     if (el) el.textContent = value;
   };
 
-  setText("policyRoleGateValue", "ADMIN_ROLE_OR_PRIMARY_EMAIL");
-  setText("policySuspensionValue", "ACTIVE_ON_API");
+  setText("policyRoleGateValue", "Admin Role or Primary Email");
+  setText("policySuspensionValue", "Active on API");
   setText("policyAdminUsersValue", formatNumber(stats.adminUsers ?? allUsers.filter(user => String(user.role || "").toUpperCase() === "ADMIN").length));
   setText("policySuspendedUsersValue", formatNumber(stats.suspendedUsers ?? allUsers.filter(user => String(user.status || "").toUpperCase() === "SUSPENDED").length));
   setText("policyQuotaDefaultValue", formatStorageLimit(quotaDefault));
   setText("policyQuotaOverridesValue", formatNumber(overrideCount));
   setText("policyThreadBaselineValue", threadBaseline);
   setText("policySubscriptionMixValue", `Free: ${formatNumber(stats.noMembershipUsers ?? allUsers.filter(user => String(user.subscription || "").toUpperCase() === "NONE").length)}  ·  Pro: ${formatNumber(stats.proUsers ?? allUsers.filter(user => String(user.subscription || "").toUpperCase() === "PRO").length)}  ·  Max: ${formatNumber(stats.maxUsers ?? allUsers.filter(user => String(user.subscription || "").toUpperCase() === "MAX").length)}  ·  Ent: ${formatNumber(stats.enterpriseUsers ?? allUsers.filter(user => String(user.subscription || "").toUpperCase() === "ENTERPRISE").length)}`);
-  setText("policyRefreshValue", `EVERY_${Math.round(REFRESH_INTERVAL_MS / 1000)}_SECONDS`);
-  setText("policyRequestActionsValue", "VIEW / CANCEL / RESTART / DELETE");
-  setText("policyCleanupValue", "MANUAL_PURGE_AVAILABLE");
+  setText("policyRefreshValue", `Every ${Math.round(REFRESH_INTERVAL_MS / 1000)} seconds`);
+  setText("policyRequestActionsValue", "View / Cancel / Restart / Delete");
+  setText("policyCleanupValue", "Manual purge");
   syncThemeProfile();
 }
 
@@ -3643,33 +3643,57 @@ async function renderDiskAnalytics() {
     return;
   }
 
-  // Primary storage
+  // Primary storage (S3 or local)
   if (primaryPanel) {
-    const d = data.primary;
-    if (!d) {
-      primaryPanel.innerHTML = '<div class="empty-state">Storage metrics unavailable on this platform.</div>';
-    } else {
+    if (data.s3) {
+      const s = data.s3;
       primaryPanel.innerHTML = `
         <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:16px;margin-bottom:14px;">
           <div style="text-align:center;">
-            <div style="font-size:0.65rem;color:var(--muted);margin-bottom:4px;">TOTAL</div>
-            <div style="font-size:1.1rem;font-weight:700;">${fmtBytes(d.total)}</div>
+            <div style="font-size:0.65rem;color:var(--muted);margin-bottom:4px;">Bucket</div>
+            <div style="font-size:0.85rem;font-weight:700;">${s.bucket || "—"}</div>
           </div>
           <div style="text-align:center;">
-            <div style="font-size:0.65rem;color:var(--muted);margin-bottom:4px;">USED</div>
-            <div style="font-size:1.1rem;font-weight:700;">${fmtBytes(d.used)}</div>
+            <div style="font-size:0.65rem;color:var(--muted);margin-bottom:4px;">Objects</div>
+            <div style="font-size:1.1rem;font-weight:700;">${formatNumber(s.objectCount)}</div>
           </div>
           <div style="text-align:center;">
-            <div style="font-size:0.65rem;color:var(--muted);margin-bottom:4px;">FREE</div>
-            <div style="font-size:1.1rem;font-weight:700;color:var(--success);">${fmtBytes(d.free)}</div>
+            <div style="font-size:0.65rem;color:var(--muted);margin-bottom:4px;">Total Size</div>
+            <div style="font-size:1.1rem;font-weight:700;">${fmtBytes(s.totalBytes)}</div>
           </div>
         </div>
-        ${diskBar(d.usedPercent)}`;
+        <div style="font-size:0.65rem;color:var(--muted);margin-top:8px;">Endpoint: <code style="font-size:0.65rem;">${s.endpoint || "default"}</code></div>`;
+    } else {
+      const d = data.primary;
+      if (!d) {
+        primaryPanel.innerHTML = '<div class="empty-state">Storage metrics unavailable on this platform.</div>';
+      } else {
+        primaryPanel.innerHTML = `
+          <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:16px;margin-bottom:14px;">
+            <div style="text-align:center;">
+              <div style="font-size:0.65rem;color:var(--muted);margin-bottom:4px;">Total</div>
+              <div style="font-size:1.1rem;font-weight:700;">${fmtBytes(d.total)}</div>
+            </div>
+            <div style="text-align:center;">
+              <div style="font-size:0.65rem;color:var(--muted);margin-bottom:4px;">Used</div>
+              <div style="font-size:1.1rem;font-weight:700;">${fmtBytes(d.used)}</div>
+            </div>
+            <div style="text-align:center;">
+              <div style="font-size:0.65rem;color:var(--muted);margin-bottom:4px;">Free</div>
+              <div style="font-size:1.1rem;font-weight:700;color:var(--success);">${fmtBytes(d.free)}</div>
+            </div>
+          </div>
+          ${diskBar(d.usedPercent)}`;
+      }
     }
   }
 
+  // Hide mounts table in S3 mode
+  const mountsCard = document.getElementById("diskMountsCard");
+  if (mountsCard) mountsCard.style.display = data.s3 ? "none" : "";
+
   // Mounted filesystems
-  if (mountsBody) {
+  if (mountsBody && !data.s3) {
     const mounts = data.mounts || [];
     if (mountCount) mountCount.textContent = `${mounts.length} mount${mounts.length !== 1 ? "s" : ""}`;
     if (!mounts.length) {

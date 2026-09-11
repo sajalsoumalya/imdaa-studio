@@ -3292,7 +3292,7 @@ async function fetchEra5Estimate() {
     box.innerHTML = `
       <div>≈ <strong>${e.rows.toLocaleString()}</strong> rows
         (${e.timesteps.toLocaleString()} timesteps × ${e.cells.toLocaleString()} grid cells)</div>
-      <div>${e.columns} data column(s) · ≈ <strong>${formatBytesRough(e.csvBytes)}</strong> CSV</div>
+      <div>${e.columns} data column(s) · ≈ <strong>${formatBytesRough(e.gzBytes || Math.round(e.csvBytes / 4))}</strong> compressed</div>
       ${Number.isFinite(data.available)
         ? `<div style="color: var(--${overBudget ? "error" : "fg-dark"})">
              ${overBudget ? "Exceeds" : "Within"} your available storage
@@ -3979,7 +3979,7 @@ function generateJobSummary() {
 
   const estimateLine = (isEra5 && era5LastEstimate)
     ? `<div style="margin-top:10px; color:var(--fg-dim);">ESTIMATE:</div>
-       <div style="padding-left:12px; color:var(--fg-dark);">≈ ${era5LastEstimate.rows.toLocaleString()} rows, ≈ ${formatBytesRough(era5LastEstimate.csvBytes)} CSV</div>`
+       <div style="padding-left:12px; color:var(--fg-dark);">≈ ${era5LastEstimate.rows.toLocaleString()} rows, ≈ ${formatBytesRough(era5LastEstimate.gzBytes || Math.round(era5LastEstimate.csvBytes / 4))} compressed</div>`
     : "";
 
   const attributionLine = isCmip6
@@ -4173,7 +4173,7 @@ async function submitEra5Request() {
 
     addLog(`ERA5_REQUEST [ID:${String(payload.jobId || "").slice(0, 8)}]`, "info");
     addLog(`VARIABLES: ${spec.variables.join(", ")}`, "info");
-    if (payload.estimate) addLog(`EST_OUTPUT: ${payload.estimate.csvBytesHuman}`, "info");
+    if (payload.estimate) addLog(`EST_OUTPUT: ${payload.estimate.gzBytesHuman || payload.estimate.csvBytesHuman} compressed`, "info");
 
     if (homeWizard) homeWizard.container.classList.add("hidden");
     if (cardConvStarted) {
@@ -5473,7 +5473,13 @@ init().then(async () => {
           controls.style.display = "";
         }
       }
-      if (step === "review") generateJobSummary();
+      if (step === "review") {
+        if (selectedSource === "era5") {
+          fetchEra5Estimate().then(() => generateJobSummary());
+        } else {
+          generateJobSummary();
+        }
+      }
       if (step === "region") refreshRegionUI();
       if (step === "era5") {
         renderEra5Controls();

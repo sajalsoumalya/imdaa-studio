@@ -7124,8 +7124,9 @@ function estimateEra5Output(spec) {
   const rows = timesteps * cells;
   const columns = variables * levels;
   const csvBytes = rows * (CSV_BYTES_PER_ROW_OVERHEAD + columns * CSV_BYTES_PER_VALUE);
+  const gzBytes = Math.round(csvBytes / 4);
 
-  return { days, hours, timesteps, cells, rows, columns, csvBytes };
+  return { days, hours, timesteps, cells, rows, columns, csvBytes, gzBytes };
 }
 
 /**
@@ -7243,7 +7244,7 @@ app.post("/api/sources/era5/request", requireAuth, async (req, res) => {
         (estimate.cells >= ERA5_GLOBAL_CELLS
           ? "It covers the whole globe — set a bounding box, or narrow the date range."
           : "Narrow the date range, the hours, or the variable list."),
-      estimate: { ...estimate, csvBytesHuman: fmt(estimate.csvBytes) },
+      estimate: { ...estimate, csvBytesHuman: fmt(estimate.csvBytes), gzBytesHuman: fmt(estimate.gzBytes) },
       ceiling: ERA5_MAX_CSV_BYTES,
     });
     return;
@@ -7261,7 +7262,7 @@ app.post("/api/sources/era5/request", requireAuth, async (req, res) => {
           `(${estimate.rows.toLocaleString()} rows × ${estimate.columns} data column(s)), ` +
           `but only ${fmt(Math.max(0, budget))} of your storage is available. ` +
           "Narrow the bounding box, the date range, or the hours requested.",
-        estimate: { ...estimate, csvBytesHuman: fmt(estimate.csvBytes) },
+        estimate: { ...estimate, csvBytesHuman: fmt(estimate.csvBytes), gzBytesHuman: fmt(estimate.gzBytes) },
         available: Math.max(0, budget),
       });
       return;
@@ -7345,7 +7346,7 @@ app.post("/api/sources/era5/request", requireAuth, async (req, res) => {
     ok: true,
     jobId,
     job: serializeJob(jobId, jobs[jobId]),
-    estimate: { ...estimate, csvBytesHuman: fmt(estimate.csvBytes) },
+    estimate: { ...estimate, csvBytesHuman: fmt(estimate.csvBytes), gzBytesHuman: fmt(estimate.gzBytes) },
     attribution: COPERNICUS_ATTRIBUTION,
     queued,
     queuePosition: position,
@@ -8933,10 +8934,36 @@ app.get("/api/admin/jobs/:jobId/logs", requireAdmin, (req, res) => {
 });
 
 app.get("/api/admin/disk", requireAdmin, async (req, res) => {
-  // System primary storage mount
+  // Node disk: what each connected node last reported
+  const nodeDisk = nodeRegistry.listNodes().map(n => ({
+    id: n.id,
+    name: n.name,
+    online: n.online,
+    roles: n.roles,
+    freeDiskBytes: n.liveCapabilities?.freeDiskBytes ?? null,
+    totalMemBytes: n.liveCapabilities?.totalMemBytes ?? null,
+    cores: n.liveCapabilities?.cores ?? null,
+    lastSeenAt: n.lastSeenAt ?? null,
+  }));
+
+  if (storage.isS3) {
+    let objectCount = 0;
+    let totalBytes = 0;
+    try {
+      const objects = await storage.list("");
+      objectCount = objects.length;
+      totalBytes = objects.reduce((sum, o) => sum + (o.size || 0), 0);
+    } catch { /* list unavailable */ }
+    return res.json({
+      ok: true,
+      s3: { bucket: S3_BUCKET, endpoint: S3_ENDPOINT, objectCount, totalBytes },
+      primary: null, mounts: [], nodes: nodeDisk,
+    });
+  }
+
+  // Local mode: system primary storage mount
   const primary = getDiskUsage(STORAGE_ROOT);
 
-  // All mounted filesystems via `df -P` (POSIX; works on Linux/macOS/Docker)
   let mounts = [];
   try {
     const { execFile } = await import("child_process");
@@ -8947,7 +8974,7 @@ app.get("/api/admin/disk", requireAdmin, async (req, res) => {
     });
     mounts = dfOutput
       .split("\n")
-      .slice(1) // skip header
+      .slice(1)
       .filter(Boolean)
       .map(line => {
         const parts = line.trim().split(/\s+/);
@@ -8960,20 +8987,8 @@ app.get("/api/admin/disk", requireAdmin, async (req, res) => {
       })
       .filter(m => m.total > 0);
   } catch {
-    // df unavailable — fall back to empty list
+    // df unavailable
   }
-
-  // Node disk: what each connected node last reported
-  const nodeDisk = nodeRegistry.listNodes().map(n => ({
-    id: n.id,
-    name: n.name,
-    online: n.online,
-    roles: n.roles,
-    freeDiskBytes: n.liveCapabilities?.freeDiskBytes ?? null,
-    totalMemBytes: n.liveCapabilities?.totalMemBytes ?? null,
-    cores: n.liveCapabilities?.cores ?? null,
-    lastSeenAt: n.lastSeenAt ?? null,
-  }));
 
   res.json({ ok: true, primary, mounts, nodes: nodeDisk });
 });
@@ -10225,17 +10240,15 @@ app.post("/api/auth/gee/connect-google", requireAuth, async (req, res) => {
 app.put("/api/credentials/gee/project", requireAuth, async (req, res) => {
   const project = typeof req.body?.project === "string" ? req.body.project.trim() : "";
   const creds = await getGeeCredentials(req.user.uid, req.session);
-  if (!creds) {
-    return res.status(400).json({ error: "GEE is not connected. Sign in with Google first." });
-  }
 
   if (project) {
     if (!/^[a-z][a-z0-9-]{4,28}[a-z0-9]$/.test(project)) {
       return res.status(400).json({ error: "Invalid project ID format. Must be 6-30 lowercase alphanumeric/hyphens." });
     }
 
-    let accessToken = creds.accessToken;
-    if (creds.refreshToken) {
+    let validated = false;
+    let accessToken = creds?.accessToken;
+    if (creds?.refreshToken) {
       try {
         const tokenRes = await fetch("https://oauth2.googleapis.com/token", {
           method: "POST",
@@ -10265,17 +10278,27 @@ app.put("/api/credentials/gee/project", requireAuth, async (req, res) => {
             error: `Earth Engine rejected project "${project}": ${msg}. Ensure the EE API is enabled and the project is registered at code.earthengine.google.com.`,
           });
         }
+        validated = true;
       } catch (err) {
         log.system.warn(`[GEE] Project validation probe failed (non-fatal): ${err.message}`);
       }
     }
-  }
 
-  try {
-    await setGeeCredentials(req.user.uid, { ...creds, project }, req.session);
-    res.json({ ok: true, project, validated: Boolean(project) });
-  } catch (err) {
-    res.status(500).json({ error: "Could not update project." });
+    try {
+      const base = creds || { refreshToken: null, accessToken: null, expiresAt: 0, email: null };
+      await setGeeCredentials(req.user.uid, { ...base, project }, req.session);
+      res.json({ ok: true, project, validated });
+    } catch (err) {
+      res.status(500).json({ error: "Could not update project." });
+    }
+  } else {
+    try {
+      const base = creds || { refreshToken: null, accessToken: null, expiresAt: 0, email: null };
+      await setGeeCredentials(req.user.uid, { ...base, project: "" }, req.session);
+      res.json({ ok: true, project: "", validated: false });
+    } catch (err) {
+      res.status(500).json({ error: "Could not remove project." });
+    }
   }
 });
 

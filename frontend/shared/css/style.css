@@ -3905,7 +3905,6 @@ tr:hover td { background: var(--surface); }
   font-weight: 800;
   letter-spacing: 1.5px;
   margin-bottom: 6px;
-  text-transform: uppercase;
 }
 
 .nav-arrow.active.pulse-highlight {
@@ -5555,9 +5554,13 @@ tr:hover td { background: var(--surface); }
 /* Base tooltip */
 .tooltip {
   position: relative;
+  display: flex;
+  flex-direction: column;
+}
+.tui-checkbox-label.tooltip {
   display: inline-flex;
+  flex-direction: row;
   align-items: center;
-  justify-content: center;
 }
 
 .tooltip::before,
@@ -5613,15 +5616,18 @@ tr:hover td { background: var(--surface); }
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 18px;
-  height: 18px;
+  width: 14px;
+  height: 14px;
   border-radius: 50%;
-  border: 1px solid var(--border);
-  background: var(--panel-soft-bg);
   color: var(--help-icon-color);
-  font-size: 0.65rem;
-  font-weight: 700;
+  font-size: 0.6rem;
+  font-weight: 600;
   cursor: help;
+  opacity: 0.5;
+}
+.help-icon::before {
+  content: "?";
+}
   margin-left: 4px;
   flex-shrink: 0;
   transition: color var(--t), border-color var(--t), background var(--t);
