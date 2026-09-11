@@ -25,6 +25,7 @@ import path from "path";
 import fs from "fs";
 import os from "os";
 import readline from "readline";
+import zlib from "zlib";
 import { fileURLToPath } from "url";
 import admin from "firebase-admin";
 import { spawn, spawnSync } from "child_process";
@@ -3158,17 +3159,19 @@ function getPreviewRowLimit(rawValue) {
 async function readCsvPreview(filePath, maxRows = 12) {
   const maxLines = maxRows + 1;
   const MAX_LINE_BYTES = 1024 * 1024; // 1 MB per line max
-  let stream;
+  const isGz = filePath && filePath.endsWith(GZ_SUFFIX);
+  let raw;
   if (fs.existsSync(filePath)) {
-    stream = fs.createReadStream(filePath, { encoding: "utf8" });
+    raw = fs.createReadStream(filePath);
   } else if (fileBackend?.isS3) {
     const key = fileBackend.toKey(filePath);
     if (!(await fileBackend.exists(key))) return { previewText: "", truncated: false, displayedRows: 0 };
-    stream = await fileBackend.get(key);
-    stream.setEncoding("utf8");
+    raw = await fileBackend.get(key);
   } else {
     return { previewText: "", truncated: false, displayedRows: 0 };
   }
+  const stream = isGz ? raw.pipe(zlib.createGunzip()) : raw;
+  stream.setEncoding("utf8");
   const rl = readline.createInterface({
     input: stream,
     crlfDelay: Infinity,
@@ -3201,6 +3204,7 @@ async function readCsvPreview(filePath, maxRows = 12) {
   } finally {
     rl.close();
     stream.destroy();
+    if (isGz) raw.destroy();
   }
 
   if (lines.length > maxLines) {
@@ -3218,15 +3222,15 @@ async function countCsvRows(filePath) {
   return new Promise((resolve) => {
     let count = 0;
     let hasData = false;
-    const stream = fs.createReadStream(filePath);
+    const raw = fs.createReadStream(filePath);
+    const stream = filePath.endsWith(GZ_SUFFIX) ? raw.pipe(zlib.createGunzip()) : raw;
     stream.on("data", chunk => {
       hasData = true;
       for (let i = 0; i < chunk.length; i++) {
-        if (chunk[i] === 0x0a) count++; // count newlines
+        if (chunk[i] === 0x0a) count++;
       }
     });
     stream.on("end", () => {
-      // If file doesn't end with newline the last row isn't counted
       resolve(hasData ? count : 0);
     });
     stream.on("error", () => resolve(0));
