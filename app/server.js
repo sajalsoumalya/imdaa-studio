@@ -10258,7 +10258,7 @@ app.put("/api/credentials/gee/project", requireAuth, async (req, res) => {
         const probe = await fetch(eeUrl, {
           headers: { Authorization: `Bearer ${accessToken}` },
         });
-        if (!probe.ok) {
+        if (probe.status === 401 || probe.status === 403) {
           const body = await probe.json().catch(() => ({}));
           const msg = body?.error?.message || `HTTP ${probe.status}`;
           return res.status(400).json({
@@ -10266,9 +10266,7 @@ app.put("/api/credentials/gee/project", requireAuth, async (req, res) => {
           });
         }
       } catch (err) {
-        return res.status(400).json({
-          error: `Could not reach Earth Engine to validate project: ${err.message}`,
-        });
+        log.system.warn(`[GEE] Project validation probe failed (non-fatal): ${err.message}`);
       }
     }
   }
