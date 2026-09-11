@@ -5,6 +5,7 @@
 
 import path from "path";
 import fs from "fs";
+import os from "os";
 import { fileURLToPath } from "url";
 import { randomBytes } from "crypto";
 
@@ -35,10 +36,22 @@ export const GEE_DEFAULT_PROJECT = process.env.GEE_DEFAULT_PROJECT || "";
 
 // ── Storage paths ─────────────────────────────────────────────────────────────
 const STORAGE_MOUNT_CANDIDATES = ["/mnt/netcdf-storage", "/mnt/imdaa-storage"];
-export const STORAGE_ROOT =
+const _s3Active = process.env.S3_ENABLED === "true";
+const _localRoot =
   process.env.STORAGE_ROOT ||
   STORAGE_MOUNT_CANDIDATES.find((p) => fs.existsSync(p)) ||
   path.join(__dirname, "storage");
+// When S3 is the file backend, use an ephemeral temp dir so the container
+// needs no writable volume mount.  All files are pushed to S3; local copies
+// are purely transient (worker output staging, checkpoint scratch).
+export const STORAGE_ROOT = _s3Active
+  ? path.join(os.tmpdir(), "imdaa-storage")
+  : _localRoot;
+
+// Ensure base dirs exist (safe no-op on local mode; creates temp tree for S3 mode)
+for (const d of [STORAGE_ROOT, path.join(STORAGE_ROOT, "settings"), path.join(STORAGE_ROOT, "global", "modules")]) {
+  if (!fs.existsSync(d)) fs.mkdirSync(d, { recursive: true });
+}
 
 export const GLOBAL_DIR = path.join(STORAGE_ROOT, "global");
 export const SETTINGS_DIR = path.join(STORAGE_ROOT, "settings");

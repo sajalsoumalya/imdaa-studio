@@ -41,9 +41,10 @@ services:
       S3_BUCKET: ${S3_BUCKET:-netcdfstudio}
       S3_REGION: ${S3_REGION:-us-east-1}
       S3_FORCE_PATH_STYLE: ${S3_FORCE_PATH_STYLE:-true}
+    # When S3_ENABLED=true: no volume mount needed — files go directly to S3,
+    # container-local /app/app/storage (owned by appuser) serves as ephemeral staging.
+    # When S3_ENABLED=false: mount persistent host storage for local-disk mode.
     volumes:
-      # Host path kept as-is across the NetCDF Studio rename: this is a live
-      # mount holding user data. Override with STORAGE_MOUNT on new installs.
       - ${STORAGE_MOUNT:-/mnt/imdaa-storage}:/app/app/storage
     depends_on:
       redis:

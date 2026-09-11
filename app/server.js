@@ -309,19 +309,20 @@ function getStoragePaths(uid) {
     datasets: path.join(userRoot, "datasets"),
   };
 
-  // Ensure directories exist (with error handling for permission issues)
-  Object.values(paths).forEach(p => {
-    if (!fs.existsSync(p)) {
-      try {
-        fs.mkdirSync(p, { recursive: true });
-      } catch (err) {
-        // Log but don't crash - storage might be read-only or permission restricted
-        if (err.code !== "EACCES") {
-          console.error(`[STORAGE] Failed to create directory ${p}:`, err.message);
+  // When S3 is the backend, local dirs are not used — skip creation
+  if (!S3_ENABLED) {
+    Object.values(paths).forEach(p => {
+      if (!fs.existsSync(p)) {
+        try {
+          fs.mkdirSync(p, { recursive: true });
+        } catch (err) {
+          if (err.code !== "EACCES") {
+            console.error(`[STORAGE] Failed to create directory ${p}:`, err.message);
+          }
         }
       }
-    }
-  });
+    });
+  }
 
   return paths;
 }
@@ -770,6 +771,11 @@ const activeCorrectionRuns = new Set();
 // ── Firebase Admin Setup ──────────────────────────────────────────────────
 let db = null;
 let fileBackend = null; // initialized in server.listen callback via createStorage()
+
+// When S3 is enabled, multer stages uploads here (always writable, ephemeral).
+// Files go straight to S3 from this dir, then the staging copy is deleted.
+const S3_STAGING_DIR = S3_ENABLED ? path.join(os.tmpdir(), "imdaa-staging") : null;
+if (S3_STAGING_DIR) fs.mkdirSync(S3_STAGING_DIR, { recursive: true });
 try {
   const serviceAccountPath = path.join(__dirname, "firebase-service-key.json");
 const serviceAccountRaw = process.env.FIREBASE_SERVICE_ACCOUNT_JSON?.trim();
@@ -1349,8 +1355,12 @@ const storage = multer.diskStorage({
       const user = await resolveRequestUser(req);
       if (!user || !user.uid) return cb(new Error("Unauthorized: Cannot determine user for upload."));
 
-      const paths = getStoragePaths(user.uid);
-      cb(null, paths.uploads);
+      if (S3_STAGING_DIR) {
+        cb(null, S3_STAGING_DIR);
+      } else {
+        const paths = getStoragePaths(user.uid);
+        cb(null, paths.uploads);
+      }
     } catch (err) {
       cb(err);
     }
@@ -3005,6 +3015,29 @@ async function syncToS3(localPath) {
   }
 }
 
+async function uploadToS3AndClean(s3Key, localStagingPath) {
+  if (!fileBackend?.isS3 || !localStagingPath) return;
+  try {
+    await fileBackend.put(s3Key, localStagingPath);
+    console.log(`[S3] Uploaded ${s3Key}`);
+  } catch (err) {
+    console.error(`[S3] Upload failed for ${s3Key}: ${err.message}`);
+    throw err;
+  } finally {
+    try { fs.unlinkSync(localStagingPath); } catch {}
+  }
+}
+
+async function putJsonToS3(s3Key, obj) {
+  if (!fileBackend?.isS3) return;
+  try {
+    await fileBackend.putBuffer(s3Key, Buffer.from(JSON.stringify(obj, null, 2)), "application/json");
+    console.log(`[S3] Wrote ${s3Key}`);
+  } catch (err) {
+    console.error(`[S3] putBuffer failed for ${s3Key}: ${err.message}`);
+  }
+}
+
 async function deleteFromS3(localPath) {
   if (!fileBackend?.isS3 || !localPath) return;
   try {
@@ -3925,13 +3958,31 @@ function getRegionPaths(uid, regionId) {
  * Resolve a stored regionId to the geometry file on disk, or null.
  * Returns null rather than throwing so callers can produce their own error.
  */
-function resolveRegionFile(uid, regionId) {
+async function resolveRegionFile(uid, regionId) {
   const paths = getRegionPaths(uid, regionId);
-  if (!paths || !fs.existsSync(paths.root)) return null;
+  if (!paths) return null;
 
-  for (const name of ["geometry.geojson", "geometry.zip"]) {
-    const candidate = path.join(paths.root, name);
-    if (fs.existsSync(candidate)) return candidate;
+  // Try local disk first
+  if (fs.existsSync(paths.root)) {
+    for (const name of ["geometry.geojson", "geometry.zip"]) {
+      const candidate = path.join(paths.root, name);
+      if (fs.existsSync(candidate)) return candidate;
+    }
+  }
+
+  // S3 fallback: download to temp so Python can read it
+  if (fileBackend?.isS3) {
+    for (const name of ["geometry.geojson", "geometry.zip"]) {
+      const candidate = path.join(paths.root, name);
+      const key = fileBackend.toKey(candidate);
+      if (await fileBackend.exists(key)) {
+        fs.mkdirSync(paths.root, { recursive: true });
+        const stream = await fileBackend.get(key);
+        const { pipeline: pipelineAsync } = await import("stream/promises");
+        await pipelineAsync(stream, fs.createWriteStream(candidate));
+        return candidate;
+      }
+    }
   }
   return null;
 }
@@ -5632,10 +5683,10 @@ async function runPeek(jobId) {
  * with. Throws rather than silently degrading to the whole globe: a polygon job
  * that quietly returns every grid cell is a wrong answer, not a partial one.
  */
-function resolveRegionForWorker(region, uid) {
+async function resolveRegionForWorker(region, uid) {
   if (!region || region.mode !== "geojson") return region;
 
-  const geometryPath = resolveRegionFile(uid, region.regionId);
+  const geometryPath = await resolveRegionFile(uid, region.regionId);
   if (!geometryPath) {
     throw new Error(
       "The uploaded region for this job is no longer available. Re-upload the Shapefile or GeoJSON and run it again."
@@ -5691,7 +5742,7 @@ async function runConvert(jobId, variants, outputPath, threads = 4, spatialFilte
     // {mode:"all"} would be harmless but makes worker command lines noisier to
     // read in logs, and "absent" already means "whole grid" on the Python side.
     if (region && region.mode && region.mode !== "all") {
-      pythonArgs.push("--region", JSON.stringify(resolveRegionForWorker(region, job.uid)));
+      pythonArgs.push("--region", JSON.stringify(await resolveRegionForWorker(region, job.uid)));
     }
 
     const result = await runWorker(
@@ -5900,7 +5951,7 @@ async function runEra5Download(jobId, payload = {}) {
     // handles "geojson" mode, is a no-op for bbox/points/all.
     const resolvedSource = { ...source };
     if (resolvedSource.region) {
-      resolvedSource.region = resolveRegionForWorker(resolvedSource.region, job.uid);
+      resolvedSource.region = await resolveRegionForWorker(resolvedSource.region, job.uid);
     }
 
     // The spec goes through argv; the TOKEN goes through the environment. argv
@@ -6060,7 +6111,7 @@ async function runCmip6Download(jobId, payload = {}) {
   try {
     const resolvedSource = { ...source };
     if (resolvedSource.region) {
-      resolvedSource.region = resolveRegionForWorker(resolvedSource.region, job.uid);
+      resolvedSource.region = await resolveRegionForWorker(resolvedSource.region, job.uid);
     }
 
     const pythonArgs = [
@@ -6220,7 +6271,7 @@ async function runCmip6GeeDownload(jobId, payload = {}) {
 
     const resolvedSource = { ...source };
     if (resolvedSource.region) {
-      resolvedSource.region = resolveRegionForWorker(resolvedSource.region, job.uid);
+      resolvedSource.region = await resolveRegionForWorker(resolvedSource.region, job.uid);
     }
 
     const pythonArgs = [
@@ -6535,24 +6586,40 @@ app.post("/api/upload", requireAuth, enforceStorageQuota, async (req, res) => {
       // Create a single dataset folder for this upload batch
       const datasetId = uuidv4();
       const datasetPaths = getDatasetPaths(user.uid, datasetId);
-      [datasetPaths.source, datasetPaths.processed, datasetPaths.corrections].forEach(dir => {
-        if (!fs.existsSync(dir)) fs.mkdirSync(dir, { recursive: true });
-      });
 
-      // Move EACH uploaded file to the dataset source folder with its own path
       const movedFiles = [];
-      for (const f of files) {
-        const uploadFilename = path.basename(f.path);
-        const destPath = path.join(datasetPaths.source, uploadFilename);
-        if (fs.existsSync(f.path)) {
-          fs.renameSync(f.path, destPath);
+      if (fileBackend?.isS3) {
+        // S3 mode: upload from staging directly to S3, no local dirs
+        for (const f of files) {
+          const uploadFilename = path.basename(f.path);
+          const destPath = path.join(datasetPaths.source, uploadFilename);
+          const s3Key = fileBackend.toKey(destPath);
+          await uploadToS3AndClean(s3Key, f.path);
+          movedFiles.push({
+            path: destPath,
+            name: f.originalname,
+            storageName: uploadFilename,
+            size: f.size,
+          });
         }
-        movedFiles.push({
-          path: destPath,
-          name: f.originalname,
-          storageName: uploadFilename,
-          size: f.size,
+      } else {
+        // Local mode: create dirs and move files
+        [datasetPaths.source, datasetPaths.processed, datasetPaths.corrections].forEach(dir => {
+          if (!fs.existsSync(dir)) fs.mkdirSync(dir, { recursive: true });
         });
+        for (const f of files) {
+          const uploadFilename = path.basename(f.path);
+          const destPath = path.join(datasetPaths.source, uploadFilename);
+          if (fs.existsSync(f.path)) {
+            fs.renameSync(f.path, destPath);
+          }
+          movedFiles.push({
+            path: destPath,
+            name: f.originalname,
+            storageName: uploadFilename,
+            size: f.size,
+          });
+        }
       }
 
       const firstMoved = movedFiles[0];
@@ -6568,7 +6635,12 @@ app.post("/api/upload", requireAuth, enforceStorageQuota, async (req, res) => {
         files: { source: movedFiles.map(f => f.storageName), processed: [], corrections: [] },
         relationships: { sourceToProcessed: [], sourceToCorrections: [] },
       };
-      atomicWriteFileSync(datasetPaths.meta, JSON.stringify(datasetMeta, null, 2));
+      if (fileBackend?.isS3) {
+        const metaKey = fileBackend.toKey(datasetPaths.meta);
+        await putJsonToS3(metaKey, datasetMeta);
+      } else {
+        atomicWriteFileSync(datasetPaths.meta, JSON.stringify(datasetMeta, null, 2));
+      }
       mirrorDatasetMeta(user.uid, datasetId, datasetMeta);
 
       jobs[jobId] = {
@@ -6603,11 +6675,6 @@ app.post("/api/upload", requireAuth, enforceStorageQuota, async (req, res) => {
 
 
       await persistJobSnapshot(jobId);
-
-      if (fileBackend?.isS3) {
-        for (const f of movedFiles) void syncToS3(f.path);
-        void syncToS3(datasetPaths.meta);
-      }
 
       emitJobUpdate(jobId);
 
@@ -7661,11 +7728,14 @@ const regionStorage = multer.diskStorage({
       const regionId = req.generatedRegionId || uuidv4();
       req.generatedRegionId = regionId;
 
-      const paths = getRegionPaths(user.uid, regionId);
-      if (!paths) return cb(new Error("Invalid region identifier."));
-
-      fs.mkdirSync(paths.root, { recursive: true });
-      cb(null, paths.root);
+      if (S3_STAGING_DIR) {
+        cb(null, S3_STAGING_DIR);
+      } else {
+        const paths = getRegionPaths(user.uid, regionId);
+        if (!paths) return cb(new Error("Invalid region identifier."));
+        fs.mkdirSync(paths.root, { recursive: true });
+        cb(null, paths.root);
+      }
     } catch (err) {
       cb(err);
     }
@@ -7701,9 +7771,13 @@ app.post(
   (req, res, next) => {
     uploadRegion.single("region")(req, res, (err) => {
       if (!err) return next();
-      // Clean up the half-written directory so a rejected upload leaves nothing.
-      const paths = getRegionPaths(req.user?.uid, req.generatedRegionId);
-      if (paths) fs.rmSync(paths.root, { recursive: true, force: true });
+      // Clean up staging file or local dir on rejection
+      if (S3_STAGING_DIR && req.file?.path) {
+        try { fs.unlinkSync(req.file.path); } catch {}
+      } else {
+        const paths = getRegionPaths(req.user?.uid, req.generatedRegionId);
+        if (paths) fs.rmSync(paths.root, { recursive: true, force: true });
+      }
 
       const tooLarge = err.code === "LIMIT_FILE_SIZE";
       res.status(400).json({
@@ -7723,7 +7797,13 @@ app.post(
       return;
     }
 
-    const cleanup = () => fs.rmSync(paths.root, { recursive: true, force: true });
+    const cleanup = () => {
+      if (fileBackend?.isS3) {
+        try { if (req.file?.path) fs.unlinkSync(req.file.path); } catch {}
+      } else {
+        fs.rmSync(paths.root, { recursive: true, force: true });
+      }
+    };
 
     try {
       // Python owns geometry parsing, so an unreadable file is rejected here —
@@ -7774,13 +7854,17 @@ app.post(
         areaDeg2: info.areaDeg2 ?? null,
         uploadedAt: now(),
       };
-      atomicWriteFileSync(paths.meta, JSON.stringify(meta, null, 2));
-      mirrorRegionMeta(uid, regionId, meta);
-
       if (fileBackend?.isS3) {
-        void syncToS3(req.file.path);
-        void syncToS3(paths.meta);
+        // Upload geometry file from staging to S3, then meta as JSON buffer
+        const geoDestPath = path.join(paths.root, path.basename(req.file.path));
+        const geoKey = fileBackend.toKey(geoDestPath);
+        await uploadToS3AndClean(geoKey, req.file.path);
+        const metaKey = fileBackend.toKey(paths.meta);
+        await putJsonToS3(metaKey, meta);
+      } else {
+        atomicWriteFileSync(paths.meta, JSON.stringify(meta, null, 2));
       }
+      mirrorRegionMeta(uid, regionId, meta);
 
       res.json({
         ok: true,
@@ -10533,12 +10617,16 @@ app.delete("/api/settings/units/:id", requireAuth, async (req, res) => {
 const moduleStorage = multerPkg.diskStorage({
   destination: async (req, _file, cb) => {
     try {
-      const user = await resolveRequestUser(req);
-      const isShared = req.body.isShared === "true" || req.body.isShared === true;
-      if (isShared) {
-        cb(null, path.join(GLOBAL_DIR, "modules"));
+      if (S3_STAGING_DIR) {
+        cb(null, S3_STAGING_DIR);
       } else {
-        cb(null, getStoragePaths(user.uid).corrected);
+        const user = await resolveRequestUser(req);
+        const isShared = req.body.isShared === "true" || req.body.isShared === true;
+        if (isShared) {
+          cb(null, path.join(GLOBAL_DIR, "modules"));
+        } else {
+          cb(null, getStoragePaths(user.uid).corrected);
+        }
       }
     } catch (err) {
       cb(err);
@@ -10606,8 +10694,15 @@ app.post("/api/settings/modules", requireAuth, (req, res, next) => {
   saveSettings();
 
   if (fileBackend?.isS3) {
-    void syncToS3(scriptFile.path);
-    if (theoryFile) void syncToS3(theoryFile.path);
+    const destDir = shared ? path.join(GLOBAL_DIR, "modules") : getStoragePaths(user.uid).corrected;
+    const scriptDest = path.join(destDir, scriptFile.filename);
+    const scriptKey = fileBackend.toKey(scriptDest);
+    await uploadToS3AndClean(scriptKey, scriptFile.path);
+    if (theoryFile) {
+      const theoryDest = path.join(destDir, theoryFile.filename);
+      const theoryKey = fileBackend.toKey(theoryDest);
+      await uploadToS3AndClean(theoryKey, theoryFile.path);
+    }
   }
 
   res.json({ ok: true, module: metadata });
