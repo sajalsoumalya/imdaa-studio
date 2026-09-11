@@ -790,19 +790,37 @@ try {
 }
 
   if (serviceAccount) {
+    const databaseURL =
+      process.env.FIREBASE_DATABASE_URL?.trim() ||
+      serviceAccount.databaseURL ||
+      serviceAccount.database_url ||
+      `https://${serviceAccount.project_id}-default-rtdb.firebaseio.com`;
     admin.initializeApp({
       credential: admin.credential.cert(serviceAccount),
-      databaseURL:
-        serviceAccount.database_url ||
-        `https://${serviceAccount.project_id}-default-rtdb.firebaseio.com`,
+      databaseURL,
     });
     db = admin.database();
-    console.log("✅ Firebase Admin initialized — secure user sync enabled.");
+    console.log(`[FIREBASE] Admin initialized (db: ${databaseURL}).`);
+
+    try {
+      const testRef = db.ref("_health_check");
+      await testRef.set({ ts: Date.now(), boot: true });
+      const snap = await testRef.once("value");
+      if (snap.exists()) {
+        console.log("[FIREBASE] RTDB write+read confirmed.");
+      } else {
+        console.error("[FIREBASE] RTDB: write succeeded but read returned empty. Check database URL and security rules.");
+      }
+    } catch (connErr) {
+      console.error(`[FIREBASE] RTDB write test FAILED: ${connErr.message}`);
+      console.error(`[FIREBASE] Current URL: ${databaseURL}`);
+      console.error(`[FIREBASE] Find your RTDB URL at: https://console.firebase.google.com/project/${serviceAccount.project_id}/database`);
+    }
   } else {
-    console.warn("⚠️  firebase-service-key.json missing. Online auth sync disabled.");
+    console.warn("[FIREBASE] No service account found. Set FIREBASE_SERVICE_ACCOUNT_JSON env var. Data will NOT persist across deploys!");
   }
 } catch (err) {
-  console.warn("⚠️  Failed to init Firebase Admin:", err.message);
+  console.warn("[FIREBASE] Init failed:", err.message);
 }
 
 const FIREBASE_ADMIN_READY = Boolean(db);
@@ -1517,17 +1535,27 @@ function bootstrapUnits() {
   }
 }
 
-async function restorePersistentStoresFromFirebase() {
-  if (!FIREBASE_ADMIN_READY) return;
+async function restorePersistentStoresFromFirebase(attempt = 1) {
+  if (!FIREBASE_ADMIN_READY) {
+    console.warn("⚠️  Firebase Admin not ready — skipping store restore. Data from previous deploys will be lost.");
+    return;
+  }
 
   try {
+    console.log(`☁️  Restoring persistent stores from Firebase (attempt ${attempt})...`);
+
     if (!LOCAL_PROFILE_STORE_PRESENT || Object.keys(localProfileStore).length === 0) {
       const remoteProfiles = await readFirebaseStore(FIREBASE_STORE_PATHS.profiles);
       if (isObjectLike(remoteProfiles) && Object.keys(remoteProfiles).length > 0) {
         replaceObjectContents(localProfileStore, remoteProfiles);
         saveLocalProfileStore({ skipFirebase: true });
-        console.log(`☁️  Restored ${Object.keys(localProfileStore).length} profile record(s) from Firebase.`);
+        const activeCount = Object.values(localProfileStore).filter(p => p?.membershipStatus === "ACTIVE").length;
+        console.log(`☁️  Restored ${Object.keys(localProfileStore).length} profile(s) from Firebase (${activeCount} active memberships).`);
+      } else {
+        console.warn("⚠️  No profile data found in Firebase.");
       }
+    } else {
+      console.log(`☁️  Profiles: using ${Object.keys(localProfileStore).length} local record(s).`);
     }
 
     if (!LOCAL_JOB_STORE_PRESENT || Object.keys(localJobStore).length === 0) {
@@ -1557,7 +1585,13 @@ async function restorePersistentStoresFromFirebase() {
       }
     }
   } catch (err) {
-    console.warn("⚠️  Firebase restore bootstrap failed:", err.message);
+    console.warn(`⚠️  Firebase restore failed (attempt ${attempt}):`, err.message);
+    if (attempt < 3) {
+      console.log(`☁️  Retrying Firebase restore in ${attempt * 2}s...`);
+      await new Promise(r => setTimeout(r, attempt * 2000));
+      return restorePersistentStoresFromFirebase(attempt + 1);
+    }
+    console.error("❌  Firebase restore exhausted retries. Membership/profile data may be missing until user re-authenticates.");
   }
 }
 
@@ -2542,7 +2576,11 @@ async function loadUserProfileRecord(user) {
     try {
       const snap = await db.ref(`profiles/${user.uid}`).once("value");
       if (snap.exists()) {
-        profile = { ...(profile || {}), ...(snap.val() || {}) };
+        const fbData = snap.val() || {};
+        profile = { ...(profile || {}), ...fbData };
+        if (!localProfileStore[user.uid] || !localProfileStore[user.uid].membershipStatus) {
+          localProfileStore[user.uid] = { ...(localProfileStore[user.uid] || {}), ...fbData };
+        }
       }
     } catch (err) {
       console.warn("Profile lookup fallback to local store:", err.message);
@@ -8212,7 +8250,7 @@ function logAdminAction(req, action, details = {}) {
   if (adminAuditLog.length > ADMIN_AUDIT_LOG_LIMIT) {
     adminAuditLog.splice(0, adminAuditLog.length - ADMIN_AUDIT_LOG_LIMIT);
   }
-  log.info({ adminAudit: entry }, `[ADMIN_AUDIT] ${action}`);
+  log.system.info({ adminAudit: entry }, `[ADMIN_AUDIT] ${action}`);
 }
 
 // ── Admin APIs ────────────────────────────────────────────────────────────

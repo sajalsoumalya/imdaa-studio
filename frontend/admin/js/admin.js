@@ -102,11 +102,11 @@ adminAuthUI.innerHTML = `
    <input type="email" id="adminEmailInput" class="tui-input" placeholder="Enter admin email..." autocomplete="email" style="width:100%; box-sizing:border-box; padding:10px;">
   </div>
   <div style="margin-bottom: 20px;">
-   <label style="font-size:0.6rem; font-weight:800; color:var(--fg-dark); letter-spacing:1px; display:block; margin-bottom:4px;">ADMIN_PASSWORD</label>
+   <label style="font-size:0.6rem; font-weight:800; color:var(--fg-dark); letter-spacing:1px; display:block; margin-bottom:4px;">Admin Password</label>
    <input type="password" id="adminPassInput" class="tui-input" placeholder="••••••••" autocomplete="current-password" style="width:100%; box-sizing:border-box; padding:10px;">
   </div>
   <button type="submit" id="btnAdminLogin" class="btn btn-primary" style="width:100%;">
-   <i class="fa-solid fa-key"></i> AUTHENTICATE_SYSTEM
+   <i class="fa-solid fa-key"></i> Authenticate
   </button>
  </form>
  </div>
@@ -370,13 +370,13 @@ function canDeleteRequest(request) {
 
 function getThemeToggleMarkup(theme) {
   return theme === "dark"
-    ? '<i class="fa-solid fa-sun"></i> LIGHT_MODE'
-    : '<i class="fa-solid fa-moon"></i> DARK_MODE';
+    ? '<i class="fa-solid fa-sun"></i> Light Mode'
+    : '<i class="fa-solid fa-moon"></i> Dark Mode';
 }
 
 function syncThemeProfile(theme = document.documentElement.getAttribute("data-theme") || "dark") {
   if (themeProfileValue) {
-    themeProfileValue.textContent = theme === "dark" ? "DARK_MODE" : "LIGHT_MODE";
+    themeProfileValue.textContent = theme === "dark" ? "Dark Mode" : "Light Mode";
   }
 }
 
@@ -448,10 +448,10 @@ function showDialog({ eyebrow = "ADMIN_PANEL", title = "DETAILS", content = "", 
 }
 
 function askConfirm({
-  eyebrow = "SYSTEM_ACTION",
+  eyebrow = "System Action",
   title = "Confirm action",
   message = "Are you sure?",
-  confirmLabel = "CONFIRM",
+  confirmLabel = "Confirm",
 } = {}) {
   return new Promise(resolve => {
     dialogResolver = resolve;
@@ -462,7 +462,7 @@ function askConfirm({
         <div class="dialog-stack">
           <div class="dialog-note">${escapeHtml(message)}</div>
           <div class="dialog-actions">
-            <button type="button" id="btnDialogCancel" class="btn btn-ghost">CANCEL</button>
+            <button type="button" id="btnDialogCancel" class="btn btn-ghost">Cancel</button>
             <button type="button" id="btnDialogConfirm" class="btn btn-primary">${escapeHtml(confirmLabel)}</button>
           </div>
         </div>
@@ -614,8 +614,8 @@ function renderAttentionQueue() {
   const membershipMarkup = membershipAttentionItems.map(request => `
     <div class="approval-item">
       <div>
-        <div class="approval-title">MEMBERSHIP / ${escapeHtml(request.requestedPlanId || "PLAN")} / ${escapeHtml(request.fullName || request.email || request.uid || "User")}</div>
-        <div class="approval-meta">${escapeHtml(request.phone || "NO_PHONE")} / ${escapeHtml(formatRequestDate(request.updatedAt || request.createdAt))}</div>
+        <div class="approval-title">Membership / ${escapeHtml(request.requestedPlanId || "Plan")} / ${escapeHtml(request.fullName || request.email || request.uid || "User")}</div>
+        <div class="approval-meta">${escapeHtml(request.phone || "No phone")} / ${escapeHtml(formatRequestDate(request.updatedAt || request.createdAt))}</div>
       </div>
       <span class="badge ${getMembershipStateBadgeClass(request.status)}">${escapeHtml(String(request.status || "PENDING").toUpperCase())}</span>
     </div>
@@ -625,7 +625,7 @@ function renderAttentionQueue() {
     <div class="approval-item">
       <div>
         <div class="approval-title">${escapeHtml(getRequestJobId(request))} / ${escapeHtml(getRequestType(request))}</div>
-        <div class="approval-meta">${escapeHtml(formatRequestDate(request.updatedAt || request.timestamp))} / USER ${escapeHtml(getRequestUser(request))}</div>
+        <div class="approval-meta">${escapeHtml(formatRequestDate(request.updatedAt || request.timestamp))} / User ${escapeHtml(getRequestUser(request))}</div>
       </div>
       <span class="badge ${getStatusBadgeClass(request.status)}">${escapeHtml(String(request.status || "unknown").toUpperCase())}</span>
     </div>
@@ -1200,8 +1200,8 @@ function buildUserMobileActions(user) {
   const toggleLabel = nextStatus === "SUSPENDED" ? "SUSPEND_USER" : "ACTIVATE_USER";
 
   return `
-    <button class="btn btn-ghost" type="button" data-user-action="inspect" data-uid="${escapeHtml(user.uid)}">INSPECT</button>
-    <button class="btn btn-ghost" type="button" data-user-action="edit" data-uid="${escapeHtml(user.uid)}">EDIT</button>
+    <button class="btn btn-ghost" type="button" data-user-action="inspect" data-uid="${escapeHtml(user.uid)}">Inspect</button>
+    <button class="btn btn-ghost" type="button" data-user-action="edit" data-uid="${escapeHtml(user.uid)}">Edit</button>
     <button class="btn ${nextStatus === "SUSPENDED" ? "btn-danger-soft" : "btn-primary"}" type="button" data-user-action="toggle-status" data-next-status="${nextStatus}" data-uid="${escapeHtml(user.uid)}">${toggleLabel}</button>
   `;
 }
@@ -1228,39 +1228,39 @@ function buildUserMobileCard(user) {
       <div class="admin-mobile-card-body">
         <div class="admin-mobile-card-grid">
           <div class="admin-mobile-card-stat">
-            <span>USER_ID</span>
+            <span>User ID</span>
             <strong>${escapeHtml(user.uid || "—")}</strong>
           </div>
           <div class="admin-mobile-card-stat">
-            <span>ACCESS</span>
+            <span>Access</span>
             <strong>${escapeHtml(role)} / ${escapeHtml(subscription)}</strong>
           </div>
           <div class="admin-mobile-card-stat">
-            <span>STATUS</span>
+            <span>Status</span>
             <strong>${escapeHtml(status)}</strong>
           </div>
           <div class="admin-mobile-card-stat">
-            <span>QUOTA</span>
+            <span>Quota</span>
             <strong>${escapeHtml(quotaSummary)}</strong>
           </div>
           <div class="admin-mobile-card-stat">
-            <span>THREAD_LIMIT</span>
+            <span>Thread Limit</span>
             <strong>${escapeHtml(String(user.threadLimit || 4))}</strong>
           </div>
           <div class="admin-mobile-card-stat">
-            <span>REQUESTS</span>
+            <span>Requests</span>
             <strong>${escapeHtml(formatNumber(user.requestCount || 0))} total</strong>
           </div>
           <div class="admin-mobile-card-stat">
-            <span>ACTIVITY</span>
+            <span>Activity</span>
             <strong>${escapeHtml(activitySummary)}</strong>
           </div>
           <div class="admin-mobile-card-stat">
-            <span>LAST_ACTIVE</span>
+            <span>Last Active</span>
             <strong>${escapeHtml(formatRelativeTime(user.lastActivityAt))}</strong>
           </div>
           <div class="admin-mobile-card-stat">
-            <span>BACKGROUND</span>
+            <span>Background</span>
             <strong>${escapeHtml(user.background || "No background set")}</strong>
           </div>
         </div>
@@ -1308,13 +1308,13 @@ function renderUsers() {
       <td>
         <div class="cell-stack">
           <strong>${escapeHtml(formatBytes(user.storageUsed || 0))} / ${escapeHtml(formatStorageLimit(user.storageLimit))}</strong>
-          <div class="quota-meta">THREADS ${escapeHtml(String(user.threadLimit || 4))}</div>
+          <div class="quota-meta">Threads ${escapeHtml(String(user.threadLimit || 4))}</div>
         </div>
       </td>
       <td>
         <div class="cell-stack">
           <strong>${escapeHtml(formatNumber(user.requestCount || 0))} total</strong>
-          <div class="activity-meta">ACTIVE ${escapeHtml(formatNumber(user.activeRequests || 0))} / FAILED ${escapeHtml(formatNumber(user.failedRequests || 0))} / ${escapeHtml(formatRelativeTime(user.lastActivityAt))}</div>
+          <div class="activity-meta">Active ${escapeHtml(formatNumber(user.activeRequests || 0))} / Failed ${escapeHtml(formatNumber(user.failedRequests || 0))} / ${escapeHtml(formatRelativeTime(user.lastActivityAt))}</div>
         </div>
       </td>
       <td>${buildUserActions(user)}</td>
@@ -1384,7 +1384,7 @@ function getMembershipExpiryLabel(user) {
 
 function buildMembershipUserMobileCard(user) {
   const membershipState = String(user.membershipStatus || "NONE").toUpperCase();
-  const allowanceCopy = `${formatStorageLimit(user.storageLimit)} / ${user.threadLimit || 0}T`;
+  const allowanceCopy = `${formatStorageLimit(user.storageLimit)} / ${user.threadLimit || 0} thread${(user.threadLimit || 0) === 1 ? "" : "s"}`;
 
   return `
     <details class="admin-mobile-card membership-mobile-card">
@@ -1400,35 +1400,35 @@ function buildMembershipUserMobileCard(user) {
       <div class="admin-mobile-card-body">
         <div class="admin-mobile-card-grid">
           <div class="admin-mobile-card-stat">
-            <span>EXPIRY</span>
+            <span>Expiry</span>
             <strong>${escapeHtml(getMembershipExpiryLabel(user))}</strong>
           </div>
           <div class="admin-mobile-card-stat">
-            <span>ALLOWANCE</span>
+            <span>Allowance</span>
             <strong>${escapeHtml(allowanceCopy)}</strong>
           </div>
           <div class="admin-mobile-card-stat">
-            <span>PHONE</span>
+            <span>Phone</span>
             <strong>${escapeHtml(user.phone || "—")}</strong>
           </div>
           <div class="admin-mobile-card-stat">
-            <span>REQUESTS</span>
+            <span>Requests</span>
             <strong>${escapeHtml(formatNumber(user.requestCount || 0))} total</strong>
           </div>
           <div class="admin-mobile-card-stat">
-            <span>LAST_ACTIVE</span>
+            <span>Last Active</span>
             <strong>${escapeHtml(formatRelativeTime(user.lastActivityAt))}</strong>
           </div>
           <div class="admin-mobile-card-stat">
-            <span>BACKGROUND</span>
+            <span>Background</span>
             <strong>${escapeHtml(user.background || "No background set")}</strong>
           </div>
         </div>
         <div class="admin-mobile-card-footer">
-          <button class="btn btn-ghost" type="button" data-user-action="inspect" data-uid="${escapeHtml(user.uid)}">INSPECT_USER</button>
+          <button class="btn btn-ghost" type="button" data-user-action="inspect" data-uid="${escapeHtml(user.uid)}">Inspect User</button>
           ${membershipState === "ACTIVE"
-            ? `<button class="btn btn-danger-soft" type="button" data-membership-action="expire-user" data-uid="${escapeHtml(user.uid)}">EXPIRE_NOW</button>`
-            : `<button class="btn btn-ghost" type="button" data-membership-action="approve-request" data-request-id="${escapeHtml(user.membershipRequestId || "")}" ${user.membershipRequestId ? "" : "disabled"}>REVIEW_REQUEST</button>`}
+            ? `<button class="btn btn-danger-soft" type="button" data-membership-action="expire-user" data-uid="${escapeHtml(user.uid)}">Expire Now</button>`
+            : `<button class="btn btn-ghost" type="button" data-membership-action="approve-request" data-request-id="${escapeHtml(user.membershipRequestId || "")}" ${user.membershipRequestId ? "" : "disabled"}>Review Request</button>`}
         </div>
       </div>
     </details>
@@ -1558,8 +1558,8 @@ function renderMembershipAdmin() {
   const totalMembers = (summary.active ?? activeUsers.length) + (summary.expired ?? expiredUsers.length);
   setText("statMembershipTotal", formatNumber(totalMembers));
   
-  let waStatus = "NOT_SET";
-  if (hasAutomation) waStatus = "AUTOMATED";
+  let waStatus = "Not Set";
+  if (hasAutomation) waStatus = "Automated";
   
 
   const pendingRequests = requests
@@ -1595,30 +1595,30 @@ function renderMembershipAdmin() {
             <span class="badge ${getMembershipStateBadgeClass(activeApproval.status)}">${escapeHtml(String(activeApproval.status || "PENDING").toUpperCase())}</span>
           </div>
           <div class="membership-request-copy">
-            ${escapeHtml(activeApproval.phone || "NO_PHONE")} / ${escapeHtml(activeApproval.priceLabel || "PRICE_PENDING")}
+            ${escapeHtml(activeApproval.phone || "No phone")} / ${escapeHtml(activeApproval.priceLabel || "Price pending")}
           </div>
           <div class="membership-meta-grid">
             <div class="membership-meta-card">
-              <span>STORAGE_REQUEST</span>
+              <span>Storage Request</span>
               <strong>${escapeHtml(activeApproval.requestedStorageLimitGb ? `${activeApproval.requestedStorageLimitGb}GB` : "Discussion")}</strong>
             </div>
             <div class="membership-meta-card">
-              <span>THREAD_REQUEST</span>
+              <span>Thread Request</span>
               <strong>${escapeHtml(Number.isFinite(Number(activeApproval.requestedThreadLimit)) && Number(activeApproval.requestedThreadLimit) > 0 ? String(activeApproval.requestedThreadLimit) : "Custom")}</strong>
             </div>
             <div class="membership-meta-card">
-              <span>BACKGROUND</span>
+              <span>Background</span>
               <strong>${escapeHtml(activeApproval.background || "—")}</strong>
             </div>
             <div class="membership-meta-card">
-              <span>SUBMITTED</span>
+              <span>Submitted</span>
               <strong>${escapeHtml(formatRequestDate(activeApproval.createdAt))}</strong>
             </div>
           </div>
           <div class="membership-request-copy">${escapeHtml(activeApproval.purpose || "No research purpose provided.")}</div>
           <div class="membership-inline-actions">
-            <button class="btn btn-primary" type="button" data-membership-action="approve-request" data-request-id="${escapeHtml(activeApproval.id)}">APPROVE</button>
-            <button class="btn btn-danger-soft" type="button" data-membership-action="decline-request" data-request-id="${escapeHtml(activeApproval.id)}">DECLINE</button>
+            <button class="btn btn-primary" type="button" data-membership-action="approve-request" data-request-id="${escapeHtml(activeApproval.id)}">Approve</button>
+            <button class="btn btn-danger-soft" type="button" data-membership-action="decline-request" data-request-id="${escapeHtml(activeApproval.id)}">Decline</button>
           </div>
         </article>
       `
@@ -1640,23 +1640,23 @@ function renderMembershipAdmin() {
           </div>
           <div class="membership-meta-grid">
             <div class="membership-meta-card">
-              <span>EXPIRES</span>
+              <span>Expires</span>
               <strong>${escapeHtml(getMembershipExpiryLabel(user))}</strong>
             </div>
             <div class="membership-meta-card">
-              <span>ALLOWANCE</span>
-              <strong>${escapeHtml(`${formatStorageLimit(user.storageLimit)} / ${user.threadLimit || 0}T`)}</strong>
+              <span>Allowance</span>
+              <strong>${escapeHtml(`${formatStorageLimit(user.storageLimit)} / ${user.threadLimit || 0} thread${(user.threadLimit || 0) === 1 ? "" : "s"}`)}</strong>
             </div>
             <div class="membership-meta-card">
-              <span>PHONE</span>
+              <span>Phone</span>
               <strong>${escapeHtml(user.phone || "—")}</strong>
             </div>
           </div>
           <div class="membership-inline-actions">
-            <button class="btn btn-ghost" type="button" data-user-action="inspect" data-uid="${escapeHtml(user.uid)}">INSPECT_USER</button>
+            <button class="btn btn-ghost" type="button" data-user-action="inspect" data-uid="${escapeHtml(user.uid)}">Inspect User</button>
             ${String(user.membershipStatus || "").toUpperCase() === "ACTIVE"
-              ? `<button class="btn btn-danger-soft" type="button" data-membership-action="expire-user" data-uid="${escapeHtml(user.uid)}">EXPIRE_NOW</button>`
-              : `<button class="btn btn-ghost" type="button" data-membership-action="approve-request" data-request-id="${escapeHtml(user.membershipRequestId || "")}" ${user.membershipRequestId ? "" : "disabled"}>REVIEW_REQUEST</button>`}
+              ? `<button class="btn btn-danger-soft" type="button" data-membership-action="expire-user" data-uid="${escapeHtml(user.uid)}">Expire Now</button>`
+              : `<button class="btn btn-ghost" type="button" data-membership-action="approve-request" data-request-id="${escapeHtml(user.membershipRequestId || "")}" ${user.membershipRequestId ? "" : "disabled"}>Review Request</button>`}
           </div>
         </article>
       `).join("")
@@ -1715,11 +1715,11 @@ function renderSystemHealth() {
           <div class="telemetry-meter"><div class="telemetry-fill ${cpuPct > 75 ? "warn" : "ok"}" style="width:${cpuPct}%"></div></div>
         </div>
         <div class="telemetry-row">
-          <div class="telemetry-label"><span>RAM_WINDOW</span><strong>${escapeHtml(`${stats.ramUsage || "0GB"} / ${stats.ramTotal || "0GB"}`)}</strong></div>
+          <div class="telemetry-label"><span>RAM</span><strong>${escapeHtml(`${stats.ramUsage || "0GB"} / ${stats.ramTotal || "0GB"}`)}</strong></div>
           <div class="telemetry-meter"><div class="telemetry-fill ${ramPct > 80 ? "warn" : "ok"}" style="width:${ramPct}%"></div></div>
         </div>
         <div class="telemetry-row">
-          <div class="telemetry-label"><span>STORAGE_HEADROOM</span><strong>${escapeHtml(`${stats.storageUsed || "0GB"} / ${storagePct}%`)} </strong></div>
+          <div class="telemetry-label"><span>Storage</span><strong>${escapeHtml(`${stats.storageUsed || "0GB"} / ${storagePct}%`)} </strong></div>
           <div class="telemetry-meter"><div class="telemetry-fill ${storagePct > 75 ? "warn" : "ok"}" style="width:${storagePct}%"></div></div>
         </div>
       </div>
@@ -1840,20 +1840,20 @@ async function openMembershipPlanEditor(planId) {
             <input id="planPriceInput" class="tui-input" type="text" value="${escapeHtml(plan.priceLabel || "")}">
           </div>
           <div class="dialog-field">
-            <label for="planMonthlyPriceInput">PRICE_INR</label>
+            <label for="planMonthlyPriceInput">Price (INR)</label>
             <input id="planMonthlyPriceInput" class="tui-input" type="number" min="0" step="100" value="${escapeHtml(String(plan.monthlyPriceInr ?? ""))}">
           </div>
           <div class="dialog-field">
-            <label for="planStorageInput">STORAGE_GB</label>
-            <input id="planStorageInput" class="tui-input" type="number" min="0" step="1" value="${escapeHtml(String(plan.storageLimitGb ?? ""))}">
+            <label for="planStorageInput">Storage (GB)</label>
+            <input id="planStorageInput" class="tui-input" type="number" min="0" step="0.5" value="${escapeHtml(String(plan.storageLimitGb ?? ""))}">
           </div>
           <div class="dialog-field">
-            <label for="planUploadInput">UPLOAD_MB</label>
+            <label for="planUploadInput">Upload Limit (MB)</label>
             <input id="planUploadInput" class="tui-input" type="number" min="0" step="50" value="${escapeHtml(String(plan.uploadLimitMb ?? ""))}">
             <small style="color: var(--fg-dark); font-size: 0.62rem;">Max size of a single upload. Blank = plan default.</small>
           </div>
           <div class="dialog-field">
-            <label for="planThreadInput">THREAD_LIMIT</label>
+            <label for="planThreadInput">Thread Limit</label>
             <input id="planThreadInput" class="tui-input" type="number" min="0" max="32" step="1" value="${escapeHtml(String(plan.threadLimit ?? ""))}">
           </div>
           <div class="dialog-field">
@@ -1876,8 +1876,8 @@ async function openMembershipPlanEditor(planId) {
           </div>
         </div>
         <div class="dialog-actions">
-          <button type="button" id="btnMembershipPlanCancel" class="btn btn-ghost">CANCEL</button>
-          <button type="submit" id="btnMembershipPlanSave" class="btn btn-primary">SAVE_PLAN</button>
+          <button type="button" id="btnMembershipPlanCancel" class="btn btn-ghost">Cancel</button>
+          <button type="submit" id="btnMembershipPlanSave" class="btn btn-primary">Save Plan</button>
         </div>
       </form>
     `,
@@ -1931,7 +1931,7 @@ async function openMembershipConfigEditor() {
           <div class="dialog-field">
           </div>
           <div class="dialog-field">
-            <label for="membershipTermInput">DEFAULT_TERM_DAYS</label>
+            <label for="membershipTermInput">Default Term (Days)</label>
             <input id="membershipTermInput" class="tui-input" type="number" min="1" max="3650" step="1" value="${escapeHtml(String(config.defaultTermDays || 30))}">
           </div>
           <div class="dialog-field dialog-field-wide">
@@ -1941,8 +1941,8 @@ async function openMembershipConfigEditor() {
         </div>
         <div class="dialog-note">The Payment Link is displayed to users in the setup wizard after they select a plan.</div>
         <div class="dialog-actions">
-          <button type="button" id="btnMembershipConfigCancel" class="btn btn-ghost">CANCEL</button>
-          <button type="submit" id="btnMembershipConfigSave" class="btn btn-primary">SAVE_GATEWAY</button>
+          <button type="button" id="btnMembershipConfigCancel" class="btn btn-ghost">Cancel</button>
+          <button type="submit" id="btnMembershipConfigSave" class="btn btn-primary">Save Settings</button>
         </div>
       </form>
     `,
@@ -2017,19 +2017,19 @@ async function openMembershipApprovalDialog(requestId) {
     content: `
       <form id="membershipApproveForm" class="dialog-form">
         <div class="dialog-note">
-          ${escapeHtml(request.fullName || request.email || request.uid || "User")} / ${escapeHtml(request.phone || "NO_PHONE")}
+          ${escapeHtml(request.fullName || request.email || request.uid || "User")} / ${escapeHtml(request.phone || "No phone")}
         </div>
         <div class="dialog-grid">
           <div class="dialog-field">
-            <label for="approveStorageInput">STORAGE_GB</label>
-            <input id="approveStorageInput" class="tui-input" type="number" min="0" step="1" value="${escapeHtml(String(defaultStorageGb || ""))}">
+            <label for="approveStorageInput">Storage (GB)</label>
+            <input id="approveStorageInput" class="tui-input" type="number" min="0" step="0.5" value="${escapeHtml(String(defaultStorageGb || ""))}">
           </div>
           <div class="dialog-field">
-            <label for="approveThreadInput">THREAD_LIMIT</label>
+            <label for="approveThreadInput">Thread Limit</label>
             <input id="approveThreadInput" class="tui-input" type="number" min="0" max="32" step="1" value="${escapeHtml(String(defaultThreads || ""))}">
           </div>
           <div class="dialog-field">
-            <label for="approveTermInput">TERM_DAYS</label>
+            <label for="approveTermInput">Term (Days)</label>
             <input id="approveTermInput" class="tui-input" type="number" min="1" max="3650" step="1" value="${escapeHtml(String(defaultTermDays))}">
           </div>
           <div class="dialog-field dialog-wide">
@@ -2038,8 +2038,8 @@ async function openMembershipApprovalDialog(requestId) {
           </div>
         </div>
         <div class="dialog-actions">
-          <button type="button" id="btnApproveMembershipCancel" class="btn btn-ghost">CANCEL</button>
-          <button type="submit" id="btnApproveMembershipSave" class="btn btn-primary">APPROVE_MEMBERSHIP</button>
+          <button type="button" id="btnApproveMembershipCancel" class="btn btn-ghost">Cancel</button>
+          <button type="submit" id="btnApproveMembershipSave" class="btn btn-primary">Approve Membership</button>
         </div>
       </form>
     `,
@@ -2082,10 +2082,10 @@ async function declineMembershipRequestAction(requestId, button = null) {
   }
 
   const confirmed = await askConfirm({
-    eyebrow: "MEMBERSHIP_DECLINE",
-    title: `DECLINE / ${request.requestedPlanId || "PLAN"}`,
+    eyebrow: "Membership Decline",
+    title: `Decline / ${request.requestedPlanId || "Plan"}`,
     message: `Decline the membership request for ${request.fullName || request.email || request.uid}?`,
-    confirmLabel: "DECLINE_REQUEST",
+    confirmLabel: "Decline Request",
   });
 
   if (!confirmed) return;
@@ -2108,10 +2108,10 @@ async function declineMembershipRequestAction(requestId, button = null) {
 async function expireMembershipAction(uid, button = null) {
   const user = allUsers.find(entry => entry.uid === uid);
   const confirmed = await askConfirm({
-    eyebrow: "MEMBERSHIP_EXPIRY",
-    title: `EXPIRE / ${(user?.displayName || uid || "USER").slice(0, 24)}`,
+    eyebrow: "Membership Expiry",
+    title: `Expire / ${(user?.displayName || uid || "User").slice(0, 24)}`,
     message: "This will immediately stop protected processing access for this user until renewal.",
-    confirmLabel: "EXPIRE_NOW",
+    confirmLabel: "Expire Now",
   });
 
   if (!confirmed) return;
@@ -2198,7 +2198,7 @@ async function openRequestDetails(jobId) {
     content: `
       <div class="dialog-stack">
         <div class="dialog-stat-grid">
-          <div class="dialog-stat"><span>STATUS</span><strong>${escapeHtml(String(request.status || "unknown").toUpperCase())}</strong></div>
+          <div class="dialog-stat"><span>Status</span><strong>${escapeHtml(String(request.status || "unknown").toUpperCase())}</strong></div>
           <div class="dialog-stat"><span>PROGRESS</span><strong>${escapeHtml(String(getRequestPercent(request)))}%</strong></div>
           <div class="dialog-stat"><span>LIVE_STREAM</span><strong>${request._isLive ? "YES" : "NO"}</strong></div>
           <div class="dialog-stat"><span>UPDATED</span><strong>${escapeHtml(formatRelativeTime(request.updatedAt || request.timestamp))}</strong></div>
@@ -2256,7 +2256,7 @@ async function openRequestDetails(jobId) {
               : '<div class="dialog-empty">No generated file list stored.</div>'}
           </div>
           <div class="dialog-actions dialog-wide">
-            ${canCancelRequest(request) ? '<button type="button" id="btnDialogRequestCancel" class="btn btn-ghost">CANCEL_REQUEST</button>' : ""}
+            ${canCancelRequest(request) ? '<button type="button" id="btnDialogRequestCancel" class="btn btn-ghost">Cancel Request</button>' : ""}
             ${canRestartRequest(request) ? '<button type="button" id="btnDialogRequestRestart" class="btn btn-ghost">RESTART_REQUEST</button>' : ""}
             ${canDeleteRequest(request) ? '<button type="button" id="btnDialogRequestDelete" class="btn btn-primary">DELETE_REQUEST</button>' : ""}
           </div>
@@ -2312,9 +2312,9 @@ async function openRequestDetails(jobId) {
 async function handleRequestOperation(action, jobId, button = null) {
   const request = findRequest(jobId);
   const labels = {
-    cancel: "CANCEL_REQUEST",
-    restart: "RESTART_REQUEST",
-    delete: "DELETE_REQUEST",
+    cancel: "Cancel Request",
+    restart: "Restart Request",
+    delete: "Delete Request",
   };
   const verbs = {
     cancel: "cancel",
@@ -2368,8 +2368,8 @@ async function openUserDetails(uid) {
         <div class="dialog-stack">
           <div class="dialog-stat-grid">
             <div class="dialog-stat"><span>ROLE</span><strong>${escapeHtml(String(user.role || "USER").toUpperCase())}</strong></div>
-            <div class="dialog-stat"><span>STATUS</span><strong>${escapeHtml(String(user.status || "ACTIVE").toUpperCase())}</strong></div>
-            <div class="dialog-stat"><span>REQUESTS</span><strong>${escapeHtml(formatNumber(user.requestCount || 0))}</strong></div>
+            <div class="dialog-stat"><span>Status</span><strong>${escapeHtml(String(user.status || "ACTIVE").toUpperCase())}</strong></div>
+            <div class="dialog-stat"><span>Requests</span><strong>${escapeHtml(formatNumber(user.requestCount || 0))}</strong></div>
             <div class="dialog-stat"><span>STORAGE_USED</span><strong>${escapeHtml(formatBytes(user.storageUsed || 0))}</strong></div>
           </div>
           <div class="dialog-grid">
@@ -2377,13 +2377,13 @@ async function openUserDetails(uid) {
               <div class="dialog-section-title">PROFILE</div>
               <div class="detail-list">
                 <div class="detail-row"><span>EMAIL</span><strong>${escapeHtml(user.email || "—")}</strong></div>
-                <div class="detail-row"><span>PHONE</span><strong>${escapeHtml(user.phone || "—")}</strong></div>
-                <div class="detail-row"><span>BACKGROUND</span><strong>${escapeHtml(user.background || "—")}</strong></div>
+                <div class="detail-row"><span>Phone</span><strong>${escapeHtml(user.phone || "—")}</strong></div>
+                <div class="detail-row"><span>Background</span><strong>${escapeHtml(user.background || "—")}</strong></div>
                 <div class="detail-row"><span>SUBSCRIPTION</span><strong>${escapeHtml(String(user.subscription || "NONE").toUpperCase())}</strong></div>
                 <div class="detail-row"><span>MEMBERSHIP_STATE</span><strong>${escapeHtml(String(user.membershipStatus || "NONE").toUpperCase())}</strong></div>
-                <div class="detail-row"><span>MEMBERSHIP_EXPIRY</span><strong>${escapeHtml(formatRequestDate(user.membershipExpiresAt))}</strong></div>
-                <div class="detail-row"><span>STORAGE_LIMIT</span><strong>${escapeHtml(formatStorageLimit(user.storageLimit))}</strong></div>
-                <div class="detail-row"><span>THREAD_LIMIT</span><strong>${escapeHtml(String(user.threadLimit || 4))}</strong></div>
+                <div class="detail-row"><span>Membership Expiry</span><strong>${escapeHtml(formatRequestDate(user.membershipExpiresAt))}</strong></div>
+                <div class="detail-row"><span>Storage Limit</span><strong>${escapeHtml(formatStorageLimit(user.storageLimit))}</strong></div>
+                <div class="detail-row"><span>Thread Limit</span><strong>${escapeHtml(String(user.threadLimit || 4))}</strong></div>
               </div>
             </div>
             <div class="dialog-stack">
@@ -2485,7 +2485,7 @@ async function openUserEditor(uid) {
               <input id="editStorageLimit" class="tui-input" type="number" min="1" step="0.5" value="${escapeHtml(storageLimitGb)}">
             </div>
             <div class="dialog-field">
-              <label for="editThreadLimit">THREAD_LIMIT</label>
+              <label for="editThreadLimit">Thread Limit</label>
               <input id="editThreadLimit" class="tui-input" type="number" min="1" max="32" step="1" value="${escapeHtml(String(user.threadLimit || 4))}">
             </div>
             <div class="dialog-field dialog-wide">
@@ -2495,7 +2495,7 @@ async function openUserEditor(uid) {
           </div>
           <div class="dialog-note">Status changes now affect protected API access. Storage limits are enforced for uploads. Role changes affect admin access checks.</div>
           <div class="dialog-actions">
-            <button type="button" id="btnDialogCancelEdit" class="btn btn-ghost">CANCEL</button>
+            <button type="button" id="btnDialogCancelEdit" class="btn btn-ghost">Cancel</button>
             <button type="submit" id="btnDialogSaveUser" class="btn btn-primary">SAVE_USER</button>
           </div>
         </form>
