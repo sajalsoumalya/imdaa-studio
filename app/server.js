@@ -2604,7 +2604,7 @@ async function persistUserProfileRecord(user, incomingProfile = {}) {
 
   if (FIREBASE_ADMIN_READY && user.authType === "firebase") {
     try {
-      await db.ref(`profiles/${user.uid}`).set(profile);
+      await db.ref(`profiles/${user.uid}`).set(clonePlain(profile));
     } catch (err) {
       console.warn("Profile sync failed, continuing with local store:", err.message);
     }
@@ -4233,10 +4233,10 @@ function buildJobPersistPayload(job) {
     total: job.total || 0,
     threads: Math.max(1, Math.round(Number(job.threads) || DEFAULT_THREAD_LIMIT)),
     size: job.size || 0,
-    uploadName: job.uploadName,
+    uploadName: job.uploadName || null,
     zipFiles: Array.isArray(job.zipFiles) ? job.zipFiles : [],
     allZips: Array.isArray(job.allZips) ? job.allZips : [],
-    uploadExt: job.uploadExt,
+    uploadExt: job.uploadExt || null,
     uploadSize: job.uploadSize || 0,
     authType: job.authType || null,
     jobType: job.jobType || job.source?.type || (isCorrectionJob(job) ? "correction" : "conversion"),
@@ -4283,7 +4283,7 @@ async function writeJobSnapshot(jobId) {
   saveLocalJobStore();
 
   if (FIREBASE_ADMIN_READY && job.authType === "firebase") {
-    await db.ref(`jobs/${job.uid}/${jobId}`).set(payload);
+    await db.ref(`jobs/${job.uid}/${jobId}`).set(clonePlain(payload));
   }
 }
 
@@ -8593,7 +8593,7 @@ async function persistMembershipProfileState(uid, updates = {}) {
 
   if (FIREBASE_ADMIN_READY) {
     try {
-      await db.ref(`profiles/${uid}`).set(next);
+      await db.ref(`profiles/${uid}`).set(clonePlain(next));
     } catch (err) {
       console.warn("Membership profile sync failed, continuing with local store:", err.message);
     }
