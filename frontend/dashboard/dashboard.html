@@ -1351,31 +1351,40 @@
             </div>
 
             <div style="display:flex; gap:8px; margin-top:14px; flex-wrap:wrap;">
-              <button class="btn btn-primary" id="btnSaveCdsToken">SAVE_TOKEN</button>
+              <button class="btn btn-primary" id="btnSaveCdsToken">Save Token</button>
               <button class="btn btn-ghost" id="btnRemoveCdsToken">REMOVE</button>
             </div>
           </div>
 
           <div class="card">
-            <div class="step-label" style="margin-bottom: 10px;">
+            <div class="step-label" style="margin-bottom: 14px;">
               <div class="step-num">2</div>
               <div>
                 <div class="step-title">CMIP6 via Google Earth Engine</div>
-                <div class="step-sub">No separate credential needed</div>
+                <div class="step-sub">Google Cloud Project ID for Earth Engine access</div>
               </div>
             </div>
-            <p style="font-size: 0.7rem; color: var(--fg-dim); line-height: 1.8; margin: 0 0 10px;">
-              CMIP6 projections are available through Google Earth Engine — no extra credential is
-              required here. Link your Google account under
-              <a href="/account" style="color:var(--cyan);">Profile → Linked Accounts</a>
-              and connect Earth Engine from there.
-            </p>
-            <p style="font-size: 0.7rem; color: var(--fg-dark); line-height: 1.8; margin: 0;">
-              <strong style="color:var(--fg-dim);">Direct ESGF download</strong> is not yet supported.
-              ESGF federates across nodes that go offline independently, each model ships its own
-              grid, and three different calendars are in circulation — shipping it half-working would
-              produce plausible-looking numbers that are quietly wrong.
-            </p>
+
+            <div id="geeProjectStatus"
+              style="padding: 12px; border: 1px solid var(--border); font-size: 0.7rem; color: var(--fg-dim); line-height: 1.7; margin-bottom: 14px;">
+              Checking GEE project...
+            </div>
+
+            <label class="input-label" for="inputGeeProjectCred">GOOGLE CLOUD PROJECT ID</label>
+            <input type="text" id="inputGeeProjectCred" class="tui-input" style="width:100%"
+              placeholder="my-gee-project-id" autocomplete="off" spellcheck="false">
+            <div style="font-size: 0.65rem; color: var(--fg-dark); margin-top: 6px; line-height: 1.7;">
+              Your GCP project must have the Earth Engine API enabled.
+              <a href="https://console.cloud.google.com/apis/library/earthengine.googleapis.com"
+                target="_blank" rel="noopener noreferrer" style="color: var(--cyan);">Enable API</a> &middot;
+              <a href="https://code.earthengine.google.com/register"
+                target="_blank" rel="noopener noreferrer" style="color: var(--cyan);">Register project</a>
+            </div>
+
+            <div style="display:flex; gap:8px; margin-top:14px; flex-wrap:wrap;">
+              <button class="btn btn-primary" id="btnSaveGeeProject">Save Project</button>
+              <button class="btn btn-ghost" id="btnRemoveGeeProject">Remove</button>
+            </div>
           </div>
         </div>
       </div>

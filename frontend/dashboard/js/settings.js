@@ -449,6 +449,68 @@
         }
     });
 
+    // ── GEE Project ID ─────────────────────────────────────────────────────
+    const geeStatusBox    = $("geeProjectStatus");
+    const geeProjectInput = $("inputGeeProjectCred");
+    const btnSaveGee      = $("btnSaveGeeProject");
+    const btnRemoveGee    = $("btnRemoveGeeProject");
+
+    async function refreshGeeProjectStatus() {
+        if (!geeStatusBox) return;
+        try {
+            const res = await window.apiFetch("/api/credentials/gee");
+            const data = await res.json().catch(() => ({}));
+            if (!res.ok) {
+                geeStatusBox.innerHTML = `<span style="color: var(--red)">&#x2717;</span> Could not check GEE status: ${escapeHtml(data?.error || res.status)}`;
+                return;
+            }
+            if (data.project) {
+                geeStatusBox.innerHTML = `<span style="color: var(--green)">&#x2713;</span> Project set to <strong>${escapeHtml(data.project)}</strong>`;
+            } else {
+                geeStatusBox.innerHTML = `<span style="color: var(--fg-dark)">&#x25CB;</span> No project set. Add your Google Cloud Project ID below to enable CMIP6 downloads.`;
+            }
+        } catch (err) {
+            geeStatusBox.textContent = `Could not check GEE status: ${err.message}`;
+        }
+    }
+
+    btnSaveGee?.addEventListener("click", async () => {
+        const project = geeProjectInput?.value?.trim();
+        if (!project) { window.toast?.("Enter a project ID first.", "warn"); return; }
+        btnSaveGee.disabled = true;
+        try {
+            const res = await window.apiFetch("/api/credentials/gee/project", {
+                method: "PUT",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ project }),
+            });
+            if (!res.ok) { const d = await res.json().catch(() => ({})); throw new Error(d?.error || "Could not save project."); }
+            geeProjectInput.value = "";
+            window.toast?.("GEE project saved.", "success");
+            await refreshGeeProjectStatus();
+        } catch (err) {
+            window.toast?.(err.message, "error");
+        } finally {
+            btnSaveGee.disabled = false;
+        }
+    });
+
+    btnRemoveGee?.addEventListener("click", async () => {
+        if (!confirm("Remove your saved GEE project? CMIP6 downloads may stop working.")) return;
+        try {
+            const res = await window.apiFetch("/api/credentials/gee/project", {
+                method: "PUT",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ project: "" }),
+            });
+            if (!res.ok) { const d = await res.json().catch(() => ({})); throw new Error(d?.error || "Could not remove project."); }
+            window.toast?.("GEE project removed.", "success");
+            await refreshGeeProjectStatus();
+        } catch (err) {
+            window.toast?.(err.message, "error");
+        }
+    });
+
     // Load status the first time the Credentials tab is opened, not on every
     // Settings visit — it is a network call most users never need.
     let cdsLoaded = false;
@@ -456,6 +518,7 @@
         if (cdsLoaded) return;
         cdsLoaded = true;
         void refreshCdsStatus();
+        void refreshGeeProjectStatus();
     });
 
 })();
