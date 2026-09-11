@@ -50,8 +50,26 @@ import {
 } from "./queue.js";
 import * as nodeRegistry from "./nodes.js";
 import { middlewareLogs, MIDDLEWARE_LOG_LIMIT, adminAuditLog, ADMIN_AUDIT_LOG_LIMIT } from "./state.js";
-import { ADMIN_EMAILS, S3_ENABLED } from "./config.js";
+import {
+  ADMIN_EMAILS, S3_ENABLED, S3_ENDPOINT, S3_ACCESS_KEY, S3_SECRET_KEY,
+  S3_BUCKET, S3_REGION, S3_FORCE_PATH_STYLE,
+  STORAGE_ROOT, GLOBAL_DIR, SETTINGS_DIR, MODULES_DIR, PYTHON_TEMP_DIR,
+} from "./config.js";
 import { createStorage } from "./storage-backend.js";
+
+// ── S3 direct-upload client (created early so multer-s3 storage can use it) ──
+let _multerS3Module = null;
+let _uploadS3Client = null;
+if (S3_ENABLED) {
+  const { S3Client } = await import("@aws-sdk/client-s3");
+  _uploadS3Client = new S3Client({
+    endpoint: S3_ENDPOINT,
+    region: S3_REGION,
+    forcePathStyle: S3_FORCE_PATH_STYLE,
+    credentials: { accessKeyId: S3_ACCESS_KEY, secretAccessKey: S3_SECRET_KEY },
+  });
+  _multerS3Module = (await import("multer-s3")).default;
+}
 
 /**
  * @typedef {Object} StoragePaths
@@ -273,26 +291,6 @@ const GEE_CLIENT_SECRET = process.env.GEE_CLIENT_SECRET || "";
 // from req.hostname so the URI matches the domain the server is actually reached on.
 const GEE_REDIRECT_URI = process.env.GEE_REDIRECT_URI || "";
 const GEE_DEFAULT_PROJECT = process.env.GEE_DEFAULT_PROJECT || "";
-
-const STORAGE_MOUNT_CANDIDATES = ["/mnt/netcdf-storage", "/mnt/imdaa-storage"];
-const STORAGE_ROOT = process.env.STORAGE_ROOT ||
-                     STORAGE_MOUNT_CANDIDATES.find((p) => fs.existsSync(p)) ||
-                     path.join(__dirname, "storage");
-const GLOBAL_DIR = path.join(STORAGE_ROOT, "global");
-const SETTINGS_DIR = path.join(STORAGE_ROOT, "settings");
-const MODULES_DIR = path.join(GLOBAL_DIR, "modules");
-
-// Scratch space for the Python workers, on the mounted volume rather than
-// inside the repo. python/convert.py used to extract NetCDF into
-// python/temp_nc/, which is part of the image layer — a container filesystem
-// that is typically far smaller than the storage volume and is not what an
-// operator sizes when they provision disk. Passed through as NETCDF_TEMP_DIR;
-// _resolve_temp_dir() in convert.py honours it and falls back if unwritable.
-// IMDAA_TEMP_DIR is still read so an environment set before the rename keeps
-// working.
-const PYTHON_TEMP_DIR = process.env.NETCDF_TEMP_DIR
-  || process.env.IMDAA_TEMP_DIR
-  || path.join(STORAGE_ROOT, "tmp");
 
 /**
  * Generates and ensures the existence of user-specific storage directories.
@@ -641,11 +639,6 @@ function generateCorrectionFilename(sourceName, moduleId, frequency, outputPrefi
   return `${baseName}_${cleanModule}_${frequency}_${hash}.csv`;
 }
 
-// Ensure base directories exist
-[STORAGE_ROOT, GLOBAL_DIR, SETTINGS_DIR, MODULES_DIR, PYTHON_TEMP_DIR].forEach((dir) => {
-  if (!fs.existsSync(dir)) fs.mkdirSync(dir, { recursive: true });
-});
-
 const FRONTEND_DIR = path.join(ROOT, "frontend");
 const LANDING_DIR = path.join(FRONTEND_DIR, "landing");
 const DASHBOARD_DIR = path.join(FRONTEND_DIR, "dashboard");
@@ -772,10 +765,6 @@ const activeCorrectionRuns = new Set();
 let db = null;
 let fileBackend = null; // initialized in server.listen callback via createStorage()
 
-// When S3 is enabled, multer stages uploads here (always writable, ephemeral).
-// Files go straight to S3 from this dir, then the staging copy is deleted.
-const S3_STAGING_DIR = S3_ENABLED ? path.join(os.tmpdir(), "imdaa-staging") : null;
-if (S3_STAGING_DIR) fs.mkdirSync(S3_STAGING_DIR, { recursive: true });
 try {
   const serviceAccountPath = path.join(__dirname, "firebase-service-key.json");
 const serviceAccountRaw = process.env.FIREBASE_SERVICE_ACCOUNT_JSON?.trim();
@@ -1349,27 +1338,36 @@ async function verifyFirebaseTokenWithPublicCerts(token) {
 
 const multer = multerPkg.default || multerPkg;
 
-const storage = multer.diskStorage({
-  destination: async function (req, file, cb) {
-    try {
-      const user = await resolveRequestUser(req);
-      if (!user || !user.uid) return cb(new Error("Unauthorized: Cannot determine user for upload."));
-
-      if (S3_STAGING_DIR) {
-        cb(null, S3_STAGING_DIR);
-      } else {
-        const paths = getStoragePaths(user.uid);
-        cb(null, paths.uploads);
-      }
-    } catch (err) {
-      cb(err);
-    }
-  },
-  filename: function (req, file, cb) {
-    const safeName = file.originalname.replace(/[^\w.-]/g, "_");
-    cb(null, Date.now() + "-" + safeName);
-  },
-});
+const storage = (S3_ENABLED && _multerS3Module)
+  ? _multerS3Module({
+      s3: _uploadS3Client,
+      bucket: S3_BUCKET,
+      contentType: _multerS3Module.AUTO_CONTENT_TYPE,
+      key: function (req, file, cb) {
+        const uid = req.user?.uid;
+        if (!uid) return cb(new Error("Unauthorized"));
+        const datasetId = req._imdaaDatasetId;
+        const safeName = file.originalname.replace(/[^\w.-]/g, "_");
+        const filename = Date.now() + "-" + safeName;
+        cb(null, `users/${uid}/datasets/${datasetId}/source/${filename}`);
+      },
+    })
+  : multer.diskStorage({
+      destination: async function (req, file, cb) {
+        try {
+          const user = await resolveRequestUser(req);
+          if (!user || !user.uid) return cb(new Error("Unauthorized: Cannot determine user for upload."));
+          const paths = getStoragePaths(user.uid);
+          cb(null, paths.uploads);
+        } catch (err) {
+          cb(err);
+        }
+      },
+      filename: function (req, file, cb) {
+        const safeName = file.originalname.replace(/[^\w.-]/g, "_");
+        cb(null, Date.now() + "-" + safeName);
+      },
+    });
 
 const ALLOWED_UPLOAD_EXTENSIONS = new Set([".nc", ".nc4", ".nc3", ".hdf", ".hdf5", ".h5", ".grib", ".grib2", ".csv", ".zip", ".gz", ".tar", ".geojson", ".json", ".tif", ".tiff"]);
 const upload = multer({
@@ -3012,19 +3010,6 @@ async function syncToS3(localPath) {
     console.log(`[S3] Synced ${key}`);
   } catch (err) {
     console.error(`[S3] Sync failed for ${localPath}: ${err.message}`);
-  }
-}
-
-async function uploadToS3AndClean(s3Key, localStagingPath) {
-  if (!fileBackend?.isS3 || !localStagingPath) return;
-  try {
-    await fileBackend.put(s3Key, localStagingPath);
-    console.log(`[S3] Uploaded ${s3Key}`);
-  } catch (err) {
-    console.error(`[S3] Upload failed for ${s3Key}: ${err.message}`);
-    throw err;
-  } finally {
-    try { fs.unlinkSync(localStagingPath); } catch {}
   }
 }
 
@@ -6560,6 +6545,7 @@ app.post("/api/upload", requireAuth, enforceStorageQuota, async (req, res) => {
 
   const jobId = uuidv4();
   req._imdaaJobId = jobId;
+  req._imdaaDatasetId = uuidv4();
 
   upload.array("files")(req, res, async (err) => {
     if (err) {
@@ -6583,22 +6569,18 @@ app.post("/api/upload", requireAuth, enforceStorageQuota, async (req, res) => {
       const createdAt = now();
       const totalSize = files.reduce((sum, f) => sum + (f.size || 0), 0);
 
-      // Create a single dataset folder for this upload batch
-      const datasetId = uuidv4();
+      const datasetId = req._imdaaDatasetId;
       const datasetPaths = getDatasetPaths(user.uid, datasetId);
 
       const movedFiles = [];
       if (fileBackend?.isS3) {
-        // S3 mode: upload from staging directly to S3, no local dirs
+        // multer-s3 already streamed files to S3 — just record keys
         for (const f of files) {
-          const uploadFilename = path.basename(f.path);
-          const destPath = path.join(datasetPaths.source, uploadFilename);
-          const s3Key = fileBackend.toKey(destPath);
-          await uploadToS3AndClean(s3Key, f.path);
+          const storageName = path.basename(f.key);
           movedFiles.push({
-            path: destPath,
+            path: fileBackend.toPath(f.key),
             name: f.originalname,
-            storageName: uploadFilename,
+            storageName,
             size: f.size,
           });
         }
@@ -7719,35 +7701,40 @@ app.post("/api/sources/cmip6/gee/request", requireAuth, async (req, res) => {
 const REGION_UPLOAD_MAX_BYTES = 20 * 1024 * 1024;
 const REGION_ALLOWED_EXTENSIONS = new Set([".geojson", ".json", ".zip"]);
 
-const regionStorage = multer.diskStorage({
-  destination: async function (req, _file, cb) {
-    try {
-      const user = await resolveRequestUser(req);
-      if (!user || !user.uid) return cb(new Error("Unauthorized: cannot determine user for region upload."));
-
-      const regionId = req.generatedRegionId || uuidv4();
-      req.generatedRegionId = regionId;
-
-      if (S3_STAGING_DIR) {
-        cb(null, S3_STAGING_DIR);
-      } else {
-        const paths = getRegionPaths(user.uid, regionId);
-        if (!paths) return cb(new Error("Invalid region identifier."));
-        fs.mkdirSync(paths.root, { recursive: true });
-        cb(null, paths.root);
-      }
-    } catch (err) {
-      cb(err);
-    }
-  },
-  filename: function (_req, file, cb) {
-    // Fixed name, extension taken from a closed set. The uploaded filename is
-    // never used on disk, so it cannot smuggle a path or an unexpected suffix;
-    // the original is kept in meta.json for display only.
-    const ext = path.extname(file.originalname || "").toLowerCase();
-    cb(null, ext === ".zip" ? "geometry.zip" : "geometry.geojson");
-  },
-});
+const regionStorage = (S3_ENABLED && _multerS3Module)
+  ? _multerS3Module({
+      s3: _uploadS3Client,
+      bucket: S3_BUCKET,
+      contentType: _multerS3Module.AUTO_CONTENT_TYPE,
+      key: function (req, file, cb) {
+        const uid = req.user?.uid;
+        if (!uid) return cb(new Error("Unauthorized"));
+        const regionId = req.generatedRegionId;
+        const ext = path.extname(file.originalname || "").toLowerCase();
+        const filename = ext === ".zip" ? "geometry.zip" : "geometry.geojson";
+        cb(null, `users/${uid}/regions/${regionId}/${filename}`);
+      },
+    })
+  : multer.diskStorage({
+      destination: async function (req, _file, cb) {
+        try {
+          const user = await resolveRequestUser(req);
+          if (!user || !user.uid) return cb(new Error("Unauthorized: cannot determine user for region upload."));
+          const regionId = req.generatedRegionId || uuidv4();
+          req.generatedRegionId = regionId;
+          const paths = getRegionPaths(user.uid, regionId);
+          if (!paths) return cb(new Error("Invalid region identifier."));
+          fs.mkdirSync(paths.root, { recursive: true });
+          cb(null, paths.root);
+        } catch (err) {
+          cb(err);
+        }
+      },
+      filename: function (_req, file, cb) {
+        const ext = path.extname(file.originalname || "").toLowerCase();
+        cb(null, ext === ".zip" ? "geometry.zip" : "geometry.geojson");
+      },
+    });
 
 const uploadRegion = multer({
   storage: regionStorage,
@@ -7771,10 +7758,9 @@ app.post(
   (req, res, next) => {
     uploadRegion.single("region")(req, res, (err) => {
       if (!err) return next();
-      // Clean up staging file or local dir on rejection
-      if (S3_STAGING_DIR && req.file?.path) {
-        try { fs.unlinkSync(req.file.path); } catch {}
-      } else {
+      if (fileBackend?.isS3 && req.file?.key) {
+        fileBackend.delete(req.file.key).catch(() => {});
+      } else if (!fileBackend?.isS3) {
         const paths = getRegionPaths(req.user?.uid, req.generatedRegionId);
         if (paths) fs.rmSync(paths.root, { recursive: true, force: true });
       }
@@ -7797,38 +7783,45 @@ app.post(
       return;
     }
 
+    let tempInspectPath = null;
     const cleanup = () => {
+      if (tempInspectPath) try { fs.unlinkSync(tempInspectPath); } catch {}
       if (fileBackend?.isS3) {
-        try { if (req.file?.path) fs.unlinkSync(req.file.path); } catch {}
+        fileBackend.delete(req.file.key).catch(() => {});
       } else {
         fs.rmSync(paths.root, { recursive: true, force: true });
       }
     };
 
     try {
-      // Python owns geometry parsing, so an unreadable file is rejected here —
-      // at upload time, with the user watching — rather than surfacing hours
-      // later as a failed conversion.
-      //
-      // The handler CAPTURES the error rather than throwing: spawnPython wraps
-      // onEvent in a try/catch that turns any throw into an "info" event, so a
-      // throw here would be swallowed and the user would see the generic
-      // "Python exited with code 1" instead of "missing .dbf".
+      let inspectFilePath;
+      if (fileBackend?.isS3) {
+        const ext = path.extname(req.file.key);
+        tempInspectPath = path.join(os.tmpdir(), `region-inspect-${regionId}${ext}`);
+        const stream = await fileBackend.get(req.file.key);
+        const chunks = [];
+        for await (const chunk of stream) chunks.push(chunk);
+        fs.writeFileSync(tempInspectPath, Buffer.concat(chunks));
+        inspectFilePath = tempInspectPath;
+      } else {
+        inspectFilePath = req.file.path;
+      }
+
       let info = null;
       let workerError = null;
       try {
         await spawnPython(
-          ["--mode", "region-inspect", "--region-file", req.file.path],
+          ["--mode", "region-inspect", "--region-file", inspectFilePath],
           (evt) => {
             if (evt.event === "region_info") info = evt;
             else if (evt.event === "error") workerError = evt.message || null;
           }
         );
       } catch (spawnErr) {
-        // Non-zero exit is expected when the geometry is bad; prefer the
-        // worker's own message and fall back to the exit description.
         if (!workerError) workerError = spawnErr.message;
       }
+
+      if (tempInspectPath) { try { fs.unlinkSync(tempInspectPath); } catch {} tempInspectPath = null; }
 
       if (workerError) {
         cleanup();
@@ -7842,11 +7835,12 @@ app.post(
         return;
       }
 
+      const storedFile = fileBackend?.isS3 ? path.basename(req.file.key) : path.basename(req.file.path);
       const meta = {
         regionId,
         uid,
         originalName: req.file.originalname || "region",
-        storedFile: path.basename(req.file.path),
+        storedFile,
         sizeBytes: req.file.size || 0,
         bbox: info.bbox,
         featureCount: info.featureCount ?? null,
@@ -7855,10 +7849,6 @@ app.post(
         uploadedAt: now(),
       };
       if (fileBackend?.isS3) {
-        // Upload geometry file from staging to S3, then meta as JSON buffer
-        const geoDestPath = path.join(paths.root, path.basename(req.file.path));
-        const geoKey = fileBackend.toKey(geoDestPath);
-        await uploadToS3AndClean(geoKey, req.file.path);
         const metaKey = fileBackend.toKey(paths.meta);
         await putJsonToS3(metaKey, meta);
       } else {
@@ -7869,8 +7859,6 @@ app.post(
       res.json({
         ok: true,
         region: { mode: "geojson", regionId },
-        // The outline is for describing the upload in the UI. It is a thinned
-        // ring, never used for masking, which always uses the full geometry.
         info: { ...meta, outline: Array.isArray(info.outline) ? info.outline : [] },
       });
     } catch (err) {
@@ -10614,29 +10602,40 @@ app.delete("/api/settings/units/:id", requireAuth, async (req, res) => {
 });
 
 // ── Module Storage ────────────────────────────────────────────────────────
-const moduleStorage = multerPkg.diskStorage({
-  destination: async (req, _file, cb) => {
-    try {
-      if (S3_STAGING_DIR) {
-        cb(null, S3_STAGING_DIR);
-      } else {
-        const user = await resolveRequestUser(req);
+const moduleStorage = (S3_ENABLED && _multerS3Module)
+  ? _multerS3Module({
+      s3: _uploadS3Client,
+      bucket: S3_BUCKET,
+      contentType: _multerS3Module.AUTO_CONTENT_TYPE,
+      key: (req, file, cb) => {
+        const uid = req.user?.uid;
+        if (!uid) return cb(new Error("Unauthorized"));
+        const moduleId = req.generatedModuleId || uuidv4();
         const isShared = req.body.isShared === "true" || req.body.isShared === true;
-        if (isShared) {
-          cb(null, path.join(GLOBAL_DIR, "modules"));
-        } else {
-          cb(null, getStoragePaths(user.uid).corrected);
+        const filename = `${moduleId}${path.extname(file.originalname)}`;
+        const prefix = isShared ? "global/modules" : `users/${uid}/corrected`;
+        cb(null, `${prefix}/${filename}`);
+      },
+    })
+  : multerPkg.diskStorage({
+      destination: async (req, _file, cb) => {
+        try {
+          const user = await resolveRequestUser(req);
+          const isShared = req.body.isShared === "true" || req.body.isShared === true;
+          if (isShared) {
+            cb(null, path.join(GLOBAL_DIR, "modules"));
+          } else {
+            cb(null, getStoragePaths(user.uid).corrected);
+          }
+        } catch (err) {
+          cb(err);
         }
-      }
-    } catch (err) {
-      cb(err);
-    }
-  },
-  filename: (req, file, cb) => {
-    const id = req.generatedModuleId || uuidv4();
-    cb(null, `${id}${path.extname(file.originalname)}`);
-  },
-});
+      },
+      filename: (req, file, cb) => {
+        const id = req.generatedModuleId || uuidv4();
+        cb(null, `${id}${path.extname(file.originalname)}`);
+      },
+    });
 const uploadModule = multer({
   storage: moduleStorage,
   fileFilter: (_req, file, cb) => {
@@ -10671,10 +10670,12 @@ app.post("/api/settings/modules", requireAuth, (req, res, next) => {
     return res.status(403).json({ error: "Only system-admin can publish shared modules." });
   }
 
+  const scriptInternalName = fileBackend?.isS3 ? path.basename(scriptFile.key) : scriptFile.filename;
+  const theoryInternalName = theoryFile ? (fileBackend?.isS3 ? path.basename(theoryFile.key) : theoryFile.filename) : null;
   const metadata = {
     id: moduleId, label, ownerUid: user.uid, isShared: shared,
-    script: { originalName: scriptFile.originalname, internalName: scriptFile.filename, mimetype: scriptFile.mimetype },
-    theory: theoryFile ? { originalName: theoryFile.originalname, internalName: theoryFile.filename, mimetype: theoryFile.mimetype } : null,
+    script: { originalName: scriptFile.originalname, internalName: scriptInternalName, mimetype: scriptFile.mimetype || scriptFile.contentType },
+    theory: theoryFile ? { originalName: theoryFile.originalname, internalName: theoryInternalName, mimetype: theoryFile.mimetype || theoryFile.contentType } : null,
     createdAt: now()
   };
 
@@ -10692,18 +10693,6 @@ app.post("/api/settings/modules", requireAuth, (req, res, next) => {
     createdAt: metadata.createdAt
   });
   saveSettings();
-
-  if (fileBackend?.isS3) {
-    const destDir = shared ? path.join(GLOBAL_DIR, "modules") : getStoragePaths(user.uid).corrected;
-    const scriptDest = path.join(destDir, scriptFile.filename);
-    const scriptKey = fileBackend.toKey(scriptDest);
-    await uploadToS3AndClean(scriptKey, scriptFile.path);
-    if (theoryFile) {
-      const theoryDest = path.join(destDir, theoryFile.filename);
-      const theoryKey = fileBackend.toKey(theoryDest);
-      await uploadToS3AndClean(theoryKey, theoryFile.path);
-    }
-  }
 
   res.json({ ok: true, module: metadata });
 });

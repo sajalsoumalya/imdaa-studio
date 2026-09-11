@@ -287,6 +287,12 @@ class S3Backend {
   }
 }
 
+// ── S3 client accessor (for multer-s3 direct streaming) ─────────────────────
+
+let _s3Client = null;
+export function getS3Client() { return _s3Client; }
+export function getS3Bucket() { return S3_BUCKET; }
+
 // ── Factory ──────────────────────────────────────────────────────────────────
 
 export async function createStorage() {
@@ -318,6 +324,7 @@ export async function createStorage() {
     },
   });
 
+  _s3Client = client;
   console.log(`[S3] Connected to ${S3_ENDPOINT} bucket=${S3_BUCKET} region=${S3_REGION}`);
   return new S3Backend(sdk, client, S3_BUCKET, STORAGE_ROOT);
 }
