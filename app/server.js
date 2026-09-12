@@ -757,11 +757,11 @@ const activeCorrectionRuns = new Set();
 // ── Firebase Admin Setup ──────────────────────────────────────────────────
 let db = null;
 let fileBackend = null; // initialized in server.listen callback via createStorage()
+let serviceAccount = null;
 
 try {
   const serviceAccountPath = path.join(__dirname, "firebase-service-key.json");
 const serviceAccountRaw = process.env.FIREBASE_SERVICE_ACCOUNT_JSON?.trim();
-let serviceAccount = null;
 try {
   if (serviceAccountRaw) {
     const parsed = JSON.parse(serviceAccountRaw);
