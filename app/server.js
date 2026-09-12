@@ -3599,7 +3599,7 @@ async function setGeeCredentials(uid, { refreshToken, accessToken, expiresAt, em
     ...(refreshToken ? { refreshToken: encryptSecret(refreshToken) } : {}),
     ...(accessToken ? { accessToken: encryptSecret(accessToken), expiresAt: expiresAt || 0 } : {}),
     email: email || null,
-    project: project || GEE_DEFAULT_PROJECT || null,
+    project: project || null,
     updatedAt: now(),
   };
   await writeCredentials(uid, store);
@@ -6376,7 +6376,7 @@ async function runCmip6GeeDownload(jobId, payload = {}) {
       } : {
         GEE_ACCESS_TOKEN: geeCreds.accessToken,
       }),
-      GEE_PROJECT: geeCreds.project || GEE_DEFAULT_PROJECT || "",
+      GEE_PROJECT: geeCreds.project || "",
     };
 
     // If GEE authentication hangs (revoked/expired token), kill after 30 minutes.
@@ -7676,9 +7676,15 @@ function validateCmip6GeeSpec(spec) {
 
 app.post("/api/sources/cmip6/gee/request", requireAuth, async (req, res) => {
   const creds = await getGeeCredentials(req.user.uid, req.session);
-  if (!creds?.refreshToken) {
+
+  if (!creds?.project) {
+    return res.status(400).json({
+      error: "No GEE Project ID is set. Add your Google Cloud Project ID from the CMIP6 panel or Settings > Credentials before requesting a download.",
+    });
+  }
+  if (!creds?.refreshToken && !creds?.accessToken) {
     return res.status(401).json({
-      error: "Google Earth Engine is not connected. Sign in from the CMIP6 panel first.",
+      error: "Google Earth Engine is not connected. Sign in with Google from the CMIP6 panel first.",
     });
   }
 
@@ -7694,7 +7700,7 @@ app.post("/api/sources/cmip6/gee/request", requireAuth, async (req, res) => {
     dateStart: (req.body?.dateStart || "").trim(),
     dateEnd: (req.body?.dateEnd || "").trim(),
     region: normalizeRegion(req.body?.region, {}),
-    project: creds.project || GEE_DEFAULT_PROJECT || null,
+    project: creds.project,
   };
 
   const specErrors = [
@@ -10135,7 +10141,7 @@ app.get("/api/auth/gee/start", (req, res) => {
     client_id: GEE_CLIENT_ID,
     redirect_uri: effectiveRedirectUri,
     response_type: "code",
-    scope: "https://www.googleapis.com/auth/earthengine https://www.googleapis.com/auth/userinfo.email",
+    scope: "https://www.googleapis.com/auth/earthengine https://www.googleapis.com/auth/userinfo.email https://www.googleapis.com/auth/cloudplatformprojects.readonly",
     access_type: "offline",
     prompt: "consent",
     state,
@@ -10198,10 +10204,11 @@ app.get("/api/auth/gee/callback", async (req, res) => {
       email = info.email || null;
     } catch { /* non-fatal */ }
 
+    const existingCreds = await getGeeCredentials(stateData.uid);
     await setGeeCredentials(stateData.uid, {
       refreshToken: tokenData.refresh_token,
       email,
-      project: GEE_DEFAULT_PROJECT || null,
+      project: existingCreds?.project || null,
     });
 
     log.system.info(`[GEE] OAuth complete for uid=${stateData.uid} email=${email || "unknown"}`);
@@ -10335,6 +10342,94 @@ app.put("/api/credentials/gee/project", requireAuth, async (req, res) => {
     } catch (err) {
       res.status(500).json({ error: "Could not remove project." });
     }
+  }
+});
+
+// ── List user's GCP projects eligible for Earth Engine ───────────────────
+const _geeProjectsCache = new Map();
+{
+  const _i = setInterval(() => {
+    const expire = Date.now() - 5 * 60 * 1000;
+    for (const [k, v] of _geeProjectsCache) {
+      if (v.fetchedAt < expire) _geeProjectsCache.delete(k);
+    }
+  }, 60 * 1000);
+  _i.unref?.();
+}
+
+async function refreshGeeAccessToken(creds) {
+  if (creds.refreshToken) {
+    const tokenRes = await fetch("https://oauth2.googleapis.com/token", {
+      method: "POST",
+      headers: { "Content-Type": "application/x-www-form-urlencoded" },
+      body: new URLSearchParams({
+        grant_type: "refresh_token",
+        refresh_token: creds.refreshToken,
+        client_id: GEE_CLIENT_ID,
+        client_secret: GEE_CLIENT_SECRET,
+      }),
+    });
+    const tokenData = await tokenRes.json();
+    if (tokenData.access_token) return tokenData.access_token;
+  }
+  if (creds.accessToken) return creds.accessToken;
+  return null;
+}
+
+app.get("/api/credentials/gee/projects", requireAuth, async (req, res) => {
+  const creds = await getGeeCredentials(req.user.uid, req.session);
+  if (!creds?.refreshToken && !creds?.accessToken) {
+    return res.status(401).json({ error: "Sign in with Google Earth Engine first." });
+  }
+
+  const cached = _geeProjectsCache.get(req.user.uid);
+  if (cached && Date.now() - cached.fetchedAt < 5 * 60 * 1000) {
+    return res.json({ ok: true, projects: cached.projects });
+  }
+
+  try {
+    const accessToken = await refreshGeeAccessToken(creds);
+    if (!accessToken) {
+      return res.status(401).json({ error: "Could not obtain a valid access token. Please reconnect Google." });
+    }
+
+    const rmRes = await fetch(
+      "https://cloudresourcemanager.googleapis.com/v1/projects?filter=lifecycleState%3AACTIVE&pageSize=50",
+      { headers: { Authorization: `Bearer ${accessToken}` } }
+    );
+    if (!rmRes.ok) {
+      const body = await rmRes.json().catch(() => ({}));
+      if (rmRes.status === 403 || rmRes.status === 401) {
+        return res.json({ ok: true, projects: [], hint: "Could not list projects. You may need to reconnect Google to grant project-listing permission. Use manual entry instead." });
+      }
+      return res.status(502).json({ error: body?.error?.message || `Cloud Resource Manager returned ${rmRes.status}` });
+    }
+    const rmData = await rmRes.json();
+    const allProjects = (rmData.projects || []).map(p => ({
+      projectId: p.projectId,
+      name: p.name || p.projectId,
+    }));
+
+    const results = [];
+    const probePromises = allProjects.slice(0, 20).map(async (p) => {
+      try {
+        const eeRes = await fetch(
+          `https://earthengine.googleapis.com/v1/projects/${encodeURIComponent(p.projectId)}/assets`,
+          { headers: { Authorization: `Bearer ${accessToken}` } }
+        );
+        return { ...p, eeEnabled: eeRes.status !== 401 && eeRes.status !== 403 };
+      } catch {
+        return { ...p, eeEnabled: false };
+      }
+    });
+    const probed = await Promise.all(probePromises);
+    probed.sort((a, b) => (b.eeEnabled ? 1 : 0) - (a.eeEnabled ? 1 : 0));
+
+    _geeProjectsCache.set(req.user.uid, { projects: probed, fetchedAt: Date.now() });
+    res.json({ ok: true, projects: probed });
+  } catch (err) {
+    log.system.error(`[GEE] Project listing failed for uid=${req.user.uid}: ${err.message}`);
+    res.status(500).json({ error: "Could not list GCP projects." });
   }
 });
 

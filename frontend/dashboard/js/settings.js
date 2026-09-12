@@ -454,6 +454,9 @@
     const geeProjectInput = $("inputGeeProjectCred");
     const btnSaveGee      = $("btnSaveGeeProject");
     const btnRemoveGee    = $("btnRemoveGeeProject");
+    const geeCredDropdownWrap = $("geeCredProjectDropdownWrap");
+    const selectGeeProjectCred = $("selectGeeProjectCred");
+    const btnRefreshGeeProjects = $("btnRefreshGeeProjects");
 
     async function refreshGeeProjectStatus() {
         if (!geeStatusBox) return;
@@ -469,10 +472,55 @@
             } else {
                 geeStatusBox.innerHTML = `<span style="color: var(--fg-dark)">&#x25CB;</span> No project set. Add your Google Cloud Project ID below to enable CMIP6 downloads.`;
             }
+            if (data.connected && data.tokenType === "oauth" && geeCredDropdownWrap) {
+                geeCredDropdownWrap.style.display = "block";
+                loadCredProjectDropdown();
+            } else if (geeCredDropdownWrap) {
+                geeCredDropdownWrap.style.display = "none";
+            }
         } catch (err) {
             geeStatusBox.textContent = `Could not check GEE status: ${err.message}`;
         }
     }
+
+    async function loadCredProjectDropdown() {
+        if (!selectGeeProjectCred) return;
+        selectGeeProjectCred.innerHTML = '<option value="">Loading projects...</option>';
+        try {
+            const res = await window.apiFetch("/api/credentials/gee/projects");
+            const data = await res.json().catch(() => ({}));
+            if (!res.ok) {
+                selectGeeProjectCred.innerHTML = '<option value="">Could not load</option>';
+                const hint = $("geeCredProjectListHint");
+                if (hint) hint.textContent = data?.hint || data?.error || "Use manual entry below.";
+                return;
+            }
+            const projects = (data.projects || []).filter(p => p.eeEnabled);
+            if (projects.length === 0) {
+                selectGeeProjectCred.innerHTML = '<option value="">No EE-enabled projects</option>';
+                const hint = $("geeCredProjectListHint");
+                if (hint) hint.textContent = "Enter your project ID manually below.";
+                return;
+            }
+            selectGeeProjectCred.innerHTML = '<option value="">-- Select a project --</option>';
+            for (const p of projects) {
+                const opt = document.createElement("option");
+                opt.value = p.projectId;
+                opt.textContent = p.name ? `${p.name} (${p.projectId})` : p.projectId;
+                selectGeeProjectCred.appendChild(opt);
+            }
+        } catch {
+            selectGeeProjectCred.innerHTML = '<option value="">Could not load</option>';
+        }
+    }
+
+    selectGeeProjectCred?.addEventListener("change", () => {
+        if (selectGeeProjectCred.value && geeProjectInput) {
+            geeProjectInput.value = selectGeeProjectCred.value;
+        }
+    });
+
+    btnRefreshGeeProjects?.addEventListener("click", () => loadCredProjectDropdown());
 
     btnSaveGee?.addEventListener("click", async () => {
         const project = geeProjectInput?.value?.trim();
@@ -490,6 +538,7 @@
             geeProjectInput.value = "";
             window.toast?.("GEE project validated and saved.", "success");
             await refreshGeeProjectStatus();
+            if (typeof window.refreshGeeStatus === "function") window.refreshGeeStatus();
         } catch (err) {
             window.toast?.(err.message, "error");
         } finally {
@@ -509,6 +558,7 @@
             if (!res.ok) { const d = await res.json().catch(() => ({})); throw new Error(d?.error || "Could not remove project."); }
             window.toast?.("GEE project removed.", "success");
             await refreshGeeProjectStatus();
+            if (typeof window.refreshGeeStatus === "function") window.refreshGeeStatus();
         } catch (err) {
             window.toast?.(err.message, "error");
         }

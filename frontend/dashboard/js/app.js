@@ -269,6 +269,15 @@ const accBackground = $("accBackground");
 const accPurpose = $("accPurpose");
 const accSaveStatus = $("accSaveStatus");
 const btnSaveProfile = $("btnSaveProfile");
+const profileViewMode = $("profileViewMode");
+const btnEditProfile = $("btnEditProfile");
+const btnResetPassView = $("btnResetPassView");
+const pvName = $("pvName");
+const pvEmail = $("pvEmail");
+const pvPhone = $("pvPhone");
+const pvOrganization = $("pvOrganization");
+const pvBackground = $("pvBackground");
+const pvPurpose = $("pvPurpose");
 const threadPolicyMeta = $("threadPolicyMeta");
 const workspaceModeSummary = $("workspaceModeSummary");
 const workspaceModeDetail = $("workspaceModeDetail");
@@ -1512,6 +1521,35 @@ function applyLoadedUserProfile(profile = null) {
   } else if (currentUser && setupWizardOverlay && !setupWizardOverlay.classList.contains("hidden")) {
     renderSetupWizard();
   }
+
+  renderProfileMode(profile);
+}
+
+let profileIncompleteToastShown = false;
+
+function renderProfileMode(profile) {
+  if (!profileViewMode || !accProfileForm) return;
+  const complete = isProfileComplete(profile);
+
+  if (pvName) pvName.textContent = [profile?.firstName, profile?.lastName].filter(Boolean).join(" ") || "—";
+  if (pvEmail) pvEmail.textContent = currentUser?.email || profile?.email || "—";
+  if (pvPhone) pvPhone.textContent = profile?.phone || "—";
+  if (pvOrganization) pvOrganization.textContent = profile?.organization || "—";
+  if (pvBackground) pvBackground.textContent = profile?.background || "—";
+  if (pvPurpose) pvPurpose.textContent = profile?.purpose || "—";
+
+  if (complete) {
+    profileViewMode.classList.remove("hidden");
+    accProfileForm.classList.add("hidden");
+    profileIncompleteToastShown = false;
+  } else {
+    profileViewMode.classList.add("hidden");
+    accProfileForm.classList.remove("hidden");
+    if (currentUser && !profileIncompleteToastShown) {
+      toast("Complete your profile to get started.", "warn");
+      profileIncompleteToastShown = true;
+    }
+  }
 }
 
 async function loadUserProfile({ quiet = true } = {}) {
@@ -2229,6 +2267,13 @@ if (btnCleanup) {
       }
     });
   };
+}
+
+if (btnEditProfile) {
+  btnEditProfile.addEventListener("click", () => {
+    if (profileViewMode) profileViewMode.classList.add("hidden");
+    if (accProfileForm) accProfileForm.classList.remove("hidden");
+  });
 }
 
 if (accProfileForm) {
@@ -3391,6 +3436,7 @@ let geeEmail = "";
 let geeTokenType = null;
 let geeExpiresAt = 0;
 let geeTokenExpired = false;
+let geeProjectId = "";
 const cmip6SelectedVars = new Set();
 const cmip6SelectedModels = new Set(["ACCESS-CM2"]);
 let cmip6ModelWired = false;
@@ -3540,7 +3586,6 @@ function buildCmip6Spec() {
     variables: [...cmip6SelectedVars],
     dateStart: document.getElementById("inputCmip6GeeStart")?.value || "",
     dateEnd: document.getElementById("inputCmip6GeeEnd")?.value || "",
-    project: document.getElementById("inputGeeProject")?.value?.trim() || "",
   };
   if (region) spec.region = region;
   return spec;
@@ -3549,6 +3594,7 @@ function buildCmip6Spec() {
 function cmip6SelectionErrors() {
   const errors = [];
   if (!geeConnected) errors.push("Sign in with Google Earth Engine to continue.");
+  else if (!geeProjectId) errors.push("Select a GEE Cloud Project to continue.");
   if (cmip6SelectedModels.size === 0) errors.push("Select at least one model.");
   if (cmip6SelectedVars.size === 0) errors.push("Select at least one variable.");
   const start = document.getElementById("inputCmip6GeeStart")?.value;
@@ -3569,22 +3615,34 @@ function onCmip6FormChanged() {
 
 function updateGeeUI() {
   const connectPanel = document.getElementById("cmip6GeeConnectPanel");
-  const formPanel = document.getElementById("cmip6GeeFormPanel");
-  const statusEl = document.getElementById("cmip6GeeStatus");
-  const emailEl = document.getElementById("cmip6GeeEmail");
+  const projectPanel = document.getElementById("cmip6GeeProjectPanel");
+  const formPanel    = document.getElementById("cmip6GeeFormPanel");
 
   const fullyConnected = geeConnected && geeTokenType === "oauth";
   const btnLabel = document.getElementById("btnGeeConnectLabel");
   const caption  = document.getElementById("cmip6GeeCaption");
-  if (fullyConnected) {
+
+  if (fullyConnected && geeProjectId) {
     if (connectPanel) connectPanel.style.display = "none";
-    if (formPanel) formPanel.style.display = "block";
+    if (projectPanel) projectPanel.style.display = "none";
+    if (formPanel)    formPanel.style.display = "block";
+    const emailEl = document.getElementById("cmip6GeeEmail");
+    const projLabel = document.getElementById("cmip6GeeProjectLabel");
     if (emailEl) emailEl.textContent = geeEmail || "";
+    if (projLabel) projLabel.textContent = geeProjectId;
     populateCmip6Models();
     renderCmip6VarGrid();
+  } else if (fullyConnected && !geeProjectId) {
+    if (connectPanel) connectPanel.style.display = "none";
+    if (projectPanel) projectPanel.style.display = "block";
+    if (formPanel)    formPanel.style.display = "none";
+    const emailProjEl = document.getElementById("cmip6GeeEmailProject");
+    if (emailProjEl) emailProjEl.textContent = geeEmail || "";
+    loadGeeProjectList();
   } else {
     if (connectPanel) connectPanel.style.display = "block";
-    if (formPanel) formPanel.style.display = "none";
+    if (projectPanel) projectPanel.style.display = "none";
+    if (formPanel)    formPanel.style.display = "none";
     if (geeTokenExpired) {
       if (btnLabel) btnLabel.textContent = "Reconnect Google Earth Engine";
       if (caption) caption.innerHTML =
@@ -3611,18 +3669,19 @@ async function refreshGeeStatus() {
     geeTokenType = data.tokenType || null;
     geeExpiresAt = data.expiresAt || 0;
     geeTokenExpired = Boolean(data.expired);
-    const projInput = document.getElementById("inputGeeProject");
-    if (projInput && data.project) projInput.value = data.project;
+    geeProjectId = data.project || "";
   } catch {
     geeConnected = false;
     geeEmail = "";
     geeTokenType = null;
     geeExpiresAt = 0;
     geeTokenExpired = false;
+    geeProjectId = "";
   }
   updateGeeUI();
   refreshGoogleLinkUI();
 }
+window.refreshGeeStatus = refreshGeeStatus;
 
 async function openGeeOAuthPopup({ loginHint = "" } = {}) {
   // Step 1: get a short-lived init token via the authenticated API.
@@ -3721,18 +3780,113 @@ async function reconnectGeeFromGoogle() {
 }
 window.reconnectGeeFromGoogle = reconnectGeeFromGoogle;
 
-// Wire GEE connect / disconnect buttons via event delegation.
+// ── GEE project list loader ──────────────────────────────────────────────────
+
+let _geeProjectListLoaded = false;
+
+async function loadGeeProjectList(target) {
+  const selectEl = target === "cred"
+    ? document.getElementById("selectGeeProjectCred")
+    : document.getElementById("selectGeeProject");
+  if (!selectEl) return;
+  selectEl.innerHTML = '<option value="">Loading projects...</option>';
+  try {
+    const res = await apiFetch("/api/credentials/gee/projects");
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      selectEl.innerHTML = '<option value="">Could not load projects</option>';
+      const hint = target === "cred"
+        ? document.getElementById("geeCredProjectListHint")
+        : document.getElementById("geeProjectListHint");
+      if (hint) hint.textContent = data?.hint || data?.error || "Use manual entry below.";
+      return;
+    }
+    const projects = data.projects || [];
+    const eeProjects = projects.filter(p => p.eeEnabled);
+    if (eeProjects.length === 0) {
+      selectEl.innerHTML = '<option value="">No EE-enabled projects found</option>';
+      const hint = target === "cred"
+        ? document.getElementById("geeCredProjectListHint")
+        : document.getElementById("geeProjectListHint");
+      if (hint) hint.textContent = "Enter your project ID manually below, or enable the Earth Engine API on your project.";
+      return;
+    }
+    selectEl.innerHTML = '<option value="">-- Select a project --</option>';
+    for (const p of eeProjects) {
+      const opt = document.createElement("option");
+      opt.value = p.projectId;
+      opt.textContent = p.name ? `${p.name} (${p.projectId})` : p.projectId;
+      selectEl.appendChild(opt);
+    }
+    _geeProjectListLoaded = true;
+  } catch {
+    selectEl.innerHTML = '<option value="">Could not load projects</option>';
+  }
+}
+
+async function saveGeeProject(projectId) {
+  if (!projectId) { toast("Select or enter a project ID.", "warn"); return false; }
+  try {
+    const res = await apiFetch("/api/credentials/gee/project", {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ project: projectId }),
+    });
+    if (!res.ok) {
+      const d = await res.json().catch(() => ({}));
+      throw new Error(d?.error || "Could not save project.");
+    }
+    geeProjectId = projectId;
+    toast("GEE project validated and saved.", "success");
+    updateGeeUI();
+    return true;
+  } catch (err) {
+    toast(err.message, "error");
+    return false;
+  }
+}
+
+// Wire GEE connect / disconnect / project buttons via event delegation.
 document.addEventListener("click", async (e) => {
-  if (e.target?.id === "btnGeeConnect" || e.target?.closest?.("#btnGeeConnect")) {
+  const id = e.target?.id;
+  const closest = (sel) => e.target?.closest?.(sel);
+
+  if (id === "btnGeeConnect" || closest("#btnGeeConnect")) {
     connectGeeForCurrentUser();
-  } else if (e.target?.id === "btnGeeDisconnect" || e.target?.closest?.("#btnGeeDisconnect")) {
+
+  } else if (id === "btnGeeDisconnect" || closest("#btnGeeDisconnect") ||
+             id === "btnGeeDisconnectProject" || closest("#btnGeeDisconnectProject")) {
     try {
       await apiFetch("/api/credentials/gee", { method: "DELETE" });
     } catch { /* non-fatal */ }
     geeConnected = false;
     geeEmail = "";
+    geeProjectId = "";
+    _geeProjectListLoaded = false;
     updateGeeUI();
     toast("Disconnected from Google Earth Engine.", "info");
+
+  } else if (id === "btnGeeChangeProject" || closest("#btnGeeChangeProject")) {
+    geeProjectId = "";
+    _geeProjectListLoaded = false;
+    updateGeeUI();
+
+  } else if (id === "btnGeeUseProject" || closest("#btnGeeUseProject")) {
+    const dropdown = document.getElementById("selectGeeProject");
+    const manual = document.getElementById("inputGeeProjectManual");
+    const projectId = dropdown?.value || manual?.value?.trim() || "";
+    const btn = document.getElementById("btnGeeUseProject");
+    if (btn) { btn.disabled = true; btn.textContent = "Validating..."; }
+    await saveGeeProject(projectId);
+    if (btn) { btn.disabled = false; btn.textContent = "Use this project"; }
+
+  } else if (id === "btnGeeValidateManual" || closest("#btnGeeValidateManual")) {
+    const manual = document.getElementById("inputGeeProjectManual");
+    const projectId = manual?.value?.trim() || "";
+    const btn = document.getElementById("btnGeeValidateManual");
+    if (btn) { btn.disabled = true; btn.textContent = "Validating..."; }
+    await saveGeeProject(projectId);
+    if (btn) { btn.disabled = false; btn.textContent = "Validate"; }
   }
 });
 

@@ -595,11 +595,11 @@
                 <div class="step-num current">2</div>
                 <div>
                   <div class="step-title">CMIP6 via Google Earth Engine</div>
-                  <div class="step-sub">Sign in once — no tokens to copy</div>
+                  <div class="step-sub">Sign in with Google, then select your Cloud project</div>
                 </div>
               </div>
 
-              <!-- Connect panel (shown when not signed in) -->
+              <!-- Panel 1: Google Sign-in (shown when not signed in) -->
               <div id="cmip6GeeConnectPanel">
                 <button class="btn btn-primary" id="btnGeeConnect"
                   style="gap:10px; justify-content:center; width:100%;">
@@ -621,17 +621,66 @@
                 </div>
               </div>
 
-              <!-- Form panel (shown when signed in) -->
-              <div id="cmip6GeeFormPanel" style="display:none;">
+              <!-- Panel 2: Project Selection (shown after sign-in, before project selected) -->
+              <div id="cmip6GeeProjectPanel" style="display:none;">
                 <div style="display:flex; align-items:center; justify-content:space-between;
                             margin-bottom:14px; padding:8px 12px;
                             border:1px solid var(--success); border-radius:4px; gap:10px;">
                   <div>
-                    <span style="color:var(--success); font-size:0.75rem; font-weight:700;">&#x2714; GEE Connected</span>
-                    <span id="cmip6GeeEmail" style="margin-left:8px; font-size:0.68rem; color:var(--fg-dim);"></span>
+                    <span style="color:var(--success); font-size:0.75rem; font-weight:700;">&#x2714; Signed in</span>
+                    <span id="cmip6GeeEmailProject" style="margin-left:8px; font-size:0.68rem; color:var(--fg-dim);"></span>
                   </div>
-                  <button class="btn btn-ghost" id="btnGeeDisconnect"
+                  <button class="btn btn-ghost" id="btnGeeDisconnectProject"
                     style="font-size:0.65rem; padding:3px 10px;">Disconnect</button>
+                </div>
+
+                <label class="input-label" for="selectGeeProject">Select a Cloud Project</label>
+                <select id="selectGeeProject" class="tui-input" style="width:100%; margin-bottom:8px;">
+                  <option value="">Loading projects...</option>
+                </select>
+                <div id="geeProjectListHint" style="font-size:0.62rem; color:var(--fg-dark); margin-bottom:12px; line-height:1.6;"></div>
+
+                <div id="geeManualProjectWrap" style="margin-bottom:12px;">
+                  <label class="input-label" for="inputGeeProjectManual">Or enter a project ID manually</label>
+                  <div style="display:flex; gap:8px; align-items:center;">
+                    <input type="text" id="inputGeeProjectManual" class="tui-input" style="flex:1;"
+                      placeholder="my-gee-project-id" autocomplete="off" spellcheck="false">
+                    <button class="btn btn-ghost" id="btnGeeValidateManual"
+                      style="font-size:0.65rem; white-space:nowrap;">Validate</button>
+                  </div>
+                </div>
+
+                <div style="font-size:0.62rem; color:var(--fg-dark); line-height:1.6; margin-bottom:14px;">
+                  Your GCP project must have the Earth Engine API enabled.
+                  <a href="https://console.cloud.google.com/apis/library/earthengine.googleapis.com"
+                    target="_blank" rel="noopener" style="color:var(--cyan);">Enable API</a> &middot;
+                  <a href="https://code.earthengine.google.com/register"
+                    target="_blank" rel="noopener" style="color:var(--cyan);">Register project</a>
+                </div>
+
+                <button class="btn btn-primary" id="btnGeeUseProject" style="width:100%;">Use this project</button>
+                <div id="cmip6GeeProjectMsg"
+                  style="margin-top:8px; font-size:0.7rem; color:var(--warn); min-height:18px;"></div>
+              </div>
+
+              <!-- Panel 3: CMIP6 Form (shown when signed in AND project selected) -->
+              <div id="cmip6GeeFormPanel" style="display:none;">
+                <div style="display:flex; align-items:center; justify-content:space-between;
+                            margin-bottom:14px; padding:8px 10px;
+                            border:1px solid var(--border); border-radius:4px; gap:8px;
+                            font-size:0.65rem; color:var(--fg-dim);">
+                  <div>
+                    <span style="font-weight:600; color:var(--fg);">Project:</span>
+                    <span id="cmip6GeeProjectLabel"></span>
+                    <span style="margin:0 4px; opacity:0.4;">&#x2022;</span>
+                    <span id="cmip6GeeEmail"></span>
+                  </div>
+                  <div style="display:flex; gap:6px;">
+                    <button class="btn btn-ghost" id="btnGeeChangeProject"
+                      style="font-size:0.6rem; padding:2px 8px;">Change</button>
+                    <button class="btn btn-ghost" id="btnGeeDisconnect"
+                      style="font-size:0.6rem; padding:2px 8px;">Disconnect</button>
+                  </div>
                 </div>
 
                 <div style="display:grid; grid-template-columns:1fr 1fr; gap:12px; margin-bottom:14px;">
@@ -679,15 +728,6 @@
                     <label class="input-label" for="inputCmip6GeeEnd">Date End</label>
                     <input type="date" id="inputCmip6GeeEnd" class="tui-input" style="width:100%;"
                       value="2020-12-31" min="1950-01-01" max="2100-12-31">
-                  </div>
-                </div>
-
-                <div id="cmip6GeeProject" style="margin-bottom:14px;">
-                  <label class="input-label" for="inputGeeProject">Google Cloud Project (optional)</label>
-                  <input type="text" id="inputGeeProject" class="tui-input" style="width:100%;"
-                    placeholder="my-gee-project-id" aria-label="Google Cloud project ID">
-                  <div style="font-size:0.62rem; color:var(--fg-dark); margin-top:4px; line-height:1.6;">
-                    Required if your GEE account is registered under a Cloud project. Leave blank to use the server default.
                   </div>
                 </div>
 
@@ -1053,6 +1093,12 @@
         <div class="fm-empty-icon">📂</div>
         <p>No archive, processed CSV, or correction output is stored yet.</p>
       </div>
+
+      <div class="files-danger-zone">
+        <span class="files-danger-label">Danger Zone</span>
+        <p class="files-danger-desc">Permanently delete all processed files, archives, and job history from your studio storage.</p>
+        <button class="btn btn-ghost workspace-danger-btn" id="btnCleanup">Purge All Studio Files</button>
+      </div>
     </div>
 
     <!-- ── Page: Corrections ─────────────────────────────────────────── -->
@@ -1367,6 +1413,19 @@
               Checking GEE project...
             </div>
 
+            <div id="geeCredProjectDropdownWrap" style="margin-bottom:12px; display:none;">
+              <label class="input-label" for="selectGeeProjectCred">Select from your projects</label>
+              <div style="display:flex; gap:8px; align-items:center;">
+                <select id="selectGeeProjectCred" class="tui-input" style="flex:1;">
+                  <option value="">Loading projects...</option>
+                </select>
+                <button class="btn btn-ghost" id="btnRefreshGeeProjects"
+                  style="font-size:0.6rem; white-space:nowrap; padding:4px 8px;">Refresh</button>
+              </div>
+              <div id="geeCredProjectListHint"
+                style="font-size:0.62rem; color:var(--fg-dark); margin-top:4px; line-height:1.6;"></div>
+            </div>
+
             <label class="input-label" for="inputGeeProjectCred">Google Cloud Project ID</label>
             <input type="text" id="inputGeeProjectCred" class="tui-input" style="width:100%"
               placeholder="my-gee-project-id" autocomplete="off" spellcheck="false">
@@ -1572,17 +1631,52 @@
 
       <div class="workspace-grid">
         <div class="workspace-col-left">
-          <!-- Research Profile Panel (Default Expanded) -->
+          <!-- Profile Panel (Default Expanded) -->
           <details class="workspace-panel" open>
             <summary class="panel-header">
               <span class="panel-icon"><i class="fa-solid fa-user-gear"></i></span>
               <div class="panel-title-group">
-                <div class="panel-title">Research Profile Setup</div>
-                <div class="panel-sub">Manage your scientific identity and research context.</div>
+                <div class="panel-title">Profile</div>
+                <div class="panel-sub">Your identity and research context.</div>
               </div>
               <span class="panel-arrow">▼</span>
             </summary>
             <div class="panel-body">
+              <!-- View mode (read-only display) -->
+              <div id="profileViewMode" class="profile-view hidden">
+                <div class="profile-view-grid">
+                  <div class="profile-view-field">
+                    <span class="profile-view-label">Name</span>
+                    <span class="profile-view-value" id="pvName">—</span>
+                  </div>
+                  <div class="profile-view-field">
+                    <span class="profile-view-label">Email</span>
+                    <span class="profile-view-value" id="pvEmail">—</span>
+                  </div>
+                  <div class="profile-view-field">
+                    <span class="profile-view-label">Phone</span>
+                    <span class="profile-view-value" id="pvPhone">—</span>
+                  </div>
+                  <div class="profile-view-field">
+                    <span class="profile-view-label">Organization</span>
+                    <span class="profile-view-value" id="pvOrganization">—</span>
+                  </div>
+                  <div class="profile-view-field">
+                    <span class="profile-view-label">Background</span>
+                    <span class="profile-view-value" id="pvBackground">—</span>
+                  </div>
+                  <div class="profile-view-field profile-view-wide">
+                    <span class="profile-view-label">Research Purpose</span>
+                    <span class="profile-view-value" id="pvPurpose">—</span>
+                  </div>
+                </div>
+                <div class="profile-actions" style="margin-top: 15px;">
+                  <button class="btn btn-ghost" id="btnEditProfile" type="button">Edit Profile</button>
+                  <button class="btn btn-ghost" id="btnResetPassView" type="button"
+                    style="font-size: 0.65rem;">Reset Password</button>
+                </div>
+              </div>
+              <!-- Edit mode (form inputs) -->
               <form id="accProfileForm" class="profile-form">
                 <div class="profile-form-grid">
                   <div>
@@ -1635,11 +1729,6 @@
                   <button class="btn btn-primary" id="btnSaveProfile" type="submit">Save Changes</button>
                   <button class="btn btn-ghost" id="btnResetPassAlt" type="button"
                     style="font-size: 0.65rem;">Reset Password</button>
-                </div>
-                <div class="profile-danger-zone">
-                  <span class="profile-danger-label">Danger Zone</span>
-                  <button class="btn btn-ghost workspace-danger-btn" id="btnCleanup"
-                    style="font-size: 0.6rem; padding: 4px 12px;">Purge All Studio Files</button>
                 </div>
               </form>
             </div>

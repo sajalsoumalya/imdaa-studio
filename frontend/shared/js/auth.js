@@ -215,6 +215,9 @@ if (btnReset) btnReset.addEventListener("click", handleReset);
 if (document.getElementById("btnResetPassAlt")) {
     document.getElementById("btnResetPassAlt").addEventListener("click", handleReset);
 }
+if (document.getElementById("btnResetPassView")) {
+    document.getElementById("btnResetPassView").addEventListener("click", handleReset);
+}
 
 if (btnAccLogout) {
     btnAccLogout.addEventListener("click", () => {
@@ -255,10 +258,14 @@ async function handleGoogleSignIn() {
         if (result && result.user) {
             try { sessionStorage.setItem("gee_auto_connect", "1"); } catch { /* ignore */ }
         }
-        // onAuthStateChanged fires next and handles navigation
     } catch (err) {
         console.error("[Google Sign-In]", err.code, err.message, err);
-        if (err.code === "auth/popup-closed-by-user" || err.code === "auth/cancelled-popup-request") {
+        if (err.code === "auth/popup-blocked") {
+            // Fallback to redirect-based sign-in when popups are blocked
+            try { sessionStorage.setItem("gee_auto_connect", "1"); } catch { /* ignore */ }
+            auth.signInWithRedirect(provider);
+            return;
+        } else if (err.code === "auth/popup-closed-by-user" || err.code === "auth/cancelled-popup-request") {
             // User closed the popup — silent, no toast
         } else if (err.code === "auth/account-exists-with-different-credential") {
             toast(
@@ -270,8 +277,6 @@ async function handleGoogleSignIn() {
                 "Google Sign-In is not authorized for this domain. Please contact the administrator.",
                 "error"
             );
-        } else if (err.code === "auth/popup-blocked") {
-            toast("Popup was blocked by your browser. Please allow popups for this site and try again.", "warn");
         } else {
             toast(err.message || `Google sign-in failed (${err.code || "unknown"}).`, "error");
         }
@@ -288,6 +293,15 @@ if (btnGoogleSignIn) {
 
 // Expose for use from dashboard "Link Google Account" button
 window.handleGoogleSignIn = handleGoogleSignIn;
+
+// ── Handle redirect sign-in result (fallback when popups blocked) ─────────
+if (authAvailable) {
+    auth.getRedirectResult().catch((err) => {
+        if (err.code && err.code !== "auth/redirect-cancelled-by-user") {
+            console.error("[Google Redirect]", err.code, err.message);
+        }
+    });
+}
 
 // ── Auth Observer ─────────────────────────────────────────────────────────
 

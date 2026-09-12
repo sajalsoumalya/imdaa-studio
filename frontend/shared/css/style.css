@@ -4143,6 +4143,43 @@ tr:hover td { background: var(--surface); }
   word-break: break-word;
 }
 
+.profile-view {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.profile-view-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 18px 16px;
+}
+
+.profile-view-wide {
+  grid-column: 1 / -1;
+}
+
+.profile-view-field {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.profile-view-label {
+  font-size: 0.6rem;
+  font-weight: 700;
+  letter-spacing: 0.3px;
+  color: var(--fg-dim);
+}
+
+.profile-view-value {
+  font-size: 0.82rem;
+  color: var(--fg);
+  font-family: 'JetBrains Mono', monospace;
+  line-height: 1.5;
+  word-break: break-word;
+}
+
 .profile-form {
   display: flex;
   flex-direction: column;
@@ -4184,22 +4221,29 @@ tr:hover td { background: var(--surface); }
   background: rgba(224, 85, 85, 0.05);
 }
 
-.profile-danger-zone {
-  margin-top: 20px;
-  padding-top: 14px;
-  border-top: 1px solid var(--panel-soft-border);
-  display: flex;
-  align-items: center;
-  gap: 12px;
+.files-danger-zone {
+  margin-top: 28px;
+  padding: 16px 20px;
+  border: 1px solid color-mix(in srgb, var(--error) 25%, transparent);
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--error) 4%, transparent);
 }
 
-.profile-danger-label {
+.files-danger-label {
   font-size: 0.58rem;
   font-weight: 800;
   letter-spacing: 0.8px;
   color: var(--error);
   text-transform: uppercase;
-  white-space: nowrap;
+  display: block;
+  margin-bottom: 6px;
+}
+
+.files-danger-desc {
+  font-size: 0.68rem;
+  color: var(--text-muted);
+  margin: 0 0 10px;
+  line-height: 1.4;
 }
 
 .membership-compact-row {
@@ -4769,6 +4813,7 @@ tr:hover td { background: var(--surface); }
 
   .auth-signup-grid,
   .profile-form-grid,
+  .profile-view-grid,
   .workspace-membership-grid {
     grid-template-columns: 1fr;
   }
