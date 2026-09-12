@@ -3437,6 +3437,13 @@ let geeTokenType = null;
 let geeExpiresAt = 0;
 let geeTokenExpired = false;
 let geeProjectId = "";
+
+const CMIP6_SCENARIO_DATES = {
+  historical: { min: "1950-01-01", max: "2014-12-31", defaultStart: "1980-01-01", defaultEnd: "2014-12-31" },
+  ssp245:     { min: "2015-01-01", max: "2100-12-31", defaultStart: "2020-01-01", defaultEnd: "2020-12-31" },
+  ssp585:     { min: "2015-01-01", max: "2100-12-31", defaultStart: "2020-01-01", defaultEnd: "2020-12-31" },
+};
+
 const cmip6SelectedVars = new Set();
 const cmip6SelectedModels = new Set(["ACCESS-CM2"]);
 let cmip6ModelWired = false;
@@ -3602,6 +3609,10 @@ function cmip6SelectionErrors() {
   if (!start) errors.push("Start date is required.");
   if (!end) errors.push("End date is required.");
   if (start && end && start > end) errors.push("Start date must be before end date.");
+  const scenario = document.getElementById("selectCmip6Scenario")?.value;
+  const range = CMIP6_SCENARIO_DATES[scenario];
+  if (range && start && start < range.min) errors.push(`Start date must be ${range.min} or later for ${scenario}.`);
+  if (range && end && end > range.max) errors.push(`End date must be ${range.max} or earlier for ${scenario}.`);
   return errors;
 }
 
@@ -3611,6 +3622,25 @@ function onCmip6FormChanged() {
   const msg = document.getElementById("cmip6GeeValidationMsg");
   const errors = cmip6SelectionErrors();
   if (msg) msg.textContent = errors.length ? errors[0] : "";
+}
+
+function applyCmip6DateConstraints() {
+  const scenario = document.getElementById("selectCmip6Scenario")?.value;
+  const range = CMIP6_SCENARIO_DATES[scenario];
+  if (!range) return;
+  const startEl = document.getElementById("inputCmip6GeeStart");
+  const endEl = document.getElementById("inputCmip6GeeEnd");
+  if (startEl) {
+    startEl.min = range.min;
+    startEl.max = range.max;
+    if (startEl.value < range.min || startEl.value > range.max) startEl.value = range.defaultStart;
+  }
+  if (endEl) {
+    endEl.min = range.min;
+    endEl.max = range.max;
+    if (endEl.value < range.min || endEl.value > range.max) endEl.value = range.defaultEnd;
+  }
+  onCmip6FormChanged();
 }
 
 function updateGeeUI() {
@@ -3632,6 +3662,7 @@ function updateGeeUI() {
     if (projLabel) projLabel.textContent = geeProjectId;
     populateCmip6Models();
     renderCmip6VarGrid();
+    applyCmip6DateConstraints();
   } else if (fullyConnected && !geeProjectId) {
     if (connectPanel) connectPanel.style.display = "none";
     if (projectPanel) projectPanel.style.display = "block";
@@ -3956,6 +3987,7 @@ document.addEventListener("click", async (e) => {
     document.getElementById(id)?.addEventListener("change", onCmip6FormChanged);
     document.getElementById(id)?.addEventListener("input", onCmip6FormChanged);
   });
+document.getElementById("selectCmip6Scenario")?.addEventListener("change", applyCmip6DateConstraints);
 
 async function submitCmip6Request() {
   const errors = cmip6SelectionErrors();

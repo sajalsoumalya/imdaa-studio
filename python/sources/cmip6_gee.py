@@ -107,6 +107,7 @@ def _init_ee(project: str) -> None:
         ) from exc
 
     creds = _get_credentials()
+    print(f"[GEE] Initializing with project={project!r}", flush=True)
     try:
         ee.Initialize(credentials=creds, project=project or None, opt_url="https://earthengine.googleapis.com")
     except Exception as exc:
