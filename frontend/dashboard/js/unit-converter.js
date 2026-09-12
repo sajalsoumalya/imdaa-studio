@@ -576,7 +576,7 @@
         if (typeof Wizard === "undefined") return;
         unitWizard = new Wizard({
             id: "unitWizard", titleId: "unitStepTitle", btnPrev: "btnPrevUnit", btnNext: "btnNextUnit",
-            titles: ["SOURCE_SELECTION", "CORRECTION_CONFIG", "PIPELINE_RESULTS"],
+            titles: ["Source Selection", "Correction Config", "Pipeline Results"],
             validate: (idx) => idx === 0 ? !!(originalCSVData.length > 0) : true
         });
         loadDynamicSettings();
