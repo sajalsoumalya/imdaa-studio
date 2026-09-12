@@ -1017,6 +1017,29 @@ function normalizeMembershipPlanId(raw) {
   return Object.prototype.hasOwnProperty.call(DEFAULT_MEMBERSHIP_CATALOG, value) ? value : null;
 }
 
+function normalizeAllowedSources(raw, fallback) {
+  if (!Array.isArray(raw) || raw.length === 0) return fallback;
+  const valid = raw.map(s => String(s).trim().toLowerCase()).filter(s => ALL_SOURCE_IDS.includes(s));
+  if (!valid.includes("upload")) valid.unshift("upload");
+  return valid;
+}
+
+function normalizeSourceLimits(raw, fallback) {
+  if (raw === null) return null;
+  if (!raw || typeof raw !== "object") return fallback ?? {};
+  const out = {};
+  for (const sourceId of ALL_SOURCE_IDS) {
+    if (!raw[sourceId] || typeof raw[sourceId] !== "object") continue;
+    const entry = {};
+    for (const [k, v] of Object.entries(raw[sourceId])) {
+      const n = Number(v);
+      if (Number.isFinite(n) && n > 0) entry[k] = Math.round(n);
+    }
+    if (Object.keys(entry).length > 0) out[sourceId] = entry;
+  }
+  return out;
+}
+
 function normalizeMembershipPlanRecord(planId, rawPlan = {}) {
   const normalizedId = normalizeMembershipPlanId(planId) || "PRO";
   const fallback = DEFAULT_MEMBERSHIP_CATALOG[normalizedId];
@@ -1033,9 +1056,6 @@ function normalizeMembershipPlanRecord(planId, rawPlan = {}) {
     storageLimit: Number.isFinite(parsedStorageLimit) && parsedStorageLimit > 0
       ? Math.round(parsedStorageLimit)
       : fallback.storageLimit,
-    // Capped at the account's storage limit: an upload larger than the account
-    // can hold is rejected by the quota check anyway, and advertising a bigger
-    // number than that would be a lie the user only discovers after the upload.
     uploadLimit: Number.isFinite(parsedUploadLimit) && parsedUploadLimit > 0
       ? Math.round(parsedUploadLimit)
       : fallback.uploadLimit ?? null,
@@ -1048,6 +1068,8 @@ function normalizeMembershipPlanRecord(planId, rawPlan = {}) {
     priceLabel: cleanProfileText(rawPlan.priceLabel ?? fallback.priceLabel, 80) || fallback.priceLabel,
     active: rawPlan.active === false ? false : true,
     discussionRequired: rawPlan.discussionRequired === true || fallback.discussionRequired === true,
+    allowedSources: normalizeAllowedSources(rawPlan.allowedSources, fallback.allowedSources),
+    sourceLimits: normalizeSourceLimits(rawPlan.sourceLimits, fallback.sourceLimits),
   };
 }
 
@@ -2665,11 +2687,11 @@ function serializeMembershipPlan(plan) {
   return {
     ...plan,
     storageLimitGb: gigabytesFromBytes(plan.storageLimit),
-    // Upload caps are sub-gigabyte on the free tier, so MB is the unit that
-    // reads naturally in both the admin editor and the pricing table.
     uploadLimitMb: Number.isFinite(Number(plan.uploadLimit)) && Number(plan.uploadLimit) > 0
       ? Math.round(Number(plan.uploadLimit) / (1024 * 1024))
       : null,
+    allowedSources: plan.allowedSources || ["upload"],
+    sourceLimits: plan.sourceLimits ?? {},
   };
 }
 
@@ -2843,6 +2865,13 @@ function getUserPolicySnapshot(userOrUid) {
         : MAX_UPLOAD_BYTES_CEILING
     : 0;
 
+  const effectiveAllowedSources = canProcess
+    ? (membership.plan?.allowedSources || ["upload"])
+    : ["upload"];
+  const effectiveSourceLimits = canProcess
+    ? (membership.plan?.sourceLimits ?? {})
+    : {};
+
   return {
     status: normalizeAdminStatusValue(profile.status),
     role: normalizeAdminRoleValue(profile.role),
@@ -2850,6 +2879,8 @@ function getUserPolicySnapshot(userOrUid) {
     storageLimit: effectiveStorageLimit,
     uploadLimit: effectiveUploadLimit,
     threadLimit: effectiveThreadLimit,
+    allowedSources: effectiveAllowedSources,
+    sourceLimits: effectiveSourceLimits,
     membership,
   };
 }
@@ -3410,6 +3441,19 @@ async function requireAuth(req, res, next) {
     const membership = req?.user?.uid ? getUserPolicySnapshot(req.user).membership : null;
     res.status(err.status || 500).json({ error: err.message, code: err.code || "", membership });
   }
+}
+
+function requireSourceAccess(sourceId) {
+  return (req, res, next) => {
+    const allowed = req.policy?.allowedSources || ["upload"];
+    if (allowed.includes(sourceId)) return next();
+    const label = DATA_SOURCE_REGISTRY[sourceId]?.label || sourceId;
+    res.status(403).json({
+      error: `${label} is not available on your current plan. Upgrade to unlock this data source.`,
+      code: "source_not_allowed",
+      sourceId,
+    });
+  };
 }
 
 async function identifyUser(req, res, next) {
@@ -7106,7 +7150,7 @@ function validateEra5Spec(spec) {
   return errors;
 }
 
-app.post("/api/sources/era5/request", requireAuth, async (req, res) => {
+app.post("/api/sources/era5/request", requireAuth, requireSourceAccess("era5"), async (req, res) => {
   const policy = getUserPolicySnapshot(req.user);
 
   // Region first: the bbox feeds the size estimate, so an invalid one must not
@@ -7276,7 +7320,7 @@ app.post("/api/sources/era5/request", requireAuth, async (req, res) => {
 });
 
 /** Size estimate without submitting anything — drives the wizard's live readout. */
-app.post("/api/sources/era5/estimate", requireAuth, async (req, res) => {
+app.post("/api/sources/era5/estimate", requireAuth, requireSourceAccess("era5"), async (req, res) => {
   const region = normalizeRegion(req.body?.region, {});
   const regionErrors = validateRegion(region);
   const spec = {
