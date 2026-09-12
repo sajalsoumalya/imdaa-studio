@@ -7189,6 +7189,20 @@ app.post("/api/sources/era5/request", requireAuth, requireSourceAccess("era5"), 
     return;
   }
 
+  const maxYears = policy.sourceLimits?.era5?.maxYears;
+  if (Number.isFinite(maxYears) && maxYears > 0) {
+    const y0 = new Date(spec.dateStart).getFullYear();
+    const y1 = new Date(spec.dateEnd).getFullYear();
+    const span = y1 - y0 + 1;
+    if (span > maxYears) {
+      return res.status(403).json({
+        error: `Your plan allows up to ${maxYears} years per ERA5 request, but this covers ${span} years. Narrow the date range or upgrade your plan.`,
+        code: "source_limit_exceeded",
+        sourceId: "era5",
+      });
+    }
+  }
+
   // ── Pre-flight size check ───────────────────────────────────────────────
   // Before anything is submitted, not after. Discovering a quota breach part
   // way through a multi-gigabyte download wastes the user's CDS queue slot and
@@ -7390,7 +7404,7 @@ function validateCmip6Spec(spec) {
  * Resolve a CMIP6 dataset ID to its file list without submitting a job.
  * Used by the dashboard to show the user what files they are about to download.
  */
-app.post("/api/sources/cmip6/resolve", requireAuth, async (req, res) => {
+app.post("/api/sources/cmip6/resolve", requireAuth, requireSourceAccess("cmip6"), async (req, res) => {
   const id = (req.body?.dataset_id || "").trim();
   if (!id) {
     return res.status(400).json({ error: "dataset_id is required." });
@@ -7448,7 +7462,7 @@ except Exception as e:
   }
 });
 
-app.post("/api/sources/cmip6/request", requireAuth, async (req, res) => {
+app.post("/api/sources/cmip6/request", requireAuth, requireSourceAccess("cmip6"), async (req, res) => {
   const policy = getUserPolicySnapshot(req.user);
 
   const spec = {
@@ -7604,7 +7618,7 @@ function validateCmip6GeeSpec(spec) {
   return errors;
 }
 
-app.post("/api/sources/cmip6/gee/request", requireAuth, async (req, res) => {
+app.post("/api/sources/cmip6/gee/request", requireAuth, requireSourceAccess("cmip6"), async (req, res) => {
   if (!serviceAccount?.client_email || !serviceAccount?.private_key) {
     return res.status(503).json({
       error: "CMIP6 downloads are not configured on this server. The administrator needs to set up a service account with Earth Engine access.",
@@ -7632,6 +7646,15 @@ app.post("/api/sources/cmip6/gee/request", requireAuth, async (req, res) => {
   ];
   if (specErrors.length) {
     return res.status(400).json({ error: specErrors.join(" ") });
+  }
+
+  const maxModels = policy.sourceLimits?.cmip6?.maxModels;
+  if (Number.isFinite(maxModels) && maxModels > 0 && spec.models.length > maxModels) {
+    return res.status(403).json({
+      error: `Your plan allows up to ${maxModels} CMIP6 models per request, but you selected ${spec.models.length}. Remove some models or upgrade your plan.`,
+      code: "source_limit_exceeded",
+      sourceId: "cmip6",
+    });
   }
 
   if (policy.storageLimit > 0) {
@@ -10300,6 +10323,7 @@ app.get("/api/membership/catalog", (req, res) => {
     ok: true,
     plans: buildPublicMembershipCatalog(),
     config: getMembershipConfig(),
+    sources: DATA_SOURCE_REGISTRY,
   });
 });
 

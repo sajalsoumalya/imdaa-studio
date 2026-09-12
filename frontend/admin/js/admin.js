@@ -1483,6 +1483,10 @@ function renderMembershipConfigurations() {
             <span>Approval</span>
             <strong>${escapeHtml(plan.discussionRequired ? "Discussion" : "Auto-approve")}</strong>
           </div>
+          <div class="membership-meta-card membership-meta-card-wide">
+            <span>Data Sources</span>
+            <strong>${escapeHtml((plan.allowedSources || ["upload"]).join(", "))}</strong>
+          </div>
         </div>
         <div class="membership-request-copy">${escapeHtml(plan.description || "No public description configured.")}</div>
         <div class="membership-plan-actions">
@@ -1874,6 +1878,30 @@ async function openMembershipPlanEditor(planId) {
             <label for="planDescriptionInput">DESCRIPTION</label>
             <textarea id="planDescriptionInput" class="tui-input" rows="5">${escapeHtml(plan.description || "")}</textarea>
           </div>
+          <div class="dialog-field dialog-wide">
+            <label>Data Sources</label>
+            <div style="display:flex; gap:16px; flex-wrap:wrap; margin-top:4px;">
+              <label style="display:flex; align-items:center; gap:4px; font-size:0.75rem; cursor:default; opacity:0.6;">
+                <input type="checkbox" checked disabled> Upload (always)
+              </label>
+              <label style="display:flex; align-items:center; gap:4px; font-size:0.75rem; cursor:pointer;">
+                <input type="checkbox" id="planSourceEra5" ${(plan.allowedSources || []).includes("era5") ? "checked" : ""}> ERA5
+              </label>
+              <label style="display:flex; align-items:center; gap:4px; font-size:0.75rem; cursor:pointer;">
+                <input type="checkbox" id="planSourceCmip6" ${(plan.allowedSources || []).includes("cmip6") ? "checked" : ""}> CMIP6
+              </label>
+            </div>
+          </div>
+          <div class="dialog-field" id="planLimitEra5Wrap" style="${(plan.allowedSources || []).includes("era5") ? "" : "display:none"}">
+            <label for="planLimitEra5Years">ERA5 Max Years</label>
+            <input id="planLimitEra5Years" class="tui-input" type="number" min="1" max="100" step="1" value="${escapeHtml(String(plan.sourceLimits?.era5?.maxYears ?? ""))}">
+            <small style="color:var(--fg-dark); font-size:0.62rem;">Blank = unlimited</small>
+          </div>
+          <div class="dialog-field" id="planLimitCmip6Wrap" style="${(plan.allowedSources || []).includes("cmip6") ? "" : "display:none"}">
+            <label for="planLimitCmip6Models">CMIP6 Max Models</label>
+            <input id="planLimitCmip6Models" class="tui-input" type="number" min="1" max="50" step="1" value="${escapeHtml(String(plan.sourceLimits?.cmip6?.maxModels ?? ""))}">
+            <small style="color:var(--fg-dark); font-size:0.62rem;">Blank = unlimited</small>
+          </div>
         </div>
         <div class="dialog-actions">
           <button type="button" id="btnMembershipPlanCancel" class="btn btn-ghost">Cancel</button>
@@ -1883,6 +1911,12 @@ async function openMembershipPlanEditor(planId) {
     `,
     onMount(root) {
       root.querySelector("#btnMembershipPlanCancel")?.addEventListener("click", () => closeDialog(false));
+      const era5Cb = root.querySelector("#planSourceEra5");
+      const cmip6Cb = root.querySelector("#planSourceCmip6");
+      const era5Wrap = root.querySelector("#planLimitEra5Wrap");
+      const cmip6Wrap = root.querySelector("#planLimitCmip6Wrap");
+      era5Cb?.addEventListener("change", () => { if (era5Wrap) era5Wrap.style.display = era5Cb.checked ? "" : "none"; });
+      cmip6Cb?.addEventListener("change", () => { if (cmip6Wrap) cmip6Wrap.style.display = cmip6Cb.checked ? "" : "none"; });
       root.querySelector("#membershipPlanForm")?.addEventListener("submit", async event => {
         event.preventDefault();
         const saveButton = root.querySelector("#btnMembershipPlanSave");
