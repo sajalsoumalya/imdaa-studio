@@ -282,16 +282,8 @@ const PUBLIC_BASE_URL = String(
   (process.env.APP_DOMAIN ? `https://${process.env.APP_DOMAIN}` : "")
 ).replace(/\/+$/, "");
 
-// Google Earth Engine OAuth2 client — used for the CMIP6 GEE download path.
-// GEE_CLIENT_ID / GEE_CLIENT_SECRET are the application credentials registered
-// in Google Cloud Console. Per-user refresh tokens are stored encrypted in each
-// user's credentials.json and NEVER live in this process's environment.
-const GEE_CLIENT_ID = process.env.GEE_CLIENT_ID || "";
-const GEE_CLIENT_SECRET = process.env.GEE_CLIENT_SECRET || "";
-// GEE_REDIRECT_URI: use explicit env var if set; otherwise derive per-request
-// from req.hostname so the URI matches the domain the server is actually reached on.
-const GEE_REDIRECT_URI = process.env.GEE_REDIRECT_URI || "";
-const GEE_DEFAULT_PROJECT = process.env.GEE_DEFAULT_PROJECT || "";
+// Google Earth Engine — server-managed via Firebase service account.
+// No per-user OAuth; the server's own service account handles all GEE requests.
 
 /**
  * Generates and ensures the existence of user-specific storage directories.
@@ -791,6 +783,12 @@ try {
 }
 
   if (serviceAccount) {
+    console.log(`[FIREBASE] Service account loaded:`);
+    console.log(`[FIREBASE]   Project ID  : ${serviceAccount.project_id}`);
+    console.log(`[FIREBASE]   Client Email: ${serviceAccount.client_email || "(missing)"}`);
+    console.log(`[FIREBASE]   Private Key : ${serviceAccount.private_key ? "present (" + serviceAccount.private_key.length + " chars)" : "MISSING"}`);
+    console.log(`[FIREBASE]   Source      : ${serviceAccountRaw ? "FIREBASE_SERVICE_ACCOUNT_JSON env" : "firebase-service-key.json file"}`);
+
     const databaseURL =
       process.env.FIREBASE_DATABASE_URL?.trim() ||
       serviceAccount.databaseURL ||
@@ -2129,17 +2127,6 @@ const authLimiter = rateLimit({
   skipFailedRequests: false
 });
 
-// GEE OAuth limiter — more generous because popup retries are common during setup
-const geeOAuthLimiter = rateLimit({
-  windowMs: 15 * 60 * 1000,
-  max: 30,
-  standardHeaders: true,
-  legacyHeaders: false,
-  message: { error: "Too many GEE sign-in attempts. Please wait a few minutes.", code: "RATE_LIMITED" },
-  keyGenerator: (req) => ipKeyGenerator(req.user?.uid || req.ip),
-  skipSuccessfulRequests: true,
-});
-
 // Standard API limiter
 const apiLimiter = rateLimit({
   windowMs: 60 * 1000, // 1 minute
@@ -2161,15 +2148,7 @@ const heavyLimiter = rateLimit({
 });
 
 // Apply limiters
-app.use("/api/auth/gee/", geeOAuthLimiter);
-// authLimiter also path-matches /api/auth/gee/*, and because these are all
-// app.use() middlewares they BOTH run — so without this skip the stricter 10/15min
-// authLimiter would override the intended 30/15min geeOAuthLimiter. originalUrl is
-// used because the mount strips the prefix from req.path/req.url.
-app.use("/api/auth/", (req, res, next) => {
-  if (req.originalUrl.startsWith("/api/auth/gee/")) return next();
-  return authLimiter(req, res, next);
-});
+app.use("/api/auth/", authLimiter);
 app.use("/api/membership/request", authLimiter);
 app.use("/api/upload", heavyLimiter);
 app.use("/api/convert", heavyLimiter);
@@ -3568,63 +3547,7 @@ async function clearCdsToken(uid, session) {
   if (session) delete session.cdsToken;
 }
 
-// ── Google Earth Engine credential helpers ────────────────────────────────
-// The refresh token is the only long-lived secret; the access token is derived
-// from it on every worker run and never stored. Everything at rest is encrypted.
-
-async function getGeeCredentials(uid, session) {
-  const record = (await readCredentials(uid)).gee;
-  if (!record) {
-    if (session?.geeProject) return { refreshToken: null, accessToken: null, expiresAt: 0, email: null, project: session.geeProject };
-    return null;
-  }
-  const refreshToken = record.refreshToken ? decryptSecret(record.refreshToken) : null;
-  const accessToken = record.accessToken ? decryptSecret(record.accessToken) : null;
-  if (!refreshToken && !accessToken) {
-    if (session?.geeProject) return { refreshToken: null, accessToken: null, expiresAt: 0, email: null, project: session.geeProject };
-    return null;
-  }
-  return {
-    refreshToken: refreshToken || null,
-    accessToken: accessToken || null,
-    expiresAt: record.expiresAt || 0,
-    email: record.email || null,
-    project: record.project || session?.geeProject || null,
-  };
-}
-
-async function setGeeCredentials(uid, { refreshToken, accessToken, expiresAt, email, project }, session) {
-  const store = await readCredentials(uid);
-  store.gee = {
-    ...(refreshToken ? { refreshToken: encryptSecret(refreshToken) } : {}),
-    ...(accessToken ? { accessToken: encryptSecret(accessToken), expiresAt: expiresAt || 0 } : {}),
-    email: email || null,
-    project: project || null,
-    updatedAt: now(),
-  };
-  await writeCredentials(uid, store);
-  if (session && project) session.geeProject = project;
-}
-
-async function clearGeeCredentials(uid, session) {
-  const store = await readCredentials(uid);
-  delete store.gee;
-  await writeCredentials(uid, store);
-  if (session) delete session.geeProject;
-}
-
-// Short-lived state blobs for the OAuth2 popup handshake.
-// Keyed by `state` param; removed after use or after 10 min.
-const _geeOAuthStates = new Map();
-{
-  const _i = setInterval(() => {
-    const expire = Date.now() - 10 * 60 * 1000;
-    for (const [k, v] of _geeOAuthStates) {
-      if (v.createdAt < expire) _geeOAuthStates.delete(k);
-    }
-  }, 2 * 60 * 1000);
-  _i.unref?.();
-}
+// GEE is now server-managed via service account — no per-user credential helpers needed.
 
 function getZipPaths(jobId, jobLike = {}) {
   const paths = getStoragePaths(jobLike.uid);
@@ -6340,19 +6263,8 @@ async function runCmip6GeeDownload(jobId, payload = {}) {
   emitJobUpdate(jobId);
 
   try {
-    const geeCreds = await getGeeCredentials(job.uid);
-    if (!geeCreds?.refreshToken && !geeCreds?.accessToken) {
-      throw new Error(
-        "Google Earth Engine is not connected. Sign in with Google from the CMIP6 panel."
-      );
-    }
-    if (geeCreds?.accessToken && !geeCreds?.refreshToken) {
-      const isExpired = geeCreds.expiresAt && Date.now() > geeCreds.expiresAt;
-      if (isExpired) {
-        throw new Error(
-          "Your Google Earth Engine session has expired. Please reconnect Google from the CMIP6 panel."
-        );
-      }
+    if (!serviceAccount?.client_email || !serviceAccount?.private_key) {
+      throw new Error("CMIP6 downloads are not configured — server has no service account with Earth Engine access.");
     }
 
     const resolvedSource = { ...source };
@@ -6369,40 +6281,10 @@ async function runCmip6GeeDownload(jobId, payload = {}) {
     ];
 
     const extraEnv = {
-      ...(geeCreds.refreshToken ? {
-        GEE_REFRESH_TOKEN: geeCreds.refreshToken,
-        GEE_CLIENT_ID,
-        GEE_CLIENT_SECRET,
-      } : {
-        GEE_ACCESS_TOKEN: geeCreds.accessToken,
-      }),
-      GEE_PROJECT: geeCreds.project || "",
+      GEE_SERVICE_ACCOUNT_EMAIL: serviceAccount.client_email,
+      GEE_SERVICE_ACCOUNT_KEY: serviceAccount.private_key,
+      GEE_PROJECT: FIREBASE_PROJECT_ID || "",
     };
-
-    // If GEE authentication hangs (revoked/expired token), kill after 30 minutes.
-    // Large CMIP6 datasets can take several minutes to initialise the GEE SDK and
-    // begin streaming; 2 min was too aggressive for real workloads.
-    const AUTH_TIMEOUT_MS = 30 * 60 * 1000;
-    let authTimeoutId = setTimeout(() => {
-      const currentJob = jobs[jobId];
-      if (currentJob?.phase === "authenticating") {
-        if (currentJob) { currentJob.cancelledBy = "timeout"; currentJob.cancelReason = "GEE authentication timed out (30 min) — token may be expired or revoked"; }
-        appendJobLog(jobId, "error", "TIMEOUT: GEE authentication timed out (30 min) — token may be expired or revoked");
-        engineBus.emit(`cmd:${jobId}`, "cancel");
-        setTimeout(() => {
-          const j = jobs[jobId];
-          if (j && j.phase === "authenticating") {
-            j.status = "error";
-            j.phase = null;
-            j.errors = Array.isArray(j.errors) ? j.errors : [];
-            j.errors.push("GEE authentication timed out. Please reconnect your Google Earth Engine account from the CMIP6 panel.");
-            j.updatedAt = now();
-            void persistJobSnapshot(jobId, { force: true });
-            emitJobUpdate(jobId);
-          }
-        }, 5000);
-      }
-    }, AUTH_TIMEOUT_MS);
 
     const result = await runWorker(
       pythonArgs,
@@ -6419,11 +6301,6 @@ async function runCmip6GeeDownload(jobId, payload = {}) {
             evt.phase === "converting" ? "converting"
             : evt.phase === "authenticating" ? "downloading"
             : "downloading";
-          // Authentication phase passed — cancel the timeout
-          if (authTimeoutId && evt.phase !== "authenticating") {
-            clearTimeout(authTimeoutId);
-            authTimeoutId = null;
-          }
           resetEta(currentJob);
         } else if (evt.event === "start") {
           currentJob.total = evt.total || 0;
@@ -6441,7 +6318,6 @@ async function runCmip6GeeDownload(jobId, payload = {}) {
           currentJob.percent = evt.total ? Math.round((evt.done / evt.total) * 100) : 0;
           updateEta(currentJob, currentJob.done, currentJob.total);
         } else if (evt.event === "done") {
-          if (authTimeoutId) { clearTimeout(authTimeoutId); authTimeoutId = null; }
           currentJob.columns = cloneArray(evt.columns);
           currentJob.errors = Array.isArray(evt.errors) ? evt.errors : [];
           currentJob.status = "done";
@@ -6450,7 +6326,6 @@ async function runCmip6GeeDownload(jobId, payload = {}) {
           currentJob.phase = null;
           resetEta(currentJob);
         } else if (evt.event === "error") {
-          if (authTimeoutId) { clearTimeout(authTimeoutId); authTimeoutId = null; }
           currentJob.status = "error";
           if (!currentJob.errors.includes(evt.message)) currentJob.errors.push(evt.message);
           currentJob.phase = null;
@@ -6467,7 +6342,6 @@ async function runCmip6GeeDownload(jobId, payload = {}) {
       extraEnv,
       { kind: "download", transfersInput: false }
     );
-    if (authTimeoutId) { clearTimeout(authTimeoutId); authTimeoutId = null; }
 
     const currentJob = jobs[jobId];
     if (!currentJob) return;
@@ -7675,16 +7549,9 @@ function validateCmip6GeeSpec(spec) {
 }
 
 app.post("/api/sources/cmip6/gee/request", requireAuth, async (req, res) => {
-  const creds = await getGeeCredentials(req.user.uid, req.session);
-
-  if (!creds?.project) {
-    return res.status(400).json({
-      error: "No GEE Project ID is set. Add your Google Cloud Project ID from the CMIP6 panel or Settings > Credentials before requesting a download.",
-    });
-  }
-  if (!creds?.refreshToken && !creds?.accessToken) {
-    return res.status(401).json({
-      error: "Google Earth Engine is not connected. Sign in with Google from the CMIP6 panel first.",
+  if (!serviceAccount?.client_email || !serviceAccount?.private_key) {
+    return res.status(503).json({
+      error: "CMIP6 downloads are not configured on this server. The administrator needs to set up a service account with Earth Engine access.",
     });
   }
 
@@ -7700,7 +7567,7 @@ app.post("/api/sources/cmip6/gee/request", requireAuth, async (req, res) => {
     dateStart: (req.body?.dateStart || "").trim(),
     dateEnd: (req.body?.dateEnd || "").trim(),
     region: normalizeRegion(req.body?.region, {}),
-    project: creds.project,
+    project: FIREBASE_PROJECT_ID,
   };
 
   const specErrors = [
@@ -10079,358 +9946,16 @@ app.delete("/api/credentials/cds", requireAuth, async (req, res) => {
   }
 });
 
-// ── Google Earth Engine OAuth2 ────────────────────────────────────────────
-// Popup-based Authorization Code flow:
-//   1. Dashboard calls POST /api/auth/gee/init (authenticated) → gets a short-lived init token
-//   2. Dashboard opens a popup to GET /api/auth/gee/start?t=<init_token>
-//   3. Server validates the init token, then redirects popup to Google's OAuth consent screen
-//   4. Google redirects back to GET /api/auth/gee/callback (this server)
-//   5. Server exchanges the code for tokens, stores the refresh token encrypted
-//   6. Server renders a tiny HTML page that postMessages {ok:true} to the opener
-//   7. Dashboard's popup listener closes the popup and updates the UI
-//
-// The init-token pattern is required because window.open() is a browser navigation
-// and cannot carry an Authorization header — requireAuth would always 401 if placed
-// directly on the /start route.
-
-const _geeInitTokens = new Map();
-{
-  const _ic = setInterval(() => {
-    const expire = Date.now() - 3 * 60 * 1000;
-    for (const [k, v] of _geeInitTokens) {
-      if (v.createdAt < expire) _geeInitTokens.delete(k);
-    }
-  }, 60 * 1000);
-  _ic.unref?.();
-}
-
-// Step 1: authenticated fetch from the dashboard creates a one-use popup token.
-app.post("/api/auth/gee/init", requireAuth, (req, res) => {
-  if (!GEE_CLIENT_ID || !GEE_CLIENT_SECRET) {
-    return res.status(503).json({ error: "Google Earth Engine OAuth credentials (GEE_CLIENT_ID / GEE_CLIENT_SECRET) are not configured on this server." });
-  }
-  const initToken = randomBytes(24).toString("hex");
-  const loginHint = String(req.body?.loginHint || "").trim().slice(0, 256);
-  _geeInitTokens.set(initToken, { uid: req.user.uid, createdAt: Date.now(), loginHint });
-  res.json({ token: initToken });
-});
-
-// Step 2: popup navigates here — no Authorization header possible, so we use the init token.
-app.get("/api/auth/gee/start", (req, res) => {
-  if (!GEE_CLIENT_ID || !GEE_CLIENT_SECRET) {
-    res.status(503).send("Google Earth Engine OAuth credentials are not configured on this server.");
-    return;
-  }
-  // Derive redirect URI from request if GEE_REDIRECT_URI env var is not set.
-  // The derived URI must be pre-registered in Google Cloud Console.
-  const effectiveRedirectUri = GEE_REDIRECT_URI ||
-    `https://${req.hostname}/api/auth/gee/callback`;
-
-  const initToken = String(req.query.t || "");
-  const initData = _geeInitTokens.get(initToken);
-  if (!initData) {
-    res.status(401).send("Invalid or expired GEE init token. Please try again.");
-    return;
-  }
-  _geeInitTokens.delete(initToken); // one-use
-
-  const state = randomBytes(20).toString("hex");
-  _geeOAuthStates.set(state, { uid: initData.uid, createdAt: Date.now() });
-
-  const oauthParams = {
-    client_id: GEE_CLIENT_ID,
-    redirect_uri: effectiveRedirectUri,
-    response_type: "code",
-    scope: "https://www.googleapis.com/auth/earthengine https://www.googleapis.com/auth/userinfo.email https://www.googleapis.com/auth/cloudplatformprojects.readonly",
-    access_type: "offline",
-    prompt: "consent",
-    state,
-  };
-  if (initData.loginHint) oauthParams.login_hint = initData.loginHint;
-  res.redirect(`https://accounts.google.com/o/oauth2/v2/auth?${new URLSearchParams(oauthParams)}`);
-});
-
-app.get("/api/auth/gee/callback", async (req, res) => {
-  const { code, state, error } = req.query;
-
-  const closePopup = (ok, message = "") => {
-    const payload = JSON.stringify({ ok, message });
-    res.send(`<!DOCTYPE html><html><body><script>
-      try { window.opener.postMessage(${payload}, "*"); } catch(e) {}
-      window.close();
-    </script></body></html>`);
-  };
-
-  if (error) return closePopup(false, `Google returned an error: ${error}`);
-  if (!code || !state) return closePopup(false, "Missing code or state parameter.");
-
-  const stateData = _geeOAuthStates.get(String(state));
-  if (!stateData) return closePopup(false, "OAuth state mismatch. Please try again.");
-  _geeOAuthStates.delete(String(state));
-
-  if (!GEE_CLIENT_ID || !GEE_CLIENT_SECRET) {
-    return closePopup(false, "GEE OAuth credentials are not configured on this server.");
-  }
-
-  const effectiveRedirectUri = GEE_REDIRECT_URI ||
-    `https://${req.hostname}/api/auth/gee/callback`;
-
-  try {
-    // Exchange authorization code for tokens.
-    const tokenRes = await fetch("https://oauth2.googleapis.com/token", {
-      method: "POST",
-      headers: { "Content-Type": "application/x-www-form-urlencoded" },
-      body: new URLSearchParams({
-        code: String(code),
-        client_id: GEE_CLIENT_ID,
-        client_secret: GEE_CLIENT_SECRET,
-        redirect_uri: effectiveRedirectUri,
-        grant_type: "authorization_code",
-      }),
-    });
-    const tokenData = await tokenRes.json();
-    if (!tokenRes.ok || !tokenData.refresh_token) {
-      const msg = tokenData.error_description || tokenData.error || "Token exchange failed.";
-      return closePopup(false, msg);
-    }
-
-    // Fetch the user's email for display in the UI.
-    let email = null;
-    try {
-      const infoRes = await fetch("https://www.googleapis.com/oauth2/v3/userinfo", {
-        headers: { Authorization: `Bearer ${tokenData.access_token}` },
-      });
-      const info = await infoRes.json();
-      email = info.email || null;
-    } catch { /* non-fatal */ }
-
-    const existingCreds = await getGeeCredentials(stateData.uid);
-    await setGeeCredentials(stateData.uid, {
-      refreshToken: tokenData.refresh_token,
-      email,
-      project: existingCreds?.project || null,
-    });
-
-    log.system.info(`[GEE] OAuth complete for uid=${stateData.uid} email=${email || "unknown"}`);
-    return closePopup(true, email || "");
-  } catch (err) {
-    log.system.error(`[GEE] OAuth callback error: ${err.message}`);
-    return closePopup(false, "Server error during OAuth exchange. Please try again.");
-  }
-});
-
-app.get("/api/credentials/gee", requireAuth, async (req, res) => {
-  const creds = await getGeeCredentials(req.user.uid, req.session);
-  const record = (await readCredentials(req.user.uid)).gee;
-  const stale = Boolean(record) && !creds;
-  const tokenType = creds?.refreshToken ? "oauth" : (creds?.accessToken ? "google_signin" : null);
-  const isExpired = tokenType === "google_signin" && creds.expiresAt && Date.now() > creds.expiresAt;
+// ── Google Earth Engine — server-managed status ───────────────────────────
+// GEE is handled via the server's Firebase service account. No per-user OAuth.
+app.get("/api/credentials/gee", requireAuth, (req, res) => {
+  const configured = Boolean(serviceAccount?.client_email && serviceAccount?.private_key);
   res.json({
     ok: true,
-    connected: Boolean(creds) && !isExpired,
-    email: creds?.email || null,
-    project: creds?.project || null,
-    updatedAt: record?.updatedAt || null,
-    stale,
-    tokenType,
-    expiresAt: creds?.expiresAt || null,
-    expired: isExpired,
+    connected: configured,
+    project: configured ? FIREBASE_PROJECT_ID : null,
+    serverManaged: true,
   });
-});
-
-app.delete("/api/credentials/gee", requireAuth, async (req, res) => {
-  try {
-    await clearGeeCredentials(req.user.uid, req.session);
-    res.json({ ok: true, connected: false });
-  } catch (err) {
-    log.system.error(`[CREDENTIALS] Failed to clear GEE token: ${err.message}`);
-    res.status(500).json({ error: "Could not remove your GEE credentials." });
-  }
-});
-
-app.post("/api/auth/gee/connect-google", requireAuth, async (req, res) => {
-  const accessToken = String(req.body?.accessToken || "").trim();
-  const email = String(req.body?.email || "").trim().slice(0, 256);
-  const expiresAt = Number(req.body?.expiresAt) || (Date.now() + 3500 * 1000);
-  if (!accessToken) {
-    return res.status(400).json({ error: "Missing accessToken." });
-  }
-  try {
-    const infoRes = await fetch("https://www.googleapis.com/oauth2/v3/userinfo", {
-      headers: { Authorization: `Bearer ${accessToken}` },
-    });
-    if (!infoRes.ok) {
-      return res.status(400).json({ error: "Invalid Google access token." });
-    }
-    const info = await infoRes.json();
-    const resolvedEmail = info.email || email || null;
-    const creds = await getGeeCredentials(req.user.uid, req.session);
-    await setGeeCredentials(req.user.uid, {
-      refreshToken: creds?.refreshToken || null,
-      accessToken,
-      expiresAt,
-      email: resolvedEmail,
-      project: creds?.project || null,
-    }, req.session);
-    log.system.info(`[GEE] Google-token connect for uid=${req.user.uid} email=${resolvedEmail}`);
-    res.json({ ok: true, connected: true, email: resolvedEmail, tokenType: "google_signin" });
-  } catch (err) {
-    log.system.error(`[GEE] connect-google error: ${err.message}`);
-    res.status(500).json({ error: "Failed to connect Google account." });
-  }
-});
-
-app.put("/api/credentials/gee/project", requireAuth, async (req, res) => {
-  const project = typeof req.body?.project === "string" ? req.body.project.trim() : "";
-  const creds = await getGeeCredentials(req.user.uid, req.session);
-
-  if (project) {
-    if (!/^[a-z][a-z0-9-]{4,28}[a-z0-9]$/.test(project)) {
-      return res.status(400).json({ error: "Invalid project ID format. Must be 6-30 lowercase alphanumeric/hyphens." });
-    }
-
-    let validated = false;
-    let accessToken = creds?.accessToken;
-    if (creds?.refreshToken) {
-      try {
-        const tokenRes = await fetch("https://oauth2.googleapis.com/token", {
-          method: "POST",
-          headers: { "Content-Type": "application/x-www-form-urlencoded" },
-          body: new URLSearchParams({
-            grant_type: "refresh_token",
-            refresh_token: creds.refreshToken,
-            client_id: GEE_CLIENT_ID,
-            client_secret: GEE_CLIENT_SECRET,
-          }),
-        });
-        const tokenData = await tokenRes.json();
-        if (tokenData.access_token) accessToken = tokenData.access_token;
-      } catch (_) {}
-    }
-
-    if (accessToken) {
-      try {
-        const eeUrl = `https://earthengine.googleapis.com/v1/projects/${encodeURIComponent(project)}/assets`;
-        const probe = await fetch(eeUrl, {
-          headers: { Authorization: `Bearer ${accessToken}` },
-        });
-        if (probe.status === 401 || probe.status === 403) {
-          const body = await probe.json().catch(() => ({}));
-          const msg = body?.error?.message || `HTTP ${probe.status}`;
-          return res.status(400).json({
-            error: `Earth Engine rejected project "${project}": ${msg}. Ensure the EE API is enabled and the project is registered at code.earthengine.google.com.`,
-          });
-        }
-        validated = true;
-      } catch (err) {
-        log.system.warn(`[GEE] Project validation probe failed (non-fatal): ${err.message}`);
-      }
-    }
-
-    try {
-      const base = creds || { refreshToken: null, accessToken: null, expiresAt: 0, email: null };
-      await setGeeCredentials(req.user.uid, { ...base, project }, req.session);
-      res.json({ ok: true, project, validated });
-    } catch (err) {
-      res.status(500).json({ error: "Could not update project." });
-    }
-  } else {
-    try {
-      const base = creds || { refreshToken: null, accessToken: null, expiresAt: 0, email: null };
-      await setGeeCredentials(req.user.uid, { ...base, project: "" }, req.session);
-      res.json({ ok: true, project: "", validated: false });
-    } catch (err) {
-      res.status(500).json({ error: "Could not remove project." });
-    }
-  }
-});
-
-// ── List user's GCP projects eligible for Earth Engine ───────────────────
-const _geeProjectsCache = new Map();
-{
-  const _i = setInterval(() => {
-    const expire = Date.now() - 5 * 60 * 1000;
-    for (const [k, v] of _geeProjectsCache) {
-      if (v.fetchedAt < expire) _geeProjectsCache.delete(k);
-    }
-  }, 60 * 1000);
-  _i.unref?.();
-}
-
-async function refreshGeeAccessToken(creds) {
-  if (creds.refreshToken) {
-    const tokenRes = await fetch("https://oauth2.googleapis.com/token", {
-      method: "POST",
-      headers: { "Content-Type": "application/x-www-form-urlencoded" },
-      body: new URLSearchParams({
-        grant_type: "refresh_token",
-        refresh_token: creds.refreshToken,
-        client_id: GEE_CLIENT_ID,
-        client_secret: GEE_CLIENT_SECRET,
-      }),
-    });
-    const tokenData = await tokenRes.json();
-    if (tokenData.access_token) return tokenData.access_token;
-  }
-  if (creds.accessToken) return creds.accessToken;
-  return null;
-}
-
-app.get("/api/credentials/gee/projects", requireAuth, async (req, res) => {
-  const creds = await getGeeCredentials(req.user.uid, req.session);
-  if (!creds?.refreshToken && !creds?.accessToken) {
-    return res.status(401).json({ error: "Sign in with Google Earth Engine first." });
-  }
-
-  const cached = _geeProjectsCache.get(req.user.uid);
-  if (cached && Date.now() - cached.fetchedAt < 5 * 60 * 1000) {
-    return res.json({ ok: true, projects: cached.projects });
-  }
-
-  try {
-    const accessToken = await refreshGeeAccessToken(creds);
-    if (!accessToken) {
-      return res.status(401).json({ error: "Could not obtain a valid access token. Please reconnect Google." });
-    }
-
-    const rmRes = await fetch(
-      "https://cloudresourcemanager.googleapis.com/v1/projects?filter=lifecycleState%3AACTIVE&pageSize=50",
-      { headers: { Authorization: `Bearer ${accessToken}` } }
-    );
-    if (!rmRes.ok) {
-      const body = await rmRes.json().catch(() => ({}));
-      if (rmRes.status === 403 || rmRes.status === 401) {
-        return res.json({ ok: true, projects: [], hint: "Could not list projects. You may need to reconnect Google to grant project-listing permission. Use manual entry instead." });
-      }
-      return res.status(502).json({ error: body?.error?.message || `Cloud Resource Manager returned ${rmRes.status}` });
-    }
-    const rmData = await rmRes.json();
-    const allProjects = (rmData.projects || []).map(p => ({
-      projectId: p.projectId,
-      name: p.name || p.projectId,
-    }));
-
-    const results = [];
-    const probePromises = allProjects.slice(0, 20).map(async (p) => {
-      try {
-        const eeRes = await fetch(
-          `https://earthengine.googleapis.com/v1/projects/${encodeURIComponent(p.projectId)}/assets`,
-          { headers: { Authorization: `Bearer ${accessToken}` } }
-        );
-        return { ...p, eeEnabled: eeRes.status !== 401 && eeRes.status !== 403 };
-      } catch {
-        return { ...p, eeEnabled: false };
-      }
-    });
-    const probed = await Promise.all(probePromises);
-    probed.sort((a, b) => (b.eeEnabled ? 1 : 0) - (a.eeEnabled ? 1 : 0));
-
-    _geeProjectsCache.set(req.user.uid, { projects: probed, fetchedAt: Date.now() });
-    res.json({ ok: true, projects: probed });
-  } catch (err) {
-    log.system.error(`[GEE] Project listing failed for uid=${req.user.uid}: ${err.message}`);
-    res.status(500).json({ error: "Could not list GCP projects." });
-  }
 });
 
 // ── Node job data transfer ────────────────────────────────────────────────
@@ -12098,6 +11623,17 @@ server.listen(PORT, "0.0.0.0", async () => {
       : FIREBASE_TOKEN_VERIFICATION_READY
         ? `firebase-public-certs (${FIREBASE_PROJECT_ID})`
         : "disabled"
-    }\n`
+    }`
   );
+  const geeReady = Boolean(serviceAccount?.client_email && serviceAccount?.private_key && FIREBASE_PROJECT_ID);
+  console.log(
+    `   GEE   : ${geeReady
+      ? `service-account (${serviceAccount.client_email}) · project: ${FIREBASE_PROJECT_ID}`
+      : "not configured — CMIP6 downloads disabled"
+    }`
+  );
+  if (geeReady) {
+    console.log(`   GEE   : ⚠️  Ensure Earth Engine API is enabled and project ${FIREBASE_PROJECT_ID} is registered at code.earthengine.google.com/register`);
+  }
+  console.log();
 });

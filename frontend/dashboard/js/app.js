@@ -556,10 +556,6 @@ function handleRouting(path) {
   if (pageId === "pageRequests" && currentUser) {
     refreshJobs({ quiet: true });
   }
-  if (pageId === "pageAccount" || pageId === "pageCredentials" || pageId === "pageUnitRegistry" || pageId === "pageCorrectionEngine") {
-    refreshGoogleLinkUI();
-  }
-
   window.scrollTo({ top: 0, behavior: "smooth" });
 }
 
@@ -1996,24 +1992,6 @@ async function activateUserSession(user) {
   ensureResearchProfileSetup();
   startJobsPolling();
 
-  // Auto-trigger GEE connection when the user just signed in with Google.
-  // The login page sets this flag before redirecting to the dashboard.
-  let geeAutoConnect = false;
-  try { geeAutoConnect = sessionStorage.getItem("gee_auto_connect") === "1"; } catch { /* ignore */ }
-  if (geeAutoConnect) {
-    try { sessionStorage.removeItem("gee_auto_connect"); } catch { /* ignore */ }
-    // auth.js already sent the Google access token to the server at sign-in time.
-    // A second refresh is all that's needed to reflect the newly-stored token.
-    await refreshGeeStatus();
-    if (!geeConnected) {
-      setTimeout(() => {
-        toast("One more step — connect Google Earth Engine for CMIP6 data.", "info");
-        connectGeeForCurrentUser({ loginHint: currentUser?.email || "" });
-      }, 900);
-    }
-  }
-
-  refreshGoogleLinkUI();
 
   // Set avatar initial from display name or email
   const avatarInitialEl = document.getElementById("userAvatarInitial");
@@ -3431,12 +3409,7 @@ const GEE_VARIABLES = [
   { id: "sfcWind",  label: "sfcWind",  title: "Near-surface wind speed" },
 ];
 
-let geeConnected = false;
-let geeEmail = "";
-let geeTokenType = null;
-let geeExpiresAt = 0;
-let geeTokenExpired = false;
-let geeProjectId = "";
+let geeServerReady = false;
 
 const CMIP6_SCENARIO_DATES = {
   historical: { min: "1950-01-01", max: "2014-12-31", defaultStart: "1980-01-01", defaultEnd: "2014-12-31" },
@@ -3600,8 +3573,7 @@ function buildCmip6Spec() {
 
 function cmip6SelectionErrors() {
   const errors = [];
-  if (!geeConnected) errors.push("Sign in with Google Earth Engine to continue.");
-  else if (!geeProjectId) errors.push("Select a GEE Cloud Project to continue.");
+  if (!geeServerReady) errors.push("CMIP6 downloads are not available — server Earth Engine is not configured.");
   if (cmip6SelectedModels.size === 0) errors.push("Select at least one model.");
   if (cmip6SelectedVars.size === 0) errors.push("Select at least one variable.");
   const start = document.getElementById("inputCmip6GeeStart")?.value;
@@ -3644,49 +3616,18 @@ function applyCmip6DateConstraints() {
 }
 
 function updateGeeUI() {
-  const connectPanel = document.getElementById("cmip6GeeConnectPanel");
-  const projectPanel = document.getElementById("cmip6GeeProjectPanel");
-  const formPanel    = document.getElementById("cmip6GeeFormPanel");
+  const formPanel = document.getElementById("cmip6GeeFormPanel");
+  const unavail   = document.getElementById("cmip6GeeUnavailable");
 
-  const fullyConnected = geeConnected && geeTokenType === "oauth";
-  const btnLabel = document.getElementById("btnGeeConnectLabel");
-  const caption  = document.getElementById("cmip6GeeCaption");
-
-  if (fullyConnected && geeProjectId) {
-    if (connectPanel) connectPanel.style.display = "none";
-    if (projectPanel) projectPanel.style.display = "none";
-    if (formPanel)    formPanel.style.display = "block";
-    const emailEl = document.getElementById("cmip6GeeEmail");
-    const projLabel = document.getElementById("cmip6GeeProjectLabel");
-    if (emailEl) emailEl.textContent = geeEmail || "";
-    if (projLabel) projLabel.textContent = geeProjectId;
+  if (geeServerReady) {
+    if (formPanel) formPanel.style.display = "block";
+    if (unavail)   unavail.style.display = "none";
     populateCmip6Models();
     renderCmip6VarGrid();
     applyCmip6DateConstraints();
-  } else if (fullyConnected && !geeProjectId) {
-    if (connectPanel) connectPanel.style.display = "none";
-    if (projectPanel) projectPanel.style.display = "block";
-    if (formPanel)    formPanel.style.display = "none";
-    const emailProjEl = document.getElementById("cmip6GeeEmailProject");
-    if (emailProjEl) emailProjEl.textContent = geeEmail || "";
-    loadGeeProjectList();
   } else {
-    if (connectPanel) connectPanel.style.display = "block";
-    if (projectPanel) projectPanel.style.display = "none";
-    if (formPanel)    formPanel.style.display = "none";
-    if (geeTokenExpired) {
-      if (btnLabel) btnLabel.textContent = "Reconnect Google Earth Engine";
-      if (caption) caption.innerHTML =
-        `<span style="color:var(--warn);">&#x26A0; Your previous session expired.</span> Sign in again to restore access — your data is safe.`;
-    } else {
-      if (btnLabel) btnLabel.textContent = "Sign in with Google Earth Engine";
-      if (caption) caption.innerHTML =
-        `Authorises read-only access to the ` +
-        `<a href="https://developers.google.com/earth-engine/datasets/catalog/NASA_NEX-GDDP-CMIP6" ` +
-        `target="_blank" rel="noopener" style="color:var(--cyan);">NASA/NEX-GDDP-CMIP6</a> ` +
-        `collection (35 models, historical + SSP245/585). Your Google account is never stored — only an ` +
-        `encrypted refresh token used to fetch data on your behalf.`;
-    }
+    if (formPanel) formPanel.style.display = "none";
+    if (unavail)   unavail.style.display = "block";
   }
   onCmip6FormChanged();
 }
@@ -3695,294 +3636,17 @@ async function refreshGeeStatus() {
   try {
     const res = await apiFetch("/api/credentials/gee");
     const data = await res.json().catch(() => ({}));
-    geeConnected = Boolean(data.connected);
-    geeEmail = data.email || "";
-    geeTokenType = data.tokenType || null;
-    geeExpiresAt = data.expiresAt || 0;
-    geeTokenExpired = Boolean(data.expired);
-    geeProjectId = data.project || "";
+    geeServerReady = Boolean(data.connected);
   } catch {
-    geeConnected = false;
-    geeEmail = "";
-    geeTokenType = null;
-    geeExpiresAt = 0;
-    geeTokenExpired = false;
-    geeProjectId = "";
+    geeServerReady = false;
   }
   updateGeeUI();
-  refreshGoogleLinkUI();
 }
 window.refreshGeeStatus = refreshGeeStatus;
 
-async function openGeeOAuthPopup({ loginHint = "" } = {}) {
-  // Step 1: get a short-lived init token via the authenticated API.
-  // window.open() cannot carry an Authorization header, so we pre-mint a
-  // one-use token server-side and pass it as a query param to the popup URL.
-  let initToken;
-  try {
-    const res = await apiFetch("/api/auth/gee/init", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ loginHint: loginHint || currentUser?.email || "" }),
-    });
-    const data = await res.json().catch(() => ({}));
-    if (res.status === 503) {
-      // Server OAuth credentials not configured — fall back to Firebase token path.
-      return reconnectGeeFromGoogle();
-    }
-    if (!res.ok) {
-      toast(`GEE sign-in failed: ${data?.error || res.statusText || "Server error."}`, "error");
-      return;
-    }
-    initToken = data?.token;
-  } catch (err) {
-    toast(`GEE sign-in failed: ${err?.message || "Could not initialise OAuth."}`, "error");
-    return;
-  }
-  if (!initToken) {
-    toast("GEE sign-in failed: server did not return an init token.", "error");
-    return;
-  }
-
-  const w = 560, h = 640;
-  const left = Math.round(window.screenX + (window.outerWidth - w) / 2);
-  const top = Math.round(window.screenY + (window.outerHeight - h) / 2);
-  const popup = window.open(
-    `/api/auth/gee/start?t=${encodeURIComponent(initToken)}`,
-    "gee_oauth",
-    `width=${w},height=${h},left=${left},top=${top},toolbar=no,menubar=no,scrollbars=yes`
-  );
-  if (!popup) {
-    toast("Popup blocked — please allow pop-ups for this page.", "warn");
-    return;
-  }
-
-  const btnLabel = document.getElementById("btnGeeConnectLabel");
-  if (btnLabel) btnLabel.textContent = "Waiting for Google sign-in…";
-
-  const onMsg = async (evt) => {
-    if (!evt.data || typeof evt.data !== "object") return;
-    const { ok, message } = evt.data;
-    window.removeEventListener("message", onMsg);
-    try { popup.close(); } catch { /* ignore */ }
-    if (ok) {
-      toast("Connected to Google Earth Engine.", "success");
-      await refreshGeeStatus();
-    } else {
-      toast(`GEE sign-in failed: ${message || "Unknown error"}`, "error");
-      if (btnLabel) btnLabel.textContent = "Sign in with Google Earth Engine";
-    }
-  };
-  window.addEventListener("message", onMsg);
-}
-
-// Always use full OAuth popup → refresh token (permanent, never expires).
-async function connectGeeForCurrentUser({ loginHint = "" } = {}) {
-  await openGeeOAuthPopup({ loginHint: loginHint || currentUser?.email || "" });
-}
-
-async function reconnectGeeFromGoogle() {
-  try {
-    const provider = new firebase.auth.GoogleAuthProvider();
-    provider.addScope("https://www.googleapis.com/auth/earthengine");
-    provider.setCustomParameters({ login_hint: currentUser?.email || "", prompt: "consent" });
-    const result = await firebase.auth().currentUser.reauthenticateWithPopup(provider);
-    const googleToken = result.credential?.accessToken;
-    if (!googleToken) { toast("Could not get Google access token.", "error"); return; }
-    const expiresAt = Date.now() + 3500 * 1000;
-    const idToken = await firebase.auth().currentUser?.getIdToken();
-    const res = await fetch("/api/auth/gee/connect-google", {
-      method: "POST",
-      headers: { "Content-Type": "application/json", "Authorization": `Bearer ${idToken}` },
-      body: JSON.stringify({ accessToken: googleToken, email: currentUser.email || "", expiresAt }),
-    });
-    if (res.ok) {
-      await refreshGeeStatus();
-      toast("Google Earth Engine reconnected.", "success");
-    } else {
-      const d = await res.json().catch(() => ({}));
-      toast(d.error || "Failed to reconnect.", "error");
-    }
-  } catch (err) {
-    if (err.code !== "auth/popup-closed-by-user" && err.code !== "auth/cancelled-popup-request") {
-      toast(err.message || "Google reconnect failed.", "error");
-    }
-  }
-}
-window.reconnectGeeFromGoogle = reconnectGeeFromGoogle;
-
-// ── GEE project list loader ──────────────────────────────────────────────────
-
-let _geeProjectListLoaded = false;
-
-async function loadGeeProjectList(target) {
-  const selectEl = target === "cred"
-    ? document.getElementById("selectGeeProjectCred")
-    : document.getElementById("selectGeeProject");
-  if (!selectEl) return;
-  selectEl.innerHTML = '<option value="">Loading projects...</option>';
-  try {
-    const res = await apiFetch("/api/credentials/gee/projects");
-    const data = await res.json().catch(() => ({}));
-    if (!res.ok) {
-      selectEl.innerHTML = '<option value="">Could not load projects</option>';
-      const hint = target === "cred"
-        ? document.getElementById("geeCredProjectListHint")
-        : document.getElementById("geeProjectListHint");
-      if (hint) hint.textContent = data?.hint || data?.error || "Use manual entry below.";
-      return;
-    }
-    const projects = data.projects || [];
-    const eeProjects = projects.filter(p => p.eeEnabled);
-    if (eeProjects.length === 0) {
-      selectEl.innerHTML = '<option value="">No EE-enabled projects found</option>';
-      const hint = target === "cred"
-        ? document.getElementById("geeCredProjectListHint")
-        : document.getElementById("geeProjectListHint");
-      if (hint) hint.textContent = "Enter your project ID manually below, or enable the Earth Engine API on your project.";
-      return;
-    }
-    selectEl.innerHTML = '<option value="">-- Select a project --</option>';
-    for (const p of eeProjects) {
-      const opt = document.createElement("option");
-      opt.value = p.projectId;
-      opt.textContent = p.name ? `${p.name} (${p.projectId})` : p.projectId;
-      selectEl.appendChild(opt);
-    }
-    _geeProjectListLoaded = true;
-  } catch {
-    selectEl.innerHTML = '<option value="">Could not load projects</option>';
-  }
-}
-
-async function saveGeeProject(projectId) {
-  if (!projectId) { toast("Select or enter a project ID.", "warn"); return false; }
-  try {
-    const res = await apiFetch("/api/credentials/gee/project", {
-      method: "PUT",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ project: projectId }),
-    });
-    if (!res.ok) {
-      const d = await res.json().catch(() => ({}));
-      throw new Error(d?.error || "Could not save project.");
-    }
-    geeProjectId = projectId;
-    toast("GEE project validated and saved.", "success");
-    updateGeeUI();
-    return true;
-  } catch (err) {
-    toast(err.message, "error");
-    return false;
-  }
-}
-
-// Wire GEE connect / disconnect / project buttons via event delegation.
-document.addEventListener("click", async (e) => {
-  const id = e.target?.id;
-  const closest = (sel) => e.target?.closest?.(sel);
-
-  if (id === "btnGeeConnect" || closest("#btnGeeConnect")) {
-    connectGeeForCurrentUser();
-
-  } else if (id === "btnGeeDisconnect" || closest("#btnGeeDisconnect") ||
-             id === "btnGeeDisconnectProject" || closest("#btnGeeDisconnectProject")) {
-    try {
-      await apiFetch("/api/credentials/gee", { method: "DELETE" });
-    } catch { /* non-fatal */ }
-    geeConnected = false;
-    geeEmail = "";
-    geeProjectId = "";
-    _geeProjectListLoaded = false;
-    updateGeeUI();
-    toast("Disconnected from Google Earth Engine.", "info");
-
-  } else if (id === "btnGeeChangeProject" || closest("#btnGeeChangeProject")) {
-    geeProjectId = "";
-    _geeProjectListLoaded = false;
-    updateGeeUI();
-
-  } else if (id === "btnGeeUseProject" || closest("#btnGeeUseProject")) {
-    const dropdown = document.getElementById("selectGeeProject");
-    const manual = document.getElementById("inputGeeProjectManual");
-    const projectId = dropdown?.value || manual?.value?.trim() || "";
-    const btn = document.getElementById("btnGeeUseProject");
-    if (btn) { btn.disabled = true; btn.textContent = "Validating..."; }
-    await saveGeeProject(projectId);
-    if (btn) { btn.disabled = false; btn.textContent = "Use this project"; }
-
-  } else if (id === "btnGeeValidateManual" || closest("#btnGeeValidateManual")) {
-    const manual = document.getElementById("inputGeeProjectManual");
-    const projectId = manual?.value?.trim() || "";
-    const btn = document.getElementById("btnGeeValidateManual");
-    if (btn) { btn.disabled = true; btn.textContent = "Validating..."; }
-    await saveGeeProject(projectId);
-    if (btn) { btn.disabled = false; btn.textContent = "Validate"; }
-  }
-});
-
-// ── Google Account Link (account workspace panel) ─────────────────────────────
-
-const GOOGLE_BTN_SVG = `<svg width="16" height="16" viewBox="0 0 18 18" xmlns="http://www.w3.org/2000/svg" aria-hidden="true" style="flex-shrink:0"><path d="M17.64 9.2a10.3 10.3 0 0 0-.16-1.84H9v3.48h4.84a4.14 4.14 0 0 1-1.8 2.72v2.26h2.92a8.78 8.78 0 0 0 2.68-6.62z" fill="#4285f4"/><path d="M9 18a8.6 8.6 0 0 0 5.96-2.18l-2.92-2.26a5.43 5.43 0 0 1-8.07-2.85H.96v2.33A9 9 0 0 0 9 18z" fill="#34a853"/><path d="M3.97 10.71A5.4 5.4 0 0 1 3.68 9a5.4 5.4 0 0 1 .29-1.71V4.96H.96A9 9 0 0 0 0 9c0 1.45.35 2.82.96 4.04l3.01-2.33z" fill="#fbbc05"/><path d="M9 3.58a4.86 4.86 0 0 1 3.44 1.35l2.58-2.58A8.64 8.64 0 0 0 9 0 9 9 0 0 0 .96 4.96L3.97 7.3A5.36 5.36 0 0 1 9 3.58z" fill="#ea4335"/></svg>`;
-
-function refreshGoogleLinkUI() {
-  const statusEl  = document.getElementById("googleLinkStatus");
-  const btnLink   = document.getElementById("btnLinkGoogle");
-  if (!statusEl) return;
-
-  const firebaseUser = (typeof firebase !== "undefined" && firebase.auth?.()?.currentUser) || currentUser;
-  if (!firebaseUser) {
-    statusEl.textContent = "Sign in to manage linked accounts.";
-    return;
-  }
-
-  const hasGoogle = (firebaseUser.providerData || []).some(p => p.providerId === "google.com");
-  if (hasGoogle) {
-    const googleProvider = firebaseUser.providerData.find(p => p.providerId === "google.com");
-    const email = googleProvider?.email || firebaseUser.email;
-    statusEl.innerHTML = `<span style="color:var(--green);">&#10003; Linked as ${email}</span>`;
-    if (btnLink) btnLink.style.display = "none";
-  } else {
-    statusEl.textContent = "Link your Google account for Earth Engine access.";
-    if (btnLink) btnLink.style.display = "";
-  }
-}
-
-document.addEventListener("click", async (e) => {
-  if (e.target?.id === "btnLinkGoogle" || e.target?.closest?.("#btnLinkGoogle")) {
-    const btn = document.getElementById("btnLinkGoogle");
-    if (!btn) return;
-    const firebaseAuth = typeof firebase !== "undefined" && firebase.auth?.();
-    if (!firebaseAuth) return toast("Firebase not available.", "error");
-    const provider = new firebase.auth.GoogleAuthProvider();
-    provider.setCustomParameters({ prompt: "select_account" });
-    const origHTML = btn.innerHTML;
-    btn.disabled = true;
-    btn.innerHTML = '<span class="spinner"></span> Linking…';
-    try {
-      await firebaseAuth.currentUser.linkWithPopup(provider);
-      toast("Google account linked. Click Connect Earth Engine to authorise GEE access.", "success");
-      refreshGoogleLinkUI();
-      await refreshGeeStatus();
-    } catch (err) {
-      if (err.code !== "auth/popup-closed-by-user" &&
-          err.code !== "auth/cancelled-popup-request" &&
-          err.code !== "auth/credential-already-in-use") {
-        toast(err.message || "Could not link Google account.", "error");
-      } else if (err.code === "auth/credential-already-in-use") {
-        toast("This Google account is already linked to another account.", "warn");
-      }
-    } finally {
-      btn.disabled = false;
-      btn.innerHTML = origHTML;
-    }
-    return;
-  }
-
-});
 
 // Wire form inputs to refresh validation.
-["selectCmip6Scenario", "inputCmip6GeeStart", "inputCmip6GeeEnd", "inputGeeProject"]
+["selectCmip6Scenario", "inputCmip6GeeStart", "inputCmip6GeeEnd"]
   .forEach(id => {
     document.getElementById(id)?.addEventListener("change", onCmip6FormChanged);
     document.getElementById(id)?.addEventListener("input", onCmip6FormChanged);
@@ -4022,10 +3686,6 @@ async function submitCmip6Request() {
     if (!res.ok) {
       if (res.status === 409 && payload.error === "FILE_EXISTS") {
         throw new Error(`⚠️ A file named "${outputName}" already exists. Choose a different output name.`);
-      }
-      if (res.status === 401) {
-        await refreshGeeStatus();
-        throw new Error(payload.error || "GEE not connected. Sign in from the CMIP6 panel first.");
       }
       throw new Error(payload.error || payload.message || "CMIP6 GEE request failed.");
     }

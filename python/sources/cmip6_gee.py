@@ -54,46 +54,25 @@ GEE_COLLECTION = "NASA/NEX-GDDP-CMIP6"
 # ── Helpers ───────────────────────────────────────────────────────────────────
 
 def _get_credentials():
-    """Build google.oauth2.credentials.Credentials from env vars."""
-    access_token = os.environ.get("GEE_ACCESS_TOKEN", "")
-    if access_token:
-        try:
-            from google.oauth2.credentials import Credentials
-        except ImportError as exc:
-            raise GeeError("google-auth is not installed.") from exc
-        return Credentials(
-            token=access_token,
-            scopes=["https://www.googleapis.com/auth/earthengine"],
-        )
+    """Build Earth Engine credentials from service account env vars."""
+    sa_email = os.environ.get("GEE_SERVICE_ACCOUNT_EMAIL", "")
+    sa_key = os.environ.get("GEE_SERVICE_ACCOUNT_KEY", "")
 
-    refresh_token = os.environ.get("GEE_REFRESH_TOKEN", "")
-    client_id = os.environ.get("GEE_CLIENT_ID", "")
-    client_secret = os.environ.get("GEE_CLIENT_SECRET", "")
-
-    if not refresh_token:
+    if not sa_email or not sa_key:
         raise GeeError(
-            "Google Earth Engine is not connected. "
-            "Sign in with Google from the CMIP6 panel before requesting a download."
+            "Earth Engine service account is not configured on this server. "
+            "Set GEE_SERVICE_ACCOUNT_EMAIL and GEE_SERVICE_ACCOUNT_KEY."
         )
-    if not client_id or not client_secret:
-        raise GeeError("GEE OAuth client credentials are not configured on this server.")
 
     try:
-        from google.oauth2.credentials import Credentials
+        import ee
     except ImportError as exc:
         raise GeeError(
-            "google-auth is not installed in this Python environment. "
-            "Ask the server administrator to run: pip install google-auth"
+            "earthengine-api is not installed in this Python environment. "
+            "Ask the server administrator to run: pip install earthengine-api"
         ) from exc
 
-    return Credentials(
-        token=None,
-        refresh_token=refresh_token,
-        token_uri="https://oauth2.googleapis.com/token",
-        client_id=client_id,
-        client_secret=client_secret,
-        scopes=["https://www.googleapis.com/auth/earthengine"],
-    )
+    return ee.ServiceAccountCredentials(sa_email, key_data=sa_key)
 
 
 def _init_ee(project: str) -> None:
@@ -114,13 +93,8 @@ def _init_ee(project: str) -> None:
         msg = str(exc)
         if "PERMISSION_DENIED" in msg or "403" in msg:
             raise GeeError(
-                "Earth Engine access denied. Make sure the signed-in Google account "
-                "has the 'Earth Engine User' role on the project."
-            ) from exc
-        if "invalid_grant" in msg or "Token has been expired" in msg:
-            raise GeeError(
-                "Your Google Earth Engine session has expired. "
-                "Please disconnect and sign in again from the CMIP6 panel."
+                "Earth Engine access denied. Make sure the server's service account "
+                "has the 'Earth Engine User' role on the project and the EE API is enabled."
             ) from exc
         raise GeeError(f"Could not initialize Earth Engine: {exc}") from exc
 

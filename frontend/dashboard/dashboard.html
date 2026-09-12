@@ -419,7 +419,7 @@
               <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 12px;">
                 <button class="btn btn-ghost source-card" data-source="upload"
                   style="flex-direction: column; align-items: flex-start; gap: 6px; padding: 16px; text-align: left; height: auto;">
-                  <span style="font-size: 0.8rem; font-weight: 700;">UPLOAD_ARCHIVE</span>
+                  <span style="font-size: 0.8rem; font-weight: 700;">Upload Archive</span>
                   <span style="font-size: 0.68rem; color: var(--fg-dim); line-height: 1.6; font-weight: 400;">
                     Convert an IMDAA ZIP you already have. Peek the contents, pick variables, filter to a region.
                   </span>
@@ -427,7 +427,7 @@
 
                 <button class="btn btn-ghost source-card" data-source="era5"
                   style="flex-direction: column; align-items: flex-start; gap: 6px; padding: 16px; text-align: left; height: auto;">
-                  <span style="font-size: 0.8rem; font-weight: 700;">DOWNLOAD_ERA5</span>
+                  <span style="font-size: 0.8rem; font-weight: 700;">ERA5 Reanalysis</span>
                   <span style="font-size: 0.68rem; color: var(--fg-dim); line-height: 1.6; font-weight: 400;">
                     Fetch ERA5 reanalysis from the Copernicus CDS by date, variable and region. Needs your CDS token.
                   </span>
@@ -435,9 +435,9 @@
 
                 <button class="btn btn-ghost source-card" data-source="cmip6"
                   style="flex-direction: column; align-items: flex-start; gap: 6px; padding: 16px; text-align: left; height: auto;">
-                  <span style="font-size: 0.8rem; font-weight: 700;">DOWNLOAD_CMIP6</span>
+                  <span style="font-size: 0.8rem; font-weight: 700;">CMIP6 Projections</span>
                   <span style="font-size: 0.68rem; color: var(--fg-dim); line-height: 1.6; font-weight: 400;">
-                    Fetch NASA NEX-GDDP-CMIP6 projections via Google Earth Engine. Sign in with Google — no tokens to copy.
+                    Fetch NASA NEX-GDDP-CMIP6 projections via Google Earth Engine.
                   </span>
                 </button>
               </div>
@@ -534,8 +534,8 @@
               </div>
 
               <div class="fm-tabs" role="tablist" aria-label="ERA5 level type" style="margin-bottom: 14px;">
-                <button class="fm-tab active" data-era5-level="single" role="tab" aria-selected="true">SINGLE_LEVEL</button>
-                <button class="fm-tab" data-era5-level="pressure" role="tab" aria-selected="false">PRESSURE_LEVEL</button>
+                <button class="fm-tab active" data-era5-level="single" role="tab" aria-selected="true">Single Level</button>
+                <button class="fm-tab" data-era5-level="pressure" role="tab" aria-selected="false">Pressure Level</button>
               </div>
 
               <label class="input-label">Variables</label>
@@ -595,94 +595,17 @@
                 <div class="step-num current">2</div>
                 <div>
                   <div class="step-title">CMIP6 via Google Earth Engine</div>
-                  <div class="step-sub">Sign in with Google, then select your Cloud project</div>
+                  <div class="step-sub">Select models, scenario, variables, and date range</div>
                 </div>
               </div>
 
-              <!-- Panel 1: Google Sign-in (shown when not signed in) -->
-              <div id="cmip6GeeConnectPanel">
-                <button class="btn btn-primary" id="btnGeeConnect"
-                  style="gap:10px; justify-content:center; width:100%;">
-                  <svg width="18" height="18" viewBox="0 0 48 48" xmlns="http://www.w3.org/2000/svg">
-                    <path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.08 17.74 9.5 24 9.5z"/>
-                    <path fill="#4285F4" d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z"/>
-                    <path fill="#FBBC05" d="M10.53 28.59c-.48-1.45-.76-2.99-.76-4.59s.27-3.14.76-4.59l-7.98-6.19C.92 16.46 0 20.12 0 24c0 3.88.92 7.54 2.56 10.78l7.97-6.19z"/>
-                    <path fill="#34A853" d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.18 1.48-4.97 2.31-8.16 2.31-6.26 0-11.57-3.59-13.46-8.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z"/>
-                    <path fill="none" d="M0 0h48v48H0z"/>
-                  </svg>
-                  <span id="btnGeeConnectLabel">Sign in with Google Earth Engine</span>
-                </button>
-                <div id="cmip6GeeCaption" style="margin-top:10px; font-size:0.62rem; color:var(--fg-dark); line-height:1.7;">
-                  Authorises read-only access to the
-                  <a href="https://developers.google.com/earth-engine/datasets/catalog/NASA_NEX-GDDP-CMIP6"
-                    target="_blank" rel="noopener" style="color:var(--cyan);">NASA/NEX-GDDP-CMIP6</a>
-                  collection (35 models, historical + SSP245/585). Your Google account is never stored — only an
-                  encrypted refresh token used to fetch data on your behalf.
-                </div>
+              <!-- CMIP6 not available notice (shown when server has no GEE config) -->
+              <div id="cmip6GeeUnavailable" style="display:none; padding:16px 0; font-size:0.75rem; color:var(--fg-dim);">
+                CMIP6 downloads are not available — the server's Earth Engine configuration is missing.
               </div>
 
-              <!-- Panel 2: Project Selection (shown after sign-in, before project selected) -->
-              <div id="cmip6GeeProjectPanel" style="display:none;">
-                <div style="display:flex; align-items:center; justify-content:space-between;
-                            margin-bottom:14px; padding:8px 12px;
-                            border:1px solid var(--success); border-radius:4px; gap:10px;">
-                  <div>
-                    <span style="color:var(--success); font-size:0.75rem; font-weight:700;">&#x2714; Signed in</span>
-                    <span id="cmip6GeeEmailProject" style="margin-left:8px; font-size:0.68rem; color:var(--fg-dim);"></span>
-                  </div>
-                  <button class="btn btn-ghost" id="btnGeeDisconnectProject"
-                    style="font-size:0.65rem; padding:3px 10px;">Disconnect</button>
-                </div>
-
-                <label class="input-label" for="selectGeeProject">Select a Cloud Project</label>
-                <select id="selectGeeProject" class="tui-input" style="width:100%; margin-bottom:8px;">
-                  <option value="">Loading projects...</option>
-                </select>
-                <div id="geeProjectListHint" style="font-size:0.62rem; color:var(--fg-dark); margin-bottom:12px; line-height:1.6;"></div>
-
-                <div id="geeManualProjectWrap" style="margin-bottom:12px;">
-                  <label class="input-label" for="inputGeeProjectManual">Or enter a project ID manually</label>
-                  <div style="display:flex; gap:8px; align-items:center;">
-                    <input type="text" id="inputGeeProjectManual" class="tui-input" style="flex:1;"
-                      placeholder="my-gee-project-id" autocomplete="off" spellcheck="false">
-                    <button class="btn btn-ghost" id="btnGeeValidateManual"
-                      style="font-size:0.65rem; white-space:nowrap;">Validate</button>
-                  </div>
-                </div>
-
-                <div style="font-size:0.62rem; color:var(--fg-dark); line-height:1.6; margin-bottom:14px;">
-                  Your GCP project must have the Earth Engine API enabled.
-                  <a href="https://console.cloud.google.com/apis/library/earthengine.googleapis.com"
-                    target="_blank" rel="noopener" style="color:var(--cyan);">Enable API</a> &middot;
-                  <a href="https://code.earthengine.google.com/register"
-                    target="_blank" rel="noopener" style="color:var(--cyan);">Register project</a>
-                </div>
-
-                <button class="btn btn-primary" id="btnGeeUseProject" style="width:100%;">Use this project</button>
-                <div id="cmip6GeeProjectMsg"
-                  style="margin-top:8px; font-size:0.7rem; color:var(--warn); min-height:18px;"></div>
-              </div>
-
-              <!-- Panel 3: CMIP6 Form (shown when signed in AND project selected) -->
-              <div id="cmip6GeeFormPanel" style="display:none;">
-                <div style="display:flex; align-items:center; justify-content:space-between;
-                            margin-bottom:14px; padding:8px 10px;
-                            border:1px solid var(--border); border-radius:4px; gap:8px;
-                            font-size:0.65rem; color:var(--fg-dim);">
-                  <div>
-                    <span style="font-weight:600; color:var(--fg);">Project:</span>
-                    <span id="cmip6GeeProjectLabel"></span>
-                    <span style="margin:0 4px; opacity:0.4;">&#x2022;</span>
-                    <span id="cmip6GeeEmail"></span>
-                  </div>
-                  <div style="display:flex; gap:6px;">
-                    <button class="btn btn-ghost" id="btnGeeChangeProject"
-                      style="font-size:0.6rem; padding:2px 8px;">Change</button>
-                    <button class="btn btn-ghost" id="btnGeeDisconnect"
-                      style="font-size:0.6rem; padding:2px 8px;">Disconnect</button>
-                  </div>
-                </div>
-
+              <!-- CMIP6 Form -->
+              <div id="cmip6GeeFormPanel">
                 <div style="display:grid; grid-template-columns:1fr 1fr; gap:12px; margin-bottom:14px;">
                   <div style="position:relative;">
                     <label class="input-label" for="cmip6ModelSearch">Model(s)</label>
@@ -1404,42 +1327,13 @@
               <div class="step-num">2</div>
               <div>
                 <div class="step-title">CMIP6 via Google Earth Engine</div>
-                <div class="step-sub">Google Cloud Project ID for Earth Engine access</div>
+                <div class="step-sub">Server-managed service account</div>
               </div>
             </div>
 
             <div id="geeProjectStatus"
-              style="padding: 12px; border: 1px solid var(--border); font-size: 0.7rem; color: var(--fg-dim); line-height: 1.7; margin-bottom: 14px;">
-              Checking GEE project...
-            </div>
-
-            <div id="geeCredProjectDropdownWrap" style="margin-bottom:12px; display:none;">
-              <label class="input-label" for="selectGeeProjectCred">Select from your projects</label>
-              <div style="display:flex; gap:8px; align-items:center;">
-                <select id="selectGeeProjectCred" class="tui-input" style="flex:1;">
-                  <option value="">Loading projects...</option>
-                </select>
-                <button class="btn btn-ghost" id="btnRefreshGeeProjects"
-                  style="font-size:0.6rem; white-space:nowrap; padding:4px 8px;">Refresh</button>
-              </div>
-              <div id="geeCredProjectListHint"
-                style="font-size:0.62rem; color:var(--fg-dark); margin-top:4px; line-height:1.6;"></div>
-            </div>
-
-            <label class="input-label" for="inputGeeProjectCred">Google Cloud Project ID</label>
-            <input type="text" id="inputGeeProjectCred" class="tui-input" style="width:100%"
-              placeholder="my-gee-project-id" autocomplete="off" spellcheck="false">
-            <div style="font-size: 0.65rem; color: var(--fg-dark); margin-top: 6px; line-height: 1.7;">
-              Your GCP project must have the Earth Engine API enabled.
-              <a href="https://console.cloud.google.com/apis/library/earthengine.googleapis.com"
-                target="_blank" rel="noopener noreferrer" style="color: var(--cyan);">Enable API</a> &middot;
-              <a href="https://code.earthengine.google.com/register"
-                target="_blank" rel="noopener noreferrer" style="color: var(--cyan);">Register project</a>
-            </div>
-
-            <div style="display:flex; gap:8px; margin-top:14px; flex-wrap:wrap;">
-              <button class="btn btn-primary" id="btnSaveGeeProject">Save Project</button>
-              <button class="btn btn-ghost" id="btnRemoveGeeProject">Remove</button>
+              style="padding: 12px; border: 1px solid var(--border); font-size: 0.7rem; color: var(--fg-dim); line-height: 1.7;">
+              Checking GEE status...
             </div>
           </div>
         </div>
@@ -1800,27 +1694,6 @@
                 <div class="workspace-citation-action">
                   <span><i class="fa-solid fa-copy"></i> Click to Copy Citation</span>
                 </div>
-              </div>
-            </div>
-          </section>
-
-          <section class="workspace-panel-no-collapse workspace-side-card" id="googleAccountCard">
-            <div class="panel-header">
-              <span class="panel-icon">
-                <svg width="16" height="16" viewBox="0 0 18 18" xmlns="http://www.w3.org/2000/svg" aria-hidden="true" style="display:block"><path d="M17.64 9.2a10.3 10.3 0 0 0-.16-1.84H9v3.48h4.84a4.14 4.14 0 0 1-1.8 2.72v2.26h2.92a8.78 8.78 0 0 0 2.68-6.62z" fill="#4285f4"/><path d="M9 18a8.6 8.6 0 0 0 5.96-2.18l-2.92-2.26a5.43 5.43 0 0 1-8.07-2.85H.96v2.33A9 9 0 0 0 9 18z" fill="#34a853"/><path d="M3.97 10.71A5.4 5.4 0 0 1 3.68 9a5.4 5.4 0 0 1 .29-1.71V4.96H.96A9 9 0 0 0 0 9c0 1.45.35 2.82.96 4.04l3.01-2.33z" fill="#fbbc05"/><path d="M9 3.58a4.86 4.86 0 0 1 3.44 1.35l2.58-2.58A8.64 8.64 0 0 0 9 0 9 9 0 0 0 .96 4.96L3.97 7.3A5.36 5.36 0 0 1 9 3.58z" fill="#ea4335"/></svg>
-              </span>
-              <div class="panel-title-group">
-                <div class="panel-title">Google Account</div>
-                <div class="panel-sub">Link Google for one-click Earth Engine access.</div>
-              </div>
-            </div>
-            <div class="panel-body">
-              <div id="googleLinkStatus" class="profile-save-note" style="min-height:1.2em;">Checking…</div>
-              <div class="profile-actions" style="margin-top: 12px; display: flex; gap: 8px; flex-wrap: wrap;">
-                <button class="auth-google-btn" id="btnLinkGoogle" style="display:none; width:auto; padding: 8px 14px; font-size:0.68rem;">
-                  <svg width="16" height="16" viewBox="0 0 18 18" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"><path d="M17.64 9.2a10.3 10.3 0 0 0-.16-1.84H9v3.48h4.84a4.14 4.14 0 0 1-1.8 2.72v2.26h2.92a8.78 8.78 0 0 0 2.68-6.62z" fill="#4285f4"/><path d="M9 18a8.6 8.6 0 0 0 5.96-2.18l-2.92-2.26a5.43 5.43 0 0 1-8.07-2.85H.96v2.33A9 9 0 0 0 9 18z" fill="#34a853"/><path d="M3.97 10.71A5.4 5.4 0 0 1 3.68 9a5.4 5.4 0 0 1 .29-1.71V4.96H.96A9 9 0 0 0 0 9c0 1.45.35 2.82.96 4.04l3.01-2.33z" fill="#fbbc05"/><path d="M9 3.58a4.86 4.86 0 0 1 3.44 1.35l2.58-2.58A8.64 8.64 0 0 0 9 0 9 9 0 0 0 .96 4.96L3.97 7.3A5.36 5.36 0 0 1 9 3.58z" fill="#ea4335"/></svg>
-                  Link Google Account
-                </button>
               </div>
             </div>
           </section>
