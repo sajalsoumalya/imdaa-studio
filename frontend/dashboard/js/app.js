@@ -256,7 +256,7 @@ const accThreadLimitBadge = $("accThreadLimitBadge");
 const accMembershipStateBadge = $("accMembershipStateBadge");
 const accMembershipPlanCopy = $("accMembershipPlanCopy");
 const accMembershipExpiryValue = $("accMembershipExpiryValue");
-const accMembershipCodeValue = $("accMembershipCodeValue");
+const accMembershipExpiryRow = $("accMembershipExpiryRow");
 const accMembershipNote = $("accMembershipNote");
 const btnOpenMembershipGateway = $("btnOpenMembershipGateway");
 const accProfileForm = $("accProfileForm");
@@ -264,6 +264,7 @@ const accFirstName = $("accFirstName");
 const accLastName = $("accLastName");
 const accProfileEmail = $("accProfileEmail");
 const accPhone = $("accPhone");
+const accOrganization = $("accOrganization");
 const accBackground = $("accBackground");
 const accPurpose = $("accPurpose");
 const accSaveStatus = $("accSaveStatus");
@@ -832,50 +833,46 @@ function renderThreadPolicyState() {
 function renderUserPolicy() {
   const membership = userPolicy.membership || {};
   if (accSubscriptionBadge) {
-    accSubscriptionBadge.textContent = membership.label || userPolicy.subscription || "NONE";
+    accSubscriptionBadge.textContent = membership.label || userPolicy.subscription || "None";
   }
   if (accStorageBadge) {
     accStorageBadge.textContent = userPolicy.storageLimit > 0
       ? `${fmtSize(getEffectiveQuotaBytes())} / ${fmtSize(userPolicy.storageLimit)}`
-      : "LOCKED";
+      : "Locked";
   }
   if (accThreadLimitBadge) {
     accThreadLimitBadge.textContent = userPolicy.threadLimit > 0
-      ? `[ ${userPolicy.threadLimit} ]`
-      : "[ LOCKED ]";
+      ? String(userPolicy.threadLimit)
+      : "Locked";
   }
   if (accMembershipStateBadge) {
-    const membershipState = String(membership.state || "NONE").toUpperCase();
-    accMembershipStateBadge.className = `badge ${membership.isActive ? "badge-green" : membership.isPending ? "badge-orange" : membershipState === "EXPIRED" ? "badge-red" : "badge-ghost"}`;
-    accMembershipStateBadge.textContent = membershipState || "NONE";
+    const stateLabel = membership.isActive ? "Active" : membership.isPending ? "Pending" : String(membership.state || "").toUpperCase() === "EXPIRED" ? "Expired" : "Inactive";
+    accMembershipStateBadge.className = `badge ${membership.isActive ? "badge-green" : membership.isPending ? "badge-orange" : stateLabel === "Expired" ? "badge-red" : "badge-ghost"}`;
+    accMembershipStateBadge.textContent = stateLabel;
   }
   if (accMembershipPlanCopy) {
-    const allowanceCopy = userPolicy.storageLimit > 0 && userPolicy.threadLimit > 0
-      ? `${fmtSize(userPolicy.storageLimit)} storage with ${userPolicy.threadLimit} processing thread${userPolicy.threadLimit === 1 ? "" : "s"}.`
-      : "No server allowance is active on this account yet.";
-    accMembershipPlanCopy.textContent = membership.label
-      ? `${membership.label}. ${allowanceCopy}`
-      : allowanceCopy;
+    const planName = membership.label || "No plan";
+    const allowanceParts = [];
+    if (userPolicy.storageLimit > 0) allowanceParts.push(`${fmtSize(userPolicy.storageLimit)} storage`);
+    if (userPolicy.threadLimit > 0) allowanceParts.push(`${userPolicy.threadLimit} thread${userPolicy.threadLimit === 1 ? "" : "s"}`);
+    accMembershipPlanCopy.textContent = allowanceParts.length
+      ? `${planName} · ${allowanceParts.join(", ")}`
+      : planName;
   }
   if (accMembershipExpiryValue) {
-    accMembershipExpiryValue.textContent = membership.expiresAt
-      ? formatProfileDate(membership.expiresAt)
-      : "Pending";
-  }
-  if (accMembershipCodeValue) {
-    accMembershipCodeValue.parentElement?.classList.add("hidden");
+    const hasExpiry = !!membership.expiresAt;
+    accMembershipExpiryValue.textContent = hasExpiry ? formatProfileDate(membership.expiresAt) : "—";
+    if (accMembershipExpiryRow) accMembershipExpiryRow.style.display = hasExpiry ? "" : "none";
   }
   if (accMembershipNote) {
-    if (membership.isActive) {
-      accMembershipNote.textContent = membership.priceLabel
-        ? `Membership active. Billing profile: ${membership.priceLabel}. Renew before expiry to avoid a processing lock.`
-        : "Membership active. Renew before expiry to avoid a processing lock.";
-    } else if (membership.isPending) {
-      accMembershipNote.textContent = "Approval pending. Your request is pending admin approval. The admin will review and activate your account.";
+    if (membership.isPending) {
+      accMembershipNote.textContent = "Pending admin approval.";
+      accMembershipNote.style.display = "";
     } else if (String(membership.state || "").toUpperCase() === "EXPIRED") {
-      accMembershipNote.textContent = "This membership expired. Open the membership gateway to renew access and restore server processing.";
+      accMembershipNote.textContent = "Expired. Renew to restore processing.";
+      accMembershipNote.style.display = "";
     } else {
-      accMembershipNote.textContent = "No active membership is attached to this user. Choose a plan from the public membership gateway to unlock storage and processing threads.";
+      accMembershipNote.style.display = "none";
     }
   }
   updateMembershipAccessUi();
@@ -1212,6 +1209,7 @@ function normalizeLocalProfile(profile = {}, user = currentUser) {
     ).trim(),
     email: String(profile?.email || user?.email || "").trim(),
     phone: String(profile?.phone || "").trim(),
+    organization: String(profile?.organization || "").trim(),
     background: String(profile?.background || "").trim(),
     purpose: String(profile?.purpose || "").trim(),
     createdAt: profile?.createdAt || Date.now(),
@@ -1409,7 +1407,7 @@ function isProfileApiMissingResponse(response) {
 
 function getModePresentation() {
   return {
-    badge: "ONLINE",
+    badge: "Online",
     heroStatus: "NetCDF Studio is ready for secure archive upload, live progress, processed CSV generation, and shared access.",
     workspaceSummary: "Your signed-in studio keeps request history, processed CSV files, previews, correction outputs, and research-ready data flow available.",
     workspaceDetail: "Upload IMDAA archives, run extractions and corrections, and download research-ready output from your account.",
@@ -1491,6 +1489,7 @@ function applyLoadedUserProfile(profile = null) {
   if (accFirstName) accFirstName.value = profile?.firstName || "";
   if (accLastName) accLastName.value = profile?.lastName || "";
   if (accPhone) accPhone.value = profile?.phone || "";
+  if (accOrganization) accOrganization.value = profile?.organization || "";
   if (accBackground) accBackground.value = profile?.background || "";
   if (accPurpose) accPurpose.value = profile?.purpose || "";
   syncSetupWizardWithProfile(profile);
@@ -1569,6 +1568,7 @@ function collectProfileFormPayload() {
     firstName: accFirstName?.value || "",
     lastName: accLastName?.value || "",
     phone: accPhone?.value || "",
+    organization: accOrganization?.value || "",
     background: accBackground?.value || "",
     purpose: accPurpose?.value || "",
   };
@@ -2209,9 +2209,9 @@ if (btnCopyCitation) {
 if (btnCleanup) {
   btnCleanup.onclick = () => {
     window.showConfirm({
-      title: "[ PURGE_STUDIO_FILES ]",
-      body: "This will permanently clear all IMDAA archives, processed CSVs, and correction outputs from your cloud studio. This action is IRREVERSIBLE. Proceed?",
-      okText: "EXECUTE_PURGE",
+      title: "Purge Studio Files",
+      body: "This will permanently clear all IMDAA archives, processed CSVs, and correction outputs from your cloud studio. This action is irreversible.",
+      okText: "Confirm Purge",
       isDestructive: true,
       onOk: async () => {
         try {
@@ -3077,7 +3077,7 @@ async function uploadRegionBoundary() {
   }
 
   const btn = $("btnRegionUpload");
-  if (btn) { btn.disabled = true; btn.textContent = "UPLOADING…"; }
+  if (btn) { btn.disabled = true; btn.textContent = "Uploading…"; }
   if (status) { status.textContent = "Uploading and inspecting boundary…"; status.style.color = "var(--fg-dim)"; }
 
   try {
@@ -3107,7 +3107,7 @@ async function uploadRegionBoundary() {
     if (status) { status.style.color = "var(--error)"; status.textContent = `✗ ${err.message}`; }
     window.toast && window.toast(err.message, "error");
   } finally {
-    if (btn) { btn.disabled = false; btn.textContent = "UPLOAD_BOUNDARY"; }
+    if (btn) { btn.disabled = false; btn.textContent = "Upload Boundary"; }
   }
 }
 
@@ -3743,7 +3743,6 @@ const GOOGLE_BTN_SVG = `<svg width="16" height="16" viewBox="0 0 18 18" xmlns="h
 function refreshGoogleLinkUI() {
   const statusEl  = document.getElementById("googleLinkStatus");
   const btnLink   = document.getElementById("btnLinkGoogle");
-  const btnGeeAcc = document.getElementById("btnConnectGeeFromAccount");
   if (!statusEl) return;
 
   const firebaseUser = (typeof firebase !== "undefined" && firebase.auth?.()?.currentUser) || currentUser;
@@ -3756,25 +3755,11 @@ function refreshGoogleLinkUI() {
   if (hasGoogle) {
     const googleProvider = firebaseUser.providerData.find(p => p.providerId === "google.com");
     const email = googleProvider?.email || firebaseUser.email;
-    const geeFullyConnected = geeConnected && geeTokenType === "oauth";
-    if (geeFullyConnected) {
-      statusEl.innerHTML =
-        `<span style="color:var(--green);">&#10003; Linked as ${email}</span>` +
-        `<span style="margin-left:10px; color:var(--green); font-size:0.65rem;">&#10003; Earth Engine connected</span>`;
-      if (btnLink) btnLink.style.display = "none";
-      if (btnGeeAcc) btnGeeAcc.style.display = "none";
-    } else {
-      statusEl.innerHTML = `<span style="color:var(--green);">&#10003; Linked as ${email}</span>`;
-      if (btnLink) btnLink.style.display = "none";
-      if (btnGeeAcc) {
-        btnGeeAcc.style.display = "";
-        btnGeeAcc.textContent = geeTokenExpired ? "RECONNECT_EARTH_ENGINE" : "CONNECT_EARTH_ENGINE";
-      }
-    }
+    statusEl.innerHTML = `<span style="color:var(--green);">&#10003; Linked as ${email}</span>`;
+    if (btnLink) btnLink.style.display = "none";
   } else {
-    statusEl.textContent = "Link your Google account to enable one-click Earth Engine access.";
+    statusEl.textContent = "Link your Google account for Earth Engine access.";
     if (btnLink) btnLink.style.display = "";
-    if (btnGeeAcc) btnGeeAcc.style.display = "none";
   }
 }
 
@@ -3809,9 +3794,6 @@ document.addEventListener("click", async (e) => {
     return;
   }
 
-  if (e.target?.id === "btnConnectGeeFromAccount" || e.target?.closest?.("#btnConnectGeeFromAccount")) {
-    await openGeeOAuthPopup({ loginHint: currentUser?.email || "" });
-  }
 });
 
 // Wire form inputs to refresh validation.
@@ -4375,10 +4357,10 @@ window.showConfirm = function(optionsOrMsg = {}, legacyOnYes) {
 
   const options = (optionsOrMsg && typeof optionsOrMsg === "object") ? optionsOrMsg : {};
   const {
-    title = "[ SYSTEM_CONFIRMATION ]",
+    title = "Confirm",
     body = "Are you sure you want to proceed?",
-    okText = "PROCEED",
-    cancelText = "CANCEL",
+    okText = "Proceed",
+    cancelText = "Cancel",
     onOk = () => {},
     onCancel = () => {},
     isDestructive = false

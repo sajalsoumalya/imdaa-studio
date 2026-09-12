@@ -203,15 +203,15 @@
         <div class="mw-step-panel hidden" id="mwPanel2">
           <div class="mw-form-grid">
             <div class="mw-field">
-              <label class="input-label">FIRST NAME</label>
+              <label class="input-label">First Name</label>
               <input type="text" id="mwFirstName" class="tui-input" placeholder="First name">
             </div>
             <div class="mw-field">
-              <label class="input-label">LAST NAME</label>
+              <label class="input-label">Last Name</label>
               <input type="text" id="mwLastName" class="tui-input" placeholder="Last name">
             </div>
             <div class="mw-field mw-field-full">
-              <label class="input-label">PHONE NUMBER</label>
+              <label class="input-label">Phone Number</label>
               <input type="tel" id="mwPhone" class="tui-input" placeholder="+91 XXXX XXXX XX">
             </div>
           </div>
@@ -224,15 +224,15 @@
         <!-- Step 3: Work Description -->
         <div class="mw-step-panel hidden" id="mwPanel3">
           <div class="mw-options-list" id="mwWorkList">
-            <div class="mw-option-card" data-work="academic">
+            <div class="mw-option-card" data-work="Student or Academic">
               <div class="mw-opt-title">Academic / Research</div>
               <div class="mw-opt-desc">Student, Faculty, or Independent Researcher focusing on atmospheric data.</div>
             </div>
-            <div class="mw-option-card" data-work="gov">
+            <div class="mw-option-card" data-work="Policy or Government">
               <div class="mw-opt-title">Governmental</div>
               <div class="mw-opt-desc">Meteorological departments or governmental research institutes.</div>
             </div>
-            <div class="mw-option-card" data-work="commercial">
+            <div class="mw-option-card" data-work="Commercial / Corporate">
               <div class="mw-opt-title">Commercial / Corporate</div>
               <div class="mw-opt-desc">Enterprise processing for industry analysis or private forecasting.</div>
             </div>
@@ -247,11 +247,11 @@
         <div class="mw-step-panel hidden" id="mwPanel4">
           <div class="mw-form-grid">
             <div class="mw-field mw-field-full">
-              <label class="input-label" id="mwOrgLabel">ORGANIZATION / INSTITUTION</label>
+              <label class="input-label" id="mwOrgLabel">Organization / Institution</label>
               <input type="text" id="mwOrgName" class="tui-input" placeholder="Name of your workplace/university">
             </div>
             <div class="mw-field mw-field-full">
-              <label class="input-label">RESEARCH PURPOSE</label>
+              <label class="input-label">Research Purpose</label>
               <textarea id="mwPurpose" class="tui-input" rows="3" placeholder="Briefly describe your work..."></textarea>
             </div>
           </div>
@@ -538,13 +538,13 @@
                 <button class="fm-tab" data-era5-level="pressure" role="tab" aria-selected="false">PRESSURE_LEVEL</button>
               </div>
 
-              <label class="input-label">VARIABLES</label>
+              <label class="input-label">Variables</label>
               <div id="era5VarGrid" class="variant-grid" style="margin-bottom: 14px;">
                 <!-- Populated by JS -->
               </div>
 
               <div id="era5LevelsWrap" class="hidden" style="margin-bottom: 14px;">
-                <label class="input-label">PRESSURE LEVELS (hPa)</label>
+                <label class="input-label">Pressure Levels (hPa)</label>
                 <div id="era5LevelGrid" class="variant-grid">
                   <!-- Populated by JS -->
                 </div>
@@ -552,18 +552,18 @@
 
               <div style="display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px; margin-bottom: 14px;">
                 <div>
-                  <label class="input-label" for="inputEra5Start">DATE FROM</label>
+                  <label class="input-label" for="inputEra5Start">Date From</label>
                   <input type="date" id="inputEra5Start" class="tui-input" style="width:100%"
                     aria-label="ERA5 start date">
                 </div>
                 <div>
-                  <label class="input-label" for="inputEra5End">DATE TO</label>
+                  <label class="input-label" for="inputEra5End">Date To</label>
                   <input type="date" id="inputEra5End" class="tui-input" style="width:100%"
                     aria-label="ERA5 end date">
                 </div>
               </div>
 
-              <label class="input-label">HOURS (UTC)</label>
+              <label class="input-label">Hours (UTC)</label>
               <div style="display:flex; gap:8px; margin-bottom: 8px; flex-wrap: wrap;">
                 <button class="btn btn-ghost" id="btnEra5HoursAll" style="padding:4px 10px; font-size:.65rem">ALL_24</button>
                 <button class="btn btn-ghost" id="btnEra5Hours6" style="padding:4px 10px; font-size:.65rem">EVERY_6H</button>
@@ -636,7 +636,7 @@
 
                 <div style="display:grid; grid-template-columns:1fr 1fr; gap:12px; margin-bottom:14px;">
                   <div style="position:relative;">
-                    <label class="input-label" for="cmip6ModelSearch">MODEL(S)</label>
+                    <label class="input-label" for="cmip6ModelSearch">Model(s)</label>
                     <div id="cmip6ModelControl" class="tui-input"
                       style="width:100%; display:flex; flex-wrap:wrap; align-items:center;
                              gap:6px; min-height:38px; cursor:text; padding:6px 8px;">
@@ -654,7 +654,7 @@
                              box-shadow:0 6px 18px rgba(0,0,0,0.35);"></div>
                   </div>
                   <div>
-                    <label class="input-label" for="selectCmip6Scenario">SCENARIO</label>
+                    <label class="input-label" for="selectCmip6Scenario">Scenario</label>
                     <select id="selectCmip6Scenario" class="tui-input" style="width:100%;">
                       <option value="historical">historical (1950–2014)</option>
                       <option value="ssp245" selected>ssp245 (2015–2100)</option>
@@ -664,26 +664,26 @@
                 </div>
 
                 <div style="margin-bottom:14px;">
-                  <label class="input-label">VARIABLES</label>
+                  <label class="input-label">Variables</label>
                   <div id="cmip6VarGrid"
                     style="display:flex; flex-wrap:wrap; gap:6px; margin-top:4px;"></div>
                 </div>
 
                 <div style="display:grid; grid-template-columns:1fr 1fr; gap:12px; margin-bottom:14px;">
                   <div>
-                    <label class="input-label" for="inputCmip6GeeStart">DATE START</label>
+                    <label class="input-label" for="inputCmip6GeeStart">Date Start</label>
                     <input type="date" id="inputCmip6GeeStart" class="tui-input" style="width:100%;"
                       value="2020-01-01" min="1950-01-01" max="2100-12-31">
                   </div>
                   <div>
-                    <label class="input-label" for="inputCmip6GeeEnd">DATE END</label>
+                    <label class="input-label" for="inputCmip6GeeEnd">Date End</label>
                     <input type="date" id="inputCmip6GeeEnd" class="tui-input" style="width:100%;"
                       value="2020-12-31" min="1950-01-01" max="2100-12-31">
                   </div>
                 </div>
 
                 <div id="cmip6GeeProject" style="margin-bottom:14px;">
-                  <label class="input-label" for="inputGeeProject">GOOGLE CLOUD PROJECT (optional)</label>
+                  <label class="input-label" for="inputGeeProject">Google Cloud Project (optional)</label>
                   <input type="text" id="inputGeeProject" class="tui-input" style="width:100%;"
                     placeholder="my-gee-project-id" aria-label="Google Cloud project ID">
                   <div style="font-size:0.62rem; color:var(--fg-dark); margin-top:4px; line-height:1.6;">
@@ -755,7 +755,7 @@
               <div class="variant-grid" id="variantGrid"></div>
 
               <div style="margin-top: 18px;">
-                <label for="outputNameInput" class="input-label">OUTPUT CSV NAME</label>
+                <label for="outputNameInput" class="input-label">Output CSV Name</label>
                 <input id="outputNameInput" type="text" placeholder="example_output.csv" class="tui-input"
                   style="width: 100%;">
                 <div style="font-size:0.65rem; color: var(--text-3); margin-top:6px;">
@@ -767,7 +767,7 @@
                 <label style="display:flex; align-items:flex-start; gap:8px; cursor:pointer;">
                   <input type="checkbox" id="inputRetainSource" style="margin-top:3px;">
                   <span>
-                    <span class="input-label" style="display:block;">KEEP SOURCE ARCHIVE</span>
+                    <span class="input-label" style="display:block;">Keep Source Archive</span>
                     <span style="font-size:0.65rem; color: var(--text-3);">
                       Your uploaded ZIP is removed 24&nbsp;hours after a successful conversion to free
                       storage. Tick this to keep it — useful if you plan to re-run with different
@@ -818,12 +818,12 @@
               <div class="region-pane hidden" id="regionPanePoints">
                 <div style="display: flex; gap: 10px; margin-bottom: 20px; align-items: flex-end;">
                   <div style="flex: 1;" class="tooltip" data-tooltip="Latitude in decimal degrees (e.g., 45.33). Uses WGS84 coordinate system." aria-label="Latitude help">
-                    <label class="input-label">LATITUDE</label>
+                    <label class="input-label">Latitude</label>
                     <input type="number" id="inputLat" step="any" placeholder="45.33" class="tui-input" aria-label="Latitude">
                     <span class="help-icon" data-tooltip="Latitude in decimal degrees (e.g., 45.33). Uses WGS84 coordinate system." aria-label="Latitude help" tabindex="0"></span>
                   </div>
                   <div style="flex: 1;" class="tooltip" data-tooltip="Longitude in decimal degrees (e.g., 76.88). Uses WGS84 coordinate system." aria-label="Longitude help">
-                    <label class="input-label">LONGITUDE</label>
+                    <label class="input-label">Longitude</label>
                     <input type="number" id="inputLon" step="any" placeholder="76.88" class="tui-input" aria-label="Longitude">
                     <span class="help-icon" data-tooltip="Longitude in decimal degrees (e.g., 76.88). Uses WGS84 coordinate system." aria-label="Longitude help" tabindex="0"></span>
                   </div>
@@ -850,7 +850,7 @@
                 </div>
 
                 <div class="tooltip" data-tooltip="Maximum distance from your filter points to include data. Grid cells within this radius (in kilometers) will be included in the output." aria-label="Distance threshold help">
-                  <label class="input-label">DISTANCE THRESHOLD (KM)</label>
+                  <label class="input-label">Distance Threshold (km)</label>
                   <input type="number" id="inputThreshold" value="50" class="tui-input" style="width: 100px;" aria-label="Distance threshold in kilometers">
                   <span class="help-icon" data-tooltip="Maximum distance from your filter points to include data. Grid cells within this radius (in kilometers) will be included in the output." aria-label="Distance threshold help" tabindex="0"></span>
                   <div style="font-size: 0.65rem; color: var(--fg-dark); margin-top: 4px;">Max distance from target points to include.</div>
@@ -861,19 +861,19 @@
               <div class="region-pane hidden" id="regionPaneBbox">
                 <div style="display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px; margin-bottom: 14px;">
                   <div>
-                    <label class="input-label" for="inputBboxNorth">NORTH (LAT)</label>
+                    <label class="input-label" for="inputBboxNorth">North (Lat)</label>
                     <input type="number" id="inputBboxNorth" step="any" placeholder="37.1" class="tui-input" style="width:100%" aria-label="North latitude">
                   </div>
                   <div>
-                    <label class="input-label" for="inputBboxSouth">SOUTH (LAT)</label>
+                    <label class="input-label" for="inputBboxSouth">South (Lat)</label>
                     <input type="number" id="inputBboxSouth" step="any" placeholder="6.5" class="tui-input" style="width:100%" aria-label="South latitude">
                   </div>
                   <div>
-                    <label class="input-label" for="inputBboxWest">WEST (LON)</label>
+                    <label class="input-label" for="inputBboxWest">West (Lon)</label>
                     <input type="number" id="inputBboxWest" step="any" placeholder="66.4" class="tui-input" style="width:100%" aria-label="West longitude">
                   </div>
                   <div>
-                    <label class="input-label" for="inputBboxEast">EAST (LON)</label>
+                    <label class="input-label" for="inputBboxEast">East (Lon)</label>
                     <input type="number" id="inputBboxEast" step="any" placeholder="97.4" class="tui-input" style="width:100%" aria-label="East longitude">
                   </div>
                 </div>
@@ -884,7 +884,7 @@
                 </div>
 
                 <div class="tooltip" data-tooltip="Optional. Keeps roughly one grid cell every N degrees, thinning the output instead of dropping regions. Leave blank to keep the archive's native resolution." aria-label="Grid step help" style="margin-bottom:14px;">
-                  <label class="input-label" for="inputGridStep">GRID STEP (DEG, OPTIONAL)</label>
+                  <label class="input-label" for="inputGridStep">Grid Step (deg, optional)</label>
                   <input type="number" id="inputGridStep" step="any" min="0" placeholder="native" class="tui-input" style="width: 120px;" aria-label="Grid step in degrees">
                   <span class="help-icon" data-tooltip="Optional. Keeps roughly one grid cell every N degrees, thinning the output instead of dropping regions. Leave blank to keep the archive's native resolution." aria-label="Grid step help" tabindex="0"></span>
                   <div style="font-size: 0.65rem; color: var(--fg-dark); margin-top: 4px;">Coarsen the grid. Blank keeps native resolution.</div>
@@ -899,7 +899,7 @@
               <!-- UPLOAD -->
               <div class="region-pane hidden" id="regionPaneUpload">
                 <div style="margin-bottom: 14px;">
-                  <label class="input-label" for="inputRegionFile">BOUNDARY FILE</label>
+                  <label class="input-label" for="inputRegionFile">Boundary File</label>
                   <input type="file" id="inputRegionFile" class="tui-input" style="width:100%"
                     accept=".geojson,.json,.zip" aria-label="Boundary file">
                   <div style="font-size: 0.65rem; color: var(--fg-dark); margin-top: 6px;">
@@ -986,7 +986,7 @@
         style="margin-bottom: 24px; background: rgba(255, 165, 0, 0.05); border: 1px solid rgba(255, 165, 0, 0.2); padding: 12px 16px; border-radius: 8px; display: flex; align-items: center; gap: 12px;">
         <div style="font-size: 1.2rem; color: var(--orange);"><i class="fa-solid fa-circle-info"></i></div>
         <div style="font-size: 0.65rem; color: var(--fg); line-height: 1.4;">
-          <strong style="color: var(--orange); letter-spacing: 0.5px;">DATA RETENTION POLICY:</strong>
+          <strong style="color: var(--orange); letter-spacing: 0.5px;">Data Retention Policy:</strong>
           Scientific records and files are automatically purged after 30 days of inactivity. Please keep your research
           backups handy.
         </div>
@@ -1027,7 +1027,7 @@
         style="margin-bottom: 24px; background: rgba(255, 165, 0, 0.05); border: 1px solid rgba(255, 165, 0, 0.2); padding: 12px 16px; border-radius: 8px; display: flex; align-items: center; gap: 12px;">
         <div style="font-size: 1.2rem; color: var(--orange);"><i class="fa-solid fa-circle-info"></i></div>
         <div style="font-size: 0.65rem; color: var(--fg); line-height: 1.4;">
-          <strong style="color: var(--orange); letter-spacing: 0.5px;">DATA RETENTION POLICY:</strong>
+          <strong style="color: var(--orange); letter-spacing: 0.5px;">Data Retention Policy:</strong>
           Scientific records and files are automatically purged after 30 days of inactivity. Please keep your research
           backups handy.
         </div>
@@ -1037,7 +1037,7 @@
       <div class="card" style="padding: 16px; margin-bottom: 24px;">
         <div id="fmQuotaSection" style="padding: 12px; background: var(--surface); border: 1px solid var(--border);">
           <div style="display: flex; justify-content: space-between; font-size: 0.72rem; margin-bottom: 8px;">
-            <span style="color: var(--fg-dim); font-weight: 700;">[ ARCHIVE_SPACE ]</span>
+            <span style="color: var(--fg-dim); font-weight: 700;">[ Archive Space ]</span>
             <span id="fmQuotaText" style="color: var(--magenta); font-weight: 700;">0 / 10 GB</span>
           </div>
           <div class="prog-bar-bg" style="height: 8px;">
@@ -1335,7 +1335,7 @@
               Checking your Copernicus credentials…
             </div>
 
-            <label class="input-label" for="inputCdsToken">CDS PERSONAL ACCESS TOKEN</label>
+            <label class="input-label" for="inputCdsToken">CDS Personal Access Token</label>
             <input type="text" id="inputCdsToken" class="tui-input" style="width:100%"
               placeholder="Paste your token — it is never shown again" autocomplete="off" spellcheck="false">
             <div style="font-size: 0.65rem; color: var(--fg-dark); margin-top: 6px; line-height: 1.7;">
@@ -1367,7 +1367,7 @@
               Checking GEE project...
             </div>
 
-            <label class="input-label" for="inputGeeProjectCred">GOOGLE CLOUD PROJECT ID</label>
+            <label class="input-label" for="inputGeeProjectCred">Google Cloud Project ID</label>
             <input type="text" id="inputGeeProjectCred" class="tui-input" style="width:100%"
               placeholder="my-gee-project-id" autocomplete="off" spellcheck="false">
             <div style="font-size: 0.65rem; color: var(--fg-dark); margin-top: 6px; line-height: 1.7;">
@@ -1407,21 +1407,21 @@
             style="background: rgba(255,255,255,0.02); border: 1px solid var(--border); padding: 20px; margin-bottom: 24px;">
             <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin-bottom: 16px;">
               <div>
-                <label class="input-label">LABEL (e.g. Kelvin to Celsius)</label>
+                <label class="input-label">Label (e.g. Kelvin to Celsius)</label>
                 <input type="text" id="inUnitLabel" class="tui-input" style="width: 100%;">
               </div>
               <div>
-                <label class="input-label">FORMULA (JS syntax, use 'x')</label>
+                <label class="input-label">Formula (JS syntax, use 'x')</label>
                 <input type="text" id="inUnitFormula" class="tui-input" style="width: 100%;" placeholder="x - 273.15">
               </div>
             </div>
             <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin-bottom: 16px;">
               <div>
-                <label class="input-label">SOURCE UNIT</label>
+                <label class="input-label">Source Unit</label>
                 <input type="text" id="inUnitSource" class="tui-input" style="width: 100%;" placeholder="K">
               </div>
               <div>
-                <label class="input-label">TARGET UNIT</label>
+                <label class="input-label">Target Unit</label>
                 <input type="text" id="inUnitTarget" class="tui-input" style="width: 100%;" placeholder="Celsius">
               </div>
             </div>
@@ -1429,7 +1429,7 @@
               <div style="display:flex; align-items:center; gap:10px; padding:8px 0;">
                 <input type="checkbox" id="inUnitShared" style="width:18px; height:18px; accent-color:var(--cyan);">
                 <label for="inUnitShared" class="input-label"
-                  style="margin:0; cursor:pointer;">SHARE_WITH_COMMUNITY</label>
+                  style="margin:0; cursor:pointer;">Share with Community</label>
               </div>
               <div style="font-size:0.65rem; color:var(--fg-dark); display:flex; align-items:center;">Shared units are
                 visible to all researchers but only you can modify them.</div>
@@ -1482,17 +1482,17 @@
           <div class="card"
             style="background: rgba(255,255,255,0.02); border: 1px solid var(--border); padding: 20px; margin-bottom: 24px;">
             <div style="margin-bottom: 16px;">
-              <label class="input-label">MODULE LABEL (e.g. Bias Correction v2)</label>
+              <label class="input-label">Module Label (e.g. Bias Correction v2)</label>
               <input type="text" id="inCorrLabel" class="tui-input" style="width: 100%;">
             </div>
 
             <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin-bottom: 20px;">
               <div>
-                <label class="input-label">PYTHON SCRIPT (.py)</label>
+                <label class="input-label">Python Script (.py)</label>
                 <input type="file" id="inCorrScript" accept=".py" class="tui-input" style="width: 100%;">
               </div>
               <div>
-                <label class="input-label">THEORY DOCUMENT (.md)</label>
+                <label class="input-label">Theory Document (.md)</label>
                 <input type="file" id="inCorrTheory" accept=".md" class="tui-input" style="width: 100%;">
               </div>
             </div>
@@ -1500,7 +1500,7 @@
             <div style="display:flex; align-items:center; gap:10px; padding:8px 0; margin-bottom:16px;">
               <input type="checkbox" id="inCorrShared" style="width:18px; height:18px; accent-color:var(--cyan);">
               <label for="inCorrShared" class="input-label"
-                style="margin:0; cursor:pointer;">SHARE_WITH_COMMUNITY</label>
+                style="margin:0; cursor:pointer;">Share with Community</label>
               <span style="font-size:0.6rem; color:var(--fg-dark);">Shared modules are stored in the global research
                 library.</span>
             </div>
@@ -1544,28 +1544,28 @@
         </div>
         <div class="workspace-hero-stats">
           <div class="workspace-stat">
-            <span class="workspace-stat-label">EMAIL</span>
+            <span class="workspace-stat-label">Email</span>
             <span class="workspace-stat-value" id="accEmail">user@example.com</span>
           </div>
           <div class="workspace-stat">
-            <span class="workspace-stat-label">BACKGROUND</span>
+            <span class="workspace-stat-label">Background</span>
             <span class="workspace-stat-value" id="accBackgroundBadge">Pending</span>
           </div>
           <div class="workspace-stat">
-            <span class="workspace-stat-label">STATUS</span>
-            <span class="workspace-stat-value" id="accModeBadge" style="color: var(--cyan);">[ ONLINE ]</span>
+            <span class="workspace-stat-label">Status</span>
+            <span class="workspace-stat-value" id="accModeBadge" style="color: var(--cyan);">Online</span>
           </div>
           <div class="workspace-stat">
-            <span class="workspace-stat-label">SERVER_PLAN</span>
-            <span class="workspace-stat-value" id="accSubscriptionBadge">FREE</span>
+            <span class="workspace-stat-label">Plan</span>
+            <span class="workspace-stat-value" id="accSubscriptionBadge">Free</span>
           </div>
           <div class="workspace-stat">
-            <span class="workspace-stat-label">SERVER_SPACE</span>
+            <span class="workspace-stat-label">Storage</span>
             <span class="workspace-stat-value" id="accStorageBadge">0B / 10GB</span>
           </div>
           <div class="workspace-stat">
-            <span class="workspace-stat-label">THREAD_CAP</span>
-            <span class="workspace-stat-value" id="accThreadLimitBadge">[ 4 ]</span>
+            <span class="workspace-stat-label">Threads</span>
+            <span class="workspace-stat-value" id="accThreadLimitBadge">4</span>
           </div>
         </div>
       </div>
@@ -1586,23 +1586,28 @@
               <form id="accProfileForm" class="profile-form">
                 <div class="profile-form-grid">
                   <div>
-                    <label class="input-label" for="accFirstName">FIRST NAME</label>
+                    <label class="input-label" for="accFirstName">First Name</label>
                     <input type="text" id="accFirstName" class="tui-input" autocomplete="given-name">
                   </div>
                   <div>
-                    <label class="input-label" for="accLastName">LAST NAME</label>
+                    <label class="input-label" for="accLastName">Last Name</label>
                     <input type="text" id="accLastName" class="tui-input" autocomplete="family-name">
                   </div>
                   <div>
-                    <label class="input-label" for="accProfileEmail">EMAIL ID</label>
+                    <label class="input-label" for="accProfileEmail">Email</label>
                     <input type="email" id="accProfileEmail" class="tui-input" autocomplete="email" disabled>
                   </div>
                   <div>
-                    <label class="input-label" for="accPhone">PHONE NUMBER</label>
+                    <label class="input-label" for="accPhone">Phone Number</label>
                     <input type="tel" id="accPhone" class="tui-input" autocomplete="tel">
                   </div>
+                  <div class="profile-wide">
+                    <label class="input-label" for="accOrganization">Organization / Institution</label>
+                    <input type="text" id="accOrganization" class="tui-input" autocomplete="organization"
+                      placeholder="Name of your workplace or university">
+                  </div>
                   <div>
-                    <label class="input-label" for="accBackground">USER BACKGROUND</label>
+                    <label class="input-label" for="accBackground">Research Background</label>
                     <select id="accBackground" class="tui-input">
                       <option value="">Select your background</option>
                       <option value="Meteorology">Meteorology</option>
@@ -1611,6 +1616,7 @@
                       <option value="Agriculture">Agriculture</option>
                       <option value="Energy Analytics">Energy Analytics</option>
                       <option value="Disaster Risk Planning">Disaster Risk Planning</option>
+                      <option value="Commercial / Corporate">Commercial / Corporate</option>
                       <option value="Student or Academic">Student or Academic</option>
                       <option value="Policy or Government">Policy or Government</option>
                       <option value="Independent Research">Independent Research</option>
@@ -1618,17 +1624,22 @@
                     </select>
                   </div>
                   <div class="profile-wide">
-                    <label class="input-label" for="accPurpose">PURPOSE OF DATA PROCESSING</label>
-                    <textarea id="accPurpose" class="tui-input" rows="4"
+                    <label class="input-label" for="accPurpose">Research Purpose</label>
+                    <textarea id="accPurpose" class="tui-input" rows="3"
                       placeholder="Describe the research, forecasting, or reporting goal..."></textarea>
                   </div>
                 </div>
                 <div id="accSaveStatus" class="profile-save-note">Profile updates are synced to your cloud workspace.
                 </div>
                 <div class="profile-actions" style="margin-top: 15px;">
-                  <button class="btn btn-primary" id="btnSaveProfile" type="submit">SAVE_CHANGES</button>
+                  <button class="btn btn-primary" id="btnSaveProfile" type="submit">Save Changes</button>
                   <button class="btn btn-ghost" id="btnResetPassAlt" type="button"
-                    style="font-size: 0.65rem;">RESET_PASSWORD</button>
+                    style="font-size: 0.65rem;">Reset Password</button>
+                </div>
+                <div class="profile-danger-zone">
+                  <span class="profile-danger-label">Danger Zone</span>
+                  <button class="btn btn-ghost workspace-danger-btn" id="btnCleanup"
+                    style="font-size: 0.6rem; padding: 4px 12px;">Purge All Studio Files</button>
                 </div>
               </form>
             </div>
@@ -1660,71 +1671,26 @@
               </div>
             </div>
           </details>
-          <!-- About Studio (Multi-Section Integration) -->
-          <div class="workspace-panel-group"
-            style="margin-top: 12px; display: flex; flex-direction: column; gap: 12px;">
-            <div class="card"
-              style="padding: 16px; background: rgba(255,255,255,0.02); border: 1px solid var(--border);">
-              <div
-                style="font-size: 0.6rem; font-weight: 800; color: var(--cyan); letter-spacing: 1px; margin-bottom: 8px;">
-                ◎ Studio Functionality</div>
-              <div style="font-size: 0.75rem; font-weight: 700; margin-bottom: 4px;">What it does</div>
-              <p style="font-size: 0.65rem; color: var(--fg-dark); line-height: 1.5; margin: 0;">NetCDF Studio turns
-                large IMDAA archives into structured processed CSV outputs, keeps request progress visible, and supports
-                correction pipelines with previewable research-ready files.</p>
-            </div>
-
-            <div class="card"
-              style="padding: 16px; background: rgba(255,255,255,0.02); border: 1px solid var(--border);">
-              <div
-                style="font-size: 0.6rem; font-weight: 800; color: var(--cyan); letter-spacing: 1px; margin-bottom: 8px;">
-                ◎ User Ecosystem</div>
-              <div style="font-size: 0.75rem; font-weight: 700; margin-bottom: 4px;">Who it is for</div>
-              <p style="font-size: 0.65rem; color: var(--fg-dark); line-height: 1.5; margin: 0;">Built for
-                meteorologists, climate analysts, hydrology teams, students, planners, and researchers working with
-                IMDAA archives and downstream mapped atmospheric datasets.</p>
-            </div>
-
-            <div class="card"
-              style="padding: 16px; background: rgba(255,255,255,0.02); border: 1px solid var(--border);">
-              <div
-                style="font-size: 0.6rem; font-weight: 800; color: var(--cyan); letter-spacing: 1px; margin-bottom: 8px;">
-                ◎ Data Stewardship</div>
-              <div style="font-size: 0.75rem; font-weight: 700; margin-bottom: 4px;">Privacy & Purge</div>
-              <p style="font-size: 0.65rem; color: var(--fg-dark); line-height: 1.5; margin: 0;">Your studio separates
-                uploads, processed CSV outputs, and correction results. The purge action removes website-entered files
-                from your signed-in NetCDF Studio account when you need a clean slate.</p>
-            </div>
-          </div>
         </div>
 
         <div class="workspace-col-right workspace-side-stack">
-          <section class="workspace-panel-no-collapse workspace-side-card workspace-membership-card">
+          <section class="workspace-panel-no-collapse workspace-side-card workspace-membership-card workspace-membership-compact">
             <div class="panel-header">
               <span class="panel-icon"><i class="fa-solid fa-id-card"></i></span>
               <div class="panel-title-group">
-                <div class="panel-title">Membership Access</div>
-                <div class="panel-sub">Approval, expiry, and server allowance for this workspace.</div>
+                <div class="panel-title">Membership</div>
               </div>
             </div>
-            <div class="panel-body">
-              <div class="workspace-membership-top">
-                <span class="badge badge-ghost" id="accMembershipStateBadge">NO_MEMBERSHIP</span>
-                <div class="workspace-membership-plan" id="accMembershipPlanCopy">Choose a membership to unlock processing.</div>
+            <div class="panel-body" style="padding-top: 6px;">
+              <div class="membership-compact-row">
+                <span class="badge badge-ghost" id="accMembershipStateBadge" style="font-size: 0.55rem; padding: 2px 8px;">Inactive</span>
+                <span class="membership-compact-plan" id="accMembershipPlanCopy">No plan selected</span>
               </div>
-              <div class="workspace-membership-grid">
-                <div class="workspace-mini-stat">
-                  <span>Expiry</span>
-                  <strong id="accMembershipExpiryValue">—</strong>
-                </div>
-                <div class="workspace-mini-stat">
-                  <span>Auth Code</span>
-                  <strong id="accMembershipCodeValue">—</strong>
-                </div>
+              <div class="membership-compact-meta" id="accMembershipExpiryRow" style="display: none;">
+                <span class="membership-compact-label">Expires</span>
+                <span class="membership-compact-value" id="accMembershipExpiryValue">—</span>
               </div>
-              <div id="accMembershipNote" class="profile-save-note" style="margin-top: 14px;">Membership approval details will appear here.</div>
-              <div class="profile-actions" style="margin-top: 14px;">
-              </div>
+              <div id="accMembershipNote" class="profile-save-note" style="margin-top: 8px; font-size: 0.6rem; display: none;"></div>
             </div>
           </section>
 
@@ -1766,31 +1732,10 @@
                   <svg width="16" height="16" viewBox="0 0 18 18" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"><path d="M17.64 9.2a10.3 10.3 0 0 0-.16-1.84H9v3.48h4.84a4.14 4.14 0 0 1-1.8 2.72v2.26h2.92a8.78 8.78 0 0 0 2.68-6.62z" fill="#4285f4"/><path d="M9 18a8.6 8.6 0 0 0 5.96-2.18l-2.92-2.26a5.43 5.43 0 0 1-8.07-2.85H.96v2.33A9 9 0 0 0 9 18z" fill="#34a853"/><path d="M3.97 10.71A5.4 5.4 0 0 1 3.68 9a5.4 5.4 0 0 1 .29-1.71V4.96H.96A9 9 0 0 0 0 9c0 1.45.35 2.82.96 4.04l3.01-2.33z" fill="#fbbc05"/><path d="M9 3.58a4.86 4.86 0 0 1 3.44 1.35l2.58-2.58A8.64 8.64 0 0 0 9 0 9 9 0 0 0 .96 4.96L3.97 7.3A5.36 5.36 0 0 1 9 3.58z" fill="#ea4335"/></svg>
                   Link Google Account
                 </button>
-                <button class="btn btn-primary" id="btnConnectGeeFromAccount" style="display:none; font-size:0.65rem;">
-                  Connect Earth Engine
-                </button>
               </div>
             </div>
           </section>
 
-          <section class="workspace-panel-no-collapse workspace-side-card workspace-settings-card">
-            <div class="panel-header">
-              <span class="panel-icon"><i class="fa-solid fa-screwdriver-wrench"></i></span>
-              <div class="panel-title-group">
-                <div class="panel-title">Studio Maintenance</div>
-                <div class="panel-sub">Control cache state and local processing artifacts.</div>
-              </div>
-            </div>
-            <div class="panel-body">
-              <div class="workspace-theme-block">
-                <div class="workspace-theme-label">Clean Workspace</div>
-                <div class="workspace-control-note">Remove website-entered files and refresh local engine artifacts when you need a clean studio state.</div>
-                <button class="btn btn-ghost workspace-purge-btn workspace-danger-btn" id="btnCleanup">
-                  Purge Studio Files
-                </button>
-              </div>
-            </div>
-          </section>
         </div>
       </div>
 
@@ -1807,11 +1752,11 @@
   <div id="modalOverlay" class="modal-overlay hidden">
     <div class="modal-card">
       <div class="modal-header">
-        <div class="modal-title">[ SYSTEM_CONFIRMATION ]</div>
+        <div class="modal-title">Confirm</div>
       </div>
       <div class="modal-body" id="modalMsg">Are you sure you want to proceed?</div>
       <div class="modal-actions">
-        <button class="btn btn-ghost" id="modalBtnNo">CANCEL</button>
+        <button class="btn btn-ghost" id="modalBtnNo">Cancel</button>
         <button class="btn btn-primary" id="modalBtnYes"
           style="background:var(--error); border-color:var(--error);">Delete</button>
       </div>
@@ -1821,7 +1766,7 @@
   <div id="csvPreviewOverlay" class="modal-overlay hidden">
     <div class="modal-card csv-preview-modal">
       <div class="modal-header">
-        <div class="modal-title">[ CSV_PREVIEW ]</div>
+        <div class="modal-title">CSV Preview</div>
       </div>
       <div class="modal-body" style="padding-bottom: 16px;">
         <div id="csvPreviewFile" style="font-size: 0.9rem; font-weight: 700; color: var(--fg); margin-bottom: 10px;">
@@ -1831,7 +1776,7 @@
         <div id="csvPreviewTableWrap" class="csv-preview-wrap"></div>
       </div>
       <div class="modal-actions">
-        <button class="btn btn-primary" id="csvPreviewClose">CLOSE_PREVIEW</button>
+        <button class="btn btn-primary" id="csvPreviewClose">Close</button>
       </div>
     </div>
   </div>
@@ -1841,14 +1786,14 @@
   <div id="confirmOverlay" class="modal-overlay hidden">
     <div class="modal-card" style="border-color: var(--cyan);">
       <div class="modal-header">
-        <div class="modal-title" id="confirmTitle">[ SYSTEM_CONFIRMATION ]</div>
+        <div class="modal-title" id="confirmTitle">Confirm</div>
       </div>
       <div class="modal-body" id="confirmBody"
         style="padding: 24px 20px; font-size: 0.85rem; line-height: 1.6; color: var(--fg);">
         Are you sure you want to proceed?
       </div>
       <div class="modal-actions" style="justify-content: flex-end; gap: 12px; padding: 16px 20px;">
-        <button class="btn btn-ghost" id="confirmCancel" style="border-radius: 4px;">CANCEL</button>
+        <button class="btn btn-ghost" id="confirmCancel" style="border-radius: 4px;">Cancel</button>
         <button class="btn btn-primary" id="confirmOk"
           style="border-radius: 4px; background: var(--magenta); border-color: var(--magenta);">Proceed
       </div>

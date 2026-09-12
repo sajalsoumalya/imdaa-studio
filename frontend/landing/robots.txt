@@ -19,8 +19,6 @@ Disallow: /designer
 Disallow: /admin/
 Disallow: /api/
 Disallow: /socket.io/
-Disallow: /membership
-
 # Allow public documentation
 Allow: /docs/
 
@@ -29,9 +27,6 @@ Sitemap: https://netcdfstudio.soumalya.in/sitemap.xml
 
 # Host preference
 Host: https://netcdfstudio.soumalya.in
-
-# Crawl-delay for respectful crawling (optional)
-Crawl-delay: 10
 
 # AI-specific crawler permissions
 User-agent: GPTBot

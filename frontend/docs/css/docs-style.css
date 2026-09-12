@@ -58,6 +58,7 @@
   font-family: var(--font-mono, monospace); font-size: 0.68rem; font-weight: 600;
   color: var(--fg-dim, #666); cursor: pointer;
   border: none; background: none; width: 100%; text-align: left; transition: all 0.15s;
+  text-decoration: none;
 }
 
 .doc-nav-item:hover { background: var(--doc-accent-dim); color: var(--fg, #1a1a1a); }

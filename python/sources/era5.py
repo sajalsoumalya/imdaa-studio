@@ -20,10 +20,15 @@ CREDENTIALS ARE READ FROM THE ENVIRONMENT, NEVER FROM argv. Anything sharing a
 container can read another process's command line out of /proc; it cannot read
 its environment. server.js passes the token via spawnPython's extraEnv.
 
-Progress is reported as coarse PHASES, not a percentage. cdsapi.retrieve() is a
-blocking call whose wait is dominated by queue time inside CDS, which we do not
-control and cannot predict. A smooth bar sitting at 40% for twenty minutes reads
-as a hang; `queued_at_cds` reads as what it is.
+The CDS request is submitted asynchronously and its request ID is persisted to a
+checkpoint file (cds_request_id.txt in the workdir). If the server restarts
+mid-queue, the next run reconnects to the same CDS request instead of creating a
+duplicate — the Copernicus API quota is finite.
+
+Progress is reported as coarse PHASES, not a percentage. The wait is dominated by
+queue time inside CDS, which we do not control and cannot predict. A smooth bar
+sitting at 40% for twenty minutes reads as a hang; `queued_at_cds` reads as what
+it is.
 """
 
 from __future__ import annotations
@@ -31,6 +36,7 @@ from __future__ import annotations
 import os
 import re
 import sys
+import time
 import zipfile
 from datetime import date, datetime, timedelta
 from pathlib import Path
@@ -360,11 +366,55 @@ def download_era5(spec: dict, output_csv: str, threads: int = 4,
         if target.exists() and target.stat().st_size > 0:
             emit("info", message="Resuming: CDS download found from previous run, skipping re-download.")
         else:
+            import cdsapi as _cdsapi_mod
+
             target_part = target.with_suffix(".nc.part")
             target_part.unlink(missing_ok=True)
-            phase("submitting", f"Submitting {len(request['variable'])} variable(s) to Copernicus.")
+            request_id_file = workdir / "cds_request_id.txt"
+
             client = _make_client(phase)
-            client.retrieve(dataset, request, str(target_part))
+
+            if request_id_file.exists():
+                saved_id = request_id_file.read_text().strip()
+                emit("info", message=f"Resuming CDS request {saved_id}")
+                phase("resuming_cds", f"Reconnecting to CDS request {saved_id}")
+                result = _cdsapi_mod.api.Result(client, {"request_id": saved_id})
+                result.update()
+            else:
+                phase("submitting", f"Submitting {len(request['variable'])} variable(s) to Copernicus.")
+                client.wait_until_complete = False
+                result = client.retrieve(dataset, request)
+                request_id = result.reply.get("request_id", "")
+                if not request_id:
+                    raise Era5Error("CDS did not return a request ID.")
+                request_id_file.write_text(request_id)
+                emit("cds_request_id", requestId=request_id)
+                emit("info", message=f"CDS request ID: {request_id}")
+
+            _CDS_POLL_INTERVAL = 30
+            _CDS_MAX_POLLS = 240
+
+            for _poll in range(_CDS_MAX_POLLS):
+                state = result.reply.get("state", "unknown")
+                if state == "completed":
+                    phase("downloading", "CDS request completed. Downloading data.")
+                    break
+                elif state == "failed":
+                    reason = result.reply.get("error", {}).get("message", "Unknown CDS error")
+                    request_id_file.unlink(missing_ok=True)
+                    raise Era5Error(f"CDS request failed: {reason}")
+                elif state in ("queued", "running"):
+                    label = "Queued at CDS" if state == "queued" else "Processing at CDS"
+                    phase_name = "queued_at_cds" if state == "queued" else "processing_at_cds"
+                    phase(phase_name, f"{label} (poll {_poll + 1})")
+                    time.sleep(_CDS_POLL_INTERVAL)
+                    result.update()
+                else:
+                    raise Era5Error(f"Unknown CDS state: {state}")
+            else:
+                raise Era5Error("CDS request timed out after 2 hours of polling.")
+
+            result.download(str(target_part))
 
             if not target_part.exists() or target_part.stat().st_size == 0:
                 raise Era5Error("Copernicus returned an empty response.")

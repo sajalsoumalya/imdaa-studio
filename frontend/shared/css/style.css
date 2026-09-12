@@ -2058,8 +2058,7 @@ html[data-theme="dark"] .public-membership-panel {
   font-size: 0.8rem;
   font-weight: 700;
   color: var(--fg-dim);
-  letter-spacing: 0.5px;
-  text-transform: uppercase;
+  letter-spacing: 0.3px;
 }
 
 .mw-close-tui {
@@ -2345,8 +2344,7 @@ textarea.tui-input {
 .input-label {
   font-size: 0.65rem;
   font-weight: 700;
-  text-transform: uppercase;
-  letter-spacing: 0.5px;
+  letter-spacing: 0.3px;
   color: var(--fg-dim);
   margin-bottom: 8px;
   display: block;
@@ -2419,8 +2417,7 @@ textarea.tui-input {
 .mw-review-label {
   font-size: 0.65rem;
   font-weight: 700;
-  text-transform: uppercase;
-  letter-spacing: 0.5px;
+  letter-spacing: 0.3px;
   color: var(--fg-dim);
 }
 
@@ -2902,7 +2899,6 @@ html[data-theme="light"] .nav-theme-btn { color: var(--fg-dim); }
 .btn {
   padding: 8px 20px;
   font-weight: 700;
-  text-transform: uppercase;
   font-size: 0.75rem;
   transition: var(--t);
   border: 1px solid;
@@ -2911,7 +2907,7 @@ html[data-theme="light"] .nav-theme-btn { color: var(--fg-dim); }
   align-items: center;
   gap: 6px;
   font-family: 'JetBrains Mono', 'Consolas', monospace;
-  letter-spacing: 0.5px;
+  letter-spacing: 0.3px;
 }
 
 .btn-primary {
@@ -4071,9 +4067,8 @@ tr:hover td { background: var(--surface); }
 .workspace-stat-label {
   display: block;
   font-size: 0.58rem;
-  letter-spacing: 1.4px;
+  letter-spacing: 0.8px;
   color: var(--fg-dark);
-  text-transform: uppercase;
   font-weight: 800;
   margin-bottom: 6px;
 }
@@ -4135,9 +4130,8 @@ tr:hover td { background: var(--surface); }
 .workspace-mini-stat span {
   display: block;
   font-size: 0.58rem;
-  letter-spacing: 1.4px;
+  letter-spacing: 0.8px;
   color: var(--fg-dark);
-  text-transform: uppercase;
   font-weight: 800;
   margin-bottom: 6px;
 }
@@ -4188,6 +4182,59 @@ tr:hover td { background: var(--surface); }
   border-color: rgba(224, 85, 85, 0.24);
   color: var(--red);
   background: rgba(224, 85, 85, 0.05);
+}
+
+.profile-danger-zone {
+  margin-top: 20px;
+  padding-top: 14px;
+  border-top: 1px solid var(--panel-soft-border);
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.profile-danger-label {
+  font-size: 0.58rem;
+  font-weight: 800;
+  letter-spacing: 0.8px;
+  color: var(--error);
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+.membership-compact-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.membership-compact-plan {
+  font-size: 0.72rem;
+  font-weight: 600;
+  color: var(--fg);
+}
+
+.membership-compact-meta {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  margin-top: 8px;
+  font-size: 0.62rem;
+}
+
+.membership-compact-label {
+  color: var(--fg-dark);
+  font-weight: 700;
+  letter-spacing: 0.5px;
+}
+
+.membership-compact-value {
+  color: var(--fg);
+  font-weight: 600;
+}
+
+.workspace-membership-compact .panel-body {
+  padding: 10px 16px 14px;
 }
 
 .setup-wizard-modal {
@@ -4304,8 +4351,7 @@ tr:hover td { background: var(--surface); }
   color: var(--fg-dark);
   font-size: 0.62rem;
   font-weight: 800;
-  letter-spacing: 1.5px;
-  text-transform: uppercase;
+  letter-spacing: 0.5px;
 }
 
 .workspace-control-copy,
@@ -4580,8 +4626,7 @@ tr:hover td { background: var(--surface); }
   font-size: 0.75rem;
   font-weight: 700;
   color: var(--cyan);
-  letter-spacing: 1px;
-  text-transform: uppercase;
+  letter-spacing: 0.5px;
 }
 
 .modal-body {

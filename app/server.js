@@ -2563,6 +2563,7 @@ function normalizeProfilePayload(rawProfile = {}, fallbackUser = {}, existingPro
       160
     ).toLowerCase(),
     phone: cleanProfileText(rawProfile.phone ?? existing.phone, 40),
+    organization: cleanProfileText(rawProfile.organization ?? existing.organization, 200),
     purpose: cleanProfileMultiline(rawProfile.purpose ?? existing.purpose, 600),
     background: cleanProfileText(rawProfile.background ?? existing.background, 120),
     createdAt: existing.createdAt || rawProfile.createdAt || now(),
@@ -2866,6 +2867,7 @@ function sanitizeAdminProfileUpdates(existing = {}, updates = {}) {
     "lastName",
     "email",
     "phone",
+    "organization",
     "background",
     "purpose",
   ].some(key => Object.prototype.hasOwnProperty.call(updates, key));
@@ -2891,6 +2893,7 @@ function sanitizeAdminProfileUpdates(existing = {}, updates = {}) {
     next.displayName = normalized.fullName;
     next.email = normalized.email;
     next.phone = normalized.phone;
+    next.organization = normalized.organization;
     next.background = normalized.background;
     next.purpose = normalized.purpose;
     next.createdAt = existing.createdAt || normalized.createdAt || now();
@@ -4085,6 +4088,7 @@ function hydratePersistedJob(jobId, persisted, user) {
     throughput: Number.isFinite(persisted.throughput) ? persisted.throughput : null,
     cancelledBy: persisted.cancelledBy || null,
     cancelReason: persisted.cancelReason || null,
+    cdsRequestId: persisted.cdsRequestId || null,
     queuePosition: null, // live-only; recomputed from Redis, never trusted from disk
   };
 }
@@ -4282,6 +4286,7 @@ function buildJobPersistPayload(job) {
     sourceReclaimedAt: job.sourceReclaimedAt || null,
     etaSeconds: Number.isFinite(job.etaSeconds) ? job.etaSeconds : null,
     throughput: Number.isFinite(job.throughput) ? job.throughput : null,
+    cdsRequestId: job.cdsRequestId || null,
   };
 }
 
@@ -5064,10 +5069,10 @@ async function buildUserFileInventory(user, hydratedJobs = {}) {
           percent: 100,
           timestamp: job.timestamp || now(),
           updatedAt: job.updatedAt || job.timestamp || now(),
-          size: job.zipSize || 0,
-          zipSize: job.zipSize || 0,
+          size: job.uploadSize || 0,
+          zipSize: job.uploadSize || 0,
           csvSize: 0,
-          totalSize: job.zipSize || 0,
+          totalSize: job.uploadSize || 0,
           hasZip: true,
           hasCsv: false,
           runId: null,
@@ -5099,10 +5104,10 @@ async function buildUserFileInventory(user, hydratedJobs = {}) {
           percent: 100,
           timestamp: job.updatedAt || job.timestamp || now(),
           updatedAt: job.updatedAt || job.timestamp || now(),
-          size: job.csvSize || 0,
+          size: job.size || 0,
           zipSize: 0,
-          csvSize: job.csvSize || 0,
-          totalSize: job.csvSize || 0,
+          csvSize: job.size || 0,
+          totalSize: job.size || 0,
           hasZip: false,
           hasCsv: true,
           runId: job.runId || null,
@@ -5162,6 +5167,35 @@ async function buildUserFileInventory(user, hydratedJobs = {}) {
           }
         }
       }
+    }
+  }
+
+  if (fileBackend?.isS3) {
+    const pendingSizes = inventory.filter(e => !e.size);
+    if (pendingSizes.length > 0) {
+      const uid = user.uid;
+      await Promise.all(pendingSizes.map(async (entry) => {
+        try {
+          let s3Key;
+          if (entry.datasetId && entry.datasetFolder) {
+            s3Key = `users/${uid}/datasets/${entry.datasetId}/${entry.datasetFolder}/${entry.storageName}`;
+          } else if (entry.bucket === "uploads") {
+            s3Key = `users/${uid}/uploads/${entry.storageName}`;
+          } else if (entry.bucket === "processed") {
+            s3Key = `users/${uid}/outputs/${entry.storageName}`;
+          } else if (entry.bucket === "corrected") {
+            s3Key = `users/${uid}/corrected/${entry.storageName}`;
+          }
+          if (!s3Key) return;
+          const stat = await fileBackend.stat(s3Key);
+          if (stat && stat.size) {
+            entry.size = stat.size;
+            entry.totalSize = stat.size;
+            if (entry.hasZip) entry.zipSize = stat.size;
+            if (entry.hasCsv) entry.csvSize = stat.size;
+          }
+        } catch { /* S3 stat failed — keep 0 */ }
+      }));
     }
   }
 
@@ -6067,6 +6101,8 @@ async function runEra5Download(jobId, payload = {}) {
           currentJob.percent = 100;
           currentJob.phase = null;
           resetEta(currentJob);
+        } else if (evt.event === "cds_request_id") {
+          currentJob.cdsRequestId = evt.requestId || null;
         } else if (evt.event === "error") {
           currentJob.status = "error";
           if (!currentJob.errors.includes(evt.message)) currentJob.errors.push(evt.message);
@@ -6076,7 +6112,7 @@ async function runEra5Download(jobId, payload = {}) {
 
         currentJob.updatedAt = now();
         void persistJobSnapshot(jobId, {
-          force: ["done", "error", "cancelled"].includes(currentJob.status) || evt.event === "phase",
+          force: ["done", "error", "cancelled"].includes(currentJob.status) || evt.event === "phase" || evt.event === "cds_request_id",
         });
         emitJobUpdate(jobId);
       },

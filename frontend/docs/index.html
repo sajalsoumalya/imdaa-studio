@@ -9,7 +9,7 @@
   <meta name="keywords"
     content="NetCDF Studio documentation, IMDAA user guide, NetCDF to CSV guide, climate data processing, scientific correction engines, Google Earth Engine integration, compute nodes, ERA5 to CSV, IMDAA reanalysis">
   <meta name="author" content="NetCDF Studio">
-  <link rel="canonical" href="https://doc.netcdfstudio.soumalya.in/">
+  <link rel="canonical" href="https://netcdfstudio.soumalya.in/docs">
   <meta name="robots" content="index, follow">
   <meta name="theme-color" content="#f6f3ec">
   <link rel="sitemap" type="application/xml" title="Sitemap" href="/sitemap.xml">
@@ -18,7 +18,7 @@
   <meta property="og:site_name" content="NetCDF Studio">
   <meta property="og:type" content="website">
   <meta property="og:locale" content="en_IN">
-  <meta property="og:url" content="https://doc.netcdfstudio.soumalya.in/">
+  <meta property="og:url" content="https://netcdfstudio.soumalya.in/docs">
   <meta property="og:title" content="IMDAA NetCDF to CSV Documentation — User Guide | NetCDF Studio">
   <meta property="og:description"
     content="Complete guide to converting IMDAA reanalysis data to CSV with scientific corrections. Covers Google Earth Engine, compute nodes, and custom engine development.">
@@ -268,24 +268,24 @@
       <nav class="doc-nav">
         <div class="doc-nav-group">
           <div class="doc-nav-group-title">GETTING STARTED</div>
-          <button class="doc-nav-item active" data-page="pageWelcome"><i class="fa-solid fa-house"></i> Welcome</button>
-          <button class="doc-nav-item" data-page="pageUpload"><i class="fa-solid fa-cloud-arrow-up"></i> Uploading Archives</button>
-          <button class="doc-nav-item" data-page="pageTracking"><i class="fa-solid fa-chart-line"></i> Tracking Requests</button>
+          <a href="/docs" class="doc-nav-item active" data-page="pageWelcome"><i class="fa-solid fa-house"></i> Welcome</a>
+          <a href="/docs/uploading-archives" class="doc-nav-item" data-page="pageUpload"><i class="fa-solid fa-cloud-arrow-up"></i> Uploading Archives</a>
+          <a href="/docs/tracking-requests" class="doc-nav-item" data-page="pageTracking"><i class="fa-solid fa-chart-line"></i> Tracking Requests</a>
         </div>
         <div class="doc-nav-group">
           <div class="doc-nav-group-title">FEATURES</div>
-          <button class="doc-nav-item" data-page="pageGEE"><i class="fa-brands fa-google"></i> Google Earth Engine</button>
-          <button class="doc-nav-item" data-page="pageNodes"><i class="fa-solid fa-network-wired"></i> Compute Nodes</button>
-          <button class="doc-nav-item" data-page="pageCorrections"><i class="fa-solid fa-flask"></i> Correction Engines</button>
-          <button class="doc-nav-item" data-page="pageUnits"><i class="fa-solid fa-arrows-rotate"></i> Unit Conversion</button>
-          <button class="doc-nav-item" data-page="pageFiles"><i class="fa-solid fa-folder-open"></i> File Management</button>
+          <a href="/docs/google-earth-engine" class="doc-nav-item" data-page="pageGEE"><i class="fa-brands fa-google"></i> Google Earth Engine</a>
+          <a href="/docs/compute-nodes" class="doc-nav-item" data-page="pageNodes"><i class="fa-solid fa-network-wired"></i> Compute Nodes</a>
+          <a href="/docs/correction-engines" class="doc-nav-item" data-page="pageCorrections"><i class="fa-solid fa-flask"></i> Correction Engines</a>
+          <a href="/docs/unit-conversion" class="doc-nav-item" data-page="pageUnits"><i class="fa-solid fa-arrows-rotate"></i> Unit Conversion</a>
+          <a href="/docs/file-management" class="doc-nav-item" data-page="pageFiles"><i class="fa-solid fa-folder-open"></i> File Management</a>
         </div>
         <div class="doc-nav-group">
           <div class="doc-nav-group-title">REFERENCE</div>
-          <button class="doc-nav-item" data-page="pageModules"><i class="fa-solid fa-microscope"></i> Scientific Modules</button>
-          <button class="doc-nav-item" data-page="pageBuild"><i class="fa-solid fa-hammer"></i> Build Custom Engines</button>
-          <button class="doc-nav-item" data-page="pageDevRef"><i class="fa-solid fa-code"></i> Developer Reference</button>
-          <button class="doc-nav-item" data-page="pageFaq"><i class="fa-solid fa-circle-question"></i> FAQ</button>
+          <a href="/docs/scientific-modules" class="doc-nav-item" data-page="pageModules"><i class="fa-solid fa-microscope"></i> Scientific Modules</a>
+          <a href="/docs/build-custom-engines" class="doc-nav-item" data-page="pageBuild"><i class="fa-solid fa-hammer"></i> Build Custom Engines</a>
+          <a href="/docs/developer-reference" class="doc-nav-item" data-page="pageDevRef"><i class="fa-solid fa-code"></i> Developer Reference</a>
+          <a href="/docs/faq" class="doc-nav-item" data-page="pageFaq"><i class="fa-solid fa-circle-question"></i> FAQ</a>
         </div>
       </nav>
       <div class="doc-sidebar-footer">
@@ -1149,18 +1149,18 @@ AGGREGATION_SCHEMA = {
   <script>
     // Ordered page list for prev/next navigation + contextual studio links
     const PAGE_ORDER = [
-      { id: 'pageWelcome',     label: 'Welcome',               studioUrl: '/dashboard',    studioLabel: 'Open Dashboard' },
-      { id: 'pageUpload',      label: 'Uploading Archives',    studioUrl: '/dashboard',    studioLabel: 'Go to Upload' },
-      { id: 'pageTracking',    label: 'Tracking Requests',     studioUrl: '/requests',     studioLabel: 'View My Requests' },
-      { id: 'pageGEE',         label: 'Google Earth Engine',   studioUrl: '/dashboard',    studioLabel: 'Open Dashboard' },
-      { id: 'pageNodes',       label: 'Compute Nodes',         studioUrl: null,            studioLabel: null },
-      { id: 'pageCorrections', label: 'Correction Engines',    studioUrl: '/corrections',  studioLabel: 'Open Corrections' },
-      { id: 'pageUnits',       label: 'Unit Conversion',       studioUrl: '/dashboard',    studioLabel: 'Open Unit Converter' },
-      { id: 'pageFiles',       label: 'File Management',       studioUrl: '/files',        studioLabel: 'View My Files' },
-      { id: 'pageModules',     label: 'Scientific Modules',    studioUrl: '/corrections',  studioLabel: 'Open Corrections' },
-      { id: 'pageBuild',       label: 'Build Custom Engines',  studioUrl: '/corrections',  studioLabel: 'Upload Module' },
-      { id: 'pageDevRef',      label: 'Developer Reference',   studioUrl: '/corrections',  studioLabel: 'Open Corrections' },
-      { id: 'pageFaq',         label: 'FAQ',                   studioUrl: null,            studioLabel: null },
+      { id: 'pageWelcome',     label: 'Welcome',               slug: '',                    studioUrl: '/dashboard',    studioLabel: 'Open Dashboard' },
+      { id: 'pageUpload',      label: 'Uploading Archives',    slug: 'uploading-archives',  studioUrl: '/dashboard',    studioLabel: 'Go to Upload' },
+      { id: 'pageTracking',    label: 'Tracking Requests',     slug: 'tracking-requests',   studioUrl: '/requests',     studioLabel: 'View My Requests' },
+      { id: 'pageGEE',         label: 'Google Earth Engine',   slug: 'google-earth-engine', studioUrl: '/dashboard',    studioLabel: 'Open Dashboard' },
+      { id: 'pageNodes',       label: 'Compute Nodes',         slug: 'compute-nodes',       studioUrl: null,            studioLabel: null },
+      { id: 'pageCorrections', label: 'Correction Engines',    slug: 'correction-engines',  studioUrl: '/corrections',  studioLabel: 'Open Corrections' },
+      { id: 'pageUnits',       label: 'Unit Conversion',       slug: 'unit-conversion',     studioUrl: '/dashboard',    studioLabel: 'Open Unit Converter' },
+      { id: 'pageFiles',       label: 'File Management',       slug: 'file-management',     studioUrl: '/files',        studioLabel: 'View My Files' },
+      { id: 'pageModules',     label: 'Scientific Modules',    slug: 'scientific-modules',  studioUrl: '/corrections',  studioLabel: 'Open Corrections' },
+      { id: 'pageBuild',       label: 'Build Custom Engines',  slug: 'build-custom-engines', studioUrl: '/corrections', studioLabel: 'Upload Module' },
+      { id: 'pageDevRef',      label: 'Developer Reference',   slug: 'developer-reference', studioUrl: '/corrections',  studioLabel: 'Open Corrections' },
+      { id: 'pageFaq',         label: 'FAQ',                   slug: 'faq',                 studioUrl: null,            studioLabel: null },
     ];
 
     // Build on-page TOC and prev/next nav for each page
@@ -1244,7 +1244,7 @@ AGGREGATION_SCHEMA = {
       });
     }
 
-    function navTo(pageId) {
+    function navTo(pageId, skipPush) {
       document.querySelectorAll('.doc-page').forEach(p => { p.classList.remove('active'); p.setAttribute('aria-hidden', 'true'); });
       document.querySelectorAll('.doc-nav-item').forEach(n => n.classList.remove('active'));
       const page = document.getElementById(pageId);
@@ -1252,14 +1252,41 @@ AGGREGATION_SCHEMA = {
       const nav = document.querySelector(`[data-page="${pageId}"]`);
       if (nav) nav.classList.add('active');
       document.querySelector('.doc-sidebar').classList.remove('open');
-      window.scrollTo(0, 0);
+      if (!skipPush) window.scrollTo(0, 0);
+
+      if (!skipPush) {
+        const entry = PAGE_ORDER.find(e => e.id === pageId);
+        const slug = entry ? entry.slug : '';
+        const url = slug ? `/docs/${slug}` : '/docs';
+        if (window.location.pathname !== url) {
+          history.pushState({ page: pageId }, '', url);
+        }
+        const canon = document.querySelector('link[rel="canonical"]');
+        if (canon) canon.href = `https://netcdfstudio.soumalya.in${url}`;
+        const ogUrl = document.querySelector('meta[property="og:url"]');
+        if (ogUrl) ogUrl.content = `https://netcdfstudio.soumalya.in${url}`;
+        document.title = entry && entry.label !== 'Welcome'
+          ? `${entry.label} — NetCDF Studio Docs`
+          : 'IMDAA NetCDF to CSV Documentation — User Guide | NetCDF Studio';
+      }
     }
 
-    document.querySelectorAll('.doc-nav-item').forEach(btn => {
-      btn.addEventListener('click', () => navTo(btn.dataset.page));
+    function activateFromUrl() {
+      const slug = window.location.pathname.replace(/^\/docs\/?/, '').replace(/\/$/, '');
+      const entry = PAGE_ORDER.find(e => e.slug === slug);
+      navTo(entry ? entry.id : 'pageWelcome', true);
+    }
+
+    document.querySelectorAll('.doc-nav-item').forEach(link => {
+      link.addEventListener('click', (e) => {
+        e.preventDefault();
+        navTo(link.dataset.page);
+      });
     });
 
+    window.addEventListener('popstate', activateFromUrl);
     buildPageExtras();
+    activateFromUrl();
 
     // ── Copy-to-clipboard for code blocks ──
     document.querySelectorAll('.doc-code').forEach(block => {
