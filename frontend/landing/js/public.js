@@ -263,8 +263,8 @@ function renderMembershipPlanCards() {
             <strong>${plan.discussionRequired ? "Discussion" : "Approval"}</strong>
           </div>
           <div class="public-membership-feature">
-            <span>STATUS</span>
-            <strong>${plan.active === false ? "Hidden" : "Available"}</strong>
+            <span>SOURCES</span>
+            <strong>${escHtml((plan.allowedSources || ["upload"]).join(" + "))}</strong>
           </div>
         </div>
         <div class="public-membership-copy">${escHtml(plan.description || "Plan details will appear here.")}</div>

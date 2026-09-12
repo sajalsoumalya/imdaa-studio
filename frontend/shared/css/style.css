@@ -3197,10 +3197,34 @@ tr:hover td { background: var(--surface); }
 /* Data-source cards on the first wizard step. Borrows the variant-chip
    "selected" treatment so picked-ness reads the same everywhere, rather than
    introducing a second visual language for the same idea. */
+.source-card { position: relative; }
 .source-card.active {
   background: rgba(78, 201, 78, 0.06);
   border-color: var(--green-dim);
   color: var(--green);
+}
+.source-card.source-locked {
+  opacity: 0.45;
+  cursor: not-allowed;
+  pointer-events: auto;
+}
+.source-card.source-locked:hover {
+  background: transparent;
+  border-color: var(--border);
+}
+.source-lock-overlay {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  font-size: 0.7rem;
+  font-weight: 600;
+  color: var(--fg-dim);
+  background: rgba(0, 0, 0, 0.35);
+  border-radius: inherit;
+  pointer-events: none;
 }
 .sel-count { font-size: 0.75rem; color: var(--fg-dim); font-weight: 600; }
 

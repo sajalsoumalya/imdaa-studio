@@ -52,7 +52,20 @@ function grabCatalog() {
 
 const CATALOG = grabCatalog();
 
+function grabRegistry() {
+  const start = src.indexOf("const DATA_SOURCE_REGISTRY = {");
+  assert.notEqual(start, -1, "DATA_SOURCE_REGISTRY not found");
+  const end = src.indexOf("\n};", start);
+  const body = src.slice(src.indexOf("{", start), end + 2);
+  return new Function(`return ${body};`)();
+}
+
+const DATA_SOURCE_REGISTRY = grabRegistry();
+const ALL_SOURCE_IDS = Object.keys(DATA_SOURCE_REGISTRY);
+
 const harness = new Function(`
+  const DATA_SOURCE_REGISTRY = ${JSON.stringify(DATA_SOURCE_REGISTRY)};
+  const ALL_SOURCE_IDS = ${JSON.stringify(ALL_SOURCE_IDS)};
   const DEFAULT_MEMBERSHIP_CATALOG = ${JSON.stringify(CATALOG)};
   const MAX_UPLOAD_BYTES_CEILING = ${5 * GB};
   const USER_STORAGE_LIMIT = ${10 * GB};
@@ -61,8 +74,10 @@ const harness = new Function(`
   const cleanProfileMultiline = cleanProfileText;
   const normalizeMembershipPlanId = (v) =>
     Object.prototype.hasOwnProperty.call(DEFAULT_MEMBERSHIP_CATALOG, v) ? v : null;
+  ${grab("normalizeAllowedSources")}
+  ${grab("normalizeSourceLimits")}
   ${grab("normalizeMembershipPlanRecord")}
-  return { normalizeMembershipPlanRecord, DEFAULT_MEMBERSHIP_CATALOG, MAX_UPLOAD_BYTES_CEILING };
+  return { normalizeMembershipPlanRecord, normalizeAllowedSources, normalizeSourceLimits, DEFAULT_MEMBERSHIP_CATALOG, MAX_UPLOAD_BYTES_CEILING };
 `)();
 
 const { normalizeMembershipPlanRecord } = harness;
@@ -145,10 +160,82 @@ describe("normalizeMembershipPlanRecord — the field whitelist", () => {
   });
 
   it("round-trips without drift", () => {
-    // normalize(normalize(x)) must equal normalize(x), or repeated admin saves
-    // would slowly mutate a plan.
     const once = normalizeMembershipPlanRecord("MAX", CATALOG.MAX);
     const twice = normalizeMembershipPlanRecord("MAX", once);
     assert.deepEqual(twice, once);
+  });
+});
+
+describe("Per-plan data source gating", () => {
+  it("every plan includes 'upload'", () => {
+    for (const [id, plan] of Object.entries(CATALOG)) {
+      assert.ok(
+        plan.allowedSources.includes("upload"),
+        `${id} must include upload`
+      );
+    }
+  });
+
+  it("FREE plan only has upload", () => {
+    assert.deepEqual(CATALOG.FREE.allowedSources, ["upload"]);
+  });
+
+  it("PRO plan includes era5 but not cmip6", () => {
+    assert.ok(CATALOG.PRO.allowedSources.includes("era5"));
+    assert.ok(!CATALOG.PRO.allowedSources.includes("cmip6"));
+  });
+
+  it("MAX and ENTERPRISE include era5, cmip6, aws, and esgf", () => {
+    for (const id of ["MAX", "ENTERPRISE"]) {
+      for (const src of ["era5", "cmip6", "aws", "esgf"]) {
+        assert.ok(CATALOG[id].allowedSources.includes(src), `${id} must include ${src}`);
+      }
+    }
+  });
+
+  it("ENTERPRISE has null sourceLimits (unlimited)", () => {
+    assert.equal(CATALOG.ENTERPRISE.sourceLimits, null);
+  });
+
+  it("normalization strips unrecognized source IDs", () => {
+    const saved = normalizeMembershipPlanRecord("PRO", {
+      ...CATALOG.PRO,
+      allowedSources: ["upload", "era5", "bogus_source"],
+    });
+    assert.ok(!saved.allowedSources.includes("bogus_source"));
+    assert.ok(saved.allowedSources.includes("upload"));
+    assert.ok(saved.allowedSources.includes("era5"));
+  });
+
+  it("normalization force-includes 'upload' even when omitted", () => {
+    const saved = normalizeMembershipPlanRecord("MAX", {
+      ...CATALOG.MAX,
+      allowedSources: ["era5", "cmip6"],
+    });
+    assert.ok(saved.allowedSources.includes("upload"));
+  });
+
+  it("allowedSources and sourceLimits survive round-trip", () => {
+    const once = normalizeMembershipPlanRecord("MAX", CATALOG.MAX);
+    const twice = normalizeMembershipPlanRecord("MAX", once);
+    assert.deepEqual(once.allowedSources, twice.allowedSources);
+    assert.deepEqual(once.sourceLimits, twice.sourceLimits);
+  });
+
+  it("sourceLimits normalization drops non-numeric values", () => {
+    const saved = normalizeMembershipPlanRecord("MAX", {
+      ...CATALOG.MAX,
+      sourceLimits: { era5: { maxYears: "abc" }, cmip6: { maxModels: 5 } },
+    });
+    assert.equal(saved.sourceLimits.era5, undefined);
+    assert.equal(saved.sourceLimits.cmip6.maxModels, 5);
+  });
+
+  it("sourceLimits null passes through for ENTERPRISE", () => {
+    const saved = normalizeMembershipPlanRecord("ENTERPRISE", {
+      ...CATALOG.ENTERPRISE,
+      sourceLimits: null,
+    });
+    assert.equal(saved.sourceLimits, null);
   });
 });

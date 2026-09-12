@@ -690,9 +690,11 @@ const MB = 1024 * 1024;
 // total. They are separate because a user can accumulate many small archives.
 
 const DATA_SOURCE_REGISTRY = {
-  upload: { id: "upload", label: "Upload Archive",    alwaysIncluded: true  },
-  era5:   { id: "era5",   label: "ERA5 Reanalysis",   alwaysIncluded: false },
-  cmip6:  { id: "cmip6",  label: "CMIP6 Projections", alwaysIncluded: false },
+  upload:  { id: "upload",  label: "Upload Archive",    alwaysIncluded: true  },
+  era5:    { id: "era5",    label: "ERA5 Reanalysis",   alwaysIncluded: false },
+  cmip6:   { id: "cmip6",   label: "CMIP6 Projections", alwaysIncluded: false },
+  aws:     { id: "aws",     label: "AWS Open Data",     alwaysIncluded: false },
+  esgf:    { id: "esgf",    label: "ESGF Federation",   alwaysIncluded: false },
 };
 const ALL_SOURCE_IDS = Object.keys(DATA_SOURCE_REGISTRY);
 
@@ -739,7 +741,7 @@ const DEFAULT_MEMBERSHIP_CATALOG = {
     priceLabel: "Rs. 2500 / month",
     active: true,
     discussionRequired: false,
-    allowedSources: ["upload", "era5", "cmip6"],
+    allowedSources: ["upload", "era5", "cmip6", "aws", "esgf"],
     sourceLimits: { era5: { maxYears: 20 }, cmip6: { maxModels: 8 } },
   },
   ENTERPRISE: {
@@ -754,7 +756,7 @@ const DEFAULT_MEMBERSHIP_CATALOG = {
     priceLabel: "Discussion required",
     active: true,
     discussionRequired: true,
-    allowedSources: ["upload", "era5", "cmip6"],
+    allowedSources: ["upload", "era5", "cmip6", "aws", "esgf"],
     sourceLimits: null,
   },
 };

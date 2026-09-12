@@ -407,7 +407,7 @@
             ? `<div class="mw-plan-desc-tui">${escHtml(plan.description || "Institutional or team onboarding required.")}</div>`
             : `
               <div class="mw-plan-specs-tui" style="font-style: italic; color: var(--fg-dim); font-size: 0.75rem;">
-                ${escHtml(threadLabel)} - ${storageInGb > 0 ? `${storageInGb}GB Storage` : "Custom Storage"}
+                ${escHtml(threadLabel)} - ${storageInGb > 0 ? `${storageInGb}GB Storage` : "Custom Storage"} - ${escHtml((plan.allowedSources || ["upload"]).join(" + "))}
               </div>
               <div class="mw-plan-price-tui" style="color: var(--magenta); font-weight: 800; margin-top: 4px;">${escHtml(plan.priceLabel || "")}</div>
             `}

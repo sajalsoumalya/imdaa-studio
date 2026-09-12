@@ -1890,6 +1890,12 @@ async function openMembershipPlanEditor(planId) {
               <label style="display:flex; align-items:center; gap:4px; font-size:0.75rem; cursor:pointer;">
                 <input type="checkbox" id="planSourceCmip6" ${(plan.allowedSources || []).includes("cmip6") ? "checked" : ""}> CMIP6
               </label>
+              <label style="display:flex; align-items:center; gap:4px; font-size:0.75rem; cursor:pointer;">
+                <input type="checkbox" id="planSourceAws" ${(plan.allowedSources || []).includes("aws") ? "checked" : ""}> AWS Open Data
+              </label>
+              <label style="display:flex; align-items:center; gap:4px; font-size:0.75rem; cursor:pointer;">
+                <input type="checkbox" id="planSourceEsgf" ${(plan.allowedSources || []).includes("esgf") ? "checked" : ""}> ESGF
+              </label>
             </div>
           </div>
           <div class="dialog-field" id="planLimitEra5Wrap" style="${(plan.allowedSources || []).includes("era5") ? "" : "display:none"}">
@@ -1926,6 +1932,16 @@ async function openMembershipPlanEditor(planId) {
           const uploadMb = Number(root.querySelector("#planUploadInput")?.value || 0);
           const threadLimit = Number(root.querySelector("#planThreadInput")?.value || 0);
           const monthlyPriceInr = Number(root.querySelector("#planMonthlyPriceInput")?.value || 0);
+          const allowedSources = ["upload"];
+          if (root.querySelector("#planSourceEra5")?.checked) allowedSources.push("era5");
+          if (root.querySelector("#planSourceCmip6")?.checked) allowedSources.push("cmip6");
+          if (root.querySelector("#planSourceAws")?.checked) allowedSources.push("aws");
+          if (root.querySelector("#planSourceEsgf")?.checked) allowedSources.push("esgf");
+          const sourceLimits = {};
+          const era5MaxYears = Number(root.querySelector("#planLimitEra5Years")?.value || 0);
+          if (era5MaxYears > 0) sourceLimits.era5 = { maxYears: era5MaxYears };
+          const cmip6MaxModels = Number(root.querySelector("#planLimitCmip6Models")?.value || 0);
+          if (cmip6MaxModels > 0) sourceLimits.cmip6 = { maxModels: cmip6MaxModels };
           await fetchAdminJSON(`/api/admin/membership/plans/${encodeURIComponent(plan.id)}`, {
             method: "PUT",
             body: {
@@ -1939,6 +1955,8 @@ async function openMembershipPlanEditor(planId) {
               threadLimit: threadLimit > 0 ? threadLimit : null,
               active: root.querySelector("#planActiveInput")?.value !== "false",
               discussionRequired: root.querySelector("#planDiscussionInput")?.value === "true",
+              allowedSources,
+              sourceLimits,
             },
           });
           closeDialog(false);

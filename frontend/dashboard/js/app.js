@@ -150,6 +150,8 @@ let userPolicy = {
   subscription: "NONE",
   storageLimit: 0,
   threadLimit: 0,
+  allowedSources: ["upload"],
+  sourceLimits: {},
   membership: {
     state: "NONE",
     isActive: false,
@@ -736,6 +738,12 @@ function normalizeUserPolicy(policy = {}) {
     threadLimit: Number.isFinite(parsedThreadLimit) && parsedThreadLimit >= 0
       ? Math.max(0, Math.min(32, Math.round(parsedThreadLimit)))
       : userPolicy.threadLimit || 0,
+    allowedSources: Array.isArray(policy.allowedSources) && policy.allowedSources.length
+      ? policy.allowedSources
+      : userPolicy.allowedSources || ["upload"],
+    sourceLimits: policy.sourceLimits && typeof policy.sourceLimits === "object"
+      ? policy.sourceLimits
+      : userPolicy.sourceLimits || {},
     membership: normalizedMembership,
   };
 }
@@ -3719,9 +3727,12 @@ async function submitCmip6Request() {
 }
 
 function setSelectedSource(source) {
-  if (source === "era5") selectedSource = "era5";
-  else if (source === "cmip6") selectedSource = "cmip6";
-  else selectedSource = "upload";
+  if (source !== "upload" && !(userPolicy.allowedSources || []).includes(source)) {
+    window.toast?.("This data source is not available on your current plan. Upgrade to unlock it.", "warn");
+    return;
+  }
+  const knownSources = ["era5", "cmip6", "aws", "esgf"];
+  selectedSource = knownSources.includes(source) ? source : "upload";
   renderSourceSelection();
   updateRegionRequiredMark();
 
@@ -3746,20 +3757,34 @@ function clearSelectedSource() {
 
 /** Reflect the current selection (or lack of one) into the source cards + note. */
 function renderSourceSelection() {
+  const allowed = userPolicy.allowedSources || ["upload"];
   document.querySelectorAll("[data-source]").forEach((btn) => {
-    btn.classList.toggle("active", selectedSource !== null && btn.dataset.source === selectedSource);
+    const src = btn.dataset.source;
+    btn.classList.toggle("active", selectedSource !== null && src === selectedSource);
+    const locked = src !== "upload" && !allowed.includes(src);
+    btn.classList.toggle("source-locked", locked);
+    btn.toggleAttribute("disabled", locked);
+    let overlay = btn.querySelector(".source-lock-overlay");
+    if (locked && !overlay) {
+      overlay = document.createElement("div");
+      overlay.className = "source-lock-overlay";
+      overlay.innerHTML = '<i class="fa-solid fa-lock"></i> Upgrade to unlock';
+      btn.appendChild(overlay);
+    } else if (!locked && overlay) {
+      overlay.remove();
+    }
   });
 
   const note = document.getElementById("sourceNote");
   if (note) {
-    note.textContent =
-      selectedSource === "era5"
-        ? "ERA5 is fetched from the Copernicus Climate Data Store using your own CDS token. Licensed under Copernicus Licence v1.2, which permits redistribution with attribution."
-        : selectedSource === "cmip6"
-          ? "CMIP6 climate projections fetched from NASA NEX-GDDP-CMIP6 via Google Earth Engine. No tokens to copy — just sign in with Google."
-          : selectedSource === "upload"
-            ? "Archive conversion runs entirely on data you supply."
-            : "Select a data source to continue.";
+    const sourceNotes = {
+      era5: "ERA5 is fetched from the Copernicus Climate Data Store using your own CDS token. Licensed under Copernicus Licence v1.2, which permits redistribution with attribution.",
+      cmip6: "CMIP6 climate projections fetched from NASA NEX-GDDP-CMIP6 via Google Earth Engine.",
+      aws: "Access climate and weather datasets hosted on the AWS Open Data Registry. No AWS account required for public datasets.",
+      esgf: "Browse and fetch CMIP, CORDEX and other model output from the Earth System Grid Federation (ESGF) distributed archive.",
+      upload: "Archive conversion runs entirely on data you supply.",
+    };
+    note.textContent = sourceNotes[selectedSource] || "Select a data source to continue.";
   }
 }
 
