@@ -3,9 +3,9 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>IMDAA NetCDF to CSV Documentation — User Guide | NetCDF Studio</title>
+  <title>NetCDF Studio Documentation — User Guide</title>
   <meta name="description"
-    content="NetCDF Studio user guide: convert IMDAA reanalysis data to CSV, use Google Earth Engine, set up compute nodes, apply scientific corrections for temperature, radiation, soil moisture and more.">
+    content="NetCDF Studio user guide: convert IMDAA reanalysis and ERA5 climate data to CSV, use Google Earth Engine for CMIP6, set up compute nodes, apply scientific corrections for temperature, radiation, soil moisture and more.">
   <meta name="keywords"
     content="NetCDF Studio documentation, IMDAA user guide, NetCDF to CSV guide, climate data processing, scientific correction engines, Google Earth Engine integration, compute nodes, ERA5 to CSV, IMDAA reanalysis">
   <meta name="author" content="NetCDF Studio">
@@ -73,15 +73,16 @@
       {"@type": "ListItem", "position": 1, "item": {"@type": "WebPage", "name": "Welcome & Getting Started", "url": "https://doc.netcdfstudio.soumalya.in/#welcome"}},
       {"@type": "ListItem", "position": 2, "item": {"@type": "WebPage", "name": "Uploading Archives", "url": "https://doc.netcdfstudio.soumalya.in/#uploading-archives"}},
       {"@type": "ListItem", "position": 3, "item": {"@type": "WebPage", "name": "Tracking Requests", "url": "https://doc.netcdfstudio.soumalya.in/#tracking-requests"}},
-      {"@type": "ListItem", "position": 4, "item": {"@type": "WebPage", "name": "Correction Engines", "url": "https://doc.netcdfstudio.soumalya.in/#correction-engines"}},
-      {"@type": "ListItem", "position": 5, "item": {"@type": "WebPage", "name": "Unit Conversion", "url": "https://doc.netcdfstudio.soumalya.in/#unit-conversion"}},
-      {"@type": "ListItem", "position": 6, "item": {"@type": "WebPage", "name": "File Management", "url": "https://doc.netcdfstudio.soumalya.in/#file-management"}},
-      {"@type": "ListItem", "position": 7, "item": {"@type": "WebPage", "name": "Scientific Modules Reference", "url": "https://doc.netcdfstudio.soumalya.in/#scientific-modules"}},
-      {"@type": "ListItem", "position": 8, "item": {"@type": "WebPage", "name": "Build Custom Engines", "url": "https://doc.netcdfstudio.soumalya.in/#build-custom-engines"}},
-      {"@type": "ListItem", "position": 9, "item": {"@type": "WebPage", "name": "Google Earth Engine", "url": "https://doc.netcdfstudio.soumalya.in/#google-earth-engine"}},
-      {"@type": "ListItem", "position": 10, "item": {"@type": "WebPage", "name": "Compute Nodes", "url": "https://doc.netcdfstudio.soumalya.in/#compute-nodes"}},
-      {"@type": "ListItem", "position": 11, "item": {"@type": "WebPage", "name": "Developer Reference", "url": "https://doc.netcdfstudio.soumalya.in/#developer-reference"}},
-      {"@type": "ListItem", "position": 12, "item": {"@type": "WebPage", "name": "FAQ", "url": "https://doc.netcdfstudio.soumalya.in/#faq"}}
+      {"@type": "ListItem", "position": 4, "item": {"@type": "WebPage", "name": "File Management", "url": "https://doc.netcdfstudio.soumalya.in/#file-management"}},
+      {"@type": "ListItem", "position": 5, "item": {"@type": "WebPage", "name": "Correction Engines", "url": "https://doc.netcdfstudio.soumalya.in/#correction-engines"}},
+      {"@type": "ListItem", "position": 6, "item": {"@type": "WebPage", "name": "Unit Conversion", "url": "https://doc.netcdfstudio.soumalya.in/#unit-conversion"}},
+      {"@type": "ListItem", "position": 7, "item": {"@type": "WebPage", "name": "ERA5 Reanalysis", "url": "https://doc.netcdfstudio.soumalya.in/#era5-reanalysis"}},
+      {"@type": "ListItem", "position": 8, "item": {"@type": "WebPage", "name": "Google Earth Engine", "url": "https://doc.netcdfstudio.soumalya.in/#google-earth-engine"}},
+      {"@type": "ListItem", "position": 9, "item": {"@type": "WebPage", "name": "Compute Nodes", "url": "https://doc.netcdfstudio.soumalya.in/#compute-nodes"}},
+      {"@type": "ListItem", "position": 10, "item": {"@type": "WebPage", "name": "Scientific Modules Reference", "url": "https://doc.netcdfstudio.soumalya.in/#scientific-modules"}},
+      {"@type": "ListItem", "position": 11, "item": {"@type": "WebPage", "name": "Build Custom Engines", "url": "https://doc.netcdfstudio.soumalya.in/#build-custom-engines"}},
+      {"@type": "ListItem", "position": 12, "item": {"@type": "WebPage", "name": "Developer Reference", "url": "https://doc.netcdfstudio.soumalya.in/#developer-reference"}},
+      {"@type": "ListItem", "position": 13, "item": {"@type": "WebPage", "name": "FAQ", "url": "https://doc.netcdfstudio.soumalya.in/#faq"}}
     ]
   }
   </script>
@@ -105,7 +106,12 @@
       {
         "@type": "Question",
         "name": "What file formats can I upload to NetCDF Studio?",
-        "acceptedAnswer": {"@type": "Answer", "text": "NetCDF Studio accepts .zip archives containing NetCDF (.nc) files from the IMDAA reanalysis dataset. Google Earth Engine jobs do not require a file upload — the server fetches the data directly using your GEE credentials."}
+        "acceptedAnswer": {"@type": "Answer", "text": "NetCDF Studio accepts .zip archives containing NetCDF (.nc) files. For ERA5 and CMIP6, no upload is needed — the server fetches data directly from the Copernicus CDS or Google Earth Engine."}
+      },
+      {
+        "@type": "Question",
+        "name": "What data sources does NetCDF Studio support?",
+        "acceptedAnswer": {"@type": "Answer", "text": "Three sources are available: Upload Archive (your own IMDAA ZIP files), ERA5 (Copernicus Climate Data Store), and CMIP6 (NASA NEX-GDDP via Google Earth Engine). Each source feeds into the same CSV processing pipeline."}
       },
       {
         "@type": "Question",
@@ -114,8 +120,8 @@
       },
       {
         "@type": "Question",
-        "name": "Does NetCDF Studio charge me for Google Earth Engine usage?",
-        "acceptedAnswer": {"@type": "Answer", "text": "No. NetCDF Studio does not charge you for GEE API calls, data retrieval, or Earth Engine compute credits. GEE usage is billed directly by Google to your GEE account, subject to Google's own free tier and quotas. Your NetCDF Studio plan covers the server-side computation (CPU, memory, workers) used to process the data once it is fetched."}
+        "name": "Does NetCDF Studio charge for external data retrieval?",
+        "acceptedAnswer": {"@type": "Answer", "text": "No. ERA5 data from the Copernicus CDS is free. GEE/CMIP6 usage is billed by Google to your GEE account. Your NetCDF Studio plan covers server-side computation only."}
       },
       {
         "@type": "Question",
@@ -129,8 +135,8 @@
       },
       {
         "@type": "Question",
-        "name": "Can I re-use uploaded archives?",
-        "acceptedAnswer": {"@type": "Answer", "text": "Yes. Previously uploaded archives are saved in your workspace. You can select them again during the upload step to create new CSV variants without re-uploading."}
+        "name": "How long is data retained in NetCDF Studio?",
+        "acceptedAnswer": {"@type": "Answer", "text": "Processed files are retained according to your membership plan's data retention policy. Job scratch data on Compute Nodes is deleted immediately after each job completes. You can delete files at any time from the Files page to free up storage."}
       }
     ]
   }
@@ -261,9 +267,9 @@
       <div class="doc-sidebar-header">
         <a href="/" class="doc-sidebar-brand">
           <div class="doc-sidebar-brand-icon"><i class="fa-solid fa-book"></i></div>
-          <span class="doc-sidebar-brand-text">IMDAA_DOCS</span>
+          <span class="doc-sidebar-brand-text">Documentation</span>
         </a>
-        <div class="doc-sidebar-version">User Guide · v1.0.0</div>
+        <div class="doc-sidebar-version">User Guide · v1.0</div>
       </div>
       <nav class="doc-nav">
         <div class="doc-nav-group">
@@ -271,14 +277,15 @@
           <a href="/docs" class="doc-nav-item active" data-page="pageWelcome"><i class="fa-solid fa-house"></i> Welcome</a>
           <a href="/docs/uploading-archives" class="doc-nav-item" data-page="pageUpload"><i class="fa-solid fa-cloud-arrow-up"></i> Uploading Archives</a>
           <a href="/docs/tracking-requests" class="doc-nav-item" data-page="pageTracking"><i class="fa-solid fa-chart-line"></i> Tracking Requests</a>
+          <a href="/docs/file-management" class="doc-nav-item" data-page="pageFiles"><i class="fa-solid fa-folder-open"></i> File Management</a>
         </div>
         <div class="doc-nav-group">
           <div class="doc-nav-group-title">FEATURES</div>
-          <a href="/docs/google-earth-engine" class="doc-nav-item" data-page="pageGEE"><i class="fa-brands fa-google"></i> Google Earth Engine</a>
-          <a href="/docs/compute-nodes" class="doc-nav-item" data-page="pageNodes"><i class="fa-solid fa-network-wired"></i> Compute Nodes</a>
           <a href="/docs/correction-engines" class="doc-nav-item" data-page="pageCorrections"><i class="fa-solid fa-flask"></i> Correction Engines</a>
           <a href="/docs/unit-conversion" class="doc-nav-item" data-page="pageUnits"><i class="fa-solid fa-arrows-rotate"></i> Unit Conversion</a>
-          <a href="/docs/file-management" class="doc-nav-item" data-page="pageFiles"><i class="fa-solid fa-folder-open"></i> File Management</a>
+          <a href="/docs/era5-reanalysis" class="doc-nav-item" data-page="pageERA5"><i class="fa-solid fa-cloud-sun"></i> ERA5 Reanalysis</a>
+          <a href="/docs/google-earth-engine" class="doc-nav-item" data-page="pageGEE"><i class="fa-brands fa-google"></i> Google Earth Engine</a>
+          <a href="/docs/compute-nodes" class="doc-nav-item" data-page="pageNodes"><i class="fa-solid fa-network-wired"></i> Compute Nodes</a>
         </div>
         <div class="doc-nav-group">
           <div class="doc-nav-group-title">REFERENCE</div>
@@ -298,13 +305,17 @@
       <!-- Welcome -->
       <div class="doc-page active" id="pageWelcome" aria-hidden="false">
         <h1>Welcome to NetCDF Studio</h1>
-        <p class="doc-subtitle">Your guide to converting IMDAA reanalysis archives into research-ready CSV datasets.</p>
+        <p class="doc-subtitle">Your guide to converting climate reanalysis and projection data into research-ready CSV datasets.</p>
 
         <h2>What Can You Do?</h2>
         <div class="doc-module-grid">
           <div class="doc-card" onclick="navTo('pageUpload')" style="cursor:pointer">
             <div class="doc-card-title"><i class="fa-solid fa-cloud-arrow-up" style="color:var(--doc-accent)"></i> Upload & Convert</div>
-            <div class="doc-card-body">Upload raw IMDAA ZIP archives and convert them into structured CSV files with live progress tracking.</div>
+            <div class="doc-card-body">Upload IMDAA ZIP archives and convert them into structured CSV files with live progress tracking.</div>
+          </div>
+          <div class="doc-card" onclick="navTo('pageERA5')" style="cursor:pointer">
+            <div class="doc-card-title"><i class="fa-solid fa-cloud-sun" style="color:var(--doc-accent)"></i> Fetch ERA5 Data</div>
+            <div class="doc-card-body">Download ERA5 reanalysis directly from the Copernicus Climate Data Store — no file upload needed.</div>
           </div>
           <div class="doc-card" onclick="navTo('pageCorrections')" style="cursor:pointer">
             <div class="doc-card-title"><i class="fa-solid fa-flask" style="color:var(--doc-accent)"></i> Apply Corrections</div>
@@ -314,17 +325,13 @@
             <div class="doc-card-title"><i class="fa-solid fa-arrows-rotate" style="color:var(--doc-accent)"></i> Convert Units</div>
             <div class="doc-card-body">Transform units across your datasets — Kelvin to Celsius, W/m² to MJ/m², and other scientific conversions.</div>
           </div>
-          <div class="doc-card" onclick="navTo('pageNodes')" style="cursor:pointer">
-            <div class="doc-card-title"><i class="fa-solid fa-network-wired" style="color:var(--doc-accent)"></i> Add Compute Nodes</div>
-            <div class="doc-card-body">Connect additional machines to your workspace to add processing capacity for large jobs.</div>
-          </div>
         </div>
       </div>
 
       <!-- Uploading Archives -->
       <div class="doc-page" aria-hidden="true" id="pageUpload">
         <h1>Uploading Archives</h1>
-        <p class="doc-subtitle">How to upload IMDAA reanalysis ZIP files for conversion.</p>
+        <p class="doc-subtitle">How to upload IMDAA reanalysis ZIP files for conversion. For ERA5 or CMIP6 data, see the dedicated pages.</p>
 
         <h2>Step-by-Step</h2>
         <div class="doc-step">
@@ -352,7 +359,7 @@
           <div class="doc-step-num">4</div>
           <div class="doc-step-content">
             <div class="doc-step-title">Download Results</div>
-            <div class="doc-step-body">Track progress in the <strong>My Requests</strong> page. Once complete, download your CSV files directly from the dashboard.</div>
+            <div class="doc-step-body">Track progress in the <strong>Process</strong> page. Once complete, download your CSV files directly from the dashboard.</div>
           </div>
         </div>
 
@@ -946,7 +953,7 @@ AGGREGATION_SCHEMA = {
           <div class="doc-step-num">4</div>
           <div class="doc-step-content">
             <div class="doc-step-title">Upload</div>
-            <div class="doc-step-body">Click <strong>UPLOAD_SCIENTIFIC_MODULE</strong>. Your module will appear in the correction engine dropdown immediately.</div>
+            <div class="doc-step-body">Click <strong>Upload Module</strong>. Your module will appear in the correction engine dropdown immediately.</div>
           </div>
         </div>
 
@@ -987,22 +994,29 @@ AGGREGATION_SCHEMA = {
         <div class="doc-step">
           <div class="doc-step-num">1</div>
           <div class="doc-step-content">
-            <div class="doc-step-title">Go to Credentials Settings</div>
-            <div class="doc-step-body">In the Dashboard, open <strong>Settings → Credentials</strong>. You'll see the Google Earth Engine section.</div>
+            <div class="doc-step-title">Sign in with Google</div>
+            <div class="doc-step-body">Link your Google account from <strong>Profile → Google Account</strong>. This associates your Google identity with your NetCDF Studio account.</div>
           </div>
         </div>
         <div class="doc-step">
           <div class="doc-step-num">2</div>
           <div class="doc-step-content">
-            <div class="doc-step-title">Paste Your Service Account Key</div>
-            <div class="doc-step-body">Paste the JSON service account key from your Google Cloud Console. NetCDF Studio stores it encrypted (AES-256-GCM) — the key is never returned to the client after saving; only the last 4 characters are shown for reference.</div>
+            <div class="doc-step-title">Authorize Earth Engine</div>
+            <div class="doc-step-body">Go to <strong>Settings → Credentials</strong> and click <strong>Connect Earth Engine</strong>. A Google OAuth popup will ask for permission to access your Earth Engine projects. Your refresh token is stored encrypted (AES-256-GCM) on the server — it is never returned to the client after saving.</div>
           </div>
         </div>
         <div class="doc-step">
           <div class="doc-step-num">3</div>
           <div class="doc-step-content">
+            <div class="doc-step-title">Select a GEE Project</div>
+            <div class="doc-step-body">Choose the Google Cloud project linked to your Earth Engine account. This project is used for billing and quota tracking on Google's side.</div>
+          </div>
+        </div>
+        <div class="doc-step">
+          <div class="doc-step-num">4</div>
+          <div class="doc-step-content">
             <div class="doc-step-title">Start a GEE Job</div>
-            <div class="doc-step-body">When submitting a new request, choose <strong>Google Earth Engine</strong> as the data source, specify the collection and date range, then submit. The job runs identically to a local archive job.</div>
+            <div class="doc-step-body">When submitting a new request, choose <strong>CMIP6 (Earth Engine)</strong> as the data source, specify the collection, variables, and date range, then submit. The job runs the same processing pipeline as a local archive job.</div>
           </div>
         </div>
 
@@ -1016,6 +1030,64 @@ AGGREGATION_SCHEMA = {
         <div class="doc-alert info">
           <span class="doc-alert-icon">💡</span>
           <div>ESGF direct-download (the separate ESGF federation) is not currently supported as a GEE source — use the IMDAA upload flow for ESGF datasets instead.</div>
+        </div>
+      </div>
+
+      <!-- ERA5 / CDS -->
+      <div class="doc-page" aria-hidden="true" id="pageERA5">
+        <h1>ERA5 Reanalysis (CDS)</h1>
+        <p class="doc-subtitle">Fetch ERA5 reanalysis data from the Copernicus Climate Data Store directly into your processing pipeline.</p>
+
+        <h2>What Is ERA5?</h2>
+        <p>ERA5 is the fifth generation of ECMWF's atmospheric reanalysis, providing hourly estimates of atmospheric, land, and ocean variables on a 0.25° global grid from 1940 to present. NetCDF Studio can fetch ERA5 data directly from the Copernicus CDS — no file upload required.</p>
+
+        <h2>Setting Up Your CDS Credential</h2>
+        <div class="doc-step">
+          <div class="doc-step-num">1</div>
+          <div class="doc-step-content">
+            <div class="doc-step-title">Create a CDS Account</div>
+            <div class="doc-step-body">Register at <strong>cds.climate.copernicus.eu</strong> and accept the ERA5 licence terms. Once registered, you'll receive a Personal Access Token from your CDS profile page.</div>
+          </div>
+        </div>
+        <div class="doc-step">
+          <div class="doc-step-num">2</div>
+          <div class="doc-step-content">
+            <div class="doc-step-title">Add Your CDS Token</div>
+            <div class="doc-step-body">In the Dashboard, go to <strong>Settings → Credentials</strong>. Paste your CDS Personal Access Token in the Climate Data Store section. The token is stored encrypted on the server.</div>
+          </div>
+        </div>
+        <div class="doc-step">
+          <div class="doc-step-num">3</div>
+          <div class="doc-step-content">
+            <div class="doc-step-title">Submit an ERA5 Request</div>
+            <div class="doc-step-body">On the Home page, select <strong>ERA5</strong> as the data source. Choose single-level or pressure-level variables, set your date range, time steps, and geographic region, then submit. The server queues the request with the CDS API and begins downloading when the data is ready.</div>
+          </div>
+        </div>
+
+        <h2>Available Variables</h2>
+        <table class="doc-table">
+          <thead><tr><th>Level Type</th><th>Examples</th></tr></thead>
+          <tbody>
+            <tr><td><strong>Single Level</strong></td><td>2m temperature, 10m wind U/V, total precipitation, surface pressure, soil moisture, radiation fluxes</td></tr>
+            <tr><td><strong>Pressure Level</strong></td><td>Temperature, geopotential, relative humidity, wind U/V at specified pressure levels (e.g., 500 hPa, 850 hPa)</td></tr>
+          </tbody>
+        </table>
+
+        <h2>How It Works</h2>
+        <ul>
+          <li><strong>Queuing</strong> — ERA5 requests are queued with the Copernicus CDS API. Large requests may take minutes to hours depending on CDS server load.</li>
+          <li><strong>Download</strong> — Once the CDS fulfils the request, NetCDF Studio downloads the NetCDF file and converts it to CSV using the same pipeline as a local archive upload.</li>
+          <li><strong>Post-processing</strong> — All standard features apply: correction engines, unit conversion, CSV preview, and file management.</li>
+        </ul>
+
+        <div class="doc-alert info">
+          <span class="doc-alert-icon">💡</span>
+          <div>CDS requests for recent dates (last 5 days) may be slower as this data is served from a different tier. For best performance, request data at least a week old.</div>
+        </div>
+
+        <div class="doc-alert warning">
+          <span class="doc-alert-icon">⚠️</span>
+          <div><strong>CDS API usage is subject to Copernicus terms and quotas.</strong> NetCDF Studio does not charge for CDS data retrieval — the CDS is a free service operated by ECMWF/Copernicus. Your NetCDF Studio plan covers the server-side processing after the data is downloaded.</div>
         </div>
       </div>
 
@@ -1119,13 +1191,19 @@ AGGREGATION_SCHEMA = {
         <p class="doc-subtitle">Common questions about using NetCDF Studio.</p>
 
         <h2>What file formats can I upload?</h2>
-        <p>NetCDF Studio accepts <code class="doc-inline">.zip</code> archives containing NetCDF (<code class="doc-inline">.nc</code>) files from the IMDAA reanalysis dataset. Google Earth Engine jobs do not require a file upload — the server fetches the data directly using your GEE credentials.</p>
+        <p>NetCDF Studio accepts <code class="doc-inline">.zip</code> archives containing NetCDF (<code class="doc-inline">.nc</code>) files. For ERA5 and CMIP6, no upload is needed — the server fetches data directly from the Copernicus CDS or Google Earth Engine.</p>
+
+        <h2>What data sources are supported?</h2>
+        <p>Three sources are available on the Home page: <strong>Upload Archive</strong> (your own IMDAA ZIP files), <strong>ERA5</strong> (Copernicus Climate Data Store), and <strong>CMIP6</strong> (NASA NEX-GDDP via Google Earth Engine). Each source feeds into the same CSV processing pipeline.</p>
 
         <h2>What is the maximum upload size?</h2>
         <p>The limit is <strong>3 GB per uploaded file</strong>. For larger datasets, connect a <strong>Compute Node</strong> to add local processing capacity.</p>
 
-        <h2>Does NetCDF Studio charge me for Google Earth Engine usage?</h2>
-        <p><strong>No.</strong> NetCDF Studio does not charge you for GEE API calls, data retrieval, or Earth Engine compute credits. GEE usage is billed directly by Google to your GEE account, subject to Google's own free tier and quotas. Your NetCDF Studio plan covers the server-side computation (CPU, memory, workers) used to process the data once it is fetched. See the <a href="#" onclick="navTo('pageGEE');return false;">Google Earth Engine</a> page for a full breakdown.</p>
+        <h2>How do I set up ERA5 access?</h2>
+        <p>Register at <strong>cds.climate.copernicus.eu</strong>, accept the ERA5 licence terms, then paste your CDS Personal Access Token in <strong>Settings → Credentials</strong>. See the <a href="#" onclick="navTo('pageERA5');return false;">ERA5 Reanalysis</a> page for details.</p>
+
+        <h2>Does NetCDF Studio charge for external data?</h2>
+        <p><strong>No.</strong> ERA5 data from the Copernicus CDS is free. GEE/CMIP6 usage is billed by Google to your GEE account. Your NetCDF Studio plan covers server-side computation only. See the <a href="#" onclick="navTo('pageGEE');return false;">Google Earth Engine</a> page for a full cost breakdown.</p>
 
         <h2>Do I need Python installed?</h2>
         <p><strong>No.</strong> The web app handles everything in the cloud. Python 3.9 or later is only required if you run a <strong>Compute Node</strong> — its agent uses Python for scientific data processing.</p>
@@ -1136,8 +1214,11 @@ AGGREGATION_SCHEMA = {
         <h2>Can I re-use uploaded archives?</h2>
         <p>Yes. Previously uploaded archives are saved in your workspace. You can select them again during the upload step to create new CSV variants without re-uploading.</p>
 
-        <h2>What happens to my data?</h2>
-        <p>Your data is stored securely on our servers during processing and is only accessible from your authenticated account. On Compute Nodes, job scratch data is automatically deleted as soon as the job completes.</p>
+        <h2>How long is my data retained?</h2>
+        <p>Processed files are retained according to your membership plan's data retention policy (shown on the Files page). Job scratch data on Compute Nodes is deleted immediately after each job completes. You can delete files at any time from the Files page to free up storage.</p>
+
+        <h2>How do I check my storage usage?</h2>
+        <p>Go to the <strong>Files</strong> page — the storage quota bar at the top shows how much of your plan's storage is used. Your plan and storage limit are also shown on the Profile page under Membership Access.</p>
 
         <h2>What if my Compute Node won't connect?</h2>
         <p>Make sure Node.js v18+ and Python 3.9+ are installed on the node machine. Confirm the node token is correct and the server URL does not have a trailing slash.</p>
@@ -1149,18 +1230,19 @@ AGGREGATION_SCHEMA = {
   <script>
     // Ordered page list for prev/next navigation + contextual studio links
     const PAGE_ORDER = [
-      { id: 'pageWelcome',     label: 'Welcome',               slug: '',                    studioUrl: '/dashboard',    studioLabel: 'Open Dashboard' },
-      { id: 'pageUpload',      label: 'Uploading Archives',    slug: 'uploading-archives',  studioUrl: '/dashboard',    studioLabel: 'Go to Upload' },
-      { id: 'pageTracking',    label: 'Tracking Requests',     slug: 'tracking-requests',   studioUrl: '/requests',     studioLabel: 'View My Requests' },
-      { id: 'pageGEE',         label: 'Google Earth Engine',   slug: 'google-earth-engine', studioUrl: '/dashboard',    studioLabel: 'Open Dashboard' },
-      { id: 'pageNodes',       label: 'Compute Nodes',         slug: 'compute-nodes',       studioUrl: null,            studioLabel: null },
-      { id: 'pageCorrections', label: 'Correction Engines',    slug: 'correction-engines',  studioUrl: '/corrections',  studioLabel: 'Open Corrections' },
-      { id: 'pageUnits',       label: 'Unit Conversion',       slug: 'unit-conversion',     studioUrl: '/dashboard',    studioLabel: 'Open Unit Converter' },
-      { id: 'pageFiles',       label: 'File Management',       slug: 'file-management',     studioUrl: '/files',        studioLabel: 'View My Files' },
-      { id: 'pageModules',     label: 'Scientific Modules',    slug: 'scientific-modules',  studioUrl: '/corrections',  studioLabel: 'Open Corrections' },
-      { id: 'pageBuild',       label: 'Build Custom Engines',  slug: 'build-custom-engines', studioUrl: '/corrections', studioLabel: 'Upload Module' },
-      { id: 'pageDevRef',      label: 'Developer Reference',   slug: 'developer-reference', studioUrl: '/corrections',  studioLabel: 'Open Corrections' },
-      { id: 'pageFaq',         label: 'FAQ',                   slug: 'faq',                 studioUrl: null,            studioLabel: null },
+      { id: 'pageWelcome',     label: 'Welcome',               slug: '',                      studioUrl: '/dashboard',    studioLabel: 'Open Dashboard' },
+      { id: 'pageUpload',      label: 'Uploading Archives',    slug: 'uploading-archives',    studioUrl: '/dashboard',    studioLabel: 'Go to Upload' },
+      { id: 'pageTracking',    label: 'Tracking Requests',     slug: 'tracking-requests',     studioUrl: '/dashboard',    studioLabel: 'View Requests' },
+      { id: 'pageFiles',       label: 'File Management',       slug: 'file-management',       studioUrl: '/files',        studioLabel: 'View My Files' },
+      { id: 'pageCorrections', label: 'Correction Engines',    slug: 'correction-engines',    studioUrl: '/corrections',  studioLabel: 'Open Corrections' },
+      { id: 'pageUnits',       label: 'Unit Conversion',       slug: 'unit-conversion',       studioUrl: '/dashboard',    studioLabel: 'Open Unit Converter' },
+      { id: 'pageERA5',        label: 'ERA5 Reanalysis',       slug: 'era5-reanalysis',       studioUrl: '/dashboard',    studioLabel: 'Open Dashboard' },
+      { id: 'pageGEE',         label: 'Google Earth Engine',   slug: 'google-earth-engine',   studioUrl: '/dashboard',    studioLabel: 'Open Dashboard' },
+      { id: 'pageNodes',       label: 'Compute Nodes',         slug: 'compute-nodes',         studioUrl: null,            studioLabel: null },
+      { id: 'pageModules',     label: 'Scientific Modules',    slug: 'scientific-modules',    studioUrl: '/corrections',  studioLabel: 'Open Corrections' },
+      { id: 'pageBuild',       label: 'Build Custom Engines',  slug: 'build-custom-engines',  studioUrl: '/corrections',  studioLabel: 'Upload Module' },
+      { id: 'pageDevRef',      label: 'Developer Reference',   slug: 'developer-reference',   studioUrl: '/corrections',  studioLabel: 'Open Corrections' },
+      { id: 'pageFaq',         label: 'FAQ',                   slug: 'faq',                   studioUrl: null,            studioLabel: null },
     ];
 
     // Build on-page TOC and prev/next nav for each page
