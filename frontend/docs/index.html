@@ -142,8 +142,8 @@
   }
   </script>
 
-  <link rel="icon" type="image/svg+xml" href="https://netcdfstudio.soumalya.in/icons/netcdf-studio-mark.svg">
-  <link rel="apple-touch-icon" href="https://netcdfstudio.soumalya.in/icons/netcdf-studio-mark.svg">
+  <link rel="icon" type="image/svg+xml" href="/shared/icons/netcdf-studio-mark.svg">
+  <link rel="apple-touch-icon" href="/shared/icons/netcdf-studio-mark.svg">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600;700;800&display=swap" rel="stylesheet">
@@ -1326,6 +1326,17 @@ AGGREGATION_SCHEMA = {
       });
     }
 
+    const IS_DOCS_SUBDOMAIN = /^docs?\./i.test(window.location.hostname);
+    const DOCS_BASE = IS_DOCS_SUBDOMAIN ? '' : '/docs';
+
+    if (IS_DOCS_SUBDOMAIN) {
+      document.querySelectorAll('.doc-nav-item[href^="/docs"]').forEach(a => {
+        a.href = a.getAttribute('href').replace(/^\/docs\/?/, '/');
+      });
+      const backLink = document.querySelector('.doc-sidebar-footer a[href="/"]');
+      if (backLink) backLink.href = 'https://' + window.location.hostname.replace(/^docs?\./, '');
+    }
+
     function navTo(pageId, skipPush) {
       document.querySelectorAll('.doc-page').forEach(p => { p.classList.remove('active'); p.setAttribute('aria-hidden', 'true'); });
       document.querySelectorAll('.doc-nav-item').forEach(n => n.classList.remove('active'));
@@ -1339,14 +1350,15 @@ AGGREGATION_SCHEMA = {
       if (!skipPush) {
         const entry = PAGE_ORDER.find(e => e.id === pageId);
         const slug = entry ? entry.slug : '';
-        const url = slug ? `/docs/${slug}` : '/docs';
+        const url = slug ? `${DOCS_BASE}/${slug}` : (DOCS_BASE || '/');
         if (window.location.pathname !== url) {
           history.pushState({ page: pageId }, '', url);
         }
+        const canonUrl = slug ? `/docs/${slug}` : '/docs';
         const canon = document.querySelector('link[rel="canonical"]');
-        if (canon) canon.href = `https://netcdfstudio.soumalya.in${url}`;
+        if (canon) canon.href = `https://netcdfstudio.soumalya.in${canonUrl}`;
         const ogUrl = document.querySelector('meta[property="og:url"]');
-        if (ogUrl) ogUrl.content = `https://netcdfstudio.soumalya.in${url}`;
+        if (ogUrl) ogUrl.content = `https://netcdfstudio.soumalya.in${canonUrl}`;
         document.title = entry && entry.label !== 'Welcome'
           ? `${entry.label} — NetCDF Studio Docs`
           : 'IMDAA NetCDF to CSV Documentation — User Guide | NetCDF Studio';
@@ -1354,7 +1366,7 @@ AGGREGATION_SCHEMA = {
     }
 
     function activateFromUrl() {
-      const slug = window.location.pathname.replace(/^\/docs\/?/, '').replace(/\/$/, '');
+      const slug = window.location.pathname.replace(/^\/docs\/?/, '').replace(/^\//, '').replace(/\/$/, '');
       const entry = PAGE_ORDER.find(e => e.slug === slug);
       navTo(entry ? entry.id : 'pageWelcome', true);
     }

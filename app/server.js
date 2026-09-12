@@ -688,6 +688,14 @@ const MB = 1024 * 1024;
 //
 // `uploadLimit` caps a SINGLE upload request; `storageLimit` caps the account
 // total. They are separate because a user can accumulate many small archives.
+
+const DATA_SOURCE_REGISTRY = {
+  upload: { id: "upload", label: "Upload Archive",    alwaysIncluded: true  },
+  era5:   { id: "era5",   label: "ERA5 Reanalysis",   alwaysIncluded: false },
+  cmip6:  { id: "cmip6",  label: "CMIP6 Projections", alwaysIncluded: false },
+};
+const ALL_SOURCE_IDS = Object.keys(DATA_SOURCE_REGISTRY);
+
 const DEFAULT_MEMBERSHIP_CATALOG = {
   FREE: {
     id: "FREE",
@@ -701,6 +709,8 @@ const DEFAULT_MEMBERSHIP_CATALOG = {
     priceLabel: "Free",
     active: true,
     discussionRequired: false,
+    allowedSources: ["upload"],
+    sourceLimits: {},
   },
   PRO: {
     id: "PRO",
@@ -714,6 +724,8 @@ const DEFAULT_MEMBERSHIP_CATALOG = {
     priceLabel: "Rs. 1000 / month",
     active: true,
     discussionRequired: false,
+    allowedSources: ["upload", "era5"],
+    sourceLimits: { era5: { maxYears: 5 } },
   },
   MAX: {
     id: "MAX",
@@ -727,6 +739,8 @@ const DEFAULT_MEMBERSHIP_CATALOG = {
     priceLabel: "Rs. 2500 / month",
     active: true,
     discussionRequired: false,
+    allowedSources: ["upload", "era5", "cmip6"],
+    sourceLimits: { era5: { maxYears: 20 }, cmip6: { maxModels: 8 } },
   },
   ENTERPRISE: {
     id: "ENTERPRISE",
@@ -740,6 +754,8 @@ const DEFAULT_MEMBERSHIP_CATALOG = {
     priceLabel: "Discussion required",
     active: true,
     discussionRequired: true,
+    allowedSources: ["upload", "era5", "cmip6"],
+    sourceLimits: null,
   },
 };
 
@@ -2094,11 +2110,13 @@ app.use(helmet({
 app.set("trust proxy", 1);
 
 // Request ID middleware for tracing
+const QUIET_URL_RE = /^\/api\/health$|^\/shared\/|^\/dashboard\/manifest\.json|^\/sw\.js|^\/icons\/|^\/shared\/webfonts\//;
 app.use((req, res, next) => {
   req.id = req.headers["x-request-id"] || uuidv4().slice(0, 8);
   res.setHeader("X-Request-ID", req.id);
   const start = process.hrtime.bigint();
   res.on("finish", () => {
+    if (QUIET_URL_RE.test(req.originalUrl.split("?")[0])) return;
     const durationMs = Number(process.hrtime.bigint() - start) / 1e6;
     log.api.info({
       reqId: req.id,
@@ -4832,15 +4850,9 @@ async function buildUserFileInventory(user, hydratedJobs = {}) {
   for (const bucket of bucketSequence) {
     const bucketConfig = getStorageBucketConfig(bucket);
     const dirPath = userPaths[bucketConfig.dirKey];
-    console.log(`[INVENTORY] Scanning bucket: ${bucket}, Path: ${dirPath}`);
-    
-    if (!fs.existsSync(dirPath)) {
-      console.log(`[INVENTORY] Path does not exist: ${dirPath}`);
-      continue;
-    }
-    
+    if (!fs.existsSync(dirPath)) continue;
+
     const storedFiles = listStoredDataFiles(dirPath, bucketConfig.extensions);
-    console.log(`[INVENTORY] Found ${storedFiles.length} files in ${bucket}`);
 
     for (const entry of storedFiles) {
       const relatedJobs = getRelatedStorageJobs(bucket, entry.name, hydratedJobs);
@@ -9400,12 +9412,8 @@ app.get("/api/storage/download/:bucket/:filename", requireAuth, async (req, res)
 app.get("/api/storage/inventory", identifyUser, async (req, res) => {
   try {
     const user = req.user;
-    console.log(`[STORAGE] Inventory requested for UID: ${user.uid}`);
-    
     const hydratedJobs = await loadHydratedUserJobsMap(user);
     const files = await buildUserFileInventory(user, hydratedJobs);
-
-    console.log(`[STORAGE] Found ${files.length} files in inventory for ${user.uid}`);
     res.json(files);
   } catch (err) {
     console.error("[STORAGE] Inventory failed:", err.message);
@@ -11611,29 +11619,53 @@ server.listen(PORT, "0.0.0.0", async () => {
 
   await cleanupStuckJobs();
 
-  console.log(`\n🌧️  NetCDF Studio API`);
-  console.log(`   Port  : http://0.0.0.0:${PORT}`);
-  console.log(`   Frontend: ${FRONTEND_DIR}`);
-  console.log(`   Python: ${PYTHON_BIN} ${WORKER_PY}`);
-  console.log(`   Queue : ${isQueueEnabled() ? `redis (concurrency ${process.env.QUEUE_CONCURRENCY || 2})` : "direct-spawn (no redis)"}`);
-  console.log(`   Upload timeout: ${UPLOAD_TIMEOUT_MS / 3600000}h`);
+  console.log(`\n🌧️  NetCDF Studio API v2.0.0`);
+  console.log(`   Environment : ${process.env.NODE_ENV || "development"}`);
+  console.log(`   Node.js     : ${process.version}`);
+  console.log(`   Port        : http://0.0.0.0:${PORT}`);
+  console.log(`   Frontend    : ${FRONTEND_DIR}`);
+  console.log(`   Python      : ${PYTHON_BIN} ${WORKER_PY}`);
+  console.log(`   Queue       : ${isQueueEnabled() ? `redis (concurrency ${process.env.QUEUE_CONCURRENCY || 2})` : "direct-spawn (no redis)"}`);
+  console.log(`   Upload      : timeout ${UPLOAD_TIMEOUT_MS / 3600000}h, limit ${USER_STORAGE_LIMIT / (1024 ** 3)} GB/user`);
   console.log(
-    `   Auth  : ${FIREBASE_ADMIN_READY
-      ? "firebase-admin"
+    `   Storage     : ${S3_ENABLED
+      ? `S3 (${S3_ENDPOINT || "default"}, bucket: ${S3_BUCKET || "—"}, region: ${S3_REGION || "—"})`
+      : `local (${STORAGE_ROOT})`
+    }`
+  );
+  console.log(
+    `   Auth        : ${FIREBASE_ADMIN_READY
+      ? "firebase-admin (full)"
       : FIREBASE_TOKEN_VERIFICATION_READY
         ? `firebase-public-certs (${FIREBASE_PROJECT_ID})`
-        : "disabled"
+        : "⚠️  disabled — no service account or project ID"
     }`
+  );
+  console.log(
+    `   Firebase DB : ${FIREBASE_ADMIN_READY ? "connected" : "not connected"}`
+  );
+  console.log(
+    `   CDS/ERA5    : ${CDS_API_URL ? `configured (${CDS_API_URL})` : "⚠️  CDS_API_URL not set — ERA5 downloads disabled"}`
   );
   const geeReady = Boolean(serviceAccount?.client_email && serviceAccount?.private_key && FIREBASE_PROJECT_ID);
   console.log(
-    `   GEE   : ${geeReady
+    `   GEE/CMIP6   : ${geeReady
       ? `service-account (${serviceAccount.client_email}) · project: ${FIREBASE_PROJECT_ID}`
-      : "not configured — CMIP6 downloads disabled"
+      : "⚠️  not configured — CMIP6 downloads disabled"
     }`
   );
   if (geeReady) {
-    console.log(`   GEE   : ⚠️  Ensure Earth Engine API is enabled and project ${FIREBASE_PROJECT_ID} is registered at code.earthengine.google.com/register`);
+    console.log(`   GEE/CMIP6   : Ensure Earth Engine API is enabled and project ${FIREBASE_PROJECT_ID} is registered at code.earthengine.google.com/register`);
+  }
+  if (PUBLIC_BASE_URL) {
+    console.log(`   Public URL  : ${PUBLIC_BASE_URL}`);
+  } else {
+    console.log(`   Public URL  : ⚠️  PUBLIC_BASE_URL not set — remote compute nodes disabled`);
+  }
+  if (ADMIN_EMAILS.length) {
+    console.log(`   Admins      : ${ADMIN_EMAILS.join(", ")}`);
+  } else {
+    console.log(`   Admins      : ⚠️  none configured (ADMIN_EMAILS)`);
   }
   console.log();
 });
