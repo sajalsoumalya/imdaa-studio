@@ -2439,6 +2439,22 @@ async function openUserDetails(uid) {
               </div>
             </div>
             <div class="dialog-stack">
+              <div class="dialog-section-title">EFFECTIVE_ACCESS</div>
+              <div class="detail-list">
+                ${(() => {
+                  const sources = Array.isArray(user.allowedSources) ? user.allowedSources : ["upload"];
+                  const limits = user.sourceLimits || {};
+                  const SOURCE_LABELS = { upload: "Upload Archive", era5: "ERA5 Reanalysis", cmip6: "CMIP6 Projections", aws: "AWS Open Data", esgf: "ESGF Federation" };
+                  const ALL = ["upload", "era5", "cmip6", "aws", "esgf"];
+                  return ALL.map(src => {
+                    const allowed = sources.includes(src);
+                    const limitNote = src === "era5" && limits.era5?.maxYears ? ` (max ${limits.era5.maxYears} yr)` : src === "cmip6" && limits.cmip6?.maxModels ? ` (max ${limits.cmip6.maxModels} models)` : "";
+                    return `<div class="detail-row"><span>${escapeHtml(SOURCE_LABELS[src] || src)}</span><strong style="color:${allowed ? "var(--green)" : "var(--red)"}">${allowed ? "✓ ALLOWED" : "✗ LOCKED"}${escapeHtml(limitNote)}</strong></div>`;
+                  }).join("");
+                })()}
+              </div>
+            </div>
+            <div class="dialog-stack">
               <div class="dialog-section-title">ACTIVITY</div>
               <div class="detail-list">
                 <div class="detail-row"><span>ACTIVE_REQUESTS</span><strong>${escapeHtml(formatNumber(user.activeRequests || 0))}</strong></div>

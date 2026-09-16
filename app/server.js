@@ -2887,6 +2887,13 @@ function getUserPolicySnapshot(userOrUid) {
   };
 }
 
+function pushPolicyToUser(uid) {
+  try {
+    const policy = getUserPolicySnapshot(uid);
+    io.to(userRoom(uid)).emit("policy_updated", { policy });
+  } catch (_) {}
+}
+
 function sanitizeAdminProfileUpdates(existing = {}, updates = {}) {
   const next = { ...existing };
 
@@ -8404,6 +8411,7 @@ app.post("/api/admin/membership/requests/:requestId/approve", requireAdmin, asyn
   try {
     const request = await approveMembershipRequest(req.params.requestId, req.body || {}, req.user);
     logAdminAction(req, "membership.request.approve", { requestId: req.params.requestId, uid: request.uid });
+    pushPolicyToUser(request.uid);
     const userRequests = listAdminRequestRecords().filter(record => record.uid === request.uid);
     const user = buildAdminUserView(request.uid, userRequests);
     res.json({ ok: true, request: serializeMembershipRequestForClient(request), user });
@@ -8416,6 +8424,7 @@ app.post("/api/admin/membership/requests/:requestId/decline", requireAdmin, asyn
   try {
     const request = await declineMembershipRequest(req.params.requestId, req.body?.adminNote || "", req.user);
     logAdminAction(req, "membership.request.decline", { requestId: req.params.requestId, uid: request.uid });
+    pushPolicyToUser(request.uid);
     const userRequests = listAdminRequestRecords().filter(record => record.uid === request.uid);
     const user = buildAdminUserView(request.uid, userRequests);
     res.json({ ok: true, request: serializeMembershipRequestForClient(request), user });
@@ -8428,6 +8437,7 @@ app.post("/api/admin/membership/users/:uid/expire", requireAdmin, async (req, re
   try {
     const membership = await expireMembershipForUser(req.params.uid, req.body?.adminNote || "", req.user?.uid || "");
     logAdminAction(req, "membership.expire", { targetUid: req.params.uid });
+    pushPolicyToUser(req.params.uid);
     const userRequests = listAdminRequestRecords().filter(record => record.uid === req.params.uid);
     const user = buildAdminUserView(req.params.uid, userRequests);
     res.json({ ok: true, membership, user });
@@ -8553,6 +8563,8 @@ function buildAdminUserView(uid, requests = []) {
     storageUsedGb: Math.round(storageUsed / (1024 ** 3) * 100) / 100,
     storagePercent: policy.storageLimit ? Math.round((storageUsed / policy.storageLimit) * 100) : null,
     threadLimit: policy.threadLimit,
+    allowedSources: policy.allowedSources || ["upload"],
+    sourceLimits: policy.sourceLimits || {},
     requestCount: requests.length,
     activeRequests: requests.filter(request => activeStatuses.has(String(request.status || "").toLowerCase())).length,
     failedRequests: requests.filter(request => failedStatuses.has(String(request.status || "").toLowerCase())).length,
@@ -9029,6 +9041,7 @@ async function handleAdminUserUpdate(req, res) {
 
   const profile = await persistAdminProfileChanges(uid, req.body || {});
   logAdminAction(req, "user.update", { targetUid: uid, fields: Object.keys(req.body || {}) });
+  pushPolicyToUser(uid);
   const requests = listAdminRequestRecords().filter(request => request.uid === uid);
   const user = buildAdminUserView(uid, requests);
 
@@ -9131,6 +9144,7 @@ app.put("/api/admin/users/:uid/resources", requireAdmin, async (req, res) => {
     saveProfileToStore(profile);
     await syncProfileToFirebase(profile);
     logAdminAction(req, "user.resources.update", { targetUid: uid, storageLimitGb, threadLimit, planId, extendDays });
+    pushPolicyToUser(uid);
   }
 
   const updatedMembership = getMembershipForProfile(profile);

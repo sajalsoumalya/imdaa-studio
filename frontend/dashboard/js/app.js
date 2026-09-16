@@ -2416,6 +2416,13 @@ async function connectSocket(id) {
   localSocket.on("admin_notification", evt => {
     if (evt?.message) toast(evt.message, evt.level || "info", 8000);
   });
+
+  localSocket.on("policy_updated", evt => {
+    if (evt?.policy) {
+      applyUserPolicy(evt.policy);
+      refreshJobs({ quiet: true });
+    }
+  });
 }
 
 // ── File Upload (XHR with progress) ───────────────────────────────────────
