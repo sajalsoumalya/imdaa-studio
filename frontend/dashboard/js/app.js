@@ -890,6 +890,7 @@ function renderUserPolicy() {
   }
   updateMembershipAccessUi();
   renderThreadPolicyState();
+  renderSourceSelection();
 }
 
 function applyUserPolicy(policy = {}) {
@@ -4403,41 +4404,44 @@ function renderDashboard(jobsData) {
     const detailItems = formatRequestDetails(job);
     const outputName = job.outputFilename || defaultOutputName(job.filename || `Job_${id}.zip`);
 
+    const statusText = (job.status || "unknown").toUpperCase();
+    const timeText = new Date(job.timestamp || 0).toLocaleString([], { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" });
+    const typeLabel = getJobTypeLabel(job);
+
     return `
-      <div class="job-item" style="position: relative;">
-        <div class="job-type-chip" style="color:var(--cyan); border-color:var(--cyan);">[ CONVERSION ]</div>
-        <div class="job-meta-row">
+      <div class="job-item job-item--${statusBadge.replace("badge-", "")}">
+        <div class="job-head">
           <div class="job-icon">${statusIcon}</div>
-          <div class="job-meta" style="flex: 1;">
-            <div class="job-title request-title" style="font-size: 0.85rem;">${escapeHtml(job.filename || "Uploaded Archive.zip")}</div>
-            <div style="font-size:0.68rem; color:var(--fg-dim); margin-top: 4px;">
-              Processed CSV: ${escapeHtml(outputName)}
-            </div>
-            <div style="font-size:0.7rem; color:var(--text-3); font-weight: 500; margin-top: 6px;">
-              <span class="badge ${statusBadge}">${escapeHtml((job.status || "unknown").toUpperCase())}</span>
-              ${new Date(job.timestamp || 0).toLocaleString([], { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" })}
-            </div>
+          <div class="job-head-text">
+            <div class="job-title request-title">${escapeHtml(job.filename || "Uploaded Archive.zip")}</div>
+            <div class="job-subline">Processed CSV: ${escapeHtml(outputName)}</div>
           </div>
+          <span class="job-type-chip">${escapeHtml(typeLabel)}</span>
+        </div>
+
+        <div class="job-status-line">
+          <span class="badge ${statusBadge}">${escapeHtml(statusText)}</span>
+          <span class="job-time"><i class="fa-regular fa-clock"></i> ${timeText}</span>
         </div>
 
         ${isActive ? `
-          <div class="prog-bar-bg" style="margin: 16px 0 8px 0;">
-            <div class="prog-bar-fill active" style="width: ${job.percent || 0}%;"></div>
-          </div>
-          <div style="display: flex; justify-content: space-between; font-size: 0.65rem; font-weight: 600; color: var(--text-3); margin-bottom: 4px;">
-            <span style="letter-spacing: 0.5px;">${progressLabel}</span>
-            <span style="color: var(--fg);">${job.total ? `${job.percent || 0}%` : "INITIALIZING"}</span>
+          <div class="job-progress">
+            <div class="prog-bar-bg">
+              <div class="prog-bar-fill active" style="width: ${job.percent || 0}%;"></div>
+            </div>
+            <div class="job-progress-labels">
+              <span>${progressLabel}</span>
+              <span class="job-progress-pct">${job.total ? `${job.percent || 0}%` : "INITIALIZING"}</span>
+            </div>
           </div>
         ` : ""}
 
         ${phaseLine ? `
-          <div style="font-size: 0.65rem; color: var(--fg-dim); margin: ${isActive ? "0 0 6px 0" : "12px 0 4px 0"}; letter-spacing: 0.3px;">
-            ${escapeHtml(phaseLine)}
-          </div>
+          <div class="job-phase-line">${escapeHtml(phaseLine)}</div>
         ` : ""}
 
         ${isInterrupted ? `
-          <div style="font-size: 0.65rem; color: var(--red); background: rgba(224, 85, 85, 0.05); padding: 8px; border: 1px solid rgba(224, 85, 85, 0.1); border-radius: 4px; margin: 12px 0;">
+          <div class="job-notice job-notice--warn">
             <i class="fa-solid fa-triangle-exclamation"></i> INTERRUPTED_BY_SERVER_DEPLOY: The scientific engine was restarted. You can safely restart this job below.
           </div>
         ` : ""}
@@ -4449,11 +4453,11 @@ function renderDashboard(jobsData) {
               <div class="request-output-name">${escapeHtml(outputName)}</div>
             </div>
             <div class="request-output-action">
-              ${job.hasCsv 
+              ${job.hasCsv
                 ? (canDownload
-                  ? `<button class="btn btn-primary" style="padding: 6px 14px; font-size: 0.7rem; text-transform: none;" onclick="downloadJob('${escapeHtml(id)}')">💾 Save CSV</button>`
-                  : `<span style="font-size:0.65rem; color:var(--text-3);">Remote Device</span>`)
-                : `<div style="font-size:0.62rem; color:var(--red); font-weight:700; letter-spacing:0.3px; text-transform:uppercase; background:rgba(224,85,85,0.08); padding:6px 10px; border:1px solid rgba(224,85,85,0.15); border-radius:4px; display:flex; align-items:center; gap:6px;">
+                  ? `<button class="btn btn-primary job-save-btn" onclick="downloadJob('${escapeHtml(id)}')"><i class="fa-solid fa-download"></i> Save CSV</button>`
+                  : `<span class="job-remote-note">Remote Device</span>`)
+                : `<div class="job-purged-note">
                      <i class="fa-solid fa-circle-exclamation"></i> File Purged/Deleted
                    </div>`
               }
@@ -4461,22 +4465,22 @@ function renderDashboard(jobsData) {
           </div>
         ` : ""}
 
-        <div class="job-controls" style="margin-top: 14px; border-top: 1px solid rgba(255,255,255,0.03); padding-top: 12px;">
-          <button class="btn-detail-toggle" onclick="toggleJobDetails('${escapeHtml(id)}')" style="font-size: 0.6rem; letter-spacing: 1px;">📋 SHOW REQUEST DETAILS</button>
-          <div style="margin-left: auto; display: flex; gap: 8px;">
-            ${isActive || isQueued ? `<button class="btn-icon cancel" title="Cancel Job" onclick="controlJob('${escapeHtml(id)}', 'cancel')" style="padding:5px 9px;font-size:0.9rem;line-height:1;"><i class="fa-solid fa-xmark"></i></button>` : ""}
-            ${canRestart ? `<button class="btn-icon" title="Restart Job" onclick="restartJob('${escapeHtml(id)}')" style="padding:5px 9px;font-size:0.9rem;line-height:1;color:var(--cyan);border-color:var(--cyan);"><i class="fa-solid fa-rotate-right"></i></button>` : ""}
-            ${isPeeked ? `<button class="btn-icon cancel" title="Cancel Job" onclick="controlJob('${escapeHtml(id)}', 'cancel')" style="padding:5px 9px;font-size:0.9rem;line-height:1;"><i class="fa-solid fa-xmark"></i></button>` : ""}
-            ${isPeeked ? `<button class="btn-icon" title="Continue to Conversion Setup" onclick="resumePeekedJob('${escapeHtml(id)}')" style="padding:5px 12px;font-size:0.9rem;line-height:1;color:var(--accent);border-color:var(--accent);font-weight:700;"><i class="fa-solid fa-arrow-right"></i></button>` : ""}
+        <div class="job-controls">
+          <button class="btn-detail-toggle" onclick="toggleJobDetails('${escapeHtml(id)}')"><i class="fa-solid fa-list-ul"></i> Request Details</button>
+          <div class="job-controls-actions">
+            ${isActive || isQueued ? `<button class="btn-icon cancel" title="Cancel Job" onclick="controlJob('${escapeHtml(id)}', 'cancel')"><i class="fa-solid fa-xmark"></i></button>` : ""}
+            ${canRestart ? `<button class="btn-icon job-icon-cyan" title="Restart Job" onclick="restartJob('${escapeHtml(id)}')"><i class="fa-solid fa-rotate-right"></i></button>` : ""}
+            ${isPeeked ? `<button class="btn-icon cancel" title="Cancel Job" onclick="controlJob('${escapeHtml(id)}', 'cancel')"><i class="fa-solid fa-xmark"></i></button>` : ""}
+            ${isPeeked ? `<button class="btn-icon job-icon-accent" title="Continue to Conversion Setup" onclick="resumePeekedJob('${escapeHtml(id)}')"><i class="fa-solid fa-arrow-right"></i></button>` : ""}
           </div>
         </div>
 
-        <div id="details-${id}" class="job-details hidden request-details-panel" style="margin-top: 12px; background: rgba(0,0,0,0.2); border-radius: 6px; padding: 12px; border: 1px solid rgba(255,255,255,0.03);">
+        <div id="details-${id}" class="job-details hidden request-details-panel">
           <div class="job-details-grid">
             ${detailItems.map((item) => `
               <div class="job-details-item${item.wide ? ' request-detail-wide' : ''}">
                 <div class="job-details-label">${escapeHtml(item.label)}</div>
-                <div class="job-details-val" style="word-break: break-word;">${escapeHtml(item.value)}</div>
+                <div class="job-details-val">${escapeHtml(item.value)}</div>
               </div>
             `).join("")}
           </div>
