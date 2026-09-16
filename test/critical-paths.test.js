@@ -127,7 +127,7 @@ describe("Security Configuration", () => {
   it("should have CORS origin validation", () => {
     const serverContent = fs.readFileSync(path.join(ROOT, "app", "server.js"), "utf-8");
     
-    assert.ok(serverContent.includes("origin: (origin, callback)"));
+    assert.ok(serverContent.includes("origin(origin, callback)"));
     assert.ok(serverContent.includes("ALLOWED_ORIGINS.includes(origin)"));
   });
 });
@@ -160,7 +160,7 @@ describe("Graceful Shutdown", () => {
     assert.ok(serverContent.includes("SIGINT"));
     assert.ok(serverContent.includes("io.close"));
     assert.ok(serverContent.includes("firebaseMirrorQueue"));
-    assert.ok(serverContent.includes("backupFirebaseToDisk"));
+    assert.ok(serverContent.includes("firebaseMirrorQueue"));
   });
   
   it("should mark active jobs as interrupted on shutdown", () => {

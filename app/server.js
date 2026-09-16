@@ -427,36 +427,38 @@ function addFileToDataset(uid, datasetId, fileType, filename) {
  */
 function deleteDataset(uid, datasetId) {
   const paths = getDatasetPaths(uid, datasetId);
-  if (!fs.existsSync(paths.root)) return false;
+  const localExists = fs.existsSync(paths.root);
 
-  // Delete all files in dataset
-  const dirs = [paths.source, paths.processed, paths.corrections];
-  for (const dir of dirs) {
-    if (fs.existsSync(dir)) {
-      const files = fs.readdirSync(dir);
-      for (const file of files) {
-        const filePath = path.join(dir, file);
-        if (fs.statSync(filePath).isFile()) {
-          fs.unlinkSync(filePath);
+  // In S3 mode the dataset root may not exist locally — still delete from S3.
+  if (!localExists && !fileBackend?.isS3) return false;
+
+  // Delete all local files in dataset
+  if (localExists) {
+    const dirs = [paths.source, paths.processed, paths.corrections];
+    for (const dir of dirs) {
+      if (fs.existsSync(dir)) {
+        const files = fs.readdirSync(dir);
+        for (const file of files) {
+          const filePath = path.join(dir, file);
+          if (fs.statSync(filePath).isFile()) {
+            fs.unlinkSync(filePath);
+          }
         }
       }
     }
-  }
 
-  // Delete meta.json
-  if (fs.existsSync(paths.meta)) {
-    fs.unlinkSync(paths.meta);
-  }
-
-  // Delete empty subdirectories
-  for (const dir of dirs) {
-    if (fs.existsSync(dir)) {
-      try { fs.rmdirSync(dir); } catch { /* ignore if not empty */ }
+    if (fs.existsSync(paths.meta)) {
+      fs.unlinkSync(paths.meta);
     }
-  }
 
-  // Delete dataset root
-  try { fs.rmdirSync(paths.root); } catch { /* ignore */ }
+    for (const dir of dirs) {
+      if (fs.existsSync(dir)) {
+        try { fs.rmdirSync(dir); } catch { /* ignore if not empty */ }
+      }
+    }
+
+    try { fs.rmdirSync(paths.root); } catch { /* ignore */ }
+  }
 
   if (fileBackend?.isS3) void fileBackend.deletePrefix(fileBackend.toKey(paths.root));
   deleteDatasetMetaFromFirebase(uid, datasetId);
