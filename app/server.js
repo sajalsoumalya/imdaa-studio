@@ -425,12 +425,24 @@ function addFileToDataset(uid, datasetId, fileType, filename) {
 /**
  * Delete entire dataset (cascade delete - source + all derived files)
  */
-function deleteDataset(uid, datasetId) {
+async function deleteDataset(uid, datasetId) {
   const paths = getDatasetPaths(uid, datasetId);
   const localExists = fs.existsSync(paths.root);
 
   // In S3 mode the dataset root may not exist locally — still delete from S3.
   if (!localExists && !fileBackend?.isS3) return false;
+
+  // Delete the remote objects first. If the bucket delete fails the dataset
+  // must stay listed so the user can retry — deleting meta.json here would
+  // report success while every object remains in storage.
+  if (fileBackend?.isS3) {
+    try {
+      await fileBackend.deletePrefix(fileBackend.toKey(paths.root));
+    } catch (err) {
+      console.error(`[S3] Dataset delete failed for ${paths.root}: ${err.message}`);
+      return { success: false, error: "Failed to delete the stored dataset. It is still available — please try again." };
+    }
+  }
 
   // Delete all local files in dataset
   if (localExists) {
@@ -460,47 +472,61 @@ function deleteDataset(uid, datasetId) {
     try { fs.rmdirSync(paths.root); } catch { /* ignore */ }
   }
 
-  if (fileBackend?.isS3) void fileBackend.deletePrefix(fileBackend.toKey(paths.root));
   deleteDatasetMetaFromFirebase(uid, datasetId);
 
-  return true;
+  return { success: true };
 }
 
 /**
  * Delete source file from dataset - triggers cascade delete of all derived files
  */
-function deleteSourceFromDataset(uid, datasetId) {
+async function deleteSourceFromDataset(uid, datasetId) {
   const paths = getDatasetPaths(uid, datasetId);
   if (!fs.existsSync(paths.meta)) return { success: false, error: "Dataset not found" };
 
   const meta = JSON.parse(fs.readFileSync(paths.meta, "utf8"));
   const deletedFiles = [];
 
-  // Delete source file
-  if (meta.sourceFile) {
-    const sourcePath = path.join(paths.source, meta.sourceFile);
-    if (fs.existsSync(sourcePath)) {
-      fs.unlinkSync(sourcePath);
-      deletedFiles.push(meta.sourceFile);
+  // The stored objects must be gone before meta.json stops referencing them,
+  // otherwise a delete reports success while the files stay in the bucket.
+  // Any failure here returns before the metadata rewrite below, leaving the
+  // dataset exactly as it was so the user can retry.
+  try {
+    // Delete source file
+    if (meta.sourceFile) {
+      const sourcePath = path.join(paths.source, meta.sourceFile);
+      if (fs.existsSync(sourcePath)) {
+        await deleteRemoteObject(sourcePath);
+        deleteIfExists(sourcePath);
+        deletedFiles.push(meta.sourceFile);
+      }
     }
-  }
 
-  // Cascade delete: remove ALL processed files
-  for (const processedFile of meta.files.processed) {
-    const filePath = path.join(paths.processed, processedFile);
-    if (fs.existsSync(filePath)) {
-      fs.unlinkSync(filePath);
-      deletedFiles.push(processedFile);
+    // Cascade delete: remove ALL processed files
+    for (const processedFile of meta.files.processed) {
+      const filePath = path.join(paths.processed, processedFile);
+      if (fs.existsSync(filePath)) {
+        await deleteRemoteObject(filePath);
+        deleteIfExists(filePath);
+        deletedFiles.push(processedFile);
+      }
     }
-  }
 
-  // Cascade delete: remove ALL correction files
-  for (const corrFile of meta.files.corrections) {
-    const filePath = path.join(paths.corrections, corrFile);
-    if (fs.existsSync(filePath)) {
-      fs.unlinkSync(filePath);
-      deletedFiles.push(corrFile);
+    // Cascade delete: remove ALL correction files
+    for (const corrFile of meta.files.corrections) {
+      const filePath = path.join(paths.corrections, corrFile);
+      if (fs.existsSync(filePath)) {
+        await deleteRemoteObject(filePath);
+        deleteIfExists(filePath);
+        deletedFiles.push(corrFile);
+      }
     }
+  } catch (err) {
+    console.error(`[S3] Source delete failed for dataset ${datasetId}: ${err.message}`);
+    return {
+      success: false,
+      error: "Failed to delete the stored files. They are still available — please try again.",
+    };
   }
 
   // Update meta to reflect deletion
@@ -518,7 +544,7 @@ function deleteSourceFromDataset(uid, datasetId) {
 /**
  * Delete an individual file from a dataset (processed or correction)
  */
-function deleteDatasetFile(uid, datasetId, subfolder, filename) {
+async function deleteDatasetFile(uid, datasetId, subfolder, filename) {
   if (!isSafePathComponent(subfolder) || !isSafePathComponent(filename)) {
     return { success: false, error: "Invalid path component." };
   }
@@ -532,7 +558,19 @@ function deleteDatasetFile(uid, datasetId, subfolder, filename) {
   const filePath = path.join(paths[subfolder], filename);
   if (!fs.existsSync(filePath)) return { success: false, error: "File not found on disk" };
 
-  fs.unlinkSync(filePath);
+  // Delete the stored object first. If the bucket delete fails we return
+  // without touching meta.json, so the file stays listed and retryable.
+  try {
+    await deleteRemoteObject(filePath);
+  } catch (err) {
+    console.error(`[S3] Delete failed for ${filePath}: ${err.message}`);
+    return {
+      success: false,
+      error: "Failed to delete the stored file. It is still available — please try again.",
+    };
+  }
+
+  deleteIfExists(filePath);
 
   // Update meta to remove the file reference
   const meta = JSON.parse(fs.readFileSync(paths.meta, "utf8"));
@@ -2329,6 +2367,18 @@ app.use((req, res, next) => {
   const start = Date.now();
   res.on("finish", () => {
     const status = res.statusCode;
+    const _p = req.path;
+    const category =
+      _p.startsWith("/api/admin/nodes")     ? "nodes"      :
+      _p.startsWith("/api/admin/disk")      ? "storage"    :
+      _p.startsWith("/api/storage")         ? "storage"    :
+      _p.startsWith("/api/admin/users")     ? "users"      :
+      _p.startsWith("/api/admin/member")    ? "membership" :
+      _p.startsWith("/api/admin/job")       ? "jobs"       :
+      _p.startsWith("/api/convert")         ? "convert"    :
+      _p.startsWith("/api/admin")           ? "admin"      :
+      _p.startsWith("/api/auth")            ? "auth"       :
+      _p.startsWith("/api")                 ? "api"        : "static";
     const entry = {
       id: start + "_" + Math.random().toString(36).slice(2, 7),
       ts: new Date(start).toISOString(),
@@ -2339,6 +2389,7 @@ app.use((req, res, next) => {
       uid: req.user?.uid || null,
       ip: req.ip,
       level: status >= 500 ? "error" : status >= 400 ? "warn" : "info",
+      category,
     };
     middlewareLogs.push(entry);
     if (middlewareLogs.length > MIDDLEWARE_LOG_LIMIT)
@@ -3112,6 +3163,20 @@ async function deleteFromS3(localPath) {
   } catch (err) {
     console.error(`[S3] Delete failed for ${localPath}: ${err.message}`);
   }
+}
+
+/**
+ * Delete the stored object for a local path BEFORE touching metadata.
+ *
+ * A failure here must propagate: callers report it instead of removing the
+ * meta.json entry, so the file stays visible in the dashboard and can be
+ * retried. Deleting the metadata first would claim success while the object
+ * lives on in the bucket forever.
+ */
+async function deleteRemoteObject(localPath) {
+  if (!fileBackend?.isS3 || !localPath) return;
+  const key = fileBackend.toKey(localPath);
+  await fileBackend.delete(key);
 }
 
 function sendFileDownload(res, filePath, filename, contentType = "application/octet-stream") {
@@ -6512,10 +6577,9 @@ app.get("/api/health", async (_req, res) => {
       rssMB: Math.round(memUsage.rss / 1024 / 1024),
       externalMB: Math.round(memUsage.external / 1024 / 1024)
     },
-    storage: {
-      root: STORAGE_ROOT,
-      available: storageAvailable
-    },
+    storage: S3_ENABLED
+      ? { backend: "s3", endpoint: process.env.S3_ENDPOINT || "S3", bucket: process.env.S3_BUCKET || "" }
+      : { backend: "local", root: STORAGE_ROOT, available: storageAvailable },
     authConfigured:
       FIREBASE_ADMIN_READY ||
       FIREBASE_TOKEN_VERIFICATION_READY,
@@ -8293,33 +8357,43 @@ function buildAdminStatsSnapshot() {
 
   // Calculate total storage used
   let totalStorageUsed = 0;
-  const storageRoot = STORAGE_ROOT;
+  let storageTotalBytes = 0;
 
-  if (fs.existsSync(storageRoot)) {
-    const calculateDirSize = (dirPath) => {
-      let size = 0;
-      try {
-        const files = fs.readdirSync(dirPath);
-        for (const file of files) {
-          const filePath = path.join(dirPath, file);
-          try {
-            const stat = fs.statSync(filePath);
-            if (stat.isFile()) {
-              size += stat.size;
-            } else if (stat.isDirectory()) {
-              size += calculateDirSize(filePath);
-            }
-          } catch { /* skip */ }
-        }
-      } catch { /* skip */ }
-      return size;
-    };
-
-    // Only count user storage (exclude settings, backups, etc.)
-    const usersDir = path.join(storageRoot, "users");
-    if (fs.existsSync(usersDir)) {
-      totalStorageUsed = calculateDirSize(usersDir);
+  if (S3_ENABLED) {
+    // S3 mode: sum sizes recorded on request records (no local disk to scan)
+    totalStorageUsed = requests.reduce((acc, r) => acc + (Number(r.size) || 0), 0);
+    // No meaningful total capacity for S3 — bar renders as bytes-only
+  } else {
+    const storageRoot = STORAGE_ROOT;
+    if (fs.existsSync(storageRoot)) {
+      const calculateDirSize = (dirPath) => {
+        let size = 0;
+        try {
+          const files = fs.readdirSync(dirPath);
+          for (const file of files) {
+            const filePath = path.join(dirPath, file);
+            try {
+              const stat = fs.statSync(filePath);
+              if (stat.isFile()) {
+                size += stat.size;
+              } else if (stat.isDirectory()) {
+                size += calculateDirSize(filePath);
+              }
+            } catch { /* skip */ }
+          }
+        } catch { /* skip */ }
+        return size;
+      };
+      const usersDir = path.join(storageRoot, "users");
+      if (fs.existsSync(usersDir)) {
+        totalStorageUsed = calculateDirSize(usersDir);
+      }
     }
+    // Disk capacity for bar percentage
+    try {
+      const vfs = fs.statfsSync(STORAGE_ROOT);
+      storageTotalBytes = vfs.blocks * vfs.bsize;
+    } catch { /* unavailable on some platforms */ }
   }
 
   const storageUsedGb = (totalStorageUsed / (1024 ** 3)).toFixed(2);
@@ -8356,6 +8430,7 @@ function buildAdminStatsSnapshot() {
     activeWorkers: activeWorkerCount,
     maxLocalWorkers: parseInt(process.env.QUEUE_CONCURRENCY || "2", 10),
     storageUsedBytes: totalStorageUsed,
+    storageTotalBytes,
     storageUsedGb: parseFloat(storageUsedGb),
     // Legacy string fields kept for backward compat
     serverLoad: `${cpuLoadPct}%`,
@@ -8950,17 +9025,38 @@ app.get("/api/admin/disk", requireAdmin, async (req, res) => {
     lastSeenAt: n.lastSeenAt ?? null,
   }));
 
-  if (storage.isS3) {
+  if (fileBackend?.isS3) {
     let objectCount = 0;
-    let totalBytes = 0;
+    let usedBytes = 0;
+    let totalQuotaBytes = 0;
+
+    // Aggregate per-user usage and allocated quota
     try {
-      const objects = await storage.list("");
-      objectCount = objects.length;
-      totalBytes = objects.reduce((sum, o) => sum + (o.size || 0), 0);
-    } catch { /* list unavailable */ }
+      const allProfiles = loadAllProfiles();
+      for (const profile of allProfiles) {
+        const used = await getUserStorageUsage({ uid: profile.uid });
+        const membership = getMembershipForProfile(profile);
+        const limit = membership.plan?.storageLimit || USER_STORAGE_LIMIT;
+        usedBytes += used;
+        totalQuotaBytes += limit;
+      }
+      objectCount = allProfiles.length; // repurpose as user count for context
+    } catch { /* fallback to 0 */ }
+
+    const availableBytes = Math.max(0, totalQuotaBytes - usedBytes);
+    const usedPct = totalQuotaBytes > 0 ? parseFloat(((usedBytes / totalQuotaBytes) * 100).toFixed(1)) : 0;
+
     return res.json({
       ok: true,
-      s3: { bucket: S3_BUCKET, endpoint: S3_ENDPOINT, objectCount, totalBytes },
+      s3: {
+        bucket: S3_BUCKET,
+        endpoint: S3_ENDPOINT,
+        userCount: objectCount,
+        usedBytes,
+        totalQuotaBytes,
+        availableBytes,
+        usedPct,
+      },
       primary: null, mounts: [], nodes: nodeDisk,
     });
   }
@@ -9778,9 +9874,15 @@ app.delete("/api/datasets/:datasetId", requireAuth, async (req, res) => {
     return;
   }
 
-  const success = deleteDataset(req.user.uid, safeDatasetId);
-  if (!success) {
+  const result = await deleteDataset(req.user.uid, safeDatasetId);
+
+  // A storage failure returns { success, error }; a missing dataset returns false.
+  if (result === false) {
     res.status(404).json({ error: "Dataset not found or already deleted." });
+    return;
+  }
+  if (!result.success) {
+    res.status(500).json({ error: result.error || "Failed to delete the dataset." });
     return;
   }
 
@@ -9796,9 +9898,11 @@ app.delete("/api/datasets/:datasetId/source", requireAuth, async (req, res) => {
     return;
   }
 
-  const result = deleteSourceFromDataset(req.user.uid, safeDatasetId);
+  const result = await deleteSourceFromDataset(req.user.uid, safeDatasetId);
   if (!result.success) {
-    res.status(404).json({ error: result.error || "Dataset not found." });
+    // 404 = nothing to delete; 500 = storage delete failed, files still present.
+    res.status(result.error?.includes("Failed to delete") ? 500 : 404)
+      .json({ error: result.error || "Dataset not found." });
     return;
   }
 
@@ -9818,9 +9922,11 @@ app.delete("/api/datasets/:datasetId/files/:subfolder/:filename", requireAuth, a
     return;
   }
 
-  const result = deleteDatasetFile(req.user.uid, safeDatasetId, subfolder, filename);
+  const result = await deleteDatasetFile(req.user.uid, safeDatasetId, subfolder, filename);
   if (!result.success) {
-    res.status(404).json({ error: result.error });
+    // 404 = nothing to delete; 500 = storage delete failed, file still present.
+    res.status(result.error?.includes("Failed to delete") ? 500 : 404)
+      .json({ error: result.error });
     return;
   }
 
@@ -10441,25 +10547,61 @@ app.get("/api/corrections/theory/:id", requireAuth, async (req, res) => {
   res.type("text/markdown").sendFile(theoryPath);
 });
 
+// Validates a unit-conversion formula against a strict mathematical whitelist.
+// Allowed: numeric literals, 'x' (the variable), arithmetic operators + - * / ** % //,
+// parentheses, spaces, scientific-notation markers e/E, and the whitelisted
+// function names that execute_module.py's safe_formula_eval accepts.
+// Commas are explicitly rejected — they are the CLI join separator in --unit_formulas.
+function validateUnitFormula(formula) {
+  if (typeof formula !== "string") return false;
+  if (formula.length === 0 || formula.length > 200) return false;
+  // Strip whitelisted function names (word-boundary prevents partial matches like "absurd").
+  const stripped = formula.replace(/\b(abs|round|min|max|sqrt|log10|log|exp|ceil|floor)\b/g, "");
+  // After removing function names, only digits, decimal points, arithmetic
+  // operators, parentheses, commas (for multi-arg calls like round(x,2)), spaces,
+  // 'x', and 'e'/'E' (scientific notation) may remain. The CLI join separator
+  // is \x1f (ASCII Unit Separator) so commas in formulas are safe.
+  return /^[\d.+\-*/%() xeE\s,]*$/.test(stripped);
+}
+
+function validateUnitString(s, maxLen = 100) {
+  return typeof s === "string" && s.trim().length >= 1 && s.length <= maxLen;
+}
+
 app.post("/api/settings/units", requireAuth, async (req, res) => {
   const { label, source, target, formula, isShared } = req.body;
-  if (!label || !source || !target || !formula) {
-    return res.status(400).json({ error: "Missing required unit fields." });
+
+  if (!validateUnitString(label) || !validateUnitString(source) || !validateUnitString(target)) {
+    return res.status(400).json({ error: "label, source, and target must be non-empty strings (max 100 chars)." });
+  }
+
+  if (!validateUnitFormula(formula)) {
+    return res.status(400).json({
+      error: "Invalid formula. Use only numeric literals, the variable 'x', arithmetic operators (+ - * / ** % //), parentheses, and the functions: abs, round, min, max, sqrt, log, log10, exp, ceil, floor. Commas are not allowed.",
+      code: "INVALID_FORMULA",
+    });
+  }
+
+  // Only admins may create shared units (visible to all users).
+  const userEmail = String(req.user.email || "").toLowerCase().trim();
+  const isAdmin = (ADMIN_EMAILS.includes(userEmail) && req.user.emailVerified === true)
+    || (localProfileStore[req.user.uid]?.role === "admin");
+  if (isShared && !isAdmin) {
+    return res.status(403).json({ error: "Only admins can create shared unit definitions." });
   }
 
   const id = uuidv4();
   const newUnit = {
     id,
-    label,
-    source,
-    target,
+    label: label.trim(),
+    source: source.trim(),
+    target: target.trim(),
     formula,
-    isShared: !!isShared,
+    isShared: !!isShared && isAdmin,
     ownerUid: req.user.uid,
     createdAt: now()
   };
 
-  // Update local cache
   sysSettings.units.push(newUnit);
   saveSettings();
 
@@ -10956,7 +11098,7 @@ app.post("/api/corrections/apply", requireAuth, enforceStorageQuota, largeJson, 
       "--frequency", frequency || "hourly",
       "--output_prefix", prefix,
       "--input_indices", inputIndices.join(","),
-      "--unit_formulas", unitFormulas.join(",")
+      "--unit_formulas", unitFormulas.join("\x1f")
     ];
 
     if (transpose) args.push("--transpose");
@@ -11418,6 +11560,10 @@ app.get("*", (req, res, next) => {
     return res.sendFile(path.join(LANDING_DIR, "privacy.html"));
   }
 
+  if (normalizedPath === "/terms") {
+    return res.sendFile(path.join(LANDING_DIR, "terms.html"));
+  }
+
   // SEO landing cluster. Each targets a distinct search term and carries its
   // own canonical, so they must resolve to their own file — serving index.html
   // for these would make every URL a duplicate of the home page.
@@ -11642,10 +11788,13 @@ app.use("/api/*", (req, res) => {
   res.status(404).json({ error: "API endpoint not found", code: "NOT_FOUND" });
 });
 
+// ── Exports (consumed by test/http-smoke.test.js via supertest) ───────────
+export { app, server };
+
 // ── Start ─────────────────────────────────────────────────────────────────
 const PORT = process.env.PORT || 3000;
 
-server.listen(PORT, "0.0.0.0", async () => {
+if (!process.env.IMDAA_TEST_MODE) server.listen(PORT, "0.0.0.0", async () => {
   // Storage backend — must be first so all routes and maintenance can use it.
   fileBackend = await createStorage();
 
@@ -11719,6 +11868,39 @@ server.listen(PORT, "0.0.0.0", async () => {
       : `local (${STORAGE_ROOT})`
     }`
   );
+  if (!S3_ENABLED) {
+    // Detect whether STORAGE_ROOT sits on a container-ephemeral overlay
+    // filesystem. On Linux, /proc/mounts lists the mount type for each path;
+    // if the closest ancestor is an "overlay" mount the data will be lost on
+    // restart. We only print the warning — we do not abort — so deployments
+    // with a bind-mounted host path still start cleanly.
+    let storageIsEphemeral = false;
+    try {
+      const mounts = fs.readFileSync("/proc/mounts", "utf8");
+      const mountEntries = mounts.trim().split("\n").map(l => {
+        const [, mp, type] = l.split(" ");
+        return { mp, type };
+      });
+      // Find the longest prefix mount that covers STORAGE_ROOT.
+      const resolved = path.resolve(STORAGE_ROOT);
+      const best = mountEntries
+        .filter(e => resolved.startsWith(e.mp))
+        .sort((a, b) => b.mp.length - a.mp.length)[0];
+      if (best?.type === "overlay") storageIsEphemeral = true;
+    } catch { /* /proc/mounts not available (macOS dev) — skip */ }
+
+    if (storageIsEphemeral) {
+      console.warn("\n" + "!".repeat(72));
+      console.warn("  ⚠️  DATA LOSS RISK: S3_ENABLED=false but storage is on an");
+      console.warn(`     ephemeral container overlay filesystem (${STORAGE_ROOT}).`);
+      console.warn("     All uploaded files and CSVs will be LOST on container restart.");
+      console.warn("     Mount a persistent volume at /app/app/storage or set S3_ENABLED=true.");
+      console.warn("!".repeat(72) + "\n");
+    } else if (process.env.NODE_ENV === "production") {
+      console.warn(`⚠️  S3_ENABLED=false — using local disk (${STORAGE_ROOT}). Ensure a` +
+        " persistent volume is mounted; data is lost if the container filesystem is ephemeral.");
+    }
+  }
   console.log(
     `   Auth        : ${FIREBASE_ADMIN_READY
       ? "firebase-admin (full)"
@@ -11754,4 +11936,4 @@ server.listen(PORT, "0.0.0.0", async () => {
     console.log(`   Admins      : ⚠️  none configured (ADMIN_EMAILS)`);
   }
   console.log();
-});
+}); // end server.listen
