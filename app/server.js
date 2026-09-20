@@ -11460,6 +11460,10 @@ app.get("/admin", (req, res) => {
   return res.sendFile(path.join(ADMIN_DIR, "index.html"));
 });
 
+app.get("/admin/material-preview", (req, res) => {
+  return res.sendFile(path.join(ADMIN_DIR, "material-preview.html"));
+});
+
 app.get("/admin/:view", (req, res) => {
   const validViews = ["dashboard", "users", "requests", "memberships", "analytics", "activity", "system", "configs", "policies"];
   const view = req.params.view;
