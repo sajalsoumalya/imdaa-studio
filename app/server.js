@@ -11564,6 +11564,10 @@ app.get("*", (req, res, next) => {
     return res.sendFile(path.join(LANDING_DIR, "terms.html"));
   }
 
+  if (normalizedPath === "/brand") {
+    return res.sendFile(path.join(LANDING_DIR, "brand.html"));
+  }
+
   // SEO landing cluster. Each targets a distinct search term and carries its
   // own canonical, so they must resolve to their own file — serving index.html
   // for these would make every URL a duplicate of the home page.

@@ -1,0 +1,1018 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Brand Kit — NetCDF Studio</title>
+  <link rel="icon" type="image/svg+xml" href="icons/netcdf-studio-mark.svg">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <style>
+    /* ── Reset & base ──────────────────────────────────────────────── */
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    :root {
+      /* Light palette — exact tokens from style.css */
+      --bg:         #f6f3ec;
+      --bg-2:       #efe9dd;
+      --surface:    #fffdf7;
+      --surface-2:  #f1ebdf;
+      --fg:         #121212;
+      --fg-dim:     #4a4540;
+      --fg-dark:    #8b8478;
+      --border:     #cbc3b6;
+      --border-hi:  #9a9183;
+
+      /* Brand accent */
+      --green:      #4ec94e;
+      --green-dim:  #2a7a2a;
+      --red:        #e05555;
+      --yellow:     #e0c050;
+      --blue:       #5599dd;
+      --cyan:       #50c8c8;
+      --magenta:    #bb66cc;
+
+      /* Solid / CTA */
+      --solid-bg:       #121212;
+      --solid-fg:       #f6f3ec;
+      --solid-bg-hover: #000000;
+
+      --font: 'JetBrains Mono', 'Consolas', monospace;
+      --gap: 24px;
+    }
+
+    body {
+      font-family: var(--font);
+      background: var(--bg);
+      color: var(--fg);
+      font-size: 14px;
+      line-height: 1.6;
+    }
+
+    /* ── Layout ───────────────────────────────────────────────────── */
+    .shell {
+      max-width: 960px;
+      margin: 0 auto;
+      padding: 48px 32px 80px;
+    }
+
+    /* ── Header ───────────────────────────────────────────────────── */
+    .brand-header {
+      display: flex;
+      align-items: center;
+      gap: 20px;
+      padding-bottom: 32px;
+      border-bottom: 2px solid var(--fg);
+      margin-bottom: 48px;
+    }
+    .brand-logo {
+      width: 56px;
+      height: 56px;
+      background: center / contain no-repeat url("icons/netcdf-studio-mark.svg");
+      flex-shrink: 0;
+    }
+    .brand-header-copy {}
+    .brand-title {
+      font-size: 1.5rem;
+      font-weight: 800;
+      letter-spacing: -0.5px;
+    }
+    .brand-subtitle {
+      font-size: 0.72rem;
+      color: var(--fg-dim);
+      letter-spacing: 2px;
+      text-transform: uppercase;
+      margin-top: 2px;
+    }
+
+    /* ── Section ──────────────────────────────────────────────────── */
+    .section { margin-bottom: 52px; }
+    .section-label {
+      font-size: 0.6rem;
+      font-weight: 800;
+      letter-spacing: 3px;
+      text-transform: uppercase;
+      color: var(--green);
+      margin-bottom: 16px;
+    }
+    .section-title {
+      font-size: 1.1rem;
+      font-weight: 700;
+      margin-bottom: 24px;
+      padding-bottom: 10px;
+      border-bottom: 1px solid var(--border);
+    }
+
+    /* ── Color swatches ───────────────────────────────────────────── */
+    .swatch-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
+      gap: 16px;
+    }
+    .swatch {
+      border: 1px solid var(--border);
+      overflow: hidden;
+    }
+    .swatch-color {
+      height: 72px;
+      width: 100%;
+    }
+    .swatch-info {
+      padding: 10px 12px;
+      background: var(--surface);
+    }
+    .swatch-name {
+      font-size: 0.68rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 1px;
+    }
+    .swatch-hex {
+      font-size: 0.72rem;
+      color: var(--fg-dim);
+      margin-top: 2px;
+    }
+    .swatch-role {
+      font-size: 0.62rem;
+      color: var(--fg-dark);
+      margin-top: 4px;
+      line-height: 1.4;
+    }
+
+    /* ── Theme pair ───────────────────────────────────────────────── */
+    .theme-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 24px;
+    }
+    .theme-card {
+      border: 1px solid var(--border);
+      overflow: hidden;
+    }
+    .theme-preview {
+      padding: 20px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    .theme-preview.dark-bg {
+      background: #0a0a0a;
+      color: #d4d4d4;
+    }
+    .theme-preview.light-bg {
+      background: #f6f3ec;
+      color: #121212;
+    }
+    .theme-preview-bar {
+      height: 4px;
+      width: 100%;
+      background: #4ec94e;
+    }
+    .theme-preview-title {
+      font-size: 0.95rem;
+      font-weight: 700;
+    }
+    .theme-preview-sub {
+      font-size: 0.68rem;
+      opacity: 0.6;
+    }
+    .theme-preview-btn {
+      display: inline-block;
+      padding: 6px 14px;
+      font-size: 0.7rem;
+      font-weight: 700;
+      font-family: var(--font);
+      border: 1px solid;
+      cursor: default;
+      margin-top: 4px;
+      width: fit-content;
+    }
+    .theme-preview-btn.solid-light {
+      background: #121212;
+      color: #f6f3ec;
+      border-color: #121212;
+    }
+    .theme-preview-btn.solid-dark {
+      background: #d4d4d4;
+      color: #000000;
+      border-color: #d4d4d4;
+    }
+    .theme-meta {
+      padding: 12px;
+      background: var(--surface);
+      border-top: 1px solid var(--border);
+      font-size: 0.65rem;
+      color: var(--fg-dim);
+    }
+
+    /* ── Typography scale ─────────────────────────────────────────── */
+    .type-row {
+      display: flex;
+      align-items: baseline;
+      gap: 24px;
+      padding: 14px 0;
+      border-bottom: 1px solid var(--border);
+    }
+    .type-row:first-child { border-top: 1px solid var(--border); }
+    .type-meta {
+      width: 140px;
+      flex-shrink: 0;
+    }
+    .type-meta-name {
+      font-size: 0.65rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 1.5px;
+      color: var(--fg-dim);
+    }
+    .type-meta-spec {
+      font-size: 0.6rem;
+      color: var(--fg-dark);
+      margin-top: 4px;
+      line-height: 1.5;
+    }
+    .type-sample { flex: 1; }
+
+    /* ── Logo variations ──────────────────────────────────────────── */
+    .logo-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+      gap: 20px;
+    }
+    .logo-card {
+      border: 1px solid var(--border);
+    }
+    .logo-preview {
+      height: 120px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 14px;
+      padding: 20px;
+    }
+    .logo-preview.on-light { background: #f6f3ec; }
+    .logo-preview.on-dark  { background: #0a0a0a; }
+    .logo-preview.on-green { background: #4ec94e; }
+    .logo-mark {
+      width: 40px;
+      height: 40px;
+      background: center / contain no-repeat url("icons/netcdf-studio-mark.svg");
+      flex-shrink: 0;
+    }
+    .logo-wordmark {
+      display: flex;
+      flex-direction: column;
+    }
+    .logo-wordmark-name {
+      font-size: 0.9rem;
+      font-weight: 800;
+      letter-spacing: -0.3px;
+    }
+    .logo-wordmark-sub {
+      font-size: 0.52rem;
+      font-weight: 700;
+      letter-spacing: 2px;
+      text-transform: uppercase;
+      opacity: 0.6;
+      margin-top: 1px;
+    }
+    .logo-wordmark.dark .logo-wordmark-name,
+    .logo-wordmark.dark .logo-wordmark-sub { color: #d4d4d4; }
+    .logo-wordmark.light .logo-wordmark-name,
+    .logo-wordmark.light .logo-wordmark-sub { color: #121212; }
+    .logo-wordmark.on-green-text .logo-wordmark-name { color: #121212; }
+    .logo-wordmark.on-green-text .logo-wordmark-sub { color: #2a7a2a; }
+    .logo-meta {
+      padding: 10px 14px;
+      background: var(--surface);
+      border-top: 1px solid var(--border);
+      font-size: 0.62rem;
+      color: var(--fg-dim);
+    }
+
+    /* ── Brand emblem mark ─────────────────────────────────────────── */
+    .emblem-demo {
+      display: flex;
+      gap: 24px;
+      flex-wrap: wrap;
+    }
+    .emblem-item {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 8px;
+    }
+    .emblem-box {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      border: 1px solid var(--border);
+    }
+    .emblem-img {
+      background: center / contain no-repeat url("icons/netcdf-studio-mark.svg");
+    }
+    .emblem-label {
+      font-size: 0.6rem;
+      color: var(--fg-dim);
+      text-transform: uppercase;
+      letter-spacing: 1.5px;
+    }
+
+    /* ── UI components ────────────────────────────────────────────── */
+    .component-grid {
+      display: flex;
+      flex-direction: column;
+      gap: 32px;
+    }
+    .component-row {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: flex-start;
+      gap: 12px;
+    }
+    .component-label {
+      font-size: 0.62rem;
+      color: var(--fg-dim);
+      margin-bottom: 10px;
+      text-transform: uppercase;
+      letter-spacing: 1.5px;
+    }
+    .demo-btn {
+      display: inline-block;
+      padding: 8px 18px;
+      font-size: 0.72rem;
+      font-weight: 700;
+      font-family: var(--font);
+      border: 1px solid;
+      cursor: default;
+      text-decoration: none;
+    }
+    .demo-btn-primary   { background: #121212; color: #f6f3ec; border-color: #121212; }
+    .demo-btn-ghost     { background: transparent; color: #121212; border-color: #cbc3b6; }
+    .demo-btn-accent    { background: #4ec94e; color: #121212; border-color: #4ec94e; }
+    .demo-btn-danger    { background: #e05555; color: #ffffff; border-color: #e05555; }
+    .demo-badge {
+      display: inline-block;
+      padding: 2px 8px;
+      font-size: 0.58rem;
+      font-weight: 700;
+      letter-spacing: 1.5px;
+      text-transform: uppercase;
+      border: 1px solid;
+    }
+    .badge-green  { color: #2a7a2a; border-color: #4ec94e; background: rgba(78,201,78,0.1); }
+    .badge-red    { color: #802020; border-color: #e05555; background: rgba(224,85,85,0.1); }
+    .badge-yellow { color: #806820; border-color: #e0c050; background: rgba(224,192,80,0.1); }
+    .badge-blue   { color: #2a5580; border-color: #5599dd; background: rgba(85,153,221,0.1); }
+    .demo-card {
+      border: 1px solid var(--border);
+      padding: 16px 20px;
+      background: var(--surface);
+      max-width: 320px;
+    }
+    .demo-card-title {
+      font-size: 0.85rem;
+      font-weight: 700;
+      margin-bottom: 6px;
+    }
+    .demo-card-body {
+      font-size: 0.72rem;
+      color: var(--fg-dim);
+      line-height: 1.5;
+    }
+    .demo-card-accent-bar {
+      height: 3px;
+      width: 100%;
+      background: var(--green);
+      margin-bottom: 14px;
+    }
+
+    /* ── Voice & Tone ─────────────────────────────────────────────── */
+    .voice-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 20px;
+    }
+    .voice-card {
+      border: 1px solid var(--border);
+      padding: 18px 20px;
+      background: var(--surface);
+    }
+    .voice-card-label {
+      font-size: 0.6rem;
+      font-weight: 800;
+      letter-spacing: 2px;
+      text-transform: uppercase;
+      margin-bottom: 10px;
+    }
+    .voice-card-label.do   { color: var(--green-dim); }
+    .voice-card-label.dont { color: var(--red); }
+    .voice-item {
+      font-size: 0.72rem;
+      color: var(--fg-dim);
+      padding: 6px 0;
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      gap: 8px;
+      align-items: flex-start;
+      line-height: 1.4;
+    }
+    .voice-item:last-child { border-bottom: none; }
+    .voice-icon { font-size: 0.7rem; flex-shrink: 0; margin-top: 1px; }
+
+    /* ── Rules list ───────────────────────────────────────────────── */
+    .rules-list {
+      list-style: none;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+    .rules-list li {
+      display: flex;
+      gap: 12px;
+      align-items: flex-start;
+      padding: 12px 16px;
+      border: 1px solid var(--border);
+      background: var(--surface);
+      font-size: 0.72rem;
+      line-height: 1.5;
+    }
+    .rule-icon { font-size: 0.85rem; flex-shrink: 0; }
+    .rule-text strong { display: block; font-weight: 700; margin-bottom: 2px; }
+    .rule-text span { color: var(--fg-dim); }
+
+    /* ── Footer ───────────────────────────────────────────────────── */
+    .brand-footer {
+      margin-top: 60px;
+      padding-top: 20px;
+      border-top: 1px solid var(--border);
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 0.62rem;
+      color: var(--fg-dark);
+    }
+
+    @media (max-width: 600px) {
+      .theme-grid, .voice-grid { grid-template-columns: 1fr; }
+      .logo-grid { grid-template-columns: 1fr 1fr; }
+    }
+  </style>
+</head>
+<body>
+<div class="shell">
+
+  <!-- ── Header ─────────────────────────────────────────────────── -->
+  <header class="brand-header">
+    <div class="brand-logo"></div>
+    <div class="brand-header-copy">
+      <div class="brand-title">NetCDF Studio</div>
+      <div class="brand-subtitle">Brand Kit · Version 1.0 · September 2026</div>
+    </div>
+  </header>
+
+
+  <!-- ── 1. Logo ─────────────────────────────────────────────────── -->
+  <section class="section">
+    <div class="section-label">01 — Identity</div>
+    <div class="section-title">Logo &amp; Wordmark</div>
+
+    <div class="logo-grid">
+
+      <div class="logo-card">
+        <div class="logo-preview on-light">
+          <div class="logo-mark"></div>
+          <div class="logo-wordmark light">
+            <span class="logo-wordmark-name">NetCDF Studio</span>
+            <span class="logo-wordmark-sub">Archive → CSV Engine</span>
+          </div>
+        </div>
+        <div class="logo-meta">Primary — on light background</div>
+      </div>
+
+      <div class="logo-card">
+        <div class="logo-preview on-dark">
+          <div class="logo-mark"></div>
+          <div class="logo-wordmark dark">
+            <span class="logo-wordmark-name">NetCDF Studio</span>
+            <span class="logo-wordmark-sub">Archive → CSV Engine</span>
+          </div>
+        </div>
+        <div class="logo-meta">Reversed — on dark background</div>
+      </div>
+
+      <div class="logo-card">
+        <div class="logo-preview on-green">
+          <div class="logo-mark"></div>
+          <div class="logo-wordmark on-green-text">
+            <span class="logo-wordmark-name">NetCDF Studio</span>
+            <span class="logo-wordmark-sub">Archive → CSV Engine</span>
+          </div>
+        </div>
+        <div class="logo-meta">Accent — on brand green</div>
+      </div>
+
+      <div class="logo-card">
+        <div class="logo-preview on-light" style="justify-content: center;">
+          <div class="logo-mark" style="width:56px;height:56px;"></div>
+        </div>
+        <div class="logo-meta">Mark only — minimum 32 × 32 px</div>
+      </div>
+
+    </div>
+
+    <div style="margin-top:20px; border:1px solid var(--border); padding:16px 18px; background:var(--surface); font-size:0.68rem; color:var(--fg-dim); line-height:1.6;">
+      <strong style="color:var(--fg); font-size:0.7rem;">Logo rules</strong><br>
+      Keep clear space equal to the height of "N" in "NetCDF" on all sides. Do not recolor, stretch, skew, add drop shadows, or place on busy photographic backgrounds. The wordmark tagline "Archive → CSV Engine" is optional at small sizes (below 200 px width).
+    </div>
+  </section>
+
+
+  <!-- ── 2. Brand Emblem Mark ─────────────────────────────────────── -->
+  <section class="section">
+    <div class="section-label">02 — Mark</div>
+    <div class="section-title">Three-Square Emblem</div>
+    <p style="font-size:0.72rem; color:var(--fg-dim); margin-bottom:20px; line-height:1.6;">
+      The three offset squares evoke a data grid — rows, columns, layers. Used in the nav bar as the brand accent mark, in favicons, and as the solo mark when the full wordmark is unavailable.
+    </p>
+    <div class="emblem-demo">
+      <div class="emblem-item">
+        <div class="emblem-box" style="background:#f6f3ec; padding:16px; width:80px; height:80px;">
+          <div class="emblem-img" style="width:48px;height:48px;"></div>
+        </div>
+        <span class="emblem-label">48 px · light</span>
+      </div>
+      <div class="emblem-item">
+        <div class="emblem-box" style="background:#0a0a0a; padding:16px; width:80px; height:80px;">
+          <div class="emblem-img" style="width:48px;height:48px;"></div>
+        </div>
+        <span class="emblem-label">48 px · dark</span>
+      </div>
+      <div class="emblem-item">
+        <div class="emblem-box" style="background:#f6f3ec; padding:8px; width:48px; height:48px;">
+          <div class="emblem-img" style="width:32px;height:32px;"></div>
+        </div>
+        <span class="emblem-label">32 px</span>
+      </div>
+      <div class="emblem-item">
+        <div class="emblem-box" style="background:#f6f3ec; padding:4px; width:28px; height:28px;">
+          <div class="emblem-img" style="width:20px;height:20px;"></div>
+        </div>
+        <span class="emblem-label">20 px min</span>
+      </div>
+    </div>
+  </section>
+
+
+  <!-- ── 3. Color Palette ─────────────────────────────────────────── -->
+  <section class="section">
+    <div class="section-label">03 — Color</div>
+    <div class="section-title">Brand Palette — Light Mode</div>
+
+    <div class="swatch-grid">
+
+      <div class="swatch">
+        <div class="swatch-color" style="background:#4ec94e;"></div>
+        <div class="swatch-info">
+          <div class="swatch-name">Brand Green</div>
+          <div class="swatch-hex">#4EC94E</div>
+          <div class="swatch-role">Primary accent · CTA border · success state · accent bar</div>
+        </div>
+      </div>
+
+      <div class="swatch">
+        <div class="swatch-color" style="background:#2a7a2a;"></div>
+        <div class="swatch-info">
+          <div class="swatch-name">Green Dim</div>
+          <div class="swatch-hex">#2A7A2A</div>
+          <div class="swatch-role">Accent on hover · success text on light</div>
+        </div>
+      </div>
+
+      <div class="swatch">
+        <div class="swatch-color" style="background:#121212; border-top: 1px solid #cbc3b6;"></div>
+        <div class="swatch-info">
+          <div class="swatch-name">Ink</div>
+          <div class="swatch-hex">#121212</div>
+          <div class="swatch-role">Primary foreground · CTA background · heading text</div>
+        </div>
+      </div>
+
+      <div class="swatch">
+        <div class="swatch-color" style="background:#f6f3ec; border-top: 1px solid #cbc3b6;"></div>
+        <div class="swatch-info">
+          <div class="swatch-name">Parchment</div>
+          <div class="swatch-hex">#F6F3EC</div>
+          <div class="swatch-role">Page background (light) · CTA text on dark</div>
+        </div>
+      </div>
+
+      <div class="swatch">
+        <div class="swatch-color" style="background:#fffdf7; border-top: 1px solid #cbc3b6;"></div>
+        <div class="swatch-info">
+          <div class="swatch-name">Surface</div>
+          <div class="swatch-hex">#FFFDF7</div>
+          <div class="swatch-role">Card / panel background (light)</div>
+        </div>
+      </div>
+
+      <div class="swatch">
+        <div class="swatch-color" style="background:#4a4540;"></div>
+        <div class="swatch-info">
+          <div class="swatch-name">Slate</div>
+          <div class="swatch-hex">#4A4540</div>
+          <div class="swatch-role">Body text · secondary copy · fg-dim</div>
+        </div>
+      </div>
+
+      <div class="swatch">
+        <div class="swatch-color" style="background:#cbc3b6;"></div>
+        <div class="swatch-info">
+          <div class="swatch-name">Stone</div>
+          <div class="swatch-hex">#CBC3B6</div>
+          <div class="swatch-role">Default border · dividers</div>
+        </div>
+      </div>
+
+      <div class="swatch">
+        <div class="swatch-color" style="background:#e05555;"></div>
+        <div class="swatch-info">
+          <div class="swatch-name">Error Red</div>
+          <div class="swatch-hex">#E05555</div>
+          <div class="swatch-role">Error states · destructive actions</div>
+        </div>
+      </div>
+
+      <div class="swatch">
+        <div class="swatch-color" style="background:#e0c050;"></div>
+        <div class="swatch-info">
+          <div class="swatch-name">Warn Yellow</div>
+          <div class="swatch-hex">#E0C050</div>
+          <div class="swatch-role">Warnings · caution states</div>
+        </div>
+      </div>
+
+      <div class="swatch">
+        <div class="swatch-color" style="background:#5599dd;"></div>
+        <div class="swatch-info">
+          <div class="swatch-name">Info Blue</div>
+          <div class="swatch-hex">#5599DD</div>
+          <div class="swatch-role">Info states · links · in-progress indicators</div>
+        </div>
+      </div>
+
+      <div class="swatch">
+        <div class="swatch-color" style="background:#50c8c8;"></div>
+        <div class="swatch-info">
+          <div class="swatch-name">Cyan</div>
+          <div class="swatch-hex">#50C8C8</div>
+          <div class="swatch-role">Numeric data highlights in CSV previews</div>
+        </div>
+      </div>
+
+      <div class="swatch">
+        <div class="swatch-color" style="background:#bb66cc;"></div>
+        <div class="swatch-info">
+          <div class="swatch-name">Magenta</div>
+          <div class="swatch-hex">#BB66CC</div>
+          <div class="swatch-role">Special / premium tier indicators</div>
+        </div>
+      </div>
+
+    </div>
+  </section>
+
+
+  <!-- ── 4. Dark mode ─────────────────────────────────────────────── -->
+  <section class="section">
+    <div class="section-label">04 — Themes</div>
+    <div class="section-title">Light &amp; Dark Modes</div>
+
+    <div class="theme-grid">
+
+      <div class="theme-card">
+        <div class="theme-preview light-bg">
+          <div class="theme-preview-bar"></div>
+          <div class="theme-preview-title">NetCDF Studio</div>
+          <div class="theme-preview-sub">Archive → CSV Engine · Light mode</div>
+          <span class="theme-preview-btn solid-light">Get Started Free</span>
+        </div>
+        <div class="theme-meta">
+          BG: #F6F3EC · Surface: #FFFDF7 · FG: #121212 · Border: #CBC3B6<br>
+          Accent: #4EC94E · CTA: #121212 on #F6F3EC
+        </div>
+      </div>
+
+      <div class="theme-card">
+        <div class="theme-preview dark-bg">
+          <div class="theme-preview-bar"></div>
+          <div class="theme-preview-title" style="color:#d4d4d4;">NetCDF Studio</div>
+          <div class="theme-preview-sub" style="color:#999;">Archive → CSV Engine · Dark mode</div>
+          <span class="theme-preview-btn solid-dark">Get Started Free</span>
+        </div>
+        <div class="theme-meta">
+          BG: #0A0A0A · Surface: #141414 · FG: #D4D4D4 · Border: #333333<br>
+          Accent: #4EC94E (unchanged) · CTA: #000000 on #D4D4D4
+        </div>
+      </div>
+
+    </div>
+
+    <div style="margin-top:14px; font-size:0.68rem; color:var(--fg-dim); padding:12px 16px; border:1px solid var(--border); background:var(--surface);">
+      The accent green <strong style="color:#4ec94e;">#4EC94E</strong> is invariant across both themes — it is the only element that does not invert or soften. All other colors have a dark-mode counterpart.
+    </div>
+  </section>
+
+
+  <!-- ── 5. Typography ────────────────────────────────────────────── -->
+  <section class="section">
+    <div class="section-label">05 — Typography</div>
+    <div class="section-title">Type Scale — JetBrains Mono</div>
+
+    <p style="font-size:0.72rem; color:var(--fg-dim); margin-bottom:20px; line-height:1.6;">
+      A single typeface across the entire product: <strong>JetBrains Mono</strong> (Google Fonts). Fallbacks: Consolas → Courier New → system monospace. This single-font system reinforces the TUI / terminal identity — every heading, label, body paragraph, and data cell is the same family at different weights and sizes.
+    </p>
+
+    <div class="type-row">
+      <div class="type-meta">
+        <div class="type-meta-name">Hero</div>
+        <div class="type-meta-spec">clamp(1.6rem, 3vw, 2.4rem)<br>Weight 800<br>Letter-spacing −0.5px</div>
+      </div>
+      <div class="type-sample">
+        <span style="font-size:clamp(1.4rem,3vw,2rem);font-weight:800;letter-spacing:-0.5px;">NetCDF → CSV</span>
+      </div>
+    </div>
+
+    <div class="type-row">
+      <div class="type-meta">
+        <div class="type-meta-name">H1 / Section</div>
+        <div class="type-meta-spec">1.5 rem · Weight 800<br>Letter-spacing −0.5px</div>
+      </div>
+      <div class="type-sample">
+        <span style="font-size:1.4rem;font-weight:800;letter-spacing:-0.5px;">Scientific Correction Pipelines</span>
+      </div>
+    </div>
+
+    <div class="type-row">
+      <div class="type-meta">
+        <div class="type-meta-name">H2 / Subsection</div>
+        <div class="type-meta-spec">1.1 rem · Weight 700</div>
+      </div>
+      <div class="type-sample">
+        <span style="font-size:1.1rem;font-weight:700;">Upload. Convert. Download.</span>
+      </div>
+    </div>
+
+    <div class="type-row">
+      <div class="type-meta">
+        <div class="type-meta-name">Body</div>
+        <div class="type-meta-spec">0.85 rem · Weight 400<br>Line-height 1.6</div>
+      </div>
+      <div class="type-sample">
+        <span style="font-size:0.85rem;color:var(--fg-dim);line-height:1.6;">Process IMDAA reanalysis archives into research-ready CSV files with spatial filtering, unit correction, and GEE integration.</span>
+      </div>
+    </div>
+
+    <div class="type-row">
+      <div class="type-meta">
+        <div class="type-meta-name">Label / Kicker</div>
+        <div class="type-meta-spec">0.6 rem · Weight 800<br>ALL CAPS · Letter-spacing 2–3px</div>
+      </div>
+      <div class="type-sample">
+        <span style="font-size:0.6rem;font-weight:800;letter-spacing:3px;text-transform:uppercase;color:var(--green);">READY TO START</span>
+      </div>
+    </div>
+
+    <div class="type-row">
+      <div class="type-meta">
+        <div class="type-meta-name">Button / CTA</div>
+        <div class="type-meta-spec">0.72 rem · Weight 700<br>UPPERCASE optional</div>
+      </div>
+      <div class="type-sample">
+        <span style="font-size:0.72rem;font-weight:700;">Get Started Free</span>
+      </div>
+    </div>
+
+    <div class="type-row">
+      <div class="type-meta">
+        <div class="type-meta-name">Data / Code</div>
+        <div class="type-meta-spec">0.72 rem · Weight 400<br>Monospace (same font)</div>
+      </div>
+      <div class="type-sample">
+        <span style="font-size:0.72rem;color:var(--cyan);">2020-01-01, 12.0, 76.0, 298.5</span>
+      </div>
+    </div>
+
+    <div class="type-row">
+      <div class="type-meta">
+        <div class="type-meta-name">Caption / Fine</div>
+        <div class="type-meta-spec">0.62–0.65 rem · Weight 400<br>Color: fg-dim</div>
+      </div>
+      <div class="type-sample">
+        <span style="font-size:0.63rem;color:var(--fg-dark);">Free tier: 1.5 GB storage · 1 thread · no credit card required</span>
+      </div>
+    </div>
+
+  </section>
+
+
+  <!-- ── 6. UI Components ──────────────────────────────────────────── -->
+  <section class="section">
+    <div class="section-label">06 — Components</div>
+    <div class="section-title">Core UI Elements</div>
+
+    <div class="component-grid">
+
+      <div>
+        <div class="component-label">Buttons</div>
+        <div class="component-row">
+          <span class="demo-btn demo-btn-primary">Get Started Free</span>
+          <span class="demo-btn demo-btn-ghost">← Back to Home</span>
+          <span class="demo-btn demo-btn-accent">Download CSV</span>
+          <span class="demo-btn demo-btn-danger">Delete File</span>
+        </div>
+        <div style="font-size:0.62rem;color:var(--fg-dark);margin-top:10px;line-height:1.6;">
+          All buttons: <strong>0 px border-radius</strong> (sharp TUI style) · 8 px vertical / 18 px horizontal padding · weight 700 · 1 px solid border. No rounded corners — ever.
+        </div>
+      </div>
+
+      <div>
+        <div class="component-label">Status Badges</div>
+        <div class="component-row" style="flex-wrap:wrap;">
+          <span class="demo-badge badge-green">Active</span>
+          <span class="demo-badge badge-green">Processing</span>
+          <span class="demo-badge badge-red">Failed</span>
+          <span class="demo-badge badge-yellow">Pending</span>
+          <span class="demo-badge badge-blue">In Progress</span>
+          <span class="demo-badge badge-blue">Free Tier</span>
+        </div>
+      </div>
+
+      <div>
+        <div class="component-label">Card</div>
+        <div class="demo-card">
+          <div class="demo-card-accent-bar"></div>
+          <div class="demo-card-title">Correction Applied</div>
+          <div class="demo-card-body">Temperature bias corrected using IMDAA climatology baseline. Output: 8 rows × 5 columns.</div>
+        </div>
+        <div style="font-size:0.62rem;color:var(--fg-dark);margin-top:10px;line-height:1.6;">
+          Cards: 1 px border (--border) · 0 px radius · Surface background · optional 3 px top accent bar in brand green.
+        </div>
+      </div>
+
+    </div>
+  </section>
+
+
+  <!-- ── 7. Voice & Tone ───────────────────────────────────────────── -->
+  <section class="section">
+    <div class="section-label">07 — Voice</div>
+    <div class="section-title">Copy Voice &amp; Tone</div>
+
+    <div class="voice-grid">
+
+      <div class="voice-card">
+        <div class="voice-card-label do">✓ &nbsp;Write like this</div>
+        <div class="voice-item"><span class="voice-icon">→</span>Precise, technical, respectful of the researcher's intelligence</div>
+        <div class="voice-item"><span class="voice-icon">→</span>Short sentences. No filler. Every word earns its place.</div>
+        <div class="voice-item"><span class="voice-icon">→</span>"1.5 GB storage · 1 processing thread · no credit card" — specific, scannable</div>
+        <div class="voice-item"><span class="voice-icon">→</span>Use arrows (→) as a verb shorthand: "Archive → CSV"</div>
+        <div class="voice-item"><span class="voice-icon">→</span>Lowercase section labels in uppercase tracking: "READY TO START"</div>
+        <div class="voice-item"><span class="voice-icon">→</span>Acknowledge complexity honestly: "ERA5 · up to 5 years"</div>
+      </div>
+
+      <div class="voice-card">
+        <div class="voice-card-label dont">✕ &nbsp;Avoid</div>
+        <div class="voice-item"><span class="voice-icon">✕</span>Hype words: "revolutionary", "world-class", "next-gen"</div>
+        <div class="voice-item"><span class="voice-icon">✕</span>Vague stats: "thousands of researchers trust us" (unless real)</div>
+        <div class="voice-item"><span class="voice-icon">✕</span>Emojis in UI labels or headings</div>
+        <div class="voice-item"><span class="voice-icon">✕</span>Long marketing paragraphs in interface copy</div>
+        <div class="voice-item"><span class="voice-icon">✕</span>First-person singular ("I") — use "we" or passive</div>
+        <div class="voice-item"><span class="voice-icon">✕</span>Exclamation marks in functional UI (toasts, labels, headers)</div>
+      </div>
+
+    </div>
+  </section>
+
+
+  <!-- ── 8. Usage Rules ───────────────────────────────────────────── -->
+  <section class="section">
+    <div class="section-label">08 — Rules</div>
+    <div class="section-title">Brand Usage Rules</div>
+
+    <ul class="rules-list">
+      <li>
+        <span class="rule-icon">🎨</span>
+        <div class="rule-text">
+          <strong>Single font, always</strong>
+          <span>JetBrains Mono is the only typeface. Do not introduce Inter, Roboto, or any sans-serif. The monospace-only rule is the brand's strongest visual signal.</span>
+        </div>
+      </li>
+      <li>
+        <span class="rule-icon">📐</span>
+        <div class="rule-text">
+          <strong>No border-radius on interactive elements</strong>
+          <span>Buttons, inputs, cards, and modals are sharp (0 px). Rounded corners may appear only in avatar thumbnails (50%) and progress bars.</span>
+        </div>
+      </li>
+      <li>
+        <span class="rule-icon">🟢</span>
+        <div class="rule-text">
+          <strong>Green is the only accent color</strong>
+          <span>#4EC94E is reserved for CTAs, accent bars, active states, and success. Do not use green for decorative elements unrelated to action or success.</span>
+        </div>
+      </li>
+      <li>
+        <span class="rule-icon">🚫</span>
+        <div class="rule-text">
+          <strong>No fake statistics or unverified citations</strong>
+          <span>Landing copy must only claim what is live and measurable. Any number shown (storage, speed, users) must be accurate or removed.</span>
+        </div>
+      </li>
+      <li>
+        <span class="rule-icon">🌙</span>
+        <div class="rule-text">
+          <strong>Dark mode parity</strong>
+          <span>Every new UI element must be designed and tested in both light and dark themes. The accent green is the only invariant token.</span>
+        </div>
+      </li>
+      <li>
+        <span class="rule-icon">📝</span>
+        <div class="rule-text">
+          <strong>Tagline variants</strong>
+          <span>"NetCDF Studio · Archive → CSV Engine" (full), "NetCDF → CSV Engine" (short), "Archive → CSV" (minimal). Do not invent new taglines without updating this document.</span>
+        </div>
+      </li>
+      <li>
+        <span class="rule-icon">🔒</span>
+        <div class="rule-text">
+          <strong>Logo clear space</strong>
+          <span>Minimum clear space = cap-height of the "N" in "NetCDF". Never crop the logo mark, place it on a patterned background, or apply color overlays to the SVG.</span>
+        </div>
+      </li>
+    </ul>
+  </section>
+
+
+  <!-- ── 9. Quick Reference ────────────────────────────────────────── -->
+  <section class="section">
+    <div class="section-label">09 — Quick Reference</div>
+    <div class="section-title">At a Glance</div>
+
+    <div style="display:grid;grid-template-columns:1fr 1fr;gap:16px;font-size:0.7rem;">
+      <div style="border:1px solid var(--border);background:var(--surface);padding:16px;">
+        <div style="font-size:0.6rem;font-weight:800;letter-spacing:2px;text-transform:uppercase;color:var(--green);margin-bottom:10px;">Colors</div>
+        <div style="display:flex;flex-direction:column;gap:6px;">
+          <div><span style="display:inline-block;width:14px;height:14px;background:#4ec94e;vertical-align:middle;margin-right:8px;"></span>Brand Green #4EC94E</div>
+          <div><span style="display:inline-block;width:14px;height:14px;background:#121212;vertical-align:middle;margin-right:8px;border:1px solid #cbc3b6;"></span>Ink #121212</div>
+          <div><span style="display:inline-block;width:14px;height:14px;background:#f6f3ec;vertical-align:middle;margin-right:8px;border:1px solid #cbc3b6;"></span>Parchment #F6F3EC</div>
+          <div><span style="display:inline-block;width:14px;height:14px;background:#e05555;vertical-align:middle;margin-right:8px;"></span>Error #E05555</div>
+          <div><span style="display:inline-block;width:14px;height:14px;background:#5599dd;vertical-align:middle;margin-right:8px;"></span>Info #5599DD</div>
+          <div><span style="display:inline-block;width:14px;height:14px;background:#e0c050;vertical-align:middle;margin-right:8px;"></span>Warn #E0C050</div>
+        </div>
+      </div>
+      <div style="border:1px solid var(--border);background:var(--surface);padding:16px;">
+        <div style="font-size:0.6rem;font-weight:800;letter-spacing:2px;text-transform:uppercase;color:var(--green);margin-bottom:10px;">Typography</div>
+        <div style="display:flex;flex-direction:column;gap:6px;color:var(--fg-dim);">
+          <div><strong style="color:var(--fg);">Font</strong> — JetBrains Mono (only)</div>
+          <div><strong style="color:var(--fg);">Base</strong> — 14 px / 1.6 line-height</div>
+          <div><strong style="color:var(--fg);">Heading</strong> — 800 weight</div>
+          <div><strong style="color:var(--fg);">Body</strong> — 400 weight</div>
+          <div><strong style="color:var(--fg);">Button</strong> — 700 weight, 0.72 rem</div>
+          <div><strong style="color:var(--fg);">Label</strong> — 800 weight, 0.6 rem, CAPS</div>
+        </div>
+      </div>
+      <div style="border:1px solid var(--border);background:var(--surface);padding:16px;">
+        <div style="font-size:0.6rem;font-weight:800;letter-spacing:2px;text-transform:uppercase;color:var(--green);margin-bottom:10px;">Shape</div>
+        <div style="display:flex;flex-direction:column;gap:6px;color:var(--fg-dim);">
+          <div><strong style="color:var(--fg);">Border-radius</strong> — 0 px everywhere*</div>
+          <div><strong style="color:var(--fg);">Border</strong> — 1 px solid #CBC3B6</div>
+          <div><strong style="color:var(--fg);">Gap</strong> — 16 px base unit</div>
+          <div><strong style="color:var(--fg);">Accent bar</strong> — 3 px, brand green</div>
+          <div style="font-size:0.6rem;margin-top:4px;">* Exceptions: avatar 50%, scrollbar 2px</div>
+        </div>
+      </div>
+      <div style="border:1px solid var(--border);background:var(--surface);padding:16px;">
+        <div style="font-size:0.6rem;font-weight:800;letter-spacing:2px;text-transform:uppercase;color:var(--green);margin-bottom:10px;">Voice</div>
+        <div style="display:flex;flex-direction:column;gap:6px;color:var(--fg-dim);">
+          <div>Technical · Precise · Concise</div>
+          <div>No hype words</div>
+          <div>Arrows (→) as verb shorthand</div>
+          <div>Numbers must be real</div>
+          <div>Single-font reinforces TUI identity</div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+
+  <!-- ── Footer ─────────────────────────────────────────────────────── -->
+  <footer class="brand-footer">
+    <div>NetCDF Studio Brand Kit · v1.0 · September 2026</div>
+    <div>netcdfstudio.soumalya.in</div>
+  </footer>
+
+</div>
+</body>
+</html>
