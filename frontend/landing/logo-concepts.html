@@ -1,0 +1,702 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Logo Concepts II — NetCDF Studio</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;700;800&display=swap" rel="stylesheet">
+  <style>
+    :root {
+      --bg: #f6f3ec; --surface: #fffdf7; --fg: #121212;
+      --fg-dim: #4a4540; --border: #cbc3b6; --green: #4ec94e;
+      --dark: #0a0a0a; --font: 'JetBrains Mono', 'Consolas', monospace;
+    }
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    body { font-family: var(--font); background: var(--bg); color: var(--fg); font-size: 13px; padding: 40px 32px 80px; }
+    .page-head { margin-bottom: 52px; }
+    .page-head h1 { font-size: 1.05rem; font-weight: 800; }
+    .page-head p  { font-size: 0.6rem; letter-spacing: 2.5px; text-transform: uppercase; color: var(--fg-dim); margin-top: 4px; }
+
+    .concepts { display: flex; flex-direction: column; gap: 60px; }
+    .concept { background: var(--surface); border: 1px solid var(--border); }
+
+    .concept-head {
+      display: flex; align-items: baseline; gap: 14px;
+      padding: 14px 20px; border-bottom: 2px solid var(--fg);
+    }
+    .n   { font-size: 0.58rem; font-weight: 800; letter-spacing: 3px; text-transform: uppercase; color: var(--green); }
+    .cname { font-size: 0.95rem; font-weight: 800; }
+    .ctag  { margin-left: auto; font-size: 0.62rem; color: var(--fg-dim); }
+
+    .concept-body { display: flex; gap: 40px; padding: 32px 24px; align-items: flex-start; flex-wrap: wrap; }
+
+    .sizes { display: flex; gap: 24px; align-items: flex-end; }
+    .sc { display: flex; flex-direction: column; align-items: center; gap: 8px; }
+    .sl { font-size: 0.56rem; letter-spacing: 1.5px; text-transform: uppercase; color: var(--fg-dim); }
+    .box-l { background: var(--bg); border: 1px solid var(--border); display: flex; align-items: center; justify-content: center; padding: 10px; }
+    .box-d { background: var(--dark); border: 1px solid #1a1a1a; display: flex; align-items: center; justify-content: center; padding: 10px; }
+
+    .notes { flex: 1; min-width: 200px; border-left: 3px solid var(--green); padding-left: 20px; display: flex; flex-direction: column; gap: 14px; }
+    .nl { font-size: 0.58rem; font-weight: 800; letter-spacing: 2px; text-transform: uppercase; color: var(--fg-dim); }
+    .ni { font-size: 0.7rem; color: var(--fg-dim); line-height: 1.65; }
+    .ni strong { color: var(--fg); }
+
+    footer { margin-top: 56px; padding-top: 16px; border-top: 1px solid var(--border); font-size: 0.6rem; color: var(--fg-dim); }
+  </style>
+</head>
+<body>
+
+<div class="page-head">
+  <h1>NetCDF Studio — Logo Concepts</h1>
+  <p>5 Innovative Directions · Reply with number to proceed</p>
+</div>
+
+<div class="concepts">
+
+
+<!-- ═══════════════════════════════════════════════════════════════════
+     01  THE PRISM
+     Data entering as one unified band — refracting into CSV columns
+═══════════════════════════════════════════════════════════════════ -->
+<div class="concept">
+  <div class="concept-head">
+    <span class="n">01</span>
+    <span class="cname">The Prism</span>
+    <span class="ctag">One stream in · Many columns out</span>
+  </div>
+  <div class="concept-body">
+    <div class="sizes">
+
+      <!-- 192px -->
+      <div class="sc">
+        <div class="box-l">
+          <svg width="192" height="192" viewBox="0 0 300 300" xmlns="http://www.w3.org/2000/svg">
+            <defs>
+              <!-- Entry beam gradient -->
+            </defs>
+            <!-- Solid input beam entering from left -->
+            <rect x="0" y="134" width="30" height="32" fill="#121212"/>
+
+            <!-- Triangle body (ink) — right-pointing -->
+            <polygon points="30,150 256,52 256,248" fill="#121212"/>
+
+            <!-- Band 1 (parchment, top) -->
+            <polygon points="30,150 256,52 256,89" fill="#ede8de" opacity="0.92"/>
+            <!-- Band 2 -->
+            <polygon points="30,150 256,90 256,127" fill="#dbd5c8" opacity="0.88"/>
+            <!-- Band 3 — GREEN (selected/primary channel) -->
+            <polygon points="30,150 256,128 256,172" fill="#4ec94e"/>
+            <!-- Band 4 -->
+            <polygon points="30,150 256,173 256,210" fill="#dbd5c8" opacity="0.88"/>
+            <!-- Band 5 (parchment, bottom) -->
+            <polygon points="30,150 256,211 256,248" fill="#ede8de" opacity="0.92"/>
+
+            <!-- Triangle sharp edge -->
+            <line x1="256" y1="52" x2="256" y2="248" stroke="#121212" stroke-width="8"/>
+
+            <!-- Output CSV rows (right side) — varying widths -->
+            <rect x="264" y="56"  width="14" height="30" fill="#ede8de" opacity="0.92"/>
+            <rect x="264" y="92"  width="22" height="30" fill="#dbd5c8" opacity="0.88"/>
+            <rect x="264" y="132" width="32" height="34" fill="#4ec94e"/>
+            <rect x="264" y="172" width="20" height="30" fill="#dbd5c8" opacity="0.88"/>
+            <rect x="264" y="214" width="12" height="30" fill="#ede8de" opacity="0.92"/>
+          </svg>
+        </div>
+        <span class="sl">192 px</span>
+      </div>
+
+      <!-- 72px -->
+      <div class="sc">
+        <div class="box-l">
+          <svg width="72" height="72" viewBox="0 0 300 300" xmlns="http://www.w3.org/2000/svg">
+            <rect x="0" y="134" width="30" height="32" fill="#121212"/>
+            <polygon points="30,150 256,52 256,248" fill="#121212"/>
+            <polygon points="30,150 256,52 256,89" fill="#ede8de" opacity="0.92"/>
+            <polygon points="30,150 256,90 256,127" fill="#dbd5c8" opacity="0.88"/>
+            <polygon points="30,150 256,128 256,172" fill="#4ec94e"/>
+            <polygon points="30,150 256,173 256,210" fill="#dbd5c8" opacity="0.88"/>
+            <polygon points="30,150 256,211 256,248" fill="#ede8de" opacity="0.92"/>
+            <line x1="256" y1="52" x2="256" y2="248" stroke="#121212" stroke-width="8"/>
+            <rect x="264" y="132" width="32" height="34" fill="#4ec94e"/>
+          </svg>
+        </div>
+        <span class="sl">72 px</span>
+      </div>
+
+      <!-- 32px -->
+      <div class="sc">
+        <div class="box-l">
+          <svg width="32" height="32" viewBox="0 0 300 300" xmlns="http://www.w3.org/2000/svg">
+            <polygon points="30,150 256,52 256,248" fill="#121212"/>
+            <polygon points="30,150 256,90 256,210" fill="#f6f3ec" opacity="0.9"/>
+            <polygon points="30,150 256,128 256,172" fill="#4ec94e"/>
+          </svg>
+        </div>
+        <span class="sl">32 px</span>
+      </div>
+
+      <!-- dark -->
+      <div class="sc">
+        <div class="box-d">
+          <svg width="72" height="72" viewBox="0 0 300 300" xmlns="http://www.w3.org/2000/svg">
+            <rect x="0" y="134" width="30" height="32" fill="#d4d4d4"/>
+            <polygon points="30,150 256,52 256,248" fill="#d4d4d4"/>
+            <polygon points="30,150 256,52 256,89" fill="#1a1a1a" opacity="0.92"/>
+            <polygon points="30,150 256,90 256,127" fill="#222" opacity="0.88"/>
+            <polygon points="30,150 256,128 256,172" fill="#4ec94e"/>
+            <polygon points="30,150 256,173 256,210" fill="#222" opacity="0.88"/>
+            <polygon points="30,150 256,211 256,248" fill="#1a1a1a" opacity="0.92"/>
+            <line x1="256" y1="52" x2="256" y2="248" stroke="#d4d4d4" stroke-width="8"/>
+            <rect x="264" y="132" width="32" height="34" fill="#4ec94e"/>
+          </svg>
+        </div>
+        <span class="sl">dark</span>
+      </div>
+    </div>
+
+    <div class="notes">
+      <span class="nl">What makes it innovative</span>
+      <p class="ni"><strong>Optical metaphor:</strong> A glass prism splits white light into a spectrum. Here, one unified data stream (NetCDF) refracts into individual CSV columns — each "color" is a data variable.</p>
+      <p class="ni"><strong>The green band</strong> is your primary selected channel. The input beam entering from the left reads immediately as "data in." The right face reads as output.</p>
+      <p class="ni"><strong>At 32 px:</strong> reduces to a filled triangle with a green stripe — still a recognizable, unique silhouette.</p>
+    </div>
+  </div>
+</div>
+
+
+<!-- ═══════════════════════════════════════════════════════════════════
+     02  THE OSCILLOSCOPE
+     Climate signal on left morphs into discrete data columns on right
+═══════════════════════════════════════════════════════════════════ -->
+<div class="concept">
+  <div class="concept-head">
+    <span class="n">02</span>
+    <span class="cname">The Oscilloscope</span>
+    <span class="ctag">Continuous signal → discrete CSV columns</span>
+  </div>
+  <div class="concept-body">
+    <div class="sizes">
+
+      <!-- 192px -->
+      <div class="sc">
+        <div class="box-l">
+          <svg width="192" height="192" viewBox="0 0 300 300" xmlns="http://www.w3.org/2000/svg">
+            <!-- Outer frame (terminal screen) -->
+            <rect x="14" y="14" width="272" height="272" fill="none" stroke="#121212" stroke-width="10"/>
+
+            <!-- Grid lines (faint, like oscilloscope graticule) -->
+            <line x1="14" y1="150" x2="286" y2="150" stroke="#121212" stroke-width="3" opacity="0.15"/>
+            <line x1="14" y1="94" x2="286" y2="94" stroke="#121212" stroke-width="3" opacity="0.1"/>
+            <line x1="14" y1="206" x2="286" y2="206" stroke="#121212" stroke-width="3" opacity="0.1"/>
+            <line x1="150" y1="14" x2="150" y2="286" stroke="#4ec94e" stroke-width="4" opacity="0.7"/>
+
+            <!-- LEFT HALF: angular climate waveform -->
+            <polyline
+              points="18,150 40,82 62,196 84,106 106,218 128,130 150,150"
+              fill="none" stroke="#121212" stroke-width="11" stroke-linejoin="miter" stroke-linecap="square"/>
+
+            <!-- RIGHT HALF: discrete vertical bars (digitized output) -->
+            <!-- Heights proportional to waveform values -->
+            <rect x="162" y="82"  width="14" height="168" fill="#121212"/>
+            <rect x="182" y="106" width="14" height="144" fill="#121212" opacity="0.7"/>
+            <rect x="202" y="196" width="14" height="54"  fill="#121212" opacity="0.5"/>
+            <rect x="222" y="130" width="14" height="120" fill="#4ec94e"/>
+            <rect x="242" y="218" width="14" height="32"  fill="#121212" opacity="0.4"/>
+            <rect x="262" y="150" width="14" height="100" fill="#121212" opacity="0.6"/>
+
+            <!-- Baseline -->
+            <line x1="150" y1="250" x2="286" y2="250" stroke="#121212" stroke-width="5" stroke-linecap="square" opacity="0.3"/>
+
+            <!-- Divider label dots -->
+            <circle cx="150" cy="14" r="5" fill="#4ec94e"/>
+            <circle cx="150" cy="286" r="5" fill="#4ec94e"/>
+          </svg>
+        </div>
+        <span class="sl">192 px</span>
+      </div>
+
+      <!-- 72px -->
+      <div class="sc">
+        <div class="box-l">
+          <svg width="72" height="72" viewBox="0 0 300 300" xmlns="http://www.w3.org/2000/svg">
+            <rect x="14" y="14" width="272" height="272" fill="none" stroke="#121212" stroke-width="12"/>
+            <line x1="150" y1="14" x2="150" y2="286" stroke="#4ec94e" stroke-width="5" opacity="0.7"/>
+            <polyline points="18,150 40,82 62,196 84,106 106,218 128,130 150,150" fill="none" stroke="#121212" stroke-width="14" stroke-linejoin="miter" stroke-linecap="square"/>
+            <rect x="162" y="82"  width="16" height="168" fill="#121212"/>
+            <rect x="184" y="106" width="16" height="144" fill="#121212" opacity="0.7"/>
+            <rect x="206" y="196" width="16" height="54"  fill="#121212" opacity="0.5"/>
+            <rect x="228" y="130" width="16" height="120" fill="#4ec94e"/>
+            <rect x="250" y="150" width="16" height="100" fill="#121212" opacity="0.6"/>
+            <circle cx="150" cy="14" r="7" fill="#4ec94e"/>
+            <circle cx="150" cy="286" r="7" fill="#4ec94e"/>
+          </svg>
+        </div>
+        <span class="sl">72 px</span>
+      </div>
+
+      <!-- 32px -->
+      <div class="sc">
+        <div class="box-l">
+          <svg width="32" height="32" viewBox="0 0 300 300" xmlns="http://www.w3.org/2000/svg">
+            <rect x="14" y="14" width="272" height="272" fill="none" stroke="#121212" stroke-width="18"/>
+            <line x1="150" y1="14" x2="150" y2="286" stroke="#4ec94e" stroke-width="8"/>
+            <polyline points="18,150 55,70 90,210 125,100 150,150" fill="none" stroke="#121212" stroke-width="20" stroke-linejoin="miter" stroke-linecap="square"/>
+            <rect x="162" y="82" width="22" height="168" fill="#121212"/>
+            <rect x="192" y="130" width="22" height="120" fill="#4ec94e"/>
+            <rect x="222" y="150" width="22" height="100" fill="#121212" opacity="0.6"/>
+            <rect x="252" y="196" width="22" height="54"  fill="#121212" opacity="0.4"/>
+          </svg>
+        </div>
+        <span class="sl">32 px</span>
+      </div>
+
+      <!-- dark -->
+      <div class="sc">
+        <div class="box-d">
+          <svg width="72" height="72" viewBox="0 0 300 300" xmlns="http://www.w3.org/2000/svg">
+            <rect x="14" y="14" width="272" height="272" fill="none" stroke="#d4d4d4" stroke-width="12"/>
+            <line x1="150" y1="14" x2="150" y2="286" stroke="#4ec94e" stroke-width="5" opacity="0.8"/>
+            <polyline points="18,150 40,82 62,196 84,106 106,218 128,130 150,150" fill="none" stroke="#d4d4d4" stroke-width="14" stroke-linejoin="miter" stroke-linecap="square"/>
+            <rect x="162" y="82"  width="16" height="168" fill="#d4d4d4"/>
+            <rect x="184" y="106" width="16" height="144" fill="#d4d4d4" opacity="0.6"/>
+            <rect x="206" y="196" width="16" height="54"  fill="#d4d4d4" opacity="0.4"/>
+            <rect x="228" y="130" width="16" height="120" fill="#4ec94e"/>
+            <rect x="250" y="150" width="16" height="100" fill="#d4d4d4" opacity="0.55"/>
+            <circle cx="150" cy="14" r="7" fill="#4ec94e"/>
+            <circle cx="150" cy="286" r="7" fill="#4ec94e"/>
+          </svg>
+        </div>
+        <span class="sl">dark</span>
+      </div>
+    </div>
+
+    <div class="notes">
+      <span class="nl">What makes it innovative</span>
+      <p class="ni"><strong>Split personality:</strong> The left half is the raw climate signal (an angular waveform — wind speed, pressure, temperature over time). The right half is the same data <em>digitized</em> — sampled into discrete bars, exactly what CSV does to continuous data.</p>
+      <p class="ni"><strong>The green divider line</strong> is the conversion moment — the instant raw becomes structured. The green bar on the right = the highlighted column in your output.</p>
+      <p class="ni"><strong>Terminal frame</strong> grounds it in the TUI aesthetic. The mark reads as a live screen.</p>
+    </div>
+  </div>
+</div>
+
+
+<!-- ═══════════════════════════════════════════════════════════════════
+     03  THE ORIGAMI FOLD
+     A flat data grid with its corner peeling back into 3D — revealing
+     the hidden dimension of the archive beneath
+═══════════════════════════════════════════════════════════════════ -->
+<div class="concept">
+  <div class="concept-head">
+    <span class="n">03</span>
+    <span class="cname">The Origami Fold</span>
+    <span class="ctag">Flat grid peels open — hidden dimension revealed</span>
+  </div>
+  <div class="concept-body">
+    <div class="sizes">
+
+      <!-- 192px -->
+      <div class="sc">
+        <div class="box-l">
+          <svg width="192" height="192" viewBox="0 0 300 300" xmlns="http://www.w3.org/2000/svg">
+            <defs>
+              <clipPath id="body-clip">
+                <!-- Main body: full rect minus top-right corner triangle -->
+                <polygon points="22,22 205,22 270,87 270,278 22,278"/>
+              </clipPath>
+            </defs>
+
+            <!-- Grid background (clipped to body shape) -->
+            <g clip-path="url(#body-clip)">
+              <rect x="22" y="22" width="248" height="256" fill="#fffdf7"/>
+              <!-- Grid verticals -->
+              <line x1="84" y1="22" x2="84" y2="278" stroke="#cbc3b6" stroke-width="5"/>
+              <line x1="146" y1="22" x2="146" y2="278" stroke="#cbc3b6" stroke-width="5"/>
+              <line x1="208" y1="22" x2="208" y2="278" stroke="#cbc3b6" stroke-width="5"/>
+              <!-- Grid horizontals -->
+              <line x1="22" y1="84" x2="270" y2="84" stroke="#cbc3b6" stroke-width="5"/>
+              <line x1="22" y1="146" x2="270" y2="146" stroke="#cbc3b6" stroke-width="5"/>
+              <line x1="22" y1="208" x2="270" y2="208" stroke="#cbc3b6" stroke-width="5"/>
+              <!-- Highlighted data cells -->
+              <rect x="84" y="146" width="62" height="62" fill="#4ec94e" opacity="0.28"/>
+              <rect x="146" y="84" width="62" height="62" fill="#4ec94e" opacity="0.18"/>
+            </g>
+
+            <!-- Body outline -->
+            <polygon points="22,22 205,22 270,87 270,278 22,278"
+              fill="none" stroke="#121212" stroke-width="10" stroke-linejoin="miter"/>
+
+            <!-- Fold crease (green diagonal) -->
+            <line x1="205" y1="22" x2="270" y2="87"
+              stroke="#4ec94e" stroke-width="8" stroke-linecap="square"/>
+
+            <!-- Folded flap (peeled corner — lighter, suggesting paper underside) -->
+            <!-- Original corner was at (270,22). Fold line: (205,22)→(270,87). -->
+            <!-- Reflected corner: (205,87) -->
+            <polygon points="205,22 270,87 205,87"
+              fill="#dbd5c8" stroke="#121212" stroke-width="8" stroke-linejoin="miter"/>
+
+            <!-- Shadow suggestion under the flap -->
+            <line x1="205" y1="87" x2="270" y2="87"
+              stroke="#121212" stroke-width="5" opacity="0.2"/>
+          </svg>
+        </div>
+        <span class="sl">192 px</span>
+      </div>
+
+      <!-- 72px -->
+      <div class="sc">
+        <div class="box-l">
+          <svg width="72" height="72" viewBox="0 0 300 300" xmlns="http://www.w3.org/2000/svg">
+            <defs>
+              <clipPath id="bc2">
+                <polygon points="22,22 205,22 270,87 270,278 22,278"/>
+              </clipPath>
+            </defs>
+            <g clip-path="url(#bc2)">
+              <rect x="22" y="22" width="248" height="256" fill="#fffdf7"/>
+              <line x1="84" y1="22" x2="84" y2="278" stroke="#cbc3b6" stroke-width="7"/>
+              <line x1="146" y1="22" x2="146" y2="278" stroke="#cbc3b6" stroke-width="7"/>
+              <line x1="208" y1="22" x2="208" y2="278" stroke="#cbc3b6" stroke-width="7"/>
+              <line x1="22" y1="84" x2="270" y2="84" stroke="#cbc3b6" stroke-width="7"/>
+              <line x1="22" y1="146" x2="270" y2="146" stroke="#cbc3b6" stroke-width="7"/>
+              <line x1="22" y1="208" x2="270" y2="208" stroke="#cbc3b6" stroke-width="7"/>
+              <rect x="84" y="146" width="62" height="62" fill="#4ec94e" opacity="0.3"/>
+            </g>
+            <polygon points="22,22 205,22 270,87 270,278 22,278" fill="none" stroke="#121212" stroke-width="13" stroke-linejoin="miter"/>
+            <line x1="205" y1="22" x2="270" y2="87" stroke="#4ec94e" stroke-width="10" stroke-linecap="square"/>
+            <polygon points="205,22 270,87 205,87" fill="#dbd5c8" stroke="#121212" stroke-width="11" stroke-linejoin="miter"/>
+          </svg>
+        </div>
+        <span class="sl">72 px</span>
+      </div>
+
+      <!-- 32px -->
+      <div class="sc">
+        <div class="box-l">
+          <svg width="32" height="32" viewBox="0 0 300 300" xmlns="http://www.w3.org/2000/svg">
+            <polygon points="22,22 205,22 270,87 270,278 22,278" fill="#fffdf7" stroke="#121212" stroke-width="16" stroke-linejoin="miter"/>
+            <line x1="205" y1="22" x2="270" y2="87" stroke="#4ec94e" stroke-width="14" stroke-linecap="square"/>
+            <polygon points="205,22 270,87 205,87" fill="#cbc3b6" stroke="#121212" stroke-width="14" stroke-linejoin="miter"/>
+            <rect x="84" y="146" width="62" height="62" fill="#4ec94e" opacity="0.5"/>
+          </svg>
+        </div>
+        <span class="sl">32 px</span>
+      </div>
+
+      <!-- dark -->
+      <div class="sc">
+        <div class="box-d">
+          <svg width="72" height="72" viewBox="0 0 300 300" xmlns="http://www.w3.org/2000/svg">
+            <defs>
+              <clipPath id="bc3">
+                <polygon points="22,22 205,22 270,87 270,278 22,278"/>
+              </clipPath>
+            </defs>
+            <g clip-path="url(#bc3)">
+              <rect x="22" y="22" width="248" height="256" fill="#111"/>
+              <line x1="84" y1="22" x2="84" y2="278" stroke="#333" stroke-width="7"/>
+              <line x1="146" y1="22" x2="146" y2="278" stroke="#333" stroke-width="7"/>
+              <line x1="208" y1="22" x2="208" y2="278" stroke="#333" stroke-width="7"/>
+              <line x1="22" y1="84" x2="270" y2="84" stroke="#333" stroke-width="7"/>
+              <line x1="22" y1="146" x2="270" y2="146" stroke="#333" stroke-width="7"/>
+              <line x1="22" y1="208" x2="270" y2="208" stroke="#333" stroke-width="7"/>
+              <rect x="84" y="146" width="62" height="62" fill="#4ec94e" opacity="0.3"/>
+            </g>
+            <polygon points="22,22 205,22 270,87 270,278 22,278" fill="none" stroke="#d4d4d4" stroke-width="13" stroke-linejoin="miter"/>
+            <line x1="205" y1="22" x2="270" y2="87" stroke="#4ec94e" stroke-width="10" stroke-linecap="square"/>
+            <polygon points="205,22 270,87 205,87" fill="#2a2a2a" stroke="#d4d4d4" stroke-width="11" stroke-linejoin="miter"/>
+          </svg>
+        </div>
+        <span class="sl">dark</span>
+      </div>
+    </div>
+
+    <div class="notes">
+      <span class="nl">What makes it innovative</span>
+      <p class="ni"><strong>Negative space trick:</strong> The missing corner is not a mistake — it's a peeled-back flap. The lighter triangle is the paper underside of the data grid being lifted open.</p>
+      <p class="ni"><strong>The green crease line</strong> is the fold axis — the transformation boundary. Data inside the grid = structured NetCDF. The act of peeling = extraction.</p>
+      <p class="ni"><strong>Uncommon silhouette:</strong> The pentagon shape (square with one corner cut) is immediately distinctive. No other logo in the data science space uses this form.</p>
+    </div>
+  </div>
+</div>
+
+
+<!-- ═══════════════════════════════════════════════════════════════════
+     04  THE DELTA
+     The mathematical Δ (change / transformation) constructed from
+     a data grid — the formula of conversion
+═══════════════════════════════════════════════════════════════════ -->
+<div class="concept">
+  <div class="concept-head">
+    <span class="n">04</span>
+    <span class="cname">The Delta (Δ)</span>
+    <span class="ctag">Mathematical symbol for change · Grid inside</span>
+  </div>
+  <div class="concept-body">
+    <div class="sizes">
+
+      <!-- 192px -->
+      <div class="sc">
+        <div class="box-l">
+          <svg width="192" height="192" viewBox="0 0 300 300" xmlns="http://www.w3.org/2000/svg">
+            <defs>
+              <clipPath id="delta-clip">
+                <!-- Equilateral-ish triangle: apex (150,22), base (32,278)-(268,278) -->
+                <polygon points="150,22 32,278 268,278"/>
+              </clipPath>
+            </defs>
+
+            <!-- Grid inside triangle (clipped) -->
+            <g clip-path="url(#delta-clip)">
+              <rect x="32" y="22" width="236" height="256" fill="#fffdf7"/>
+              <!-- Vertical grid lines -->
+              <line x1="91"  y1="0" x2="91"  y2="300" stroke="#cbc3b6" stroke-width="5"/>
+              <line x1="150" y1="0" x2="150" y2="300" stroke="#cbc3b6" stroke-width="5"/>
+              <line x1="209" y1="0" x2="209" y2="300" stroke="#cbc3b6" stroke-width="5"/>
+              <!-- Horizontal grid lines -->
+              <line x1="0" y1="120" x2="300" y2="120" stroke="#cbc3b6" stroke-width="5"/>
+              <line x1="0" y1="180" x2="300" y2="180" stroke="#cbc3b6" stroke-width="5"/>
+              <line x1="0" y1="240" x2="300" y2="240" stroke="#cbc3b6" stroke-width="5"/>
+              <!-- Green highlight — center cell at bottom of triangle -->
+              <rect x="91" y="180" width="59" height="60" fill="#4ec94e" opacity="0.45"/>
+              <rect x="150" y="240" width="59" height="60" fill="#4ec94e" opacity="0.2"/>
+            </g>
+
+            <!-- Triangle outline (sharp, heavy) -->
+            <polygon points="150,22 32,278 268,278"
+              fill="none" stroke="#121212" stroke-width="14" stroke-linejoin="miter"/>
+
+            <!-- Bottom base highlight bar -->
+            <line x1="32" y1="278" x2="268" y2="278" stroke="#4ec94e" stroke-width="10" stroke-linecap="square"/>
+
+            <!-- Tiny CSV rows below base -->
+            <rect x="50"  y="292" width="200" height="8" fill="#121212"/>
+            <rect x="50"  y="306" width="160" height="8" fill="#121212" opacity="0.5"/>
+          </svg>
+        </div>
+        <span class="sl">192 px</span>
+      </div>
+
+      <!-- 72px -->
+      <div class="sc">
+        <div class="box-l">
+          <svg width="72" height="72" viewBox="0 0 300 300" xmlns="http://www.w3.org/2000/svg">
+            <defs>
+              <clipPath id="dc2">
+                <polygon points="150,22 32,278 268,278"/>
+              </clipPath>
+            </defs>
+            <g clip-path="url(#dc2)">
+              <rect x="32" y="22" width="236" height="256" fill="#fffdf7"/>
+              <line x1="91"  y1="0" x2="91"  y2="300" stroke="#cbc3b6" stroke-width="7"/>
+              <line x1="150" y1="0" x2="150" y2="300" stroke="#cbc3b6" stroke-width="7"/>
+              <line x1="209" y1="0" x2="209" y2="300" stroke="#cbc3b6" stroke-width="7"/>
+              <line x1="0" y1="120" x2="300" y2="120" stroke="#cbc3b6" stroke-width="7"/>
+              <line x1="0" y1="180" x2="300" y2="180" stroke="#cbc3b6" stroke-width="7"/>
+              <line x1="0" y1="240" x2="300" y2="240" stroke="#cbc3b6" stroke-width="7"/>
+              <rect x="91" y="180" width="59" height="60" fill="#4ec94e" opacity="0.5"/>
+            </g>
+            <polygon points="150,22 32,278 268,278" fill="none" stroke="#121212" stroke-width="17" stroke-linejoin="miter"/>
+            <line x1="32" y1="278" x2="268" y2="278" stroke="#4ec94e" stroke-width="12" stroke-linecap="square"/>
+          </svg>
+        </div>
+        <span class="sl">72 px</span>
+      </div>
+
+      <!-- 32px -->
+      <div class="sc">
+        <div class="box-l">
+          <svg width="32" height="32" viewBox="0 0 300 300" xmlns="http://www.w3.org/2000/svg">
+            <defs>
+              <clipPath id="dc3">
+                <polygon points="150,22 32,278 268,278"/>
+              </clipPath>
+            </defs>
+            <g clip-path="url(#dc3)">
+              <rect x="32" y="22" width="236" height="256" fill="#f6f3ec"/>
+              <line x1="91" y1="0" x2="91" y2="300" stroke="#cbc3b6" stroke-width="10"/>
+              <line x1="150" y1="0" x2="150" y2="300" stroke="#cbc3b6" stroke-width="10"/>
+              <line x1="209" y1="0" x2="209" y2="300" stroke="#cbc3b6" stroke-width="10"/>
+              <line x1="0" y1="180" x2="300" y2="180" stroke="#cbc3b6" stroke-width="10"/>
+              <rect x="91" y="180" width="59" height="98" fill="#4ec94e" opacity="0.6"/>
+            </g>
+            <polygon points="150,22 32,278 268,278" fill="none" stroke="#121212" stroke-width="22" stroke-linejoin="miter"/>
+            <line x1="32" y1="278" x2="268" y2="278" stroke="#4ec94e" stroke-width="16"/>
+          </svg>
+        </div>
+        <span class="sl">32 px</span>
+      </div>
+
+      <!-- dark -->
+      <div class="sc">
+        <div class="box-d">
+          <svg width="72" height="72" viewBox="0 0 300 300" xmlns="http://www.w3.org/2000/svg">
+            <defs>
+              <clipPath id="dc4">
+                <polygon points="150,22 32,278 268,278"/>
+              </clipPath>
+            </defs>
+            <g clip-path="url(#dc4)">
+              <rect x="32" y="22" width="236" height="256" fill="#111"/>
+              <line x1="91"  y1="0" x2="91"  y2="300" stroke="#2a2a2a" stroke-width="7"/>
+              <line x1="150" y1="0" x2="150" y2="300" stroke="#2a2a2a" stroke-width="7"/>
+              <line x1="209" y1="0" x2="209" y2="300" stroke="#2a2a2a" stroke-width="7"/>
+              <line x1="0" y1="120" x2="300" y2="120" stroke="#2a2a2a" stroke-width="7"/>
+              <line x1="0" y1="180" x2="300" y2="180" stroke="#2a2a2a" stroke-width="7"/>
+              <line x1="0" y1="240" x2="300" y2="240" stroke="#2a2a2a" stroke-width="7"/>
+              <rect x="91" y="180" width="59" height="60" fill="#4ec94e" opacity="0.4"/>
+            </g>
+            <polygon points="150,22 32,278 268,278" fill="none" stroke="#d4d4d4" stroke-width="17" stroke-linejoin="miter"/>
+            <line x1="32" y1="278" x2="268" y2="278" stroke="#4ec94e" stroke-width="12" stroke-linecap="square"/>
+          </svg>
+        </div>
+        <span class="sl">dark</span>
+      </div>
+    </div>
+
+    <div class="notes">
+      <span class="nl">What makes it innovative</span>
+      <p class="ni"><strong>Δ = change</strong> in mathematics, physics, and atmospheric science. This is the universal symbol for transformation — which is exactly what NetCDF Studio does. Your product <em>is</em> a delta operation on raw data.</p>
+      <p class="ni"><strong>The grid inside the Δ</strong> shows what is being transformed. The green cell = the data that has been selected and processed. The base bar in green = the output floor.</p>
+      <p class="ni"><strong>Unique shape class:</strong> Triangle logos are rare in the data space. This reads as precision, science, and mathematics simultaneously.</p>
+    </div>
+  </div>
+</div>
+
+
+<!-- ═══════════════════════════════════════════════════════════════════
+     05  THE LOOM
+     Lat × lon grid threads weaving over and under each other —
+     a data fabric, a woven coordinate system
+═══════════════════════════════════════════════════════════════════ -->
+<div class="concept">
+  <div class="concept-head">
+    <span class="n">05</span>
+    <span class="cname">The Loom</span>
+    <span class="ctag">Lat × Lon threads woven — the data fabric</span>
+  </div>
+  <div class="concept-body">
+    <div class="sizes">
+
+      <!-- 192px -->
+      <div class="sc">
+        <div class="box-l">
+          <svg width="192" height="192" viewBox="0 0 300 300" xmlns="http://www.w3.org/2000/svg">
+            <!--
+              3×3 tabby weave. Band width 36px.
+              Vertical centers:  x = 80, 150, 220  → x range: 62-98, 132-168, 202-238
+              Horizontal centers: y = 80, 150, 220 → y range: 62-98, 132-168, 202-238
+
+              Weave pattern (+ = h over v = green shows, - = v over h = ink shows):
+                     v1     v2     v3
+              h1:    +      -      +
+              h2:    -      +      -
+              h3:    +      -      +
+
+              Draw order: v strips first (ink), then h segments (green) with gaps at UNDER
+            -->
+
+            <!-- ── Vertical strips (ink) ── -->
+            <rect x="62"  y="20" width="36" height="260" fill="#121212"/>
+            <rect x="132" y="20" width="36" height="260" fill="#121212"/>
+            <rect x="202" y="20" width="36" height="260" fill="#121212"/>
+
+            <!-- ── h1 (y=80) UNDER at v2 (x=150) — gaps at x=132-168 ── -->
+            <rect x="20"  y="62" width="112" height="36" fill="#4ec94e"/>  <!-- x=20→132 -->
+            <rect x="168" y="62" width="112" height="36" fill="#4ec94e"/>  <!-- x=168→280 -->
+
+            <!-- ── h2 (y=150) UNDER at v1 and v3 — gaps at x=62-98 and x=202-238 ── -->
+            <rect x="20"  y="132" width="42"  height="36" fill="#4ec94e"/> <!-- x=20→62 -->
+            <rect x="98"  y="132" width="104" height="36" fill="#4ec94e"/> <!-- x=98→202 -->
+            <rect x="238" y="132" width="42"  height="36" fill="#4ec94e"/> <!-- x=238→280 -->
+
+            <!-- ── h3 (y=220) UNDER at v2 — gaps at x=132-168 ── -->
+            <rect x="20"  y="202" width="112" height="36" fill="#4ec94e"/> <!-- x=20→132 -->
+            <rect x="168" y="202" width="112" height="36" fill="#4ec94e"/> <!-- x=168→280 -->
+
+            <!-- ── Highlight the center OVER intersection (h2/v2) — brightest cell ── -->
+            <!-- Already green from h2 segment. Add inner accent dot. -->
+            <rect x="144" y="144" width="12" height="12" fill="#121212"/>
+
+          </svg>
+        </div>
+        <span class="sl">192 px</span>
+      </div>
+
+      <!-- 72px -->
+      <div class="sc">
+        <div class="box-l">
+          <svg width="72" height="72" viewBox="0 0 300 300" xmlns="http://www.w3.org/2000/svg">
+            <rect x="62"  y="20" width="36" height="260" fill="#121212"/>
+            <rect x="132" y="20" width="36" height="260" fill="#121212"/>
+            <rect x="202" y="20" width="36" height="260" fill="#121212"/>
+            <rect x="20"  y="62" width="112" height="36" fill="#4ec94e"/>
+            <rect x="168" y="62" width="112" height="36" fill="#4ec94e"/>
+            <rect x="20"  y="132" width="42"  height="36" fill="#4ec94e"/>
+            <rect x="98"  y="132" width="104" height="36" fill="#4ec94e"/>
+            <rect x="238" y="132" width="42"  height="36" fill="#4ec94e"/>
+            <rect x="20"  y="202" width="112" height="36" fill="#4ec94e"/>
+            <rect x="168" y="202" width="112" height="36" fill="#4ec94e"/>
+            <rect x="144" y="144" width="12" height="12" fill="#121212"/>
+          </svg>
+        </div>
+        <span class="sl">72 px</span>
+      </div>
+
+      <!-- 32px -->
+      <div class="sc">
+        <div class="box-l">
+          <svg width="32" height="32" viewBox="0 0 300 300" xmlns="http://www.w3.org/2000/svg">
+            <rect x="62"  y="20" width="36" height="260" fill="#121212"/>
+            <rect x="132" y="20" width="36" height="260" fill="#121212"/>
+            <rect x="202" y="20" width="36" height="260" fill="#121212"/>
+            <rect x="20"  y="62" width="112" height="36" fill="#4ec94e"/>
+            <rect x="168" y="62" width="112" height="36" fill="#4ec94e"/>
+            <rect x="20"  y="132" width="42"  height="36" fill="#4ec94e"/>
+            <rect x="98"  y="132" width="104" height="36" fill="#4ec94e"/>
+            <rect x="238" y="132" width="42"  height="36" fill="#4ec94e"/>
+            <rect x="20"  y="202" width="112" height="36" fill="#4ec94e"/>
+            <rect x="168" y="202" width="112" height="36" fill="#4ec94e"/>
+          </svg>
+        </div>
+        <span class="sl">32 px</span>
+      </div>
+
+      <!-- dark -->
+      <div class="sc">
+        <div class="box-d">
+          <svg width="72" height="72" viewBox="0 0 300 300" xmlns="http://www.w3.org/2000/svg">
+            <rect x="62"  y="20" width="36" height="260" fill="#d4d4d4"/>
+            <rect x="132" y="20" width="36" height="260" fill="#d4d4d4"/>
+            <rect x="202" y="20" width="36" height="260" fill="#d4d4d4"/>
+            <rect x="20"  y="62" width="112" height="36" fill="#4ec94e"/>
+            <rect x="168" y="62" width="112" height="36" fill="#4ec94e"/>
+            <rect x="20"  y="132" width="42"  height="36" fill="#4ec94e"/>
+            <rect x="98"  y="132" width="104" height="36" fill="#4ec94e"/>
+            <rect x="238" y="132" width="42"  height="36" fill="#4ec94e"/>
+            <rect x="20"  y="202" width="112" height="36" fill="#4ec94e"/>
+            <rect x="168" y="202" width="112" height="36" fill="#4ec94e"/>
+            <rect x="144" y="144" width="12" height="12" fill="#0a0a0a"/>
+          </svg>
+        </div>
+        <span class="sl">dark</span>
+      </div>
+    </div>
+
+    <div class="notes">
+      <span class="nl">What makes it innovative</span>
+      <p class="ni"><strong>A genuine weave:</strong> The threads physically cross over and under each other — not simulated. Each crossing is mathematically correct (tabby weave pattern). The lat and lon data dimensions are literally interlocked.</p>
+      <p class="ni"><strong>Green = horizontal (latitude).</strong> Black = vertical (longitude). Where they meet and one goes over = a data coordinate. Where the other goes over = the same coordinate reversed.</p>
+      <p class="ni"><strong>No logo in climate data looks like this.</strong> Instantly recognizable. Scales perfectly to 32 px — the weave pattern is preserved at any size. Works as a textile, a wallpaper, a favicon.</p>
+    </div>
+  </div>
+</div>
+
+
+</div><!-- /concepts -->
+
+<footer>NetCDF Studio · Innovative Logo Concepts · Reply with 01–05 to proceed · Final SVG with precise paths delivered after selection</footer>
+
+</body>
+</html>

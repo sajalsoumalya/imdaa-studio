@@ -1,0 +1,543 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Logo — The Oscilloscope · Final Refinement</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;700;800&display=swap" rel="stylesheet">
+  <style>
+    :root {
+      --bg: #f6f3ec; --surface: #fffdf7; --fg: #121212;
+      --fg-dim: #5c564f; --border: #cbc3b6; --green: #4ec94e;
+      --dark: #0a0a0a; --dark2: #111; --font: 'JetBrains Mono', monospace;
+    }
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    body { font-family: var(--font); background: var(--bg); color: var(--fg); font-size: 13px; }
+
+    /* ── HERO ──────────────────────────────────────────── */
+    .hero { padding: 48px 48px 40px; border-bottom: 2px solid var(--fg); display: flex; gap: 56px; align-items: flex-start; }
+    .hero-mark { flex-shrink: 0; background: var(--surface); border: 1px solid var(--border); padding: 24px; }
+    .hero-info { flex: 1; }
+    .eyebrow { font-size: 0.58rem; letter-spacing: 3px; text-transform: uppercase; color: var(--fg-dim); margin-bottom: 10px; }
+    .hero-info h1 { font-size: 1.4rem; font-weight: 800; line-height: 1.1; }
+    .hero-info h1 span { color: var(--green); }
+    .concept-desc { margin-top: 14px; font-size: 0.72rem; color: var(--fg-dim); line-height: 1.7; max-width: 480px; }
+    .tags { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 16px; }
+    .tag { font-size: 0.58rem; letter-spacing: 1.5px; text-transform: uppercase; border: 1px solid var(--border); padding: 3px 8px; }
+    .tag.active { background: var(--fg); color: var(--bg); border-color: var(--fg); }
+
+    /* ── SECTION ───────────────────────────────────────── */
+    .section { padding: 40px 48px; border-bottom: 1px solid var(--border); }
+    .section-label { font-size: 0.58rem; font-weight: 800; letter-spacing: 3px; text-transform: uppercase; color: var(--fg-dim); margin-bottom: 24px; }
+
+    /* ── WORDMARKS ─────────────────────────────────────── */
+    .wordmarks { display: flex; flex-direction: column; gap: 24px; }
+    .wm-row { background: var(--surface); border: 1px solid var(--border); padding: 28px 32px; display: flex; align-items: center; }
+    .wm-row.dark { background: var(--dark); border-color: #1a1a1a; }
+    .wm-label { margin-left: auto; font-size: 0.58rem; letter-spacing: 2px; text-transform: uppercase; color: var(--fg-dim); padding-left: 32px; }
+    .wm-row.dark .wm-label { color: #444; }
+    .wm-stacked { flex-direction: column; align-items: flex-start; gap: 20px; }
+
+    /* ── SIZE GRID ─────────────────────────────────────── */
+    .size-grid { display: flex; gap: 0; flex-wrap: wrap; }
+    .size-cell { display: flex; flex-direction: column; align-items: center; gap: 10px;
+                 padding: 24px; border: 1px solid var(--border); margin: -1px 0 0 -1px; }
+    .size-cell.dark { background: var(--dark); border-color: #1a1a1a; }
+    .size-cell svg { display: block; }
+    .sz { font-size: 0.56rem; letter-spacing: 1.5px; text-transform: uppercase; color: var(--fg-dim); }
+    .size-cell.dark .sz { color: #444; }
+
+    /* ── COLOR CONTEXTS ────────────────────────────────── */
+    .contexts { display: grid; grid-template-columns: repeat(4, 1fr); gap: 0; border: 1px solid var(--border); }
+    .ctx { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; padding: 32px; border-right: 1px solid var(--border); }
+    .ctx:last-child { border-right: none; }
+    .ctx-label { font-size: 0.56rem; letter-spacing: 1.5px; text-transform: uppercase; }
+
+    /* ── CLEAR SPACE ───────────────────────────────────── */
+    .clearspace-wrap { background: var(--surface); border: 1px solid var(--border); padding: 40px; display: inline-flex; }
+    .clearspace-inner { position: relative; }
+    .cs-rule-h { position: absolute; height: 1px; background: rgba(78,201,78,0.5); left: 0; right: 0; }
+    .cs-rule-v { position: absolute; width: 1px; background: rgba(78,201,78,0.5); top: 0; bottom: 0; }
+
+    /* ── GRID LINES ────────────────────────────────────── */
+    .grid-overlay { display: inline-flex; flex-direction: column; gap: 6px; }
+    .grid-row { display: flex; gap: 6px; }
+    .grid-cell { width: 40px; height: 40px; background: var(--bg); border: 1px solid var(--border); display: flex; align-items: center; justify-content: center; font-size: 0.5rem; color: var(--fg-dim); }
+    .grid-cell.green { background: rgba(78,201,78,0.15); border-color: var(--green); color: var(--green); font-weight: 700; }
+
+    /* ── FOOTER ────────────────────────────────────────── */
+    footer { padding: 20px 48px; font-size: 0.6rem; color: var(--fg-dim); border-top: 1px solid var(--border); display: flex; justify-content: space-between; }
+  </style>
+</head>
+<body>
+
+<!-- ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+     HERO — Full mark, large
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ -->
+<div class="hero">
+  <div class="hero-mark">
+    <!-- THE OSCILLOSCOPE MARK — 240px display -->
+    <svg width="240" height="240" viewBox="0 0 300 300" xmlns="http://www.w3.org/2000/svg">
+      <!-- Outer terminal frame -->
+      <rect x="12" y="12" width="276" height="276" fill="#fffdf7" stroke="#121212" stroke-width="12"/>
+
+      <!-- Subtle graticule grid -->
+      <line x1="12" y1="150" x2="288" y2="150" stroke="#121212" stroke-width="2.5" opacity="0.1"/>
+      <line x1="12" y1="94"  x2="288" y2="94"  stroke="#121212" stroke-width="2.5" opacity="0.07"/>
+      <line x1="12" y1="206" x2="288" y2="206" stroke="#121212" stroke-width="2.5" opacity="0.07"/>
+
+      <!-- Center divider (green) -->
+      <line x1="150" y1="12" x2="150" y2="288" stroke="#4ec94e" stroke-width="5" opacity="0.8"/>
+      <circle cx="150" cy="12"  r="5" fill="#4ec94e"/>
+      <circle cx="150" cy="288" r="5" fill="#4ec94e"/>
+
+      <!-- LEFT: Angular climate waveform (8 points, sharp joints) -->
+      <polyline
+        points="12,150 32,62 55,218 78,72 102,212 124,106 143,168 150,150"
+        fill="none" stroke="#121212" stroke-width="12"
+        stroke-linejoin="miter" stroke-linecap="square"/>
+
+      <!-- RIGHT: Discrete CSV columns -->
+      <!-- Heights mirror waveform relative values. Baseline at y=268. -->
+      <!-- Point at x=32  y=62  → bar height (268-62)=206 → tall -->
+      <rect x="158" y="62"  width="16" height="206" fill="#121212"/>
+      <!-- Point at x=55  y=218 → bar height 50 → short -->
+      <rect x="179" y="218" width="16" height="50"  fill="#121212" opacity="0.5"/>
+      <!-- Point at x=78  y=72  → bar height 196 → tall -->
+      <rect x="200" y="72"  width="16" height="196" fill="#121212" opacity="0.8"/>
+      <!-- Point at x=102 y=212 → bar height 56 → short -->
+      <rect x="221" y="212" width="16" height="56"  fill="#121212" opacity="0.4"/>
+      <!-- Point at x=124 y=106 → bar height 162 → GREEN (selected) -->
+      <rect x="242" y="106" width="16" height="162" fill="#4ec94e"/>
+      <!-- Point at x=143 y=168 → bar height 100 → medium -->
+      <rect x="263" y="168" width="16" height="100" fill="#121212" opacity="0.6"/>
+
+      <!-- Baseline rule -->
+      <line x1="150" y1="268" x2="288" y2="268" stroke="#121212" stroke-width="3.5" opacity="0.2" stroke-linecap="square"/>
+    </svg>
+  </div>
+
+  <div class="hero-info">
+    <p class="eyebrow">NetCDF Studio · Approved Direction</p>
+    <h1>The <span>Oscilloscope</span></h1>
+    <p class="concept-desc">
+      A terminal frame split by a green divider. Left: the raw climate signal — angular, continuous, scientific.
+      Right: the same data encoded as discrete columns — structured, queryable, ready for analysis.
+      The divider is the moment of conversion.
+    </p>
+    <div class="tags">
+      <span class="tag active">Selected</span>
+      <span class="tag">0px radius</span>
+      <span class="tag">1px borders</span>
+      <span class="tag">JetBrains Mono</span>
+      <span class="tag">TUI aesthetic</span>
+      <span class="tag">Miter joints</span>
+    </div>
+  </div>
+</div>
+
+
+<!-- ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+     WORDMARKS
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ -->
+<div class="section">
+  <p class="section-label">Wordmark Variants</p>
+  <div class="wordmarks">
+
+    <!-- Horizontal / Light -->
+    <div class="wm-row">
+      <svg width="48" height="48" viewBox="0 0 300 300" xmlns="http://www.w3.org/2000/svg">
+        <rect x="12" y="12" width="276" height="276" fill="#fffdf7" stroke="#121212" stroke-width="14"/>
+        <line x1="12" y1="150" x2="288" y2="150" stroke="#121212" stroke-width="2" opacity="0.1"/>
+        <line x1="150" y1="12" x2="150" y2="288" stroke="#4ec94e" stroke-width="6" opacity="0.8"/>
+        <circle cx="150" cy="12"  r="6" fill="#4ec94e"/>
+        <circle cx="150" cy="288" r="6" fill="#4ec94e"/>
+        <polyline points="12,150 32,62 55,218 78,72 102,212 124,106 143,168 150,150" fill="none" stroke="#121212" stroke-width="14" stroke-linejoin="miter" stroke-linecap="square"/>
+        <rect x="158" y="62"  width="16" height="206" fill="#121212"/>
+        <rect x="179" y="218" width="16" height="50"  fill="#121212" opacity="0.5"/>
+        <rect x="200" y="72"  width="16" height="196" fill="#121212" opacity="0.8"/>
+        <rect x="221" y="212" width="16" height="56"  fill="#121212" opacity="0.4"/>
+        <rect x="242" y="106" width="16" height="162" fill="#4ec94e"/>
+        <rect x="263" y="168" width="16" height="100" fill="#121212" opacity="0.6"/>
+        <line x1="150" y1="268" x2="288" y2="268" stroke="#121212" stroke-width="4" opacity="0.2"/>
+      </svg>
+      <svg width="220" height="48" viewBox="0 0 440 96" xmlns="http://www.w3.org/2000/svg" style="margin-left:20px">
+        <text x="0" y="56" font-family="'JetBrains Mono', monospace" font-size="44" font-weight="800" fill="#121212" letter-spacing="-1">NetCDF</text>
+        <text x="0" y="88" font-family="'JetBrains Mono', monospace" font-size="28" font-weight="400" fill="#5c564f" letter-spacing="3">STUDIO</text>
+      </svg>
+      <span class="wm-label">Horizontal · Light</span>
+    </div>
+
+    <!-- Horizontal / Dark -->
+    <div class="wm-row dark">
+      <svg width="48" height="48" viewBox="0 0 300 300" xmlns="http://www.w3.org/2000/svg">
+        <rect x="12" y="12" width="276" height="276" fill="#111" stroke="#d4d4d4" stroke-width="14"/>
+        <line x1="150" y1="12" x2="150" y2="288" stroke="#4ec94e" stroke-width="6" opacity="0.85"/>
+        <circle cx="150" cy="12"  r="6" fill="#4ec94e"/>
+        <circle cx="150" cy="288" r="6" fill="#4ec94e"/>
+        <polyline points="12,150 32,62 55,218 78,72 102,212 124,106 143,168 150,150" fill="none" stroke="#d4d4d4" stroke-width="14" stroke-linejoin="miter" stroke-linecap="square"/>
+        <rect x="158" y="62"  width="16" height="206" fill="#d4d4d4"/>
+        <rect x="179" y="218" width="16" height="50"  fill="#d4d4d4" opacity="0.5"/>
+        <rect x="200" y="72"  width="16" height="196" fill="#d4d4d4" opacity="0.8"/>
+        <rect x="221" y="212" width="16" height="56"  fill="#d4d4d4" opacity="0.4"/>
+        <rect x="242" y="106" width="16" height="162" fill="#4ec94e"/>
+        <rect x="263" y="168" width="16" height="100" fill="#d4d4d4" opacity="0.6"/>
+      </svg>
+      <svg width="220" height="48" viewBox="0 0 440 96" xmlns="http://www.w3.org/2000/svg" style="margin-left:20px">
+        <text x="0" y="56" font-family="'JetBrains Mono', monospace" font-size="44" font-weight="800" fill="#f0ede6" letter-spacing="-1">NetCDF</text>
+        <text x="0" y="88" font-family="'JetBrains Mono', monospace" font-size="28" font-weight="400" fill="#888" letter-spacing="3">STUDIO</text>
+      </svg>
+      <span class="wm-label" style="color:#333">Horizontal · Dark</span>
+    </div>
+
+    <!-- Stacked / Light -->
+    <div class="wm-row">
+      <svg width="64" height="64" viewBox="0 0 300 300" xmlns="http://www.w3.org/2000/svg">
+        <rect x="12" y="12" width="276" height="276" fill="#fffdf7" stroke="#121212" stroke-width="14"/>
+        <line x1="150" y1="12" x2="150" y2="288" stroke="#4ec94e" stroke-width="6" opacity="0.8"/>
+        <circle cx="150" cy="12"  r="6" fill="#4ec94e"/>
+        <circle cx="150" cy="288" r="6" fill="#4ec94e"/>
+        <polyline points="12,150 32,62 55,218 78,72 102,212 124,106 143,168 150,150" fill="none" stroke="#121212" stroke-width="14" stroke-linejoin="miter" stroke-linecap="square"/>
+        <rect x="158" y="62"  width="16" height="206" fill="#121212"/>
+        <rect x="179" y="218" width="16" height="50"  fill="#121212" opacity="0.5"/>
+        <rect x="200" y="72"  width="16" height="196" fill="#121212" opacity="0.8"/>
+        <rect x="221" y="212" width="16" height="56"  fill="#121212" opacity="0.4"/>
+        <rect x="242" y="106" width="16" height="162" fill="#4ec94e"/>
+        <rect x="263" y="168" width="16" height="100" fill="#121212" opacity="0.6"/>
+      </svg>
+      <div style="display:flex;flex-direction:column;gap:4px;margin-left:20px">
+        <svg width="140" height="32" viewBox="0 0 280 48" xmlns="http://www.w3.org/2000/svg">
+          <text x="0" y="40" font-family="'JetBrains Mono', monospace" font-size="40" font-weight="800" fill="#121212" letter-spacing="-1">NetCDF</text>
+        </svg>
+        <svg width="140" height="20" viewBox="0 0 280 32" xmlns="http://www.w3.org/2000/svg">
+          <text x="2" y="24" font-family="'JetBrains Mono', monospace" font-size="22" font-weight="400" fill="#5c564f" letter-spacing="5">STUDIO</text>
+        </svg>
+      </div>
+      <span class="wm-label">Stacked · Light</span>
+    </div>
+
+  </div>
+</div>
+
+
+<!-- ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+     SIZE SCALE — favicon to hero
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ -->
+<div class="section">
+  <p class="section-label">Size Scale</p>
+  <div class="size-grid">
+
+    <!-- 192 -->
+    <div class="size-cell">
+      <svg width="192" height="192" viewBox="0 0 300 300" xmlns="http://www.w3.org/2000/svg">
+        <rect x="12" y="12" width="276" height="276" fill="#fffdf7" stroke="#121212" stroke-width="12"/>
+        <line x1="12" y1="150" x2="288" y2="150" stroke="#121212" stroke-width="2.5" opacity="0.1"/>
+        <line x1="150" y1="12" x2="150" y2="288" stroke="#4ec94e" stroke-width="5" opacity="0.8"/>
+        <circle cx="150" cy="12"  r="5" fill="#4ec94e"/>
+        <circle cx="150" cy="288" r="5" fill="#4ec94e"/>
+        <polyline points="12,150 32,62 55,218 78,72 102,212 124,106 143,168 150,150" fill="none" stroke="#121212" stroke-width="12" stroke-linejoin="miter" stroke-linecap="square"/>
+        <rect x="158" y="62"  width="16" height="206" fill="#121212"/>
+        <rect x="179" y="218" width="16" height="50"  fill="#121212" opacity="0.5"/>
+        <rect x="200" y="72"  width="16" height="196" fill="#121212" opacity="0.8"/>
+        <rect x="221" y="212" width="16" height="56"  fill="#121212" opacity="0.4"/>
+        <rect x="242" y="106" width="16" height="162" fill="#4ec94e"/>
+        <rect x="263" y="168" width="16" height="100" fill="#121212" opacity="0.6"/>
+        <line x1="150" y1="268" x2="288" y2="268" stroke="#121212" stroke-width="3.5" opacity="0.2"/>
+      </svg>
+      <span class="sz">192 px</span>
+    </div>
+
+    <!-- 96 -->
+    <div class="size-cell">
+      <svg width="96" height="96" viewBox="0 0 300 300" xmlns="http://www.w3.org/2000/svg">
+        <rect x="12" y="12" width="276" height="276" fill="#fffdf7" stroke="#121212" stroke-width="14"/>
+        <line x1="150" y1="12" x2="150" y2="288" stroke="#4ec94e" stroke-width="6"/>
+        <circle cx="150" cy="12"  r="6" fill="#4ec94e"/>
+        <circle cx="150" cy="288" r="6" fill="#4ec94e"/>
+        <polyline points="12,150 32,62 55,218 78,72 102,212 124,106 143,168 150,150" fill="none" stroke="#121212" stroke-width="14" stroke-linejoin="miter" stroke-linecap="square"/>
+        <rect x="158" y="62"  width="16" height="206" fill="#121212"/>
+        <rect x="179" y="218" width="16" height="50"  fill="#121212" opacity="0.5"/>
+        <rect x="200" y="72"  width="16" height="196" fill="#121212" opacity="0.8"/>
+        <rect x="221" y="212" width="16" height="56"  fill="#121212" opacity="0.4"/>
+        <rect x="242" y="106" width="16" height="162" fill="#4ec94e"/>
+        <rect x="263" y="168" width="16" height="100" fill="#121212" opacity="0.6"/>
+      </svg>
+      <span class="sz">96 px</span>
+    </div>
+
+    <!-- 64 -->
+    <div class="size-cell">
+      <svg width="64" height="64" viewBox="0 0 300 300" xmlns="http://www.w3.org/2000/svg">
+        <rect x="12" y="12" width="276" height="276" fill="#fffdf7" stroke="#121212" stroke-width="16"/>
+        <line x1="150" y1="12" x2="150" y2="288" stroke="#4ec94e" stroke-width="8"/>
+        <circle cx="150" cy="12"  r="8" fill="#4ec94e"/>
+        <circle cx="150" cy="288" r="8" fill="#4ec94e"/>
+        <polyline points="12,150 32,62 55,218 78,72 102,212 124,106 143,168 150,150" fill="none" stroke="#121212" stroke-width="16" stroke-linejoin="miter" stroke-linecap="square"/>
+        <rect x="158" y="62"  width="18" height="206" fill="#121212"/>
+        <rect x="180" y="218" width="18" height="50"  fill="#121212" opacity="0.5"/>
+        <rect x="202" y="72"  width="18" height="196" fill="#121212" opacity="0.8"/>
+        <rect x="224" y="212" width="18" height="56"  fill="#121212" opacity="0.4"/>
+        <rect x="246" y="106" width="18" height="162" fill="#4ec94e"/>
+        <rect x="268" y="168" width="18" height="100" fill="#121212" opacity="0.6"/>
+      </svg>
+      <span class="sz">64 px</span>
+    </div>
+
+    <!-- 32 — simplified for clarity -->
+    <div class="size-cell">
+      <svg width="32" height="32" viewBox="0 0 300 300" xmlns="http://www.w3.org/2000/svg">
+        <rect x="12" y="12" width="276" height="276" fill="#fffdf7" stroke="#121212" stroke-width="20"/>
+        <line x1="150" y1="12" x2="150" y2="288" stroke="#4ec94e" stroke-width="10"/>
+        <polyline points="12,150 52,52 95,230 138,80 150,150" fill="none" stroke="#121212" stroke-width="20" stroke-linejoin="miter" stroke-linecap="square"/>
+        <rect x="162" y="52"  width="24" height="216" fill="#121212"/>
+        <rect x="194" y="200" width="24" height="68"  fill="#121212" opacity="0.5"/>
+        <rect x="226" y="90"  width="24" height="178" fill="#4ec94e"/>
+        <rect x="258" y="160" width="24" height="108" fill="#121212" opacity="0.6"/>
+      </svg>
+      <span class="sz">32 px</span>
+    </div>
+
+    <!-- 24 — simplified -->
+    <div class="size-cell">
+      <svg width="24" height="24" viewBox="0 0 300 300" xmlns="http://www.w3.org/2000/svg">
+        <rect x="12" y="12" width="276" height="276" fill="#fffdf7" stroke="#121212" stroke-width="24"/>
+        <line x1="150" y1="12" x2="150" y2="288" stroke="#4ec94e" stroke-width="12"/>
+        <polyline points="12,150 55,45 100,240 150,150" fill="none" stroke="#121212" stroke-width="24" stroke-linejoin="miter" stroke-linecap="square"/>
+        <rect x="162" y="45"  width="32" height="222" fill="#121212"/>
+        <rect x="202" y="90"  width="32" height="178" fill="#4ec94e"/>
+        <rect x="242" y="160" width="32" height="108" fill="#121212" opacity="0.6"/>
+      </svg>
+      <span class="sz">24 px</span>
+    </div>
+
+    <!-- 16 — favicon -->
+    <div class="size-cell" style="background:#f0ebe0">
+      <svg width="16" height="16" viewBox="0 0 300 300" xmlns="http://www.w3.org/2000/svg">
+        <!-- At 16px: frame + divider + one tall bar + one green bar -->
+        <rect x="12" y="12" width="276" height="276" fill="#fffdf7" stroke="#121212" stroke-width="28"/>
+        <line x1="150" y1="12" x2="150" y2="288" stroke="#4ec94e" stroke-width="14"/>
+        <polyline points="12,150 70,40 130,240 150,150" fill="none" stroke="#121212" stroke-width="28" stroke-linejoin="miter" stroke-linecap="square"/>
+        <rect x="162" y="40"  width="58" height="228" fill="#121212"/>
+        <rect x="230" y="100" width="58" height="168" fill="#4ec94e"/>
+      </svg>
+      <span class="sz">16 px · favicon</span>
+    </div>
+
+  </div>
+</div>
+
+
+<!-- ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+     COLOR CONTEXTS
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ -->
+<div class="section">
+  <p class="section-label">Color Contexts</p>
+  <div class="contexts">
+
+    <!-- On Parchment (default) -->
+    <div class="ctx" style="background:#f6f3ec">
+      <svg width="64" height="64" viewBox="0 0 300 300" xmlns="http://www.w3.org/2000/svg">
+        <rect x="12" y="12" width="276" height="276" fill="#fffdf7" stroke="#121212" stroke-width="16"/>
+        <line x1="150" y1="12" x2="150" y2="288" stroke="#4ec94e" stroke-width="8"/>
+        <circle cx="150" cy="12"  r="8" fill="#4ec94e"/>
+        <circle cx="150" cy="288" r="8" fill="#4ec94e"/>
+        <polyline points="12,150 32,62 55,218 78,72 102,212 124,106 143,168 150,150" fill="none" stroke="#121212" stroke-width="16" stroke-linejoin="miter" stroke-linecap="square"/>
+        <rect x="158" y="62"  width="18" height="206" fill="#121212"/>
+        <rect x="180" y="218" width="18" height="50"  fill="#121212" opacity="0.5"/>
+        <rect x="202" y="72"  width="18" height="196" fill="#121212" opacity="0.8"/>
+        <rect x="224" y="212" width="18" height="56"  fill="#121212" opacity="0.4"/>
+        <rect x="246" y="106" width="18" height="162" fill="#4ec94e"/>
+        <rect x="268" y="168" width="18" height="100" fill="#121212" opacity="0.6"/>
+      </svg>
+      <span class="ctx-label" style="color:#5c564f">On Parchment</span>
+    </div>
+
+    <!-- On White -->
+    <div class="ctx" style="background:#ffffff">
+      <svg width="64" height="64" viewBox="0 0 300 300" xmlns="http://www.w3.org/2000/svg">
+        <rect x="12" y="12" width="276" height="276" fill="#ffffff" stroke="#121212" stroke-width="16"/>
+        <line x1="150" y1="12" x2="150" y2="288" stroke="#4ec94e" stroke-width="8"/>
+        <circle cx="150" cy="12"  r="8" fill="#4ec94e"/>
+        <circle cx="150" cy="288" r="8" fill="#4ec94e"/>
+        <polyline points="12,150 32,62 55,218 78,72 102,212 124,106 143,168 150,150" fill="none" stroke="#121212" stroke-width="16" stroke-linejoin="miter" stroke-linecap="square"/>
+        <rect x="158" y="62"  width="18" height="206" fill="#121212"/>
+        <rect x="180" y="218" width="18" height="50"  fill="#121212" opacity="0.5"/>
+        <rect x="202" y="72"  width="18" height="196" fill="#121212" opacity="0.8"/>
+        <rect x="224" y="212" width="18" height="56"  fill="#121212" opacity="0.4"/>
+        <rect x="246" y="106" width="18" height="162" fill="#4ec94e"/>
+        <rect x="268" y="168" width="18" height="100" fill="#121212" opacity="0.6"/>
+      </svg>
+      <span class="ctx-label" style="color:#666">On White</span>
+    </div>
+
+    <!-- On Dark -->
+    <div class="ctx" style="background:#0a0a0a; border-right: 1px solid #1a1a1a">
+      <svg width="64" height="64" viewBox="0 0 300 300" xmlns="http://www.w3.org/2000/svg">
+        <rect x="12" y="12" width="276" height="276" fill="#111" stroke="#d4d4d4" stroke-width="16"/>
+        <line x1="150" y1="12" x2="150" y2="288" stroke="#4ec94e" stroke-width="8"/>
+        <circle cx="150" cy="12"  r="8" fill="#4ec94e"/>
+        <circle cx="150" cy="288" r="8" fill="#4ec94e"/>
+        <polyline points="12,150 32,62 55,218 78,72 102,212 124,106 143,168 150,150" fill="none" stroke="#d4d4d4" stroke-width="16" stroke-linejoin="miter" stroke-linecap="square"/>
+        <rect x="158" y="62"  width="18" height="206" fill="#d4d4d4"/>
+        <rect x="180" y="218" width="18" height="50"  fill="#d4d4d4" opacity="0.45"/>
+        <rect x="202" y="72"  width="18" height="196" fill="#d4d4d4" opacity="0.75"/>
+        <rect x="224" y="212" width="18" height="56"  fill="#d4d4d4" opacity="0.35"/>
+        <rect x="246" y="106" width="18" height="162" fill="#4ec94e"/>
+        <rect x="268" y="168" width="18" height="100" fill="#d4d4d4" opacity="0.55"/>
+      </svg>
+      <span class="ctx-label" style="color:#444">On Dark</span>
+    </div>
+
+    <!-- On Green -->
+    <div class="ctx" style="background:#4ec94e">
+      <svg width="64" height="64" viewBox="0 0 300 300" xmlns="http://www.w3.org/2000/svg">
+        <rect x="12" y="12" width="276" height="276" fill="rgba(255,255,255,0.15)" stroke="#121212" stroke-width="16"/>
+        <line x1="150" y1="12" x2="150" y2="288" stroke="#121212" stroke-width="8"/>
+        <circle cx="150" cy="12"  r="8" fill="#121212"/>
+        <circle cx="150" cy="288" r="8" fill="#121212"/>
+        <polyline points="12,150 32,62 55,218 78,72 102,212 124,106 143,168 150,150" fill="none" stroke="#121212" stroke-width="16" stroke-linejoin="miter" stroke-linecap="square"/>
+        <rect x="158" y="62"  width="18" height="206" fill="#121212"/>
+        <rect x="180" y="218" width="18" height="50"  fill="#121212" opacity="0.5"/>
+        <rect x="202" y="72"  width="18" height="196" fill="#121212" opacity="0.8"/>
+        <rect x="224" y="212" width="18" height="56"  fill="#121212" opacity="0.35"/>
+        <rect x="246" y="106" width="18" height="162" fill="#121212"/>
+        <rect x="268" y="168" width="18" height="100" fill="#121212" opacity="0.6"/>
+      </svg>
+      <span class="ctx-label" style="color:rgba(0,0,0,0.6)">On Green</span>
+    </div>
+
+  </div>
+</div>
+
+
+<!-- ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+     DARK SIZE SCALE
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ -->
+<div class="section">
+  <p class="section-label">Dark Mode Scale</p>
+  <div class="size-grid">
+    <div class="size-cell dark">
+      <svg width="192" height="192" viewBox="0 0 300 300" xmlns="http://www.w3.org/2000/svg">
+        <rect x="12" y="12" width="276" height="276" fill="#111" stroke="#d4d4d4" stroke-width="12"/>
+        <line x1="12" y1="150" x2="288" y2="150" stroke="#d4d4d4" stroke-width="2.5" opacity="0.07"/>
+        <line x1="150" y1="12" x2="150" y2="288" stroke="#4ec94e" stroke-width="5" opacity="0.85"/>
+        <circle cx="150" cy="12"  r="5" fill="#4ec94e"/>
+        <circle cx="150" cy="288" r="5" fill="#4ec94e"/>
+        <polyline points="12,150 32,62 55,218 78,72 102,212 124,106 143,168 150,150" fill="none" stroke="#d4d4d4" stroke-width="12" stroke-linejoin="miter" stroke-linecap="square"/>
+        <rect x="158" y="62"  width="16" height="206" fill="#d4d4d4"/>
+        <rect x="179" y="218" width="16" height="50"  fill="#d4d4d4" opacity="0.45"/>
+        <rect x="200" y="72"  width="16" height="196" fill="#d4d4d4" opacity="0.75"/>
+        <rect x="221" y="212" width="16" height="56"  fill="#d4d4d4" opacity="0.35"/>
+        <rect x="242" y="106" width="16" height="162" fill="#4ec94e"/>
+        <rect x="263" y="168" width="16" height="100" fill="#d4d4d4" opacity="0.55"/>
+        <line x1="150" y1="268" x2="288" y2="268" stroke="#d4d4d4" stroke-width="3.5" opacity="0.15"/>
+      </svg>
+      <span class="sz">192 px · Dark</span>
+    </div>
+    <div class="size-cell dark">
+      <svg width="64" height="64" viewBox="0 0 300 300" xmlns="http://www.w3.org/2000/svg">
+        <rect x="12" y="12" width="276" height="276" fill="#111" stroke="#d4d4d4" stroke-width="16"/>
+        <line x1="150" y1="12" x2="150" y2="288" stroke="#4ec94e" stroke-width="8"/>
+        <circle cx="150" cy="12"  r="8" fill="#4ec94e"/>
+        <circle cx="150" cy="288" r="8" fill="#4ec94e"/>
+        <polyline points="12,150 32,62 55,218 78,72 102,212 124,106 143,168 150,150" fill="none" stroke="#d4d4d4" stroke-width="16" stroke-linejoin="miter" stroke-linecap="square"/>
+        <rect x="158" y="62"  width="18" height="206" fill="#d4d4d4"/>
+        <rect x="180" y="218" width="18" height="50"  fill="#d4d4d4" opacity="0.45"/>
+        <rect x="202" y="72"  width="18" height="196" fill="#d4d4d4" opacity="0.75"/>
+        <rect x="224" y="212" width="18" height="56"  fill="#d4d4d4" opacity="0.35"/>
+        <rect x="246" y="106" width="18" height="162" fill="#4ec94e"/>
+        <rect x="268" y="168" width="18" height="100" fill="#d4d4d4" opacity="0.55"/>
+      </svg>
+      <span class="sz">64 px · Dark</span>
+    </div>
+    <div class="size-cell dark">
+      <svg width="32" height="32" viewBox="0 0 300 300" xmlns="http://www.w3.org/2000/svg">
+        <rect x="12" y="12" width="276" height="276" fill="#111" stroke="#d4d4d4" stroke-width="20"/>
+        <line x1="150" y1="12" x2="150" y2="288" stroke="#4ec94e" stroke-width="10"/>
+        <polyline points="12,150 52,52 95,230 138,80 150,150" fill="none" stroke="#d4d4d4" stroke-width="20" stroke-linejoin="miter" stroke-linecap="square"/>
+        <rect x="162" y="52"  width="24" height="216" fill="#d4d4d4"/>
+        <rect x="194" y="200" width="24" height="68"  fill="#d4d4d4" opacity="0.5"/>
+        <rect x="226" y="90"  width="24" height="178" fill="#4ec94e"/>
+        <rect x="258" y="160" width="24" height="108" fill="#d4d4d4" opacity="0.6"/>
+      </svg>
+      <span class="sz">32 px · Dark</span>
+    </div>
+    <div class="size-cell dark">
+      <svg width="16" height="16" viewBox="0 0 300 300" xmlns="http://www.w3.org/2000/svg">
+        <rect x="12" y="12" width="276" height="276" fill="#111" stroke="#d4d4d4" stroke-width="28"/>
+        <line x1="150" y1="12" x2="150" y2="288" stroke="#4ec94e" stroke-width="14"/>
+        <polyline points="12,150 70,40 130,240 150,150" fill="none" stroke="#d4d4d4" stroke-width="28" stroke-linejoin="miter" stroke-linecap="square"/>
+        <rect x="162" y="40"  width="58" height="228" fill="#d4d4d4"/>
+        <rect x="230" y="100" width="58" height="168" fill="#4ec94e"/>
+      </svg>
+      <span class="sz">16 px · Dark</span>
+    </div>
+  </div>
+</div>
+
+
+<!-- ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+     DESIGN ANATOMY
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ -->
+<div class="section">
+  <p class="section-label">Design Anatomy</p>
+  <div style="display:flex;gap:48px;flex-wrap:wrap;align-items:flex-start">
+
+    <div style="display:flex;flex-direction:column;gap:8px">
+      <p style="font-size:0.6rem;color:var(--fg-dim);letter-spacing:2px;text-transform:uppercase;margin-bottom:4px">The 4 elements</p>
+      <div style="display:flex;gap:12px;align-items:center;font-size:0.68rem">
+        <div style="width:32px;height:2px;background:#121212;border:1px solid var(--border)"></div>
+        <span>Terminal frame — <strong>JetBrains aesthetic</strong></span>
+      </div>
+      <div style="display:flex;gap:12px;align-items:center;font-size:0.68rem">
+        <div style="width:32px;height:2px;border-top:2px solid #121212;border-bottom:none"></div>
+        <span>Angular waveform — <strong>continuous climate signal</strong></span>
+      </div>
+      <div style="display:flex;gap:12px;align-items:center;font-size:0.68rem">
+        <div style="width:2px;height:20px;background:#4ec94e"></div>
+        <span>Green divider — <strong>the conversion moment</strong></span>
+      </div>
+      <div style="display:flex;gap:12px;align-items:center;font-size:0.68rem">
+        <div style="display:flex;gap:2px;align-items:flex-end;height:20px">
+          <div style="width:6px;height:18px;background:#121212;opacity:0.9"></div>
+          <div style="width:6px;height:8px;background:#121212;opacity:0.5"></div>
+          <div style="width:6px;height:16px;background:#4ec94e"></div>
+          <div style="width:6px;height:6px;background:#121212;opacity:0.4"></div>
+        </div>
+        <span>Discrete columns — <strong>structured CSV output</strong></span>
+      </div>
+    </div>
+
+    <div style="display:flex;flex-direction:column;gap:8px">
+      <p style="font-size:0.6rem;color:var(--fg-dim);letter-spacing:2px;text-transform:uppercase;margin-bottom:4px">What it does NOT have</p>
+      <div style="font-size:0.68rem;color:var(--fg-dim);display:flex;flex-direction:column;gap:6px">
+        <span>✗ No rounded corners (0px radius)</span>
+        <span>✗ No gradients</span>
+        <span>✗ No drop shadows</span>
+        <span>✗ No more than 2 brand colors</span>
+        <span>✗ No ambiguous shapes</span>
+      </div>
+    </div>
+
+    <div style="display:flex;flex-direction:column;gap:8px">
+      <p style="font-size:0.6rem;color:var(--fg-dim);letter-spacing:2px;text-transform:uppercase;margin-bottom:4px">Brand alignment</p>
+      <div style="font-size:0.68rem;color:var(--fg-dim);display:flex;flex-direction:column;gap:6px">
+        <span style="color:var(--green)">✓ 0px border-radius everywhere</span>
+        <span style="color:var(--green)">✓ 1px / square stroke language</span>
+        <span style="color:var(--green)">✓ Single green accent only</span>
+        <span style="color:var(--green)">✓ Ink + Parchment + Green palette</span>
+        <span style="color:var(--green)">✓ TUI / terminal aesthetic</span>
+      </div>
+    </div>
+  </div>
+</div>
+
+
+<footer>
+  <span>NetCDF Studio · The Oscilloscope Mark · Final Refinement</span>
+  <span>Confirm → logo SVG will be written to project assets</span>
+</footer>
+
+</body>
+</html>

@@ -1,0 +1,14 @@
+.git
+.github
+test/
+*.test.js
+.env
+.env.*
+*.md
+!correction_engine_docs.md
+node_modules
+app/node_modules
+.DS_Store
+AUDIT-*.md
+python/__pycache__
+python/*.pyc
