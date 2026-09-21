@@ -37,5 +37,5 @@
   <rect x="0" y="600" width="1200" height="30" fill="#4ec94e"/>
 
   <!-- URL slug -->
-  <text x="1140" y="618" font-family="'JetBrains Mono','DejaVu Sans Mono',Menlo,Consolas,monospace" font-size="22" font-weight="400" fill="#121212" text-anchor="end" opacity="0.7">studio.imdaa.in</text>
+  <text x="1140" y="618" font-family="'JetBrains Mono','DejaVu Sans Mono',Menlo,Consolas,monospace" font-size="22" font-weight="400" fill="#121212" text-anchor="end" opacity="0.7">netcdfstudio.soumalya.in</text>
 </svg>
