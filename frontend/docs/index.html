@@ -22,8 +22,8 @@
   <meta property="og:title" content="IMDAA NetCDF to CSV Documentation — User Guide | NetCDF Studio">
   <meta property="og:description"
     content="Complete guide to converting IMDAA reanalysis data to CSV with scientific corrections. Covers Google Earth Engine, compute nodes, and custom engine development.">
-  <meta property="og:image" content="https://netcdfstudio.soumalya.in/icons/social-hero.png">
-  <meta property="og:image:type" content="image/png">
+  <meta property="og:image" content="https://netcdfstudio.soumalya.in/shared/icons/netcdf-studio-social.svg">
+  <meta property="og:image:type" content="image/svg+xml">
   <meta property="og:image:width" content="1200">
   <meta property="og:image:height" content="630">
   <meta property="og:image:alt" content="NetCDF Studio Documentation">
@@ -33,7 +33,7 @@
   <meta name="twitter:title" content="IMDAA NetCDF to CSV Documentation — User Guide | NetCDF Studio">
   <meta name="twitter:description"
     content="Complete guide to IMDAA NetCDF to CSV conversion, GEE integration, compute nodes, and scientific corrections.">
-  <meta name="twitter:image" content="https://netcdfstudio.soumalya.in/icons/social-hero.png">
+  <meta name="twitter:image" content="https://netcdfstudio.soumalya.in/shared/icons/netcdf-studio-social.svg">
 
   <!-- Geographic targeting for climate research audience -->
   <meta name="geo.region" content="IN">
@@ -116,7 +116,7 @@
       {
         "@type": "Question",
         "name": "What is the maximum upload size?",
-        "acceptedAnswer": {"@type": "Answer", "text": "The limit is 3 GB per uploaded file. For larger datasets, connect a Compute Node to add local processing capacity."}
+        "acceptedAnswer": {"@type": "Answer", "text": "Uploads are capped at 500 MB on the free tier and 2 GB on Pro and Max plans. Enterprise upload limits are negotiated per account. For larger archives, run NetCDF Studio locally — the CLI and Python tools process files of any size on your own computer."}
       },
       {
         "@type": "Question",
@@ -1197,7 +1197,7 @@ AGGREGATION_SCHEMA = {
         <p>Three sources are available on the Home page: <strong>Upload Archive</strong> (your own IMDAA ZIP files), <strong>ERA5</strong> (Copernicus Climate Data Store), and <strong>CMIP6</strong> (NASA NEX-GDDP via Google Earth Engine). Each source feeds into the same CSV processing pipeline.</p>
 
         <h2>What is the maximum upload size?</h2>
-        <p>The limit is <strong>3 GB per uploaded file</strong>. For larger datasets, connect a <strong>Compute Node</strong> to add local processing capacity.</p>
+        <p>Uploads are capped at <strong>500 MB</strong> on the free tier and <strong>2 GB</strong> on Pro and Max plans. Enterprise upload limits are negotiated per account. For larger archives, run NetCDF Studio locally — the CLI and Python tools process files of any size on your own computer.</p>
 
         <h2>How do I set up ERA5 access?</h2>
         <p>Register at <strong>cds.climate.copernicus.eu</strong>, accept the ERA5 licence terms, then paste your CDS Personal Access Token in <strong>Settings → Credentials</strong>. See the <a href="#" onclick="navTo('pageERA5');return false;">ERA5 Reanalysis</a> page for details.</p>
@@ -1427,7 +1427,7 @@ AGGREGATION_SCHEMA = {
             });
           }
         } else {
-          container.innerHTML = '<pre>' + md.replace(/[&<>"']/g, c => ({'&':'&','<':'<','>':'>','"':'"',"'":'''}[c])) + '</pre>';
+          container.innerHTML = '<pre>' + md.replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])) + '</pre>';
         }
       } catch (err) {
         container.innerHTML = '<div class="doc-alert error">Failed to load developer reference. <a href="/api/docs/correction-engine" target="_blank">Open directly</a></div>';
