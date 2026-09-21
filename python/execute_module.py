@@ -245,7 +245,7 @@ def main():
 
     try:
         indices = [int(i.strip()) for i in args.input_indices.split(",")] if args.input_indices else []
-        formulas = args.unit_formulas.split(",") if args.unit_formulas else []
+        formulas = args.unit_formulas.split("\x1f") if args.unit_formulas else []
         df_selected, selected_col_names = select_inputs_dataframe(df_raw, indices, formulas)
     except Exception as exc:
         print(json.dumps({"error": f"Selected columns are invalid: {str(exc)}"}))

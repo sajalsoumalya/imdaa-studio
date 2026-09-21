@@ -42,11 +42,10 @@ services:
       S3_BUCKET: ${S3_BUCKET:-netcdfstudio}
       S3_REGION: ${S3_REGION:-us-east-1}
       S3_FORCE_PATH_STYLE: ${S3_FORCE_PATH_STYLE:-true}
-    # No volume mount — all files go to S3/MinIO, all data to Firebase RTDB.
-    # Container-local /app/app/storage (owned by appuser) serves as ephemeral
-    # staging for Python worker scratch files; lost on restart, which is fine.
-    #
-    # For local-disk mode (S3_ENABLED=false), uncomment:
+    # Storage volume — uncomment for local-disk mode (S3_ENABLED=false) so data
+    # survives container restarts. When S3_ENABLED=true (default for this deploy)
+    # all files go to S3/MinIO and this mount is not needed.
+    # Override the host path via STORAGE_MOUNT in your .env file.
     # volumes:
     #   - ${STORAGE_MOUNT:-/mnt/imdaa-storage}:/app/app/storage
     depends_on:
@@ -59,7 +58,7 @@ services:
       - "traefik.docker.network=coolify"
 
       # ── HTTP router (redirect public, admin, and docs domains to HTTPS) ──
-      - "traefik.http.routers.netcdf-web-http.rule=Host(`${APP_DOMAIN:-mynetcdf.soumalya.in}`) || Host(`${ADMIN_DOMAIN:-admin.mynetcdf.soumalya.in}`) || Host(`${DOC_DOMAIN:-doc.mynetcdf.soumalya.in}`)"
+      - "traefik.http.routers.netcdf-web-http.rule=Host(`${APP_DOMAIN:-netcdfstudio.soumalya.in}`) || Host(`${ADMIN_DOMAIN:-admin.netcdfstudio.soumalya.in}`) || Host(`${DOC_DOMAIN:-docs.netcdfstudio.soumalya.in}`)"
       - "traefik.http.routers.netcdf-web-http.service=netcdf-api"
       - "traefik.http.routers.netcdf-web-http.priority=100"
       - "traefik.http.routers.netcdf-web-http.tls=false"
@@ -69,12 +68,12 @@ services:
       - "traefik.http.middlewares.redirect-to-https.redirectscheme.permanent=true"
 
       # ── HTTPS router (single SAN certificate for app + admin + docs) ──
-      - "traefik.http.routers.netcdf-web.rule=Host(`${APP_DOMAIN:-mynetcdf.soumalya.in}`) || Host(`${ADMIN_DOMAIN:-admin.mynetcdf.soumalya.in}`) || Host(`${DOC_DOMAIN:-doc.mynetcdf.soumalya.in}`)"
+      - "traefik.http.routers.netcdf-web.rule=Host(`${APP_DOMAIN:-netcdfstudio.soumalya.in}`) || Host(`${ADMIN_DOMAIN:-admin.netcdfstudio.soumalya.in}`) || Host(`${DOC_DOMAIN:-docs.netcdfstudio.soumalya.in}`)"
       - "traefik.http.routers.netcdf-web.entrypoints=https"
       - "traefik.http.routers.netcdf-web.tls=true"
       - "traefik.http.routers.netcdf-web.tls.certresolver=${TRAEFIK_CERTRESOLVER:-letsencrypt}"
-      - "traefik.http.routers.netcdf-web.tls.domains[0].main=${APP_DOMAIN:-mynetcdf.soumalya.in}"
-      - "traefik.http.routers.netcdf-web.tls.domains[0].sans=${ADMIN_DOMAIN:-admin.mynetcdf.soumalya.in},${DOC_DOMAIN:-doc.mynetcdf.soumalya.in}"
+      - "traefik.http.routers.netcdf-web.tls.domains[0].main=${APP_DOMAIN:-netcdfstudio.soumalya.in}"
+      - "traefik.http.routers.netcdf-web.tls.domains[0].sans=${ADMIN_DOMAIN:-admin.netcdfstudio.soumalya.in},${DOC_DOMAIN:-docs.netcdfstudio.soumalya.in}"
       - "traefik.http.routers.netcdf-web.service=netcdf-api"
       - "traefik.http.routers.netcdf-web.priority=110"
 

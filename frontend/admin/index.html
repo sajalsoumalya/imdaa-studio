@@ -53,80 +53,89 @@
             </div>
             
             <nav class="sidebar-nav">
-                <div class="nav-group">
-                    <div class="nav-group-title">Primary</div>
-                    <button class="nav-item active" data-page="pageDashboard" data-title="Dashboard">
-                        <i class="fa-solid fa-gauge-high"></i> Dashboard
+                <!-- No title for Dashboard — it's a single top-level item -->
+                <button class="nav-item active" data-page="pageDashboard" data-title="Dashboard">
+                    <i class="fa-solid fa-gauge-high"></i> Dashboard
+                </button>
+
+                <div class="nav-group" data-group="operations">
+                    <button class="nav-group-toggle" data-target="operations">
+                        <span>Operations</span>
+                        <i class="fa-solid fa-chevron-down nav-chevron"></i>
                     </button>
+                    <div class="nav-group-items">
+                        <button class="nav-item" data-page="pageUsers" data-title="Users">
+                            <i class="fa-solid fa-users"></i> Users
+                        </button>
+                        <button class="nav-item" data-page="pageRequests" data-title="Requests">
+                            <i class="fa-solid fa-folder-open"></i> Requests
+                        </button>
+                        <button class="nav-item" data-page="pageMemberships" data-title="Memberships">
+                            <i class="fa-solid fa-id-card"></i> Memberships
+                        </button>
+                    </div>
                 </div>
 
-                <div class="nav-group">
-                    <div class="nav-group-title">Operations</div>
-                    <button class="nav-item" data-page="pageUsers" data-title="Users">
-                        <i class="fa-solid fa-users"></i> Users
+                <div class="nav-group" data-group="intelligence">
+                    <button class="nav-group-toggle" data-target="intelligence">
+                        <span>Intelligence</span>
+                        <i class="fa-solid fa-chevron-down nav-chevron"></i>
                     </button>
-                    <button class="nav-item" data-page="pageRequests" data-title="Requests">
-                        <i class="fa-solid fa-folder-open"></i> Requests
-                    </button>
-                    <button class="nav-item" data-page="pageMemberships" data-title="Memberships">
-                        <i class="fa-solid fa-id-card"></i> Memberships
-                    </button>
+                    <div class="nav-group-items">
+                        <button class="nav-item" data-page="pageAnalytics" data-title="Analytics">
+                            <i class="fa-solid fa-chart-pie"></i> Analytics
+                        </button>
+                        <button class="nav-item" data-page="pageActivity" data-title="Activity Log">
+                            <i class="fa-solid fa-clock-rotate-left"></i> Activity Log
+                        </button>
+                    </div>
                 </div>
 
-                <div class="nav-group">
-                    <div class="nav-group-title">Intelligence</div>
-                    <button class="nav-item" data-page="pageAnalytics" data-title="Analytics">
-                        <i class="fa-solid fa-chart-pie"></i> Analytics
+                <div class="nav-group" data-group="system">
+                    <button class="nav-group-toggle" data-target="system">
+                        <span>System</span>
+                        <i class="fa-solid fa-chevron-down nav-chevron"></i>
                     </button>
-                    <button class="nav-item" data-page="pageActivity" data-title="Activity Log">
-                        <i class="fa-solid fa-clock-rotate-left"></i> Activity Log
-                    </button>
-                </div>
-
-                <div class="nav-group">
-                    <div class="nav-group-title">System</div>
-                    <button class="nav-item" data-page="pageSystem" data-title="System">
-                        <i class="fa-solid fa-server"></i> System
-                    </button>
-                    <button class="nav-item" data-page="pageConfigs" data-title="Configs">
-                        <i class="fa-solid fa-sliders"></i> Configs
-                    </button>
-                    <button class="nav-item" data-page="pagePolicies" data-title="Policies">
-                        <i class="fa-solid fa-shield-halved"></i> Policies
-                    </button>
-                    <button class="nav-item" data-page="pageNodes" data-title="Nodes">
-                        <i class="fa-solid fa-network-wired"></i> Nodes
-                    </button>
-                    <button class="nav-item" data-page="pageDisk" data-title="Storage">
-                        <i class="fa-solid fa-hard-drive"></i> Storage
-                    </button>
-                    <button class="nav-item" data-page="pageMiddleware" data-title="Middleware">
-                        <i class="fa-solid fa-shield-halved"></i> Middleware
-                    </button>
+                    <div class="nav-group-items">
+                        <button class="nav-item" data-page="pageSystem" data-title="System">
+                            <i class="fa-solid fa-server"></i> System
+                        </button>
+                        <button class="nav-item" data-page="pageConfigs" data-title="Settings">
+                            <i class="fa-solid fa-sliders"></i> Settings
+                        </button>
+                        <button class="nav-item" data-page="pageNodes" data-title="Infrastructure">
+                            <i class="fa-solid fa-server"></i> Infrastructure
+                        </button>
+                        <button class="nav-item" data-page="pageMiddleware" data-title="Middleware">
+                            <i class="fa-solid fa-layer-group"></i> Middleware
+                        </button>
+                    </div>
                 </div>
             </nav>
-            
+
             <div class="sidebar-footer">
                 <div class="quick-stats">
-                    <div class="quick-stat">
+                    <div class="quick-stat" data-tooltip="Active users" data-tooltip-pos="top">
                         <i class="fa-solid fa-users"></i>
                         <span id="footerActiveUsers">0</span>
                     </div>
-                    <div class="quick-stat">
+                    <div class="quick-stat" data-tooltip="Active jobs" data-tooltip-pos="top">
                         <i class="fa-solid fa-bolt"></i>
                         <span id="footerActiveJobs">0</span>
                     </div>
-                    <div class="quick-stat warning">
+                    <div class="quick-stat warning" data-tooltip="Pending approvals" data-tooltip-pos="top">
                         <i class="fa-solid fa-triangle-exclamation"></i>
                         <span id="footerPendingApprovals">0</span>
                     </div>
                 </div>
-                <button id="btnToggleTheme" class="btn btn-ghost footer-action" data-tooltip="Toggle light / dark">
-                    <i class="fa-solid fa-moon"></i> Theme
-                </button>
-                <button id="btnExitAdmin" class="btn btn-ghost footer-action" data-tooltip="Return to app">
-                    <i class="fa-solid fa-door-open"></i> Exit
-                </button>
+                <div class="footer-actions-row">
+                    <button id="btnToggleTheme" class="btn-icon footer-icon-btn" data-tooltip="Toggle theme" data-tooltip-pos="top">
+                        <i class="fa-solid fa-sun"></i>
+                    </button>
+                    <button id="btnExitAdmin" class="btn btn-ghost footer-logout" data-tooltip="Sign out">
+                        <i class="fa-solid fa-right-from-bracket"></i> Logout
+                    </button>
+                </div>
             </div>
         </aside>
 
@@ -157,6 +166,12 @@
                     <button id="btnNotifications" class="btn-icon" data-tooltip="Alerts" data-tooltip-pos="left">
                         <i class="fa-solid fa-bell"></i>
                         <span id="notificationBadge" class="badge-dot hidden">0</span>
+                    </button>
+                    <button id="btnToggleThemeMobile" class="btn-icon mobile-only" data-tooltip="Toggle theme" data-tooltip-pos="left">
+                        <i class="fa-solid fa-moon"></i>
+                    </button>
+                    <button id="btnExitAdminMobile" class="btn-icon mobile-only" data-tooltip="Return to app" data-tooltip-pos="left">
+                        <i class="fa-solid fa-door-open"></i>
                     </button>
                     <div class="admin-user-profile">
                         <span id="adminName">ADMIN</span>
@@ -253,8 +268,8 @@
                                 </div>
                                 <div class="ops-item">
                                     <div class="ops-header">
-                                        <span>Storage</span>
-                                        <strong id="opsStorageValue">0 GB</strong>
+                                        <span>S3 Storage</span>
+                                        <strong id="opsStorageValue">0 B</strong>
                                     </div>
                                     <div class="ops-bar">
                                         <div class="ops-fill" id="opsStorageBar" style="width: 0%"></div>
@@ -761,11 +776,11 @@
                                     <span class="metric-value" id="systemRamValue">0/0 GB</span>
                                 </div>
                                 <div class="health-metric">
-                                    <span class="metric-name">DISK</span>
+                                    <span class="metric-name">S3</span>
                                     <div class="health-bar">
                                         <div class="health-fill" id="systemDiskFill" style="width: 0%"></div>
                                     </div>
-                                    <span class="metric-value" id="systemDiskValue">0 GB</span>
+                                    <span class="metric-value" id="systemDiskValue">0 B</span>
                                 </div>
                             </div>
                         </div>
@@ -832,18 +847,22 @@
                 </section>
 
                 <!-- Configs Page -->
+                <!-- Settings Page (merged Configs + Policies) -->
                 <section id="pageConfigs" class="admin-page hidden">
-                    <div class="configs-grid">
+                    <div class="settings-page-grid">
 
-                        <!-- Server Runtime — live /api/health data -->
-                        <div class="card config-card">
+                        <!-- LEFT column: Server Health + Storage Quotas -->
+                        <div class="settings-col-left">
+
+                        <!-- Server Health -->
+                        <div class="card settings-card" data-accent="health">
                             <div class="card-header card-header-split">
                                 <div>
-                                    <h2>Server Runtime</h2>
-                                    <p class="section-copy">Live environment — read-only</p>
+                                    <h2>Server Health</h2>
+                                    <p class="section-copy">Live — auto-refreshes with dashboard</p>
                                 </div>
-                                <button id="btnEditServerConfig" class="btn btn-ghost btn-sm" data-tooltip="View env var reference">
-                                    <i class="fa-solid fa-circle-info"></i> Env Vars
+                                <button id="btnEditServerConfig" class="btn btn-ghost btn-sm" data-tooltip="Environment variable reference">
+                                    <i class="fa-solid fa-circle-info"></i> Env Ref
                                 </button>
                             </div>
                             <div id="serverConfigOverview" class="config-overview">
@@ -851,12 +870,69 @@
                             </div>
                         </div>
 
-                        <!-- Gateway Settings — auth, payment, membership meta only (plans live in Memberships) -->
-                        <div class="card config-card">
+                        <!-- Storage Quotas -->
+                        <div class="card settings-card" data-accent="quotas">
+                            <div class="card-header">
+                                <h2>Storage Quotas</h2>
+                                <p class="section-copy">How much data each user can store</p>
+                            </div>
+                            <div class="policy-list">
+                                <div class="policy-row">
+                                    <span>Default limit per user</span>
+                                    <strong id="policyQuotaDefaultValue">10 GB</strong>
+                                </div>
+                                <div class="policy-row">
+                                    <span>Users with custom limits</span>
+                                    <strong id="policyQuotaOverridesValue">0</strong>
+                                </div>
+                                <div class="policy-row">
+                                    <span>Max parallel jobs per user</span>
+                                    <strong id="policyThreadBaselineValue">4</strong>
+                                </div>
+                                <div class="policy-row">
+                                    <span>Plan breakdown</span>
+                                    <strong id="policySubscriptionMixValue">—</strong>
+                                </div>
+                            </div>
+                        </div>
+
+                        </div><!-- /settings-col-left -->
+
+                        <!-- RIGHT column: Who Can Access + Membership & Billing + Job Dispatch -->
+                        <div class="settings-col-right">
+
+                        <!-- Who Can Access -->
+                        <div class="card settings-card" data-accent="access">
+                            <div class="card-header">
+                                <h2>Who Can Access</h2>
+                                <p class="section-copy">Access control rules applied to every request</p>
+                            </div>
+                            <div class="policy-list">
+                                <div class="policy-row">
+                                    <span>How access is granted</span>
+                                    <strong id="policyRoleGateValue">Admin role or listed email</strong>
+                                </div>
+                                <div class="policy-row">
+                                    <span>Suspended users</span>
+                                    <strong id="policySuspensionValue">Blocked on all API calls</strong>
+                                </div>
+                                <div class="policy-row">
+                                    <span>Admin accounts</span>
+                                    <strong id="policyAdminUsersValue">0</strong>
+                                </div>
+                                <div class="policy-row">
+                                    <span>Currently suspended</span>
+                                    <strong id="policySuspendedUsersValue">0</strong>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- Membership & Billing Config -->
+                        <div class="card settings-card" data-accent="billing">
                             <div class="card-header card-header-split">
                                 <div>
-                                    <h2>Gateway Settings</h2>
-                                    <p class="section-copy">Auth, payment &amp; membership defaults</p>
+                                    <h2>Membership &amp; Billing</h2>
+                                    <p class="section-copy">Payment gateway and plan defaults</p>
                                 </div>
                                 <button id="btnEditMembershipConfigConfigs" class="btn btn-ghost btn-sm" data-tooltip="Edit membership config">
                                     <i class="fa-solid fa-pen"></i> Edit
@@ -867,158 +943,58 @@
                             </div>
                         </div>
 
-                    </div>
+                        <!-- Dispatch Policy -->
+                        <div class="card settings-card" data-accent="dispatch">
+                            <div class="card-header card-header-split">
+                                <div>
+                                    <h2>Job Dispatch</h2>
+                                    <p class="section-copy">Where conversion jobs run — this server or remote nodes</p>
+                                </div>
+                                <a class="btn btn-ghost btn-sm" data-page-link="pageNodes">
+                                    <i class="fa-solid fa-arrow-right"></i> View Nodes
+                                </a>
+                            </div>
+                            <div id="nodeDispatchWarning"></div>
+                            <div class="policy-list" id="nodePolicyList">
+                                <div class="policy-row"><span>Loading…</span><strong>—</strong></div>
+                            </div>
+                        </div>
+
+                        </div><!-- /settings-col-right -->
+
+                    </div><!-- /settings-page-grid -->
                 </section>
 
-                <!-- Policies Page -->
-                <section id="pagePolicies" class="admin-page hidden">
-                    <div class="policies-grid">
-                        <div class="card policy-card">
-                            <div class="card-header">
-                                <h2>Access Policy</h2>
-                            </div>
-                            <div class="policy-list">
-                                <div class="policy-row">
-                                    <span>Role Gate</span>
-                                    <strong id="policyRoleGateValue">Admin or Email</strong>
-                                </div>
-                                <div class="policy-row">
-                                    <span>Suspension</span>
-                                    <strong id="policySuspensionValue">Active on API</strong>
-                                </div>
-                                <div class="policy-row">
-                                    <span>Verify Endpoint</span>
-                                    <code>/api/admin/verify</code>
-                                </div>
-                                <div class="policy-row">
-                                    <span>Admins</span>
-                                    <strong id="policyAdminUsersValue">0</strong>
-                                </div>
-                                <div class="policy-row">
-                                    <span>Suspended</span>
-                                    <strong id="policySuspendedUsersValue">0</strong>
-                                </div>
-                            </div>
-                        </div>
+                <!-- pagePolicies + pageDisk redirect to Settings / Infrastructure via JS -->
+                <section id="pagePolicies" class="admin-page hidden"></section>
+                <section id="pageDisk" class="admin-page hidden"></section>
 
-                        <div class="card policy-card">
-                            <div class="card-header">
-                                <h2>Quota Policy</h2>
-                            </div>
-                            <div class="policy-list">
-                                <div class="policy-row">
-                                    <span>Default Storage</span>
-                                    <strong id="policyQuotaDefaultValue">10.0 GB</strong>
-                                </div>
-                                <div class="policy-row">
-                                    <span>Quota Overrides</span>
-                                    <strong id="policyQuotaOverridesValue">0</strong>
-                                </div>
-                                <div class="policy-row">
-                                    <span>Thread Count</span>
-                                    <strong id="policyThreadBaselineValue">4</strong>
-                                </div>
-                                <div class="policy-row">
-                                    <span>Subscription Mix</span>
-                                    <strong id="policySubscriptionMixValue">-</strong>
-                                </div>
-                            </div>
-                        </div>
-
-                        <div class="card policy-card">
-                            <div class="card-header">
-                                <h2>Toolset</h2>
-                            </div>
-                            <div class="policy-list">
-                                <div class="policy-row">
-                                    <span>Auto Refresh</span>
-                                    <strong id="policyRefreshValue">Every 5 seconds</strong>
-                                </div>
-                                <div class="policy-row">
-                                    <span>Request Actions</span>
-                                    <strong id="policyRequestActionsValue">View / Cancel / Restart / Delete</strong>
-                                </div>
-                                <div class="policy-row">
-                                    <span>Cleanup</span>
-                                    <strong id="policyCleanupValue">Manual purge</strong>
-                                </div>
-                                <div class="policy-row">
-                                    <span>Theme</span>
-                                    <strong id="themeProfileValue">Dark</strong>
-                                </div>
-                            </div>
-                        </div>
-                    </div>
-                </section>
-
-                <!-- Compute / Storage Nodes -->
+                <!-- Infrastructure — S3 Storage + Compute Nodes (merged) -->
                 <section id="pageNodes" class="admin-page hidden">
-                    <div class="card">
-                        <div class="card-header card-header-split">
-                            <h2>Dispatch Policy</h2>
+                    <div class="infra-page-header">
+                        <div style="display:flex;gap:8px;align-items:center;">
                             <button class="btn btn-ghost btn-sm" id="btnEnrolNode" data-tooltip="Register a compute node">
-                                <i class="fa-solid fa-plus"></i> Enrol Node
+                                <i class="fa-solid fa-plus"></i> Add Node
+                            </button>
+                            <button class="btn btn-ghost btn-sm" id="btnRefreshDisk">
+                                <i class="fa-solid fa-rotate-right"></i> Refresh
                             </button>
                         </div>
-                        <div id="nodeDispatchWarning"></div>
-                        <div class="policy-list" id="nodePolicyList">
-                            <div class="policy-row"><span>Loading…</span><strong>—</strong></div>
-                        </div>
                     </div>
 
-                    <div class="card nodes-table-card">
+                    <!-- S3 / MinIO Storage -->
+                    <div class="card infra-section" style="margin-bottom:16px;">
                         <div class="card-header">
-                            <h2>Connected Nodes</h2>
+                            <h2><i class="fa-brands fa-aws" style="margin-right:8px;opacity:0.7;"></i>S3 / MinIO — Storage</h2>
+                            <p class="section-copy">Quota used vs available across all user accounts</p>
                         </div>
-                        <div class="table-wrap">
-                            <table class="data-table">
-                                <thead>
-                                    <tr>
-                                        <th>NAME</th>
-                                        <th>STATUS</th>
-                                        <th>PLATFORM</th>
-                                        <th>ROLES</th>
-                                        <th>LOAD</th>
-                                        <th>LAST SEEN</th>
-                                        <th>ACTIONS</th>
-                                    </tr>
-                                </thead>
-                                <tbody id="nodesBody">
-                                    <tr>
-                                        <td colspan="7" class="table-empty-cell">
-                                            <div class="empty-state-full">
-                                                <i class="fa-solid fa-network-wired"></i>
-                                                <p>No nodes connected. Enrol a node to begin.</p>
-                                            </div>
-                                        </td>
-                                    </tr>
-                                </tbody>
-                            </table>
-                        </div>
-                    </div>
-                </section>
-
-                <!-- Disk Analytics -->
-                <section id="pageDisk" class="admin-page hidden">
-                    <div style="display:flex; align-items:center; justify-content:space-between; margin-bottom:16px;">
-                        <h2 style="margin:0; font-size:1rem; letter-spacing:0.05em;">Storage</h2>
-                        <button class="btn btn-ghost btn-sm" id="btnRefreshDisk">
-                            <i class="fa-solid fa-rotate-right"></i> Refresh
-                        </button>
-                    </div>
-
-                    <!-- System primary storage -->
-                    <div class="card" style="margin-bottom:16px;">
-                        <div class="card-header">
-                            <h2>System — Primary Storage</h2>
-                        </div>
-                        <div id="diskPrimaryPanel" style="padding:12px 16px;">
+                        <div id="diskPrimaryPanel" style="padding:16px 20px;">
                             <div class="empty-state">Loading…</div>
                         </div>
                     </div>
 
-                    <!-- All mounts -->
-                    <div class="card" style="margin-bottom:16px;" id="diskMountsCard">
+                    <!-- Mounted Filesystems (local mode only, hidden in S3 mode) -->
+                    <div class="card infra-section" style="margin-bottom:16px;" id="diskMountsCard">
                         <div class="card-header card-header-split">
                             <h2>Mounted Filesystems</h2>
                             <span style="font-size:0.68rem; color:var(--muted);" id="diskMountCount">—</span>
@@ -1042,40 +1018,65 @@
                         </div>
                     </div>
 
-                    <!-- Node disk -->
-                    <div class="card">
+                    <!-- Compute Nodes (merged with resources) -->
+                    <div class="card infra-section">
                         <div class="card-header card-header-split">
-                            <h2>Node — Disk (per connected node)</h2>
-                            <span style="font-size:0.68rem; color:var(--muted);" id="diskNodeCount">—</span>
+                            <div style="display:flex;align-items:center;gap:8px;">
+                                <h2><i class="fa-solid fa-network-wired" style="opacity:0.7;"></i> Compute Nodes</h2>
+                                <span style="font-size:0.68rem;color:var(--muted);" id="diskNodeCount"></span>
+                            </div>
+                            <p class="section-copy">Remote machines that pick up conversion jobs</p>
                         </div>
                         <div class="table-wrap">
-                            <table class="data-table">
+                            <table class="data-table node-unified-table">
                                 <thead>
                                     <tr>
-                                        <th>NODE</th>
+                                        <th>NAME</th>
                                         <th>STATUS</th>
+                                        <th>PLATFORM</th>
                                         <th>ROLES</th>
                                         <th>FREE DISK</th>
                                         <th>RAM</th>
                                         <th>CORES</th>
+                                        <th>LOAD</th>
                                         <th>LAST SEEN</th>
+                                        <th>ACTIONS</th>
                                     </tr>
                                 </thead>
-                                <tbody id="diskNodesBody">
-                                    <tr><td colspan="7" class="table-empty-cell"><div class="empty-state-full"><i class="fa-solid fa-network-wired"></i><p>No nodes registered.</p></div></td></tr>
+                                <tbody id="nodesBody">
+                                    <tr>
+                                        <td colspan="10" class="table-empty-cell">
+                                            <div class="empty-state-full">
+                                                <i class="fa-solid fa-network-wired"></i>
+                                                <p>No nodes enrolled — click Add Node to register a machine.</p>
+                                            </div>
+                                        </td>
+                                    </tr>
                                 </tbody>
                             </table>
                         </div>
                     </div>
                 </section>
 
-                <!-- Middleware Logs -->
+                <!-- Middleware — Observability Hub -->
                 <section id="pageMiddleware" class="admin-page hidden">
-                    <div style="display:flex; align-items:center; justify-content:space-between; margin-bottom:16px;">
-                        <h2 style="margin:0; font-size:1rem; letter-spacing:0.05em;">MIDDLEWARE LOGS</h2>
-                        <div style="display:flex; gap:8px; align-items:center;">
-                            <button class="btn btn-ghost btn-sm" id="btnMiddlewareLive" title="Toggle live refresh">
-                                <i class="fa-solid fa-circle" style="font-size:0.6rem; color:var(--muted);"></i> LIVE
+
+                    <!-- Top action bar -->
+                    <div class="mw-topbar">
+                        <div class="mw-tab-bar">
+                            <button class="mw-tab active" data-mwtab="traffic">
+                                <i class="fa-solid fa-wave-square"></i> HTTP Traffic
+                            </button>
+                            <button class="mw-tab" data-mwtab="log">
+                                <i class="fa-solid fa-table-list"></i> Request Log
+                            </button>
+                            <button class="mw-tab" data-mwtab="audit">
+                                <i class="fa-solid fa-clipboard-list"></i> Admin Audit
+                            </button>
+                        </div>
+                        <div style="display:flex;gap:8px;align-items:center;">
+                            <button class="btn btn-ghost btn-sm" id="btnMiddlewareLive">
+                                <i class="fa-solid fa-circle mw-live-dot"></i> Live
                             </button>
                             <button class="btn btn-ghost btn-sm" id="btnRefreshMiddleware">
                                 <i class="fa-solid fa-rotate-right"></i> Refresh
@@ -1083,103 +1084,150 @@
                         </div>
                     </div>
 
-                    <!-- Stats cards -->
-                    <div class="metrics-row" style="margin-bottom:16px;">
-                        <div class="metric-tile">
-                            <div class="metric-icon"><i class="fa-solid fa-list"></i></div>
-                            <div class="metric-content">
-                                <span class="metric-label">Total (visible)</span>
-                                <span class="metric-value" id="mwStatTotal">—</span>
+                    <!-- ── HTTP Traffic tab ── -->
+                    <div id="mwTabTraffic">
+                        <!-- Stats strip -->
+                        <div class="mw-stats-strip">
+                            <div class="mw-stat">
+                                <span class="mw-stat-label">Requests</span>
+                                <span class="mw-stat-value" id="mwStatTotal">—</span>
+                            </div>
+                            <div class="mw-stat">
+                                <span class="mw-stat-label">Avg Latency</span>
+                                <span class="mw-stat-value" id="mwStatAvgMs">—</span>
+                            </div>
+                            <div class="mw-stat warn">
+                                <span class="mw-stat-label">4xx Warnings</span>
+                                <span class="mw-stat-value" id="mwStat4xx">—</span>
+                            </div>
+                            <div class="mw-stat danger">
+                                <span class="mw-stat-label">5xx Errors</span>
+                                <span class="mw-stat-value" id="mwStat5xx">—</span>
+                            </div>
+                            <div class="mw-stat warn">
+                                <span class="mw-stat-label">Rate Limits</span>
+                                <span class="mw-stat-value" id="mwStat429">—</span>
+                            </div>
+                            <div class="mw-stat">
+                                <span class="mw-stat-label">P95 Latency</span>
+                                <span class="mw-stat-value" id="mwStatP95">—</span>
                             </div>
                         </div>
-                        <div class="metric-tile">
-                            <div class="metric-icon" style="color:var(--yellow);"><i class="fa-solid fa-triangle-exclamation"></i></div>
-                            <div class="metric-content">
-                                <span class="metric-label">4XX Warnings</span>
-                                <span class="metric-value" id="mwStat4xx">—</span>
+
+                        <!-- Route heatmap -->
+                        <div class="card mw-heatmap-card">
+                            <div class="mw-heatmap-cols">
+                                <div>
+                                    <div class="mw-heatmap-title"><i class="fa-solid fa-fire-flame-curved"></i> Top Routes by Calls</div>
+                                    <div id="mwHeatmapCalls"></div>
+                                </div>
+                                <div>
+                                    <div class="mw-heatmap-title"><i class="fa-solid fa-hourglass-half"></i> Slowest Routes (avg ms)</div>
+                                    <div id="mwHeatmapSlow"></div>
+                                </div>
+                                <div>
+                                    <div class="mw-heatmap-title"><i class="fa-solid fa-cubes"></i> By Category</div>
+                                    <div id="mwHeatmapCategory"></div>
+                                </div>
                             </div>
                         </div>
-                        <div class="metric-tile">
-                            <div class="metric-icon" style="color:var(--red);"><i class="fa-solid fa-circle-exclamation"></i></div>
-                            <div class="metric-content">
-                                <span class="metric-label">5XX Errors</span>
-                                <span class="metric-value" id="mwStat5xx">—</span>
-                            </div>
-                        </div>
-                        <div class="metric-tile">
-                            <div class="metric-icon"><i class="fa-solid fa-gauge-high"></i></div>
-                            <div class="metric-content">
-                                <span class="metric-label">Avg Response</span>
-                                <span class="metric-value" id="mwStatAvgMs">—</span>
-                            </div>
-                        </div>
-                        <div class="metric-tile">
-                            <div class="metric-icon" style="color:var(--yellow);"><i class="fa-solid fa-ban"></i></div>
-                            <div class="metric-content">
-                                <span class="metric-label">Rate Limited (429)</span>
-                                <span class="metric-value" id="mwStat429">—</span>
-                            </div>
-                        </div>
+
                     </div>
 
-                    <!-- Filter bar -->
-                    <div class="card" style="margin-bottom:12px; padding:10px 14px;">
-                        <div style="display:flex; gap:10px; align-items:center; flex-wrap:wrap;">
-                            <label style="font-size:0.72rem; color:var(--muted); white-space:nowrap;">LEVEL</label>
-                            <select id="mwFilterLevel" class="filter-select" style="min-width:90px;">
-                                <option value="all">All</option>
-                                <option value="info">Info (2xx/3xx)</option>
-                                <option value="warn">Warn (4xx)</option>
-                                <option value="error">Error (5xx)</option>
+                    <!-- ── Request Log tab ── -->
+                    <div id="mwTabLog" class="hidden">
+                        <!-- Filter bar -->
+                        <div class="card mw-filter-bar">
+                            <select id="mwFilterLevel" class="filter-select">
+                                <option value="all">All levels</option>
+                                <option value="info">2xx / 3xx</option>
+                                <option value="warn">4xx warnings</option>
+                                <option value="error">5xx errors</option>
                             </select>
-                            <label style="font-size:0.72rem; color:var(--muted); white-space:nowrap;">METHOD</label>
-                            <select id="mwFilterMethod" class="filter-select" style="min-width:90px;">
-                                <option value="">All</option>
+                            <select id="mwFilterMethod" class="filter-select">
+                                <option value="">All methods</option>
                                 <option value="GET">GET</option>
                                 <option value="POST">POST</option>
                                 <option value="PUT">PUT</option>
                                 <option value="DELETE">DELETE</option>
                             </select>
-                            <label style="font-size:0.72rem; color:var(--muted); white-space:nowrap;">PATH PREFIX</label>
-                            <input id="mwFilterPrefix" type="text" class="filter-select" placeholder="/api/admin" style="min-width:160px; max-width:260px;" />
+                            <select id="mwFilterCategory" class="filter-select">
+                                <option value="">All categories</option>
+                                <option value="nodes">Nodes</option>
+                                <option value="storage">Storage</option>
+                                <option value="users">Users</option>
+                                <option value="membership">Membership</option>
+                                <option value="jobs">Jobs</option>
+                                <option value="convert">Convert</option>
+                                <option value="admin">Admin</option>
+                                <option value="auth">Auth</option>
+                                <option value="api">API</option>
+                                <option value="static">Static</option>
+                            </select>
+                            <input id="mwFilterPrefix" type="text" class="filter-select" placeholder="Path prefix…" style="flex:1;min-width:140px;" />
                             <button class="btn btn-ghost btn-sm" id="btnApplyMwFilter">Apply</button>
+                        </div>
+
+                        <!-- Log table -->
+                        <div class="card">
+                            <div class="table-wrap">
+                                <table class="data-table mw-log-table">
+                                    <thead>
+                                        <tr>
+                                            <th>TIME</th>
+                                            <th>CAT</th>
+                                            <th>METHOD</th>
+                                            <th>PATH</th>
+                                            <th>STATUS</th>
+                                            <th>MS</th>
+                                            <th>USER</th>
+                                            <th>IP</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody id="middlewareLogsBody">
+                                        <tr><td colspan="8" class="table-empty-cell"><div class="empty-state-full"><i class="fa-solid fa-table-list"></i><p>Switch to Request Log tab to load.</p></div></td></tr>
+                                    </tbody>
+                                </table>
+                            </div>
+                            <div class="mw-pagination">
+                                <button class="btn btn-ghost btn-sm" id="btnMwPrev" disabled>&#8592; Prev</button>
+                                <span id="mwPaginationLabel" style="font-size:0.72rem;color:var(--muted);">—</span>
+                                <button class="btn btn-ghost btn-sm" id="btnMwNext" disabled>Next &#8594;</button>
+                            </div>
                         </div>
                     </div>
 
-                    <!-- Logs table -->
-                    <div class="card">
-                        <div class="table-wrap">
-                            <table class="data-table" id="middlewareLogsTable">
-                                <thead>
-                                    <tr>
-                                        <th style="min-width:140px;">TIME</th>
-                                        <th style="min-width:64px;">METHOD</th>
-                                        <th>PATH</th>
-                                        <th style="min-width:62px;">STATUS</th>
-                                        <th style="min-width:58px;">MS</th>
-                                        <th style="min-width:80px;">UID</th>
-                                        <th style="min-width:80px;">IP</th>
-                                    </tr>
-                                </thead>
-                                <tbody id="middlewareLogsBody">
-                                    <tr>
-                                        <td colspan="7" class="table-empty-cell">
-                                            <div class="empty-state-full">
-                                                <i class="fa-solid fa-shield-halved"></i>
-                                                <p>No logs yet. Switch to this page to start capturing.</p>
-                                            </div>
-                                        </td>
-                                    </tr>
-                                </tbody>
-                            </table>
+                    <!-- ── Admin Audit tab ── -->
+                    <div id="mwTabAudit" class="hidden">
+                        <div class="mw-stats-strip">
+                            <div class="mw-stat">
+                                <span class="mw-stat-label">Audit Events</span>
+                                <span class="mw-stat-value" id="auditStatTotal">—</span>
+                            </div>
+                            <div class="mw-stat">
+                                <span class="mw-stat-label">Node Actions</span>
+                                <span class="mw-stat-value" id="auditStatNodes">—</span>
+                            </div>
+                            <div class="mw-stat">
+                                <span class="mw-stat-label">Storage Actions</span>
+                                <span class="mw-stat-value" id="auditStatStorage">—</span>
+                            </div>
+                            <div class="mw-stat">
+                                <span class="mw-stat-label">User Actions</span>
+                                <span class="mw-stat-value" id="auditStatUsers">—</span>
+                            </div>
+                            <div class="mw-stat">
+                                <span class="mw-stat-label">Job Actions</span>
+                                <span class="mw-stat-value" id="auditStatJobs">—</span>
+                            </div>
                         </div>
-                        <!-- Pagination -->
-                        <div style="display:flex; align-items:center; justify-content:space-between; padding:10px 14px; border-top:1px solid var(--border);">
-                            <button class="btn btn-ghost btn-sm" id="btnMwPrev" disabled>&#8592; Prev</button>
-                            <span id="mwPaginationLabel" style="font-size:0.72rem; color:var(--muted);">—</span>
-                            <button class="btn btn-ghost btn-sm" id="btnMwNext" disabled>Next &#8594;</button>
+                        <div class="card">
+                            <div id="auditTimeline" class="audit-timeline">
+                                <div class="empty-state">Loading…</div>
+                            </div>
                         </div>
                     </div>
+
                 </section>
 
             </div>

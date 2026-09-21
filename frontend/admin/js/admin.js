@@ -164,6 +164,7 @@ let activityPage = 1;
 const ACTIVITY_PAGE_SIZE = 50;
 let allRequests = [];
 let allUsers = [];
+let allAdminAuditEntries = [];
 let refreshHandle = null;
 let lastRefreshAt = 0;
 let dialogResolver = null;
@@ -370,8 +371,8 @@ function canDeleteRequest(request) {
 
 function getThemeToggleMarkup(theme) {
   return theme === "dark"
-    ? '<i class="fa-solid fa-sun"></i> Light Mode'
-    : '<i class="fa-solid fa-moon"></i> Dark Mode';
+    ? '<i class="fa-solid fa-sun"></i>'
+    : '<i class="fa-solid fa-moon"></i>';
 }
 
 function syncThemeProfile(theme = document.documentElement.getAttribute("data-theme") || "dark") {
@@ -383,9 +384,10 @@ function syncThemeProfile(theme = document.documentElement.getAttribute("data-th
 function applyTheme(theme) {
   document.documentElement.setAttribute("data-theme", theme);
   localStorage.setItem("admin-theme", theme);
-  if (btnToggleTheme) {
-    btnToggleTheme.innerHTML = getThemeToggleMarkup(theme);
-  }
+  const markup = getThemeToggleMarkup(theme);
+  if (btnToggleTheme) btnToggleTheme.innerHTML = markup;
+  const mobileThemeBtn = document.getElementById("btnToggleThemeMobile");
+  if (mobileThemeBtn) mobileThemeBtn.innerHTML = markup;
   syncThemeProfile(theme);
 
   if (themeColorMeta) {
@@ -704,8 +706,14 @@ function renderDashboard() {
   safeSetStyle("opsRamBar", "width", `${Math.min(ramPercent, 100)}%`);
 
   const storage = currentStats.storageUsedBytes || 0;
-  safeSetText("opsStorageValue", formatBytes(storage));
-  safeSetStyle("opsStorageBar", "width", "0%");
+  const storageTotal = currentStats.storageTotalBytes || 0;
+  const storagePct = storageTotal > 0 ? Math.min((storage / storageTotal) * 100, 100) : 0;
+  safeSetText("opsStorageValue",
+    storageTotal > 0
+      ? `${formatBytes(storage)} / ${formatBytes(storageTotal)} (${storagePct.toFixed(0)}%)`
+      : formatBytes(storage)
+  );
+  safeSetStyle("opsStorageBar", "width", `${storagePct.toFixed(1)}%`);
 
   const workers = currentStats.activeWorkers || 0;
   const localMax = currentStats.maxLocalWorkers || 2;
@@ -904,6 +912,70 @@ function buildActivityList() {
     });
   });
 
+  // Admin audit entries
+  if (!typeFilter || typeFilter === "admin") {
+    const AUDIT_ICON_MAP = {
+      "node.create": ["fa-plus-circle", "success"],
+      "node.update": ["fa-pen",          "info"],
+      "node.delete": ["fa-trash",        "error"],
+      "node.policy.update": ["fa-sliders", "info"],
+      "storage.cleanup": ["fa-broom",    "success"],
+      "storage.policy.update": ["fa-database", "info"],
+      "user.update": ["fa-user-pen",     "info"],
+      "user.resources.update": ["fa-gauge", "info"],
+      "job.cancel": ["fa-stop",          "warning"],
+      "job.restart": ["fa-rotate-right", "info"],
+      "job.delete": ["fa-trash",         "error"],
+      "membership.plan.update": ["fa-id-card", "info"],
+      "membership.config.update": ["fa-sliders", "info"],
+      "membership.request.approve": ["fa-check-circle", "success"],
+      "membership.request.decline": ["fa-circle-xmark", "error"],
+      "membership.expire": ["fa-calendar-xmark", "warning"],
+      "notify.broadcast": ["fa-bullhorn", "info"],
+    };
+    const AUDIT_LABELS = {
+      "node.create": "Node enrolled",
+      "node.update": "Node updated",
+      "node.delete": "Node revoked",
+      "node.policy.update": "Dispatch policy changed",
+      "storage.cleanup": "Storage cleanup ran",
+      "storage.policy.update": "Storage policy updated",
+      "user.update": "User updated",
+      "user.resources.update": "User quota updated",
+      "job.cancel": "Job cancelled",
+      "job.restart": "Job restarted",
+      "job.delete": "Job deleted",
+      "membership.plan.update": "Plan updated",
+      "membership.config.update": "Membership config updated",
+      "membership.request.approve": "Membership approved",
+      "membership.request.decline": "Membership declined",
+      "membership.expire": "Membership expired",
+      "notify.broadcast": "Broadcast sent",
+    };
+
+    allAdminAuditEntries.forEach(e => {
+      const [icon = "fa-shield-halved", level = "info"] = AUDIT_ICON_MAP[e.action] || [];
+      const label = AUDIT_LABELS[e.action] || e.action;
+      const actorName = e.email || e.uid || "Admin";
+      const detailStr = Object.entries(e.details || {}).map(([k, v]) => `${k}: ${v}`).join(", ");
+      const title = detailStr ? `${label} — ${detailStr}` : label;
+
+      if (levelFilter && levelFilter !== level) return;
+      if (cutoff && e.ts < cutoff) return;
+      if (search && !title.toLowerCase().includes(search) && !actorName.toLowerCase().includes(search)) return;
+
+      activities.push({
+        type: "admin",
+        icon,
+        level,
+        title,
+        userName: actorName,
+        time: e.ts || 0,
+        jobId: "",
+      });
+    });
+  }
+
   activities.sort((a, b) => b.time - a.time);
   return activities;
 }
@@ -940,27 +1012,43 @@ function renderActivityLog(resetPage = false) {
 
   let html = "";
   slice.forEach(a => {
-    const statusBadge = `<span class="activity-status-badge ${a.status}">${a.status}</span>`;
-    const jobTypeLabel = a.jobType ? `<span><i class="fa-solid fa-gear"></i> ${escapeHtml(a.jobType)}</span>` : "";
-    const userLabel = a.userName ? `<span><i class="fa-solid fa-user"></i> ${escapeHtml(a.userName)}</span>` : "";
-    const sizeLabel = a.size ? `<span><i class="fa-solid fa-database"></i> ${fmtSize(a.size)}</span>` : "";
-    const durationLabel = a.duration ? `<span><i class="fa-solid fa-stopwatch"></i> ${a.duration}s</span>` : "";
     const safeTitle = escapeHtml(a.title);
-    html += `
-      <div class="activity-item" onclick="showActivityDetail('${escapeHtml(a.jobId)}')">
-        <div class="activity-icon ${a.level === "error" ? "error" : a.type}">
-          <i class="fa-solid ${a.icon}"></i>
-        </div>
-        <div class="activity-content">
-          <div class="activity-title">
-            ${safeTitle.length > 60 ? safeTitle.substring(0, 60) + "…" : safeTitle}
-            ${statusBadge}
+    const userLabel = a.userName ? `<span><i class="fa-solid fa-user"></i> ${escapeHtml(a.userName)}</span>` : "";
+
+    if (a.type === "admin") {
+      html += `
+        <div class="activity-item activity-item-admin">
+          <div class="activity-icon admin">
+            <i class="fa-solid ${a.icon}"></i>
           </div>
-          <div class="activity-meta">${jobTypeLabel}${userLabel}${sizeLabel}${durationLabel}</div>
+          <div class="activity-content">
+            <div class="activity-title">${safeTitle.length > 80 ? safeTitle.substring(0, 80) + "…" : safeTitle}</div>
+            <div class="activity-meta">${userLabel}<span><i class="fa-solid fa-shield-halved"></i> admin action</span></div>
+          </div>
+          <div class="activity-time">${formatRelativeTime(a.time)}</div>
         </div>
-        <div class="activity-time">${formatRelativeTime(a.time)}</div>
-      </div>
-    `;
+      `;
+    } else {
+      const statusBadge = `<span class="activity-status-badge ${a.status}">${a.status}</span>`;
+      const jobTypeLabel = a.jobType ? `<span><i class="fa-solid fa-gear"></i> ${escapeHtml(a.jobType)}</span>` : "";
+      const sizeLabel = a.size ? `<span><i class="fa-solid fa-database"></i> ${fmtSize(a.size)}</span>` : "";
+      const durationLabel = a.duration ? `<span><i class="fa-solid fa-stopwatch"></i> ${a.duration}s</span>` : "";
+      html += `
+        <div class="activity-item" onclick="showActivityDetail('${escapeHtml(a.jobId)}')">
+          <div class="activity-icon ${a.level === "error" ? "error" : a.type}">
+            <i class="fa-solid ${a.icon}"></i>
+          </div>
+          <div class="activity-content">
+            <div class="activity-title">
+              ${safeTitle.length > 60 ? safeTitle.substring(0, 60) + "…" : safeTitle}
+              ${statusBadge}
+            </div>
+            <div class="activity-meta">${jobTypeLabel}${userLabel}${sizeLabel}${durationLabel}</div>
+          </div>
+          <div class="activity-time">${formatRelativeTime(a.time)}</div>
+        </div>
+      `;
+    }
   });
 
   if (totalPages > 1) {
@@ -1517,30 +1605,49 @@ async function renderServerConfig() {
       const h = Math.floor(s/3600), m = Math.floor((s%3600)/60);
       return `${h}h ${m}m`;
     };
+    const isOk = d.ok;
+    const storageIsS3 = d.storage?.backend === "s3";
     el.innerHTML = `
-      <div class="server-config-section">
-        <div class="server-config-label">Runtime</div>
-        <div class="config-item"><span class="config-label">Node.js</span><span class="config-value">${escapeHtml(d.node || "—")}</span></div>
-        <div class="config-item"><span class="config-label">Python</span><span class="config-value">${escapeHtml(d.python || "—")}</span></div>
-        <div class="config-item"><span class="config-label">Uptime</span><span class="config-value">${uptimeFmt(d.uptime || 0)}</span></div>
-        <div class="config-item"><span class="config-label">Version</span><span class="config-value">${escapeHtml(d.version || "—")}</span></div>
+      <div class="settings-status-hero ${isOk ? "ok" : "err"}">
+        <span class="settings-status-dot"></span>
+        <span>${isOk ? "● HEALTHY" : "● DEGRADED"} — ${escapeHtml(d.version || "v?")} · uptime ${uptimeFmt(d.uptime || 0)}</span>
       </div>
-      <div class="server-config-section">
-        <div class="server-config-label">Performance</div>
-        <div class="config-item"><span class="config-label">CPU Cores</span><span class="config-value">${escapeHtml(String(d.cores || "—"))}</span></div>
-        <div class="config-item"><span class="config-label">Heap Used</span><span class="config-value">${escapeHtml(String(d.memory?.heapUsedMB || 0))} MB</span></div>
-        <div class="config-item"><span class="config-label">RSS</span><span class="config-value">${escapeHtml(String(d.memory?.rssMB || 0))} MB</span></div>
-        <div class="config-item"><span class="config-label">Status</span><span class="config-value config-badge-${d.ok?"ok":"err"}">${escapeHtml(d.status?.toUpperCase() || "UNKNOWN")}</span></div>
+      <div class="settings-metric-grid">
+        <div class="settings-metric">
+          <span class="settings-metric-icon"><i class="fa-brands fa-node-js"></i></span>
+          <span class="settings-metric-label">Node.js</span>
+          <span class="settings-metric-value">${escapeHtml(d.node || "—")}</span>
+        </div>
+        <div class="settings-metric">
+          <span class="settings-metric-icon"><i class="fa-brands fa-python"></i></span>
+          <span class="settings-metric-label">Python</span>
+          <span class="settings-metric-value">${escapeHtml((d.python || "—").replace("Python ", ""))}</span>
+        </div>
+        <div class="settings-metric">
+          <span class="settings-metric-icon"><i class="fa-solid fa-microchip"></i></span>
+          <span class="settings-metric-label">CPU Cores</span>
+          <span class="settings-metric-value">${escapeHtml(String(d.cores || "—"))}</span>
+        </div>
+        <div class="settings-metric">
+          <span class="settings-metric-icon"><i class="fa-solid fa-memory"></i></span>
+          <span class="settings-metric-label">Heap / RSS</span>
+          <span class="settings-metric-value">${d.memory?.heapUsedMB || 0} / ${d.memory?.rssMB || 0} MB</span>
+        </div>
+        <div class="settings-metric">
+          <span class="settings-metric-icon"><i class="fa-brands fa-aws"></i></span>
+          <span class="settings-metric-label">Storage</span>
+          <span class="settings-metric-value" style="color:var(--admin-green)">${storageIsS3 ? "S3 / MinIO" : "Local Disk"}</span>
+        </div>
+        <div class="settings-metric">
+          <span class="settings-metric-icon"><i class="fa-solid fa-shield-halved"></i></span>
+          <span class="settings-metric-label">Auth</span>
+          <span class="settings-metric-value" style="color:${d.authConfigured ? "var(--admin-green)" : "var(--admin-yellow)"}">${d.authConfigured ? "Firebase ✓" : "Not Ready"}</span>
+        </div>
       </div>
-      <div class="server-config-section">
-        <div class="server-config-label">Storage</div>
-        <div class="config-item"><span class="config-label">Root</span><span class="config-value config-value-mono">${escapeHtml(d.storage?.root || "—")}</span></div>
-        <div class="config-item"><span class="config-label">Available</span><span class="config-value config-badge-${d.storage?.available?"ok":"err"}">${d.storage?.available?"YES":"NO"}</span></div>
-        <div class="config-item"><span class="config-label">Auth Ready</span><span class="config-value config-badge-${d.authConfigured?"ok":"warn"}">${d.authConfigured?"YES":"NO"}</span></div>
-      </div>
+      ${storageIsS3 ? `<div style="margin-top:10px;font-size:0.6rem;color:var(--fg-dim);font-family:'JetBrains Mono',monospace;"><i class="fa-solid fa-bucket" style="margin-right:4px;"></i>${escapeHtml(d.storage?.bucket || "")} @ ${escapeHtml(d.storage?.endpoint || "")}</div>` : ""}
     `;
   } catch {
-    if (el) el.innerHTML = '<div class="config-item"><span class="config-label">Status</span><span class="config-value" style="color:var(--red)">Fetch failed</span></div>';
+    if (el) el.innerHTML = '<div class="settings-status-hero err"><span class="settings-status-dot"></span>Fetch failed — server unreachable</div>';
   }
 }
 
@@ -1676,7 +1783,9 @@ function renderMembershipAdmin() {
 
 function renderSystemHealth() {
   const stats = currentStats || {};
-  const storagePct = Math.max(0, Math.min(Number(stats.storagePct) || 0, 100));
+  const _storageUsed = Number(stats.storageUsedBytes) || 0;
+  const _storageTotal = Number(stats.storageTotalBytes) || 0;
+  const storagePct = _storageTotal > 0 ? Math.max(0, Math.min((_storageUsed / _storageTotal) * 100, 100)) : 0;
   const cpuPct = parsePercentValue(stats.serverLoad);
   const ramPct = (() => {
     const used = Number.parseFloat(String(stats.ramUsage || "0").replace(/[^\d.]+/g, ""));
@@ -1694,10 +1803,10 @@ function renderSystemHealth() {
   document.getElementById("opsRamValue") && (document.getElementById("opsRamValue").textContent = ramVal);
   document.getElementById("systemWorkerValue") && (document.getElementById("systemWorkerValue").textContent = formatNumber(stats.processingJobs ?? 0));
   document.getElementById("opsWorkersValue") && (document.getElementById("opsWorkersValue").textContent = formatNumber(stats.activeWorkers ?? 0));
-  // Storage - handle both old string format and new numeric format
-  const storageGb = typeof stats.storageUsedGb === "number" ? stats.storageUsedGb :
-                    Number.parseFloat(String(stats.storageUsed || "0").replace(/[^\d.]+/g, "")) || 0;
-  const storageVal = `${storageGb.toFixed(2)} GB`;
+  // Storage — use byte-accurate fields; fall back to legacy GB string
+  const storageVal = _storageTotal > 0
+    ? `${formatBytes(_storageUsed)} / ${formatBytes(_storageTotal)} (${storagePct.toFixed(0)}%)`
+    : formatBytes(_storageUsed);
 
   document.getElementById("systemStorageValue") && (document.getElementById("systemStorageValue").textContent = storageVal);
   document.getElementById("opsStorageValue") && (document.getElementById("opsStorageValue").textContent = storageVal);
@@ -1707,7 +1816,7 @@ function renderSystemHealth() {
   document.getElementById("systemRamFill") && (document.getElementById("systemRamFill").style.width = `${ramPct}%`);
   document.getElementById("opsRamBar") && (document.getElementById("opsRamBar").style.width = `${ramPct}%`);
 
-  document.getElementById("systemDiskValue") && (document.getElementById("systemDiskValue").textContent = storageVal);
+  document.getElementById("systemDiskValue") && (document.getElementById("systemDiskValue").textContent = formatBytes(_storageUsed));
   document.getElementById("systemDiskFill") && (document.getElementById("systemDiskFill").style.width = `${storagePct}%`);
 
   const cpuChart = document.getElementById("cpuChart");
@@ -1723,7 +1832,7 @@ function renderSystemHealth() {
           <div class="telemetry-meter"><div class="telemetry-fill ${ramPct > 80 ? "warn" : "ok"}" style="width:${ramPct}%"></div></div>
         </div>
         <div class="telemetry-row">
-          <div class="telemetry-label"><span>Storage</span><strong>${escapeHtml(`${stats.storageUsed || "0GB"} / ${storagePct}%`)} </strong></div>
+          <div class="telemetry-label"><span>S3 Data</span><strong>${escapeHtml(storageVal)}</strong></div>
           <div class="telemetry-meter"><div class="telemetry-fill ${storagePct > 75 ? "warn" : "ok"}" style="width:${storagePct}%"></div></div>
         </div>
       </div>
@@ -1814,6 +1923,140 @@ function renderSettingsOverview() {
 async function refreshAdminDataBundle() {
   await Promise.all([loadOverviewData(), loadUsers(true)]);
   renderDashboard();
+}
+
+function openAddPlanDialog() {
+  // Catalog IDs that exist on the server; existing configured ones can still be re-created
+  const CATALOG_IDS = ["FREE", "PRO", "MAX", "ENT"];
+  const existing = new Set((membershipOverview?.plans || []).map(p => p.id));
+  const available = CATALOG_IDS.filter(id => !existing.has(id));
+
+  if (available.length === 0) {
+    window.toast("All catalog plans are already configured. Use Edit Plan to modify them.", "info");
+    return;
+  }
+
+  showDialog({
+    eyebrow: "NEW_PLAN",
+    title: "Add Membership Plan",
+    content: `
+      <form id="addPlanForm" class="dialog-form">
+        <div class="dialog-grid">
+          <div class="dialog-field">
+            <label for="newPlanId">PLAN_ID</label>
+            <select id="newPlanId" class="tui-input">
+              ${available.map(id => `<option value="${id}">${id}</option>`).join("")}
+            </select>
+            <small style="color:var(--fg-dark);font-size:0.62rem;">Catalog tier — determines which defaults apply.</small>
+          </div>
+          <div class="dialog-field">
+            <label for="newPlanLabel">LABEL</label>
+            <input id="newPlanLabel" class="tui-input" type="text" placeholder="e.g. Pro Membership">
+          </div>
+          <div class="dialog-field">
+            <label for="newPlanHeadline">HEADLINE</label>
+            <input id="newPlanHeadline" class="tui-input" type="text" placeholder="One-line marketing copy">
+          </div>
+          <div class="dialog-field">
+            <label for="newPlanPrice">PRICE_LABEL</label>
+            <input id="newPlanPrice" class="tui-input" type="text" placeholder="e.g. ₹499/mo">
+          </div>
+          <div class="dialog-field">
+            <label for="newPlanMonthly">Price (INR)</label>
+            <input id="newPlanMonthly" class="tui-input" type="number" min="0" step="100" placeholder="0 = free">
+          </div>
+          <div class="dialog-field">
+            <label for="newPlanStorage">Storage (GB)</label>
+            <input id="newPlanStorage" class="tui-input" type="number" min="0" step="0.5" placeholder="e.g. 10">
+          </div>
+          <div class="dialog-field">
+            <label for="newPlanUpload">Upload Limit (MB)</label>
+            <input id="newPlanUpload" class="tui-input" type="number" min="0" step="50" placeholder="e.g. 2000">
+          </div>
+          <div class="dialog-field">
+            <label for="newPlanThreads">Thread Limit</label>
+            <input id="newPlanThreads" class="tui-input" type="number" min="1" max="32" step="1" placeholder="e.g. 4">
+          </div>
+          <div class="dialog-field">
+            <label for="newPlanActive">PUBLIC_STATUS</label>
+            <select id="newPlanActive" class="tui-input">
+              <option value="true">VISIBLE</option>
+              <option value="false">HIDDEN</option>
+            </select>
+          </div>
+          <div class="dialog-field">
+            <label for="newPlanDiscussion">APPROVAL_FLOW</label>
+            <select id="newPlanDiscussion" class="tui-input">
+              <option value="false">STANDARD_APPROVAL</option>
+              <option value="true">DISCUSSION_REQUIRED</option>
+            </select>
+          </div>
+          <div class="dialog-field dialog-wide">
+            <label for="newPlanDescription">DESCRIPTION</label>
+            <textarea id="newPlanDescription" class="tui-input" rows="4" placeholder="Public plan description shown on the pricing page…"></textarea>
+          </div>
+          <div class="dialog-field dialog-wide">
+            <label>Data Sources</label>
+            <div style="display:flex;gap:16px;flex-wrap:wrap;margin-top:4px;">
+              <label style="display:flex;align-items:center;gap:4px;font-size:0.75rem;cursor:default;opacity:0.6;"><input type="checkbox" checked disabled> Upload (always)</label>
+              <label style="display:flex;align-items:center;gap:4px;font-size:0.75rem;cursor:pointer;"><input type="checkbox" id="newPlanSrcEra5"> ERA5</label>
+              <label style="display:flex;align-items:center;gap:4px;font-size:0.75rem;cursor:pointer;"><input type="checkbox" id="newPlanSrcCmip6"> CMIP6</label>
+              <label style="display:flex;align-items:center;gap:4px;font-size:0.75rem;cursor:pointer;"><input type="checkbox" id="newPlanSrcAws"> AWS Open Data</label>
+              <label style="display:flex;align-items:center;gap:4px;font-size:0.75rem;cursor:pointer;"><input type="checkbox" id="newPlanSrcEsgf"> ESGF</label>
+            </div>
+          </div>
+        </div>
+        <div class="dialog-actions">
+          <button type="button" id="btnAddPlanCancel" class="btn btn-ghost">Cancel</button>
+          <button type="submit" id="btnAddPlanSave" class="btn btn-primary">Create Plan</button>
+        </div>
+      </form>
+    `,
+    onMount(root) {
+      root.querySelector("#btnAddPlanCancel")?.addEventListener("click", () => closeDialog(false));
+      root.querySelector("#addPlanForm")?.addEventListener("submit", async event => {
+        event.preventDefault();
+        const saveBtn = root.querySelector("#btnAddPlanSave");
+        try {
+          setActionBusy(saveBtn, true);
+          const planId = root.querySelector("#newPlanId")?.value;
+          const storageGb  = Number(root.querySelector("#newPlanStorage")?.value  || 0);
+          const uploadMb   = Number(root.querySelector("#newPlanUpload")?.value   || 0);
+          const threads    = Number(root.querySelector("#newPlanThreads")?.value  || 0);
+          const priceInr   = Number(root.querySelector("#newPlanMonthly")?.value  || 0);
+          const allowedSources = ["upload"];
+          if (root.querySelector("#newPlanSrcEra5")?.checked)  allowedSources.push("era5");
+          if (root.querySelector("#newPlanSrcCmip6")?.checked) allowedSources.push("cmip6");
+          if (root.querySelector("#newPlanSrcAws")?.checked)   allowedSources.push("aws");
+          if (root.querySelector("#newPlanSrcEsgf")?.checked)  allowedSources.push("esgf");
+          await fetchAdminJSON(`/api/admin/membership/plans/${encodeURIComponent(planId)}`, {
+            method: "PUT",
+            body: {
+              label:             root.querySelector("#newPlanLabel")?.value.trim() || planId,
+              headline:          root.querySelector("#newPlanHeadline")?.value.trim() || "",
+              description:       root.querySelector("#newPlanDescription")?.value.trim() || "",
+              priceLabel:        root.querySelector("#newPlanPrice")?.value.trim() || "",
+              monthlyPriceInr:   priceInr  > 0 ? priceInr  : null,
+              storageLimit:      storageGb > 0 ? Math.round(storageGb * (1024 ** 3)) : null,
+              uploadLimit:       uploadMb  > 0 ? Math.round(uploadMb  * (1024 ** 2)) : null,
+              threadLimit:       threads   > 0 ? threads   : null,
+              active:            root.querySelector("#newPlanActive")?.value !== "false",
+              discussionRequired:root.querySelector("#newPlanDiscussion")?.value === "true",
+              allowedSources,
+              sourceLimits: {},
+            },
+          });
+          closeDialog(false);
+          window.toast(`Plan ${planId} created.`, "success");
+          await loadOverviewData();
+        } catch (err) {
+          window.toast(err.message || "Failed to create plan.", "error");
+        } finally {
+          setActionBusy(saveBtn, false);
+        }
+      });
+    },
+  });
 }
 
 async function openMembershipPlanEditor(planId) {
@@ -2208,6 +2451,10 @@ async function loadOverviewData() {
     try { renderMembershipConfigurations(); } catch (e) { console.warn("renderMembershipConfigurations failed", e); }
     try { renderMembershipAdmin(); } catch (e) { console.warn("renderMembershipAdmin failed", e); }
     try { renderDashboard(); } catch (e) { console.warn("renderDashboard failed", e); }
+    // Refresh audit log in background — non-blocking
+    fetchAdminJSON("/api/admin/audit-log?limit=500").then(d => {
+      allAdminAuditEntries = Array.isArray(d.entries) ? d.entries : [];
+    }).catch(() => {});
   } catch (err) {
     console.error("Failed to refresh admin overview.", err);
     if (!currentStats) {
@@ -2742,6 +2989,14 @@ function switchPage(pageId, title, updateUrl = true) {
   const navBtn = document.querySelector(`[data-page="${pageId}"]`);
   if (navBtn) {
     navBtn.classList.add("active");
+    // Expand the accordion group containing this nav item
+    const parentGroup = navBtn.closest?.(".nav-group[data-group]");
+    if (parentGroup) {
+      document.querySelectorAll(".nav-group[data-group]").forEach(g => {
+        g.classList.toggle("collapsed", g !== parentGroup);
+      });
+      localStorage.setItem("admin-nav-open-group", parentGroup.dataset.group);
+    }
   }
 
   if (currentPageTitle) {
@@ -2777,6 +3032,7 @@ function switchPage(pageId, title, updateUrl = true) {
     void ensureUsersLoaded().then(() => { try { renderSettingsOverview(); } catch(e) { console.error("renderSettingsOverview error:", e); } }).catch(() => undefined);
   } else if (pageId === "pageNodes") {
     void renderNodes();
+    void renderDiskAnalytics();
   } else if (pageId === "pageDisk") {
     void renderDiskAnalytics();
   } else if (pageId === "pageMiddleware") {
@@ -2840,29 +3096,70 @@ async function renderNodes() {
     <div class="policy-row"><span>Dispatchable Kinds</span><strong>${escapeHtml((p.allowedKinds || []).join(", ") || "None")}</strong></div>
   `;
 
+  // Fetch disk resource data to merge into node rows
+  let diskNodes = [];
+  try {
+    const diskData = await fetchAdminJSON("/api/admin/disk");
+    diskNodes = diskData.nodes || [];
+  } catch (_) { /* non-fatal — resource cols show "—" */ }
+  const diskMap = Object.fromEntries(diskNodes.map(n => [n.id, n]));
+
+  const nodeCount = document.getElementById("diskNodeCount");
   const nodes = data.nodes || [];
+  if (nodeCount) nodeCount.textContent = nodes.length ? `${nodes.length} node${nodes.length !== 1 ? "s" : ""}` : "";
+
   body.innerHTML = nodes.length
-    ? nodes.map(n => {
-        const roles = Object.entries(n.roles || {}).filter(([, on]) => on).map(([r]) => r.toUpperCase()).join("+");
-        const caps = n.liveCapabilities || {};
+    ? nodes.map((n, i) => {
+        const roles = Object.entries(n.roles || {}).filter(([, on]) => on).map(([r]) => r.toUpperCase()).join(" + ");
+        const loadPct = n.concurrency > 0 ? Math.round((n.activeJobs / n.concurrency) * 100) : 0;
+        const loadColor = loadPct >= 90 ? "danger" : loadPct >= 60 ? "warn" : "";
+        const rowBg = i % 2 === 1 ? `style="background:var(--admin-panel-soft)"` : "";
+        const res = diskMap[n.id] || {};
+
+        // FREE DISK cell
+        const diskPct = (res.freeDiskBytes != null && res.totalDiskBytes) ? Math.round((1 - res.freeDiskBytes / res.totalDiskBytes) * 100) : null;
+        const diskCls = diskPct != null && diskPct >= 90 ? "danger" : diskPct != null && diskPct >= 75 ? "warn" : "";
+        const diskCell = res.freeDiskBytes != null
+          ? `<div class="mini-bar-wrap"><div class="mini-bar"><div class="mini-bar-fill ${diskCls}" style="width:${diskPct ?? 0}%;"></div></div><span style="font-size:0.65rem;font-family:'JetBrains Mono',monospace;">${fmtBytes(res.freeDiskBytes)} free</span></div>`
+          : "—";
+
+        // RAM cell
+        const ramCell = res.totalMemBytes != null
+          ? `<span style="font-size:0.68rem;font-family:'JetBrains Mono',monospace;">${fmtBytes(res.totalMemBytes)}</span>`
+          : "—";
+
+        // CORES
+        const coresVal = res.cores ?? n.liveCapabilities?.cores ?? "—";
+
         return `
-        <tr>
-          <td><strong>${escapeHtml(n.name)}</strong><br><span style="font-size:.6rem;color:var(--fg-dark)">${escapeHtml(n.id)}</span></td>
+        <tr ${rowBg}>
+          <td><strong style="font-family:'JetBrains Mono',monospace;font-size:0.8rem;">${escapeHtml(n.name)}</strong><br><span style="font-size:.58rem;color:var(--fg-dark);font-family:'JetBrains Mono',monospace;">${escapeHtml(n.id.slice(0,12))}…</span></td>
           <td>
-            <span class="status-badge ${n.online ? "status-active" : "status-inactive"}">${n.online ? "Online" : "Offline"}</span>
-            ${n.enabled ? "" : '<span class="status-badge status-suspended">Disabled</span>'}
+            <span style="display:inline-flex;align-items:center;gap:5px;font-size:0.72rem;font-weight:600;">
+              <span style="width:7px;height:7px;border-radius:50%;background:${n.online ? "var(--admin-green)" : "var(--fg-dark)"};flex-shrink:0;${n.online ? "box-shadow:0 0 6px var(--admin-green);" : ""}"></span>
+              ${n.online ? "Online" : "Offline"}
+            </span>
+            ${n.enabled ? "" : '<span class="status-badge status-suspended" style="margin-left:4px;font-size:0.6rem;">Disabled</span>'}
           </td>
-          <td>${escapeHtml(n.platform || "—")}${caps.cores ? `<br><span class="mono-soft">${caps.cores} cores</span>` : ""}</td>
-          <td>${escapeHtml(roles || "—")}</td>
-          <td>${n.activeJobs}/${n.concurrency}</td>
-          <td>${escapeHtml(formatLastSeen(n.lastSeenAt))}</td>
+          <td style="font-size:0.72rem;">${escapeHtml(n.platform || "—")}</td>
+          <td style="font-size:0.7rem;font-family:'JetBrains Mono',monospace;">${escapeHtml(roles || "—")}</td>
+          <td>${diskCell}</td>
+          <td>${ramCell}</td>
+          <td style="font-size:0.72rem;font-family:'JetBrains Mono',monospace;">${coresVal}</td>
+          <td>
+            <div class="mini-bar-wrap">
+              <div class="mini-bar"><div class="mini-bar-fill ${loadColor}" style="width:${loadPct}%;"></div></div>
+              <span style="font-size:0.68rem;font-family:'JetBrains Mono',monospace;">${n.activeJobs}/${n.concurrency}</span>
+            </div>
+          </td>
+          <td style="font-size:0.68rem;color:var(--fg-dim);">${escapeHtml(formatLastSeen(n.lastSeenAt))}</td>
           <td class="table-actions">
             <button class="btn btn-ghost btn-sm node-toggle" data-node="${escapeHtml(n.id)}" data-enabled="${n.enabled}" data-tooltip="${n.enabled ? "Disable node" : "Enable node"}">${n.enabled ? "Disable" : "Enable"}</button>
             <button class="btn btn-ghost btn-sm node-delete" data-node="${escapeHtml(n.id)}" data-name="${escapeHtml(n.name)}" data-tooltip="Revoke node token">Revoke</button>
           </td>
         </tr>`;
       }).join("")
-    : `<tr><td colspan="7" class="table-empty-cell"><div class="empty-state-full"><i class="fa-solid fa-network-wired"></i><p>No nodes enrolled — click Enrol Node to register a machine.</p></div></td></tr>`;
+    : `<tr><td colspan="10" class="table-empty-cell"><div class="empty-state-full"><i class="fa-solid fa-network-wired"></i><p>No nodes enrolled — click Add Node to register a machine.</p></div></td></tr>`;
 
   document.getElementById("btnToggleNodePolicy")?.addEventListener("click", async () => {
     await fetchAdminJSON("/api/admin/nodes-policy", { method: "PUT", body: { enabled: !p.enabled } });
@@ -3037,6 +3334,62 @@ navItems.forEach(item => {
   });
 });
 
+// Redirect merged pages
+const _origSwitchPage = switchPage;
+window.switchPage = function(pageId, title, updateUrl) {
+  if (pageId === "pagePolicies") return _origSwitchPage("pageConfigs", "Settings", updateUrl);
+  if (pageId === "pageDisk")    return _origSwitchPage("pageNodes", "Infrastructure", updateUrl);
+  return _origSwitchPage(pageId, title, updateUrl);
+};
+
+// Wire up data-page-link buttons (e.g. "View Nodes" link in Settings)
+document.querySelectorAll("[data-page-link]").forEach(el => {
+  el.addEventListener("click", () => {
+    const target = el.dataset.pageLink;
+    if (target) switchPage(target, document.querySelector(`[data-page="${target}"]`)?.dataset.title || target);
+  });
+});
+
+// Accordion nav groups — one open at a time
+(function initNavAccordion() {
+  const groups = Array.from(document.querySelectorAll(".nav-group[data-group]"));
+  const STORAGE_KEY = "admin-nav-open-group";
+  const saved = localStorage.getItem(STORAGE_KEY) || "operations";
+
+  function setGroup(openId) {
+    groups.forEach(g => {
+      const id = g.dataset.group;
+      if (id === openId) {
+        g.classList.remove("collapsed");
+      } else {
+        g.classList.add("collapsed");
+      }
+    });
+    localStorage.setItem(STORAGE_KEY, openId);
+  }
+
+  setGroup(saved);
+
+  groups.forEach(g => {
+    const toggle = g.querySelector(".nav-group-toggle");
+    toggle?.addEventListener("click", () => {
+      const isCollapsed = g.classList.contains("collapsed");
+      setGroup(isCollapsed ? g.dataset.group : "__none__");
+    });
+  });
+
+  // When a nav item inside a collapsed group is activated, expand its group
+  const origSwitchPage = window.switchPage;
+  if (typeof switchPage === "function") {
+    const _switch = switchPage;
+    window._expandNavGroupForPage = (pageId) => {
+      const btn = document.querySelector(`.nav-item[data-page="${pageId}"]`);
+      const group = btn?.closest(".nav-group[data-group]");
+      if (group) setGroup(group.dataset.group);
+    };
+  }
+})();
+
 document.getElementById("btnPrevQueue")?.addEventListener("click", () => {
   if (queuePage > 1) {
     queuePage -= 1;
@@ -3198,9 +3551,7 @@ membershipUserCardsMobile?.addEventListener("click", async event => {
   await handleUserTableAction(action, uid, button, button.dataset.nextStatus || "");
 });
 
-btnEditMembershipConfig?.addEventListener("click", async () => {
-  await openMembershipConfigEditor();
-});
+btnEditMembershipConfig?.addEventListener("click", () => openAddPlanDialog());
 
 document.getElementById("btnEditMembershipConfigConfigs")?.addEventListener("click", async () => {
   await openMembershipConfigEditor();
@@ -3218,7 +3569,9 @@ document.getElementById("btnEditServerConfig")?.addEventListener("click", () => 
         </p>
         <div class="config-item"><span class="config-label">PORT</span><span class="config-value">3000 (default)</span></div>
         <div class="config-item"><span class="config-label">SERVER_SECRET</span><span class="config-value">AES encryption key</span></div>
-        <div class="config-item"><span class="config-label">STORAGE_ROOT</span><span class="config-value">data directory path</span></div>
+        <div class="config-item"><span class="config-label">S3_ENDPOINT</span><span class="config-value">S3 / MinIO endpoint URL</span></div>
+        <div class="config-item"><span class="config-label">S3_BUCKET</span><span class="config-value">bucket name (default: netcdfstudio)</span></div>
+        <div class="config-item"><span class="config-label">S3_ACCESS_KEY / S3_SECRET_KEY</span><span class="config-value">S3 credentials</span></div>
         <div class="config-item"><span class="config-label">PUBLIC_BASE_URL</span><span class="config-value">canonical origin URL</span></div>
         <div class="config-item"><span class="config-label">PYTHON_BIN</span><span class="config-value">python3 binary path</span></div>
         <div class="config-item"><span class="config-label">LOG_LEVEL</span><span class="config-value">info | debug | warn | error</span></div>
@@ -3231,6 +3584,11 @@ btnToggleTheme?.addEventListener("click", () => {
   const currentTheme = document.documentElement.getAttribute("data-theme") || "dark";
   const nextTheme = currentTheme === "dark" ? "light" : "dark";
   applyTheme(nextTheme);
+});
+
+document.getElementById("btnToggleThemeMobile")?.addEventListener("click", () => {
+  const currentTheme = document.documentElement.getAttribute("data-theme") || "dark";
+  applyTheme(currentTheme === "dark" ? "light" : "dark");
 });
 
 applyTheme(localStorage.getItem("admin-theme") || "dark");
@@ -3319,7 +3677,7 @@ if (btnRunCleanup) {
   });
 }
 
-btnExitAdmin?.addEventListener("click", async () => {
+const exitAdminAction = async () => {
   try {
     if (auth.currentUser) await signOut(auth);
   } catch (err) {
@@ -3327,7 +3685,9 @@ btnExitAdmin?.addEventListener("click", async () => {
   } finally {
     window.location.href = "../";
   }
-});
+};
+btnExitAdmin?.addEventListener("click", exitAdminAction);
+document.getElementById("btnExitAdminMobile")?.addEventListener("click", exitAdminAction);
 
 btnAdminBack?.addEventListener("click", () => {
   window.location.href = "../";
@@ -3691,9 +4051,7 @@ function diskBar(pct, warn = 80, danger = 90) {
 async function renderDiskAnalytics() {
   const primaryPanel = document.getElementById("diskPrimaryPanel");
   const mountsBody   = document.getElementById("diskMountsBody");
-  const nodesBody    = document.getElementById("diskNodesBody");
   const mountCount   = document.getElementById("diskMountCount");
-  const nodeCount    = document.getElementById("diskNodeCount");
 
   if (primaryPanel) primaryPanel.innerHTML = '<div class="empty-state">Loading…</div>';
   if (mountsBody)   mountsBody.innerHTML   = '<tr><td colspan="6" class="table-empty-cell"><div class="empty-state-full"><i class="fa-solid fa-spinner fa-spin"></i><p>Loading…</p></div></td></tr>';
@@ -3715,22 +4073,45 @@ async function renderDiskAnalytics() {
   if (primaryPanel) {
     if (data.s3) {
       const s = data.s3;
+      const usedPct = s.usedPct ?? 0;
+      const barGradient = usedPct >= 90
+        ? "linear-gradient(90deg, #e05252, #f87171)"
+        : usedPct >= 75
+        ? "linear-gradient(90deg, #4caf8a, #f0a030)"
+        : "linear-gradient(90deg, #4caf8a, #34d399)";
+      const availColor = usedPct >= 90 ? "var(--danger)" : usedPct >= 75 ? "var(--admin-yellow)" : "var(--admin-green)";
+      const noQuota = !s.bucketQuotaSet;
       primaryPanel.innerHTML = `
-        <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:16px;margin-bottom:14px;">
-          <div style="text-align:center;">
-            <div style="font-size:0.65rem;color:var(--muted);margin-bottom:4px;">Bucket</div>
-            <div style="font-size:0.85rem;font-weight:700;">${s.bucket || "—"}</div>
+        <div class="infra-s3-hero">
+          ${noQuota ? `<div style="font-size:0.68rem;color:var(--admin-yellow);background:rgba(226,191,89,0.08);border:1px solid rgba(226,191,89,0.25);border-radius:6px;padding:7px 12px;margin-bottom:12px;"><i class="fa-solid fa-triangle-exclamation" style="margin-right:6px;"></i>No bucket quota configured on MinIO — set one with <code>mc admin quota set ${escapeHtml(s.bucket || "myminio")}/${escapeHtml(s.bucket || "bucket")} --size &lt;GB&gt;GiB</code></div>` : ""}
+          <div class="infra-s3-tiles">
+            <div class="infra-s3-tile">
+              <span class="infra-s3-tile-label">Used</span>
+              <span class="infra-s3-tile-value">${fmtBytes(s.usedBytes ?? 0)}</span>
+            </div>
+            <div class="infra-s3-tile">
+              <span class="infra-s3-tile-label">Available</span>
+              <span class="infra-s3-tile-value" style="color:${noQuota ? "var(--fg-dim)" : availColor};">${noQuota ? "—" : fmtBytes(s.availableBytes ?? 0)}</span>
+            </div>
+            <div class="infra-s3-tile">
+              <span class="infra-s3-tile-label">Bucket Quota</span>
+              <span class="infra-s3-tile-value" style="${noQuota ? "color:var(--fg-dim);font-size:0.85rem;" : ""}">${noQuota ? "Not set" : fmtBytes(s.totalQuotaBytes ?? 0)}</span>
+            </div>
           </div>
-          <div style="text-align:center;">
-            <div style="font-size:0.65rem;color:var(--muted);margin-bottom:4px;">Objects</div>
-            <div style="font-size:1.1rem;font-weight:700;">${formatNumber(s.objectCount)}</div>
+          ${!noQuota ? `
+          <div class="infra-s3-bar-wrap">
+            <div class="infra-s3-bar-fill" style="width:${Math.min(100,usedPct).toFixed(1)}%;background:${barGradient};"></div>
           </div>
-          <div style="text-align:center;">
-            <div style="font-size:0.65rem;color:var(--muted);margin-bottom:4px;">Total Size</div>
-            <div style="font-size:1.1rem;font-weight:700;">${fmtBytes(s.totalBytes)}</div>
+          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:14px;">
+            <span style="font-size:0.65rem;color:var(--fg-dim);">Bucket utilization</span>
+            <span style="font-size:0.8rem;font-weight:800;font-family:'JetBrains Mono',monospace;color:${availColor};">${usedPct.toFixed(1)}%</span>
+          </div>` : ""}
+          <div class="infra-s3-meta">
+            <span class="infra-s3-pill"><i class="fa-solid fa-bucket"></i>${escapeHtml(s.bucket || "—")}</span>
+            <span class="infra-s3-pill"><i class="fa-solid fa-link"></i>${escapeHtml(s.endpoint || "—")}</span>
+            <span class="infra-s3-pill"><i class="fa-solid fa-users"></i>${formatNumber(s.userCount ?? 0)} users</span>
           </div>
-        </div>
-        <div style="font-size:0.65rem;color:var(--muted);margin-top:8px;">Endpoint: <code style="font-size:0.65rem;">${s.endpoint || "default"}</code></div>`;
+        </div>`;
     } else {
       const d = data.primary;
       if (!d) {
@@ -3779,115 +4160,267 @@ async function renderDiskAnalytics() {
     }
   }
 
-  // Node disk
-  if (nodesBody) {
-    const nodes = data.nodes || [];
-    if (nodeCount) nodeCount.textContent = `${nodes.length} node${nodes.length !== 1 ? "s" : ""}`;
-    if (!nodes.length) {
-      nodesBody.innerHTML = '<tr><td colspan="7" class="table-empty-cell"><div class="empty-state-full"><i class="fa-solid fa-network-wired"></i><p>No nodes registered.</p></div></td></tr>';
-    } else {
-      nodesBody.innerHTML = nodes.map(n => {
-        const statusColor = n.online ? "var(--success)" : "var(--danger)";
-        const statusLabel = n.online ? "ONLINE" : "OFFLINE";
-        const freeDisk = n.freeDiskBytes !== null
-          ? `${fmtBytes(n.freeDiskBytes)} free`
-          : "—";
-        const ram = n.totalMemBytes !== null ? fmtBytes(n.totalMemBytes) : "—";
-        const lastSeen = n.lastSeenAt ? formatLastSeen(n.lastSeenAt) : "never";
-        return `<tr>
-          <td><strong>${n.name || n.id}</strong></td>
-          <td><span style="color:${statusColor};font-weight:700;font-size:0.68rem;">${statusLabel}</span></td>
-          <td style="font-size:0.68rem;">${(n.roles || []).join(", ") || "—"}</td>
-          <td>${freeDisk}</td>
-          <td>${ram}</td>
-          <td>${n.cores ?? "—"}</td>
-          <td style="font-size:0.68rem;color:var(--muted);">${lastSeen}</td>
-        </tr>`;
-      }).join("");
-    }
-  }
 }
 
 document.getElementById("btnRefreshDisk")?.addEventListener("click", () => void renderDiskAnalytics());
 
 // ── Middleware Logs ───────────────────────────────────────────────────────────
 
-const mwState = { offset: 0, limit: 200, liveInterval: null, liveOn: false };
+const MW_HEAT_PAGE_SIZE = 15;
+const mwState = {
+  offset: 0, limit: 200, liveInterval: null, liveOn: false, activeTab: "traffic",
+  heatPage: { calls: 0, slow: 0, cat: 0 },
+  heatData: { calls: [], slow: [], cat: [] },
+};
 
+// ── Middleware tab switching ───────────────────────────────────────────────
+document.querySelectorAll(".mw-tab").forEach(btn => {
+  btn.addEventListener("click", () => {
+    document.querySelectorAll(".mw-tab").forEach(t => t.classList.remove("active"));
+    btn.classList.add("active");
+    mwState.activeTab = btn.dataset.mwtab;
+    document.getElementById("mwTabTraffic")?.classList.toggle("hidden", mwState.activeTab !== "traffic");
+    document.getElementById("mwTabLog")?.classList.toggle("hidden",     mwState.activeTab !== "log");
+    document.getElementById("mwTabAudit")?.classList.toggle("hidden",   mwState.activeTab !== "audit");
+    if (mwState.activeTab === "audit") renderAuditLog();
+    else renderMiddlewareLogs();
+  });
+});
+
+// ── Heatmap helpers ───────────────────────────────────────────────────────
+const CATEGORY_ICONS = {
+  nodes: "fa-network-wired", storage: "fa-database", users: "fa-users",
+  membership: "fa-id-card", jobs: "fa-bolt", convert: "fa-arrows-rotate",
+  admin: "fa-shield-halved", auth: "fa-key", api: "fa-plug", static: "fa-file",
+};
+const CATEGORY_COLORS = {
+  nodes: "#60a5fa", storage: "#34d399", users: "#a78bfa",
+  membership: "#f472b6", jobs: "#fb923c", convert: "#facc15",
+  admin: "#94a3b8", auth: "#f87171", api: "#67e8f9", static: "#6b7280",
+};
+
+function normPath(path) {
+  return path
+    .replace(/\/[0-9a-f]{8}-[0-9a-f-]{27}/gi, "/:id")
+    .replace(/\/[0-9a-zA-Z_-]{20,}/g, "/:id")
+    .replace(/\?.*$/, "");
+}
+
+function renderHeatmapPage(containerId, key, labelFn, valueFn, barColorFn) {
+  const el = document.getElementById(containerId);
+  if (!el) return;
+  const rows = mwState.heatData[key] || [];
+  if (!rows.length) { el.innerHTML = '<div style="font-size:0.68rem;color:var(--muted);padding:8px 0;">No data</div>'; return; }
+  const page   = mwState.heatPage[key] || 0;
+  const total  = rows.length;
+  const pages  = Math.ceil(total / MW_HEAT_PAGE_SIZE);
+  const slice  = rows.slice(page * MW_HEAT_PAGE_SIZE, (page + 1) * MW_HEAT_PAGE_SIZE);
+  const maxVal = valueFn(rows[0]);
+
+  const bars = slice.map(r => {
+    const pct   = maxVal > 0 ? Math.min((valueFn(r) / maxVal) * 100, 100) : 0;
+    const color = typeof barColorFn === "function" ? barColorFn(r) : barColorFn;
+    return `<div class="mw-heatrow">
+      <span class="mw-heatrow-label" title="${escapeHtml(String(labelFn(r)))}">${escapeHtml(String(labelFn(r)))}</span>
+      <div class="mw-heatrow-bar-wrap">
+        <div class="mw-heatrow-bar" style="width:${pct.toFixed(1)}%;background:${color};"></div>
+      </div>
+      <span class="mw-heatrow-val">${valueFn(r)}</span>
+    </div>`;
+  }).join("");
+
+  const from = page * MW_HEAT_PAGE_SIZE + 1;
+  const to   = Math.min(from + MW_HEAT_PAGE_SIZE - 1, total);
+  const pager = pages > 1 ? `
+    <div class="mw-heat-pager">
+      <button class="mw-heat-nav" ${page === 0 ? "disabled" : ""} onclick="mwHeatNav('${key}',-1)">&#8249;</button>
+      <span>${from}–${to} / ${total}</span>
+      <button class="mw-heat-nav" ${page >= pages - 1 ? "disabled" : ""} onclick="mwHeatNav('${key}',1)">&#8250;</button>
+    </div>` : "";
+
+  el.innerHTML = bars + pager;
+}
+
+function mwHeatNav(key, dir) {
+  const total = mwState.heatData[key]?.length || 0;
+  const pages = Math.ceil(total / MW_HEAT_PAGE_SIZE);
+  mwState.heatPage[key] = Math.max(0, Math.min((mwState.heatPage[key] || 0) + dir, pages - 1));
+  // Re-render just this heatmap
+  const idMap = { calls: ["mwHeatmapCalls", r => r.p, r => r.c, "var(--admin-cyan)"],
+                  slow:  ["mwHeatmapSlow",  r => r.p, r => r.avg, "#fb923c"],
+                  cat:   ["mwHeatmapCategory", r => r[0], r => r[1], r => CATEGORY_COLORS[r[0]] || "var(--admin-green)"] };
+  const [cid, lFn, vFn, bFn] = idMap[key];
+  renderHeatmapPage(cid, key, lFn, vFn, bFn);
+}
+
+// ── Main traffic log renderer ─────────────────────────────────────────────
 async function renderMiddlewareLogs() {
-  const level = document.getElementById("mwFilterLevel")?.value || "all";
-  const method = document.getElementById("mwFilterMethod")?.value || "";
-  const prefix = document.getElementById("mwFilterPrefix")?.value || "";
+  const level    = document.getElementById("mwFilterLevel")?.value || "all";
+  const method   = document.getElementById("mwFilterMethod")?.value || "";
+  const prefix   = document.getElementById("mwFilterPrefix")?.value || "";
+  const category = document.getElementById("mwFilterCategory")?.value || "";
 
   let url = `/api/admin/middleware/logs?level=${encodeURIComponent(level)}&limit=${mwState.limit}&offset=${mwState.offset}`;
   if (prefix) url += `&prefix=${encodeURIComponent(prefix)}`;
 
   let data;
   try {
-    // Must go through fetchAdminJSON: requireAdmin authenticates via the
-    // Authorization: Bearer header, not cookies, so a raw credentials:"include"
-    // fetch always 401s in production.
     data = await fetchAdminJSON(url);
   } catch (err) {
-    console.error("Failed to fetch middleware logs:", err);
     const tbody = document.getElementById("middlewareLogsBody");
-    if (tbody) tbody.innerHTML = `<tr><td colspan="7" class="table-empty-cell"><div class="empty-state" style="color:var(--danger);">Failed to load logs: ${escapeHtml(err.message || String(err))}</div></td></tr>`;
+    if (tbody) tbody.innerHTML = `<tr><td colspan="8" class="table-empty-cell"><div class="empty-state" style="color:var(--danger);">Failed: ${escapeHtml(err.message)}</div></td></tr>`;
     return;
   }
 
   const logs = Array.isArray(data.logs) ? data.logs : [];
   const total = data.total || 0;
 
-  // Apply client-side method filter (server doesn't filter by method)
-  const filtered = method ? logs.filter(e => e.method === method) : logs;
+  // Client-side filters
+  let filtered = logs;
+  if (method)   filtered = filtered.filter(e => e.method === method);
+  if (category) filtered = filtered.filter(e => e.category === category);
 
   // Stats
   const all4xx = filtered.filter(e => e.status >= 400 && e.status < 500).length;
   const all5xx = filtered.filter(e => e.status >= 500).length;
   const all429 = filtered.filter(e => e.status === 429).length;
-  const avgMs = filtered.length > 0
-    ? Math.round(filtered.reduce((s, e) => s + (e.ms || 0), 0) / filtered.length)
-    : 0;
+  const msList = filtered.map(e => e.ms || 0).sort((a, b) => a - b);
+  const avgMs  = msList.length ? Math.round(msList.reduce((s, v) => s + v, 0) / msList.length) : 0;
+  const p95Ms  = msList.length ? msList[Math.floor(msList.length * 0.95)] : 0;
 
   const setText = (id, v) => { const el = document.getElementById(id); if (el) el.textContent = v; };
   setText("mwStatTotal", total.toLocaleString());
-  setText("mwStat4xx", all4xx.toLocaleString());
-  setText("mwStat5xx", all5xx.toLocaleString());
+  setText("mwStat4xx",   all4xx.toLocaleString());
+  setText("mwStat5xx",   all5xx.toLocaleString());
   setText("mwStatAvgMs", avgMs + " ms");
-  setText("mwStat429", all429.toLocaleString());
+  setText("mwStat429",   all429.toLocaleString());
+  setText("mwStatP95",   p95Ms + " ms");
 
-  // Table
+  // Route heatmap — top 7 by call count
+  const routeCounts = {};
+  const routeMs = {};
+  const catCounts = {};
+  for (const e of filtered) {
+    const r = normPath(e.path || "");
+    routeCounts[r] = (routeCounts[r] || 0) + 1;
+    routeMs[r] = (routeMs[r] || []);
+    routeMs[r].push(e.ms || 0);
+    const cat = e.category || "api";
+    catCounts[cat] = (catCounts[cat] || 0) + 1;
+  }
+  mwState.heatData.calls = Object.entries(routeCounts).sort((a, b) => b[1] - a[1]).map(([p, c]) => ({ p, c }));
+  mwState.heatData.slow  = Object.entries(routeMs).map(([p, ms]) => ({ p, avg: Math.round(ms.reduce((s, v) => s + v, 0) / ms.length) })).sort((a, b) => b.avg - a.avg);
+  mwState.heatData.cat   = Object.entries(catCounts).sort((a, b) => b[1] - a[1]);
+  // Reset to page 0 on fresh data load
+  mwState.heatPage.calls = 0; mwState.heatPage.slow = 0; mwState.heatPage.cat = 0;
+
+  renderHeatmapPage("mwHeatmapCalls",    "calls", r => r.p, r => r.c,   "var(--admin-cyan)");
+  renderHeatmapPage("mwHeatmapSlow",     "slow",  r => r.p, r => r.avg, "#fb923c");
+  renderHeatmapPage("mwHeatmapCategory", "cat",   r => r[0], r => r[1], r => CATEGORY_COLORS[r[0]] || "var(--admin-green)");
+
+  // Log table
   const tbody = document.getElementById("middlewareLogsBody");
   if (!tbody) return;
 
   if (!filtered.length) {
-    tbody.innerHTML = `<tr><td colspan="7" class="table-empty-cell"><div class="empty-state-full"><i class="fa-solid fa-shield-halved"></i><p>No log entries match the current filters.</p></div></td></tr>`;
+    tbody.innerHTML = `<tr><td colspan="8" class="table-empty-cell"><div class="empty-state-full"><i class="fa-solid fa-wave-square"></i><p>No entries match.</p></div></td></tr>`;
   } else {
-    const statusClass = s => s >= 500 ? "row-error" : s >= 400 ? "row-warn" : s >= 300 ? "row-info" : "row-ok";
+    const statusCls = s => s >= 500 ? "row-error" : s >= 400 ? "row-warn" : s >= 300 ? "row-info" : "row-ok";
+    const msCls     = ms => ms > 2000 ? "style=\"color:var(--danger)\"" : ms > 500 ? "style=\"color:var(--admin-yellow)\"" : "";
     tbody.innerHTML = filtered.map(e => {
-      const time = e.ts ? new Date(e.ts).toLocaleTimeString("en-GB", { hour12: false, fractionalSecondDigits: 3 }) : "—";
-      const uid = e.uid ? (e.uid.length > 12 ? e.uid.slice(0, 10) + "…" : e.uid) : "—";
-      const ip = e.ip || "—";
-      return `<tr class="${statusClass(e.status)}" title="${escapeHtml(e.path || "")}">
-        <td style="font-variant-numeric:tabular-nums; font-size:0.75rem;">${escapeHtml(time)}</td>
-        <td><span class="badge badge-sm">${escapeHtml(e.method || "")}</span></td>
-        <td style="max-width:320px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-size:0.74rem;" title="${escapeHtml(e.path || "")}">${escapeHtml(e.path || "")}</td>
+      const time = e.ts ? new Date(e.ts).toLocaleTimeString("en-GB", { hour12: false, fractionalSecondDigits: 2 }) : "—";
+      const uid  = e.uid ? (e.uid.length > 10 ? e.uid.slice(0, 8) + "…" : e.uid) : "—";
+      const cat  = e.category || "api";
+      const catIcon = CATEGORY_ICONS[cat] || "fa-plug";
+      const catColor = CATEGORY_COLORS[cat] || "var(--fg-dim)";
+      return `<tr class="${statusCls(e.status)}">
+        <td class="mw-col-time">${escapeHtml(time)}</td>
+        <td><i class="fa-solid ${catIcon}" title="${escapeHtml(cat)}" style="color:${catColor};font-size:0.7rem;"></i></td>
+        <td><span class="mw-method-badge mw-method-${(e.method||"").toLowerCase()}">${escapeHtml(e.method || "")}</span></td>
+        <td class="mw-col-path" title="${escapeHtml(e.path || "")}">${escapeHtml(e.path || "")}</td>
         <td><span class="badge ${e.status >= 500 ? "badge-error" : e.status >= 400 ? "badge-warn" : "badge-ok"}">${e.status}</span></td>
-        <td style="font-variant-numeric:tabular-nums;">${e.ms ?? "—"}</td>
-        <td style="font-size:0.72rem; color:var(--muted);">${escapeHtml(uid)}</td>
-        <td style="font-size:0.72rem; color:var(--muted);">${escapeHtml(ip)}</td>
+        <td class="mw-col-ms" ${msCls(e.ms ?? 0)}>${e.ms ?? "—"}</td>
+        <td class="mw-col-uid">${escapeHtml(uid)}</td>
+        <td class="mw-col-ip">${escapeHtml(e.ip || "—")}</td>
       </tr>`;
     }).join("");
   }
 
-  // Pagination
   const from = total === 0 ? 0 : mwState.offset + 1;
-  const to = Math.min(mwState.offset + mwState.limit, total);
+  const to   = Math.min(mwState.offset + mwState.limit, total);
   setText("mwPaginationLabel", total === 0 ? "No entries" : `${from}–${to} of ${total.toLocaleString()}`);
-  const prevBtn = document.getElementById("btnMwPrev");
-  const nextBtn = document.getElementById("btnMwNext");
-  if (prevBtn) prevBtn.disabled = mwState.offset === 0;
-  if (nextBtn) nextBtn.disabled = mwState.offset + mwState.limit >= total;
+  document.getElementById("btnMwPrev").disabled = mwState.offset === 0;
+  document.getElementById("btnMwNext").disabled = mwState.offset + mwState.limit >= total;
+}
+
+// ── Audit log renderer ────────────────────────────────────────────────────
+const AUDIT_LABELS = {
+  "node.create": ["fa-plus-circle #60a5fa", "Enrolled node"],
+  "node.update": ["fa-pen #60a5fa",        "Updated node"],
+  "node.delete": ["fa-trash #f87171",      "Revoked node"],
+  "node.policy.update": ["fa-sliders #60a5fa", "Changed dispatch policy"],
+  "storage.cleanup": ["fa-broom #34d399",       "Ran storage cleanup"],
+  "storage.policy.update": ["fa-database #34d399", "Updated storage policy"],
+  "user.update": ["fa-user-pen #a78bfa",    "Updated user"],
+  "user.resources.update": ["fa-gauge #a78bfa", "Updated user quota"],
+  "job.cancel": ["fa-stop #fb923c",         "Cancelled job"],
+  "job.restart": ["fa-rotate-right #fb923c","Restarted job"],
+  "job.delete": ["fa-trash #f87171",        "Deleted job"],
+  "membership.plan.update": ["fa-id-card #f472b6",   "Updated plan"],
+  "membership.config.update": ["fa-sliders #f472b6", "Updated membership config"],
+  "membership.request.approve": ["fa-check #34d399", "Approved membership"],
+  "membership.request.decline": ["fa-times #f87171", "Declined membership"],
+  "membership.expire": ["fa-calendar-xmark #f87171", "Expired membership"],
+  "notify.broadcast": ["fa-bullhorn #facc15", "Sent broadcast"],
+  "modules.bootstrap": ["fa-box-open #94a3b8", "Bootstrapped modules"],
+};
+
+async function renderAuditLog() {
+  const el = document.getElementById("auditTimeline");
+  if (!el) return;
+  el.innerHTML = '<div class="empty-state">Loading…</div>';
+
+  let data;
+  try {
+    data = await fetchAdminJSON("/api/admin/audit-log?limit=200");
+  } catch (err) {
+    el.innerHTML = `<div class="empty-state" style="color:var(--danger);">Failed: ${escapeHtml(err.message)}</div>`;
+    return;
+  }
+
+  const entries = Array.isArray(data.entries) ? data.entries : [];
+
+  const setText = (id, v) => { const el2 = document.getElementById(id); if (el2) el2.textContent = v; };
+  setText("auditStatTotal",   entries.length.toLocaleString());
+  setText("auditStatNodes",   entries.filter(e => e.action?.startsWith("node.")).length);
+  setText("auditStatStorage", entries.filter(e => e.action?.startsWith("storage.")).length);
+  setText("auditStatUsers",   entries.filter(e => e.action?.startsWith("user.") || e.action?.startsWith("membership.")).length);
+  setText("auditStatJobs",    entries.filter(e => e.action?.startsWith("job.")).length);
+
+  if (!entries.length) {
+    el.innerHTML = '<div class="empty-state-full"><i class="fa-solid fa-clipboard-list"></i><p>No admin actions recorded yet.</p></div>';
+    return;
+  }
+
+  el.innerHTML = entries.map(e => {
+    const [iconSpec = "fa-circle #94a3b8", label = e.action] = AUDIT_LABELS[e.action] || [];
+    const [icon, color] = iconSpec.split(" ");
+    const time = e.ts ? new Date(e.ts).toLocaleString("en-GB", { hour12: false, dateStyle: "short", timeStyle: "medium" }) : "—";
+    const details = Object.entries(e.details || {}).map(([k, v]) => `<span class="audit-detail"><em>${escapeHtml(k)}</em> ${escapeHtml(String(v))}</span>`).join("");
+    return `<div class="audit-entry">
+      <div class="audit-icon-col">
+        <i class="fa-solid ${icon}" style="color:${color || "#94a3b8"};font-size:0.9rem;"></i>
+        <div class="audit-line"></div>
+      </div>
+      <div class="audit-body">
+        <div class="audit-header">
+          <strong class="audit-action">${escapeHtml(label)}</strong>
+          <span class="audit-meta">${escapeHtml(e.email || e.uid || "—")} · ${escapeHtml(time)}</span>
+        </div>
+        ${details ? `<div class="audit-details">${details}</div>` : ""}
+      </div>
+    </div>`;
+  }).join("");
 }
 
 // Middleware page wiring

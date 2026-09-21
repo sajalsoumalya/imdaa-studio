@@ -1,4 +1,4 @@
-FROM node:20-bookworm
+FROM node:22-bookworm-slim
 
 # Build argument to force cache bust on each deploy
 # CACHE_BUST: 2026-08-17T19:15:00Z
@@ -10,9 +10,11 @@ ENV BUILD_DATE=${BUILD_DATE}
 ENV GIT_COMMIT=${GIT_COMMIT}
 
 # Install Python with minimal footprint
-RUN apt-get update && apt-get install -y --no-install-recommends \
-    python3 \
-    python3-pip \
+RUN apt-get update \
+    && apt-get upgrade -y --no-install-recommends \
+    && apt-get install -y --no-install-recommends \
+        python3 \
+        python3-pip \
     && apt-get clean && rm -rf /var/lib/apt/lists/* /tmp/* /var/tmp/*
 
 WORKDIR /app

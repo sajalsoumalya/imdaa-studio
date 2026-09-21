@@ -53,7 +53,7 @@ import * as nodeRegistry from "./nodes.js";
 import { middlewareLogs, MIDDLEWARE_LOG_LIMIT, adminAuditLog, ADMIN_AUDIT_LOG_LIMIT } from "./state.js";
 import {
   ADMIN_EMAILS, S3_ENABLED, S3_ENDPOINT, S3_ACCESS_KEY, S3_SECRET_KEY,
-  S3_BUCKET, S3_REGION, S3_FORCE_PATH_STYLE,
+  S3_BUCKET, S3_REGION, S3_FORCE_PATH_STYLE, S3_BUCKET_QUOTA_BYTES,
   STORAGE_ROOT, GLOBAL_DIR, SETTINGS_DIR, MODULES_DIR, PYTHON_TEMP_DIR,
 } from "./config.js";
 import { createStorage } from "./storage-backend.js";
@@ -9026,24 +9026,62 @@ app.get("/api/admin/disk", requireAdmin, async (req, res) => {
   }));
 
   if (fileBackend?.isS3) {
-    let objectCount = 0;
     let usedBytes = 0;
-    let totalQuotaBytes = 0;
+    let userCount = 0;
+    let totalQuotaBytes = 0; // bucket-level quota from MinIO admin API
 
-    // Aggregate per-user usage and allocated quota
+    // Actual bytes used across all user files
     try {
       const allProfiles = loadAllProfiles();
+      userCount = allProfiles.length;
       for (const profile of allProfiles) {
-        const used = await getUserStorageUsage({ uid: profile.uid });
-        const membership = getMembershipForProfile(profile);
-        const limit = membership.plan?.storageLimit || USER_STORAGE_LIMIT;
-        usedBytes += used;
-        totalQuotaBytes += limit;
+        usedBytes += await getUserStorageUsage({ uid: profile.uid });
       }
-      objectCount = allProfiles.length; // repurpose as user count for context
     } catch { /* fallback to 0 */ }
 
-    const availableBytes = Math.max(0, totalQuotaBytes - usedBytes);
+    // 1. Env var override — admin sets S3_BUCKET_QUOTA_BYTES in .env to match `mc admin quota set`
+    if (S3_BUCKET_QUOTA_BYTES > 0) {
+      totalQuotaBytes = S3_BUCKET_QUOTA_BYTES;
+    } else {
+      // 2. Try MinIO Admin API (requires root/admin credentials)
+      try {
+        const { SignatureV4 } = await import("@smithy/signature-v4");
+        const { Sha256 } = await import("@smithy/core/checksum");
+        const endpoint = new URL(S3_ENDPOINT);
+        const adminPath = "/minio/admin/v3/get-bucket-quota";
+        const region = S3_REGION || "us-east-1";
+        const host = endpoint.port ? `${endpoint.hostname}:${endpoint.port}` : endpoint.hostname;
+
+        const signer = new SignatureV4({
+          credentials: { accessKeyId: S3_ACCESS_KEY, secretAccessKey: S3_SECRET_KEY },
+          region,
+          service: "s3",
+          sha256: Sha256,
+        });
+
+        const signed = await signer.sign({
+          method: "GET",
+          headers: { host },
+          path: adminPath,
+          query: { bucket: S3_BUCKET },
+          hostname: endpoint.hostname,
+          protocol: endpoint.protocol.replace(":", ""),
+          port: endpoint.port ? Number(endpoint.port) : undefined,
+          body: undefined,
+        }, { signingDate: new Date() });
+
+        const quotaRes = await fetch(
+          `${S3_ENDPOINT}${adminPath}?bucket=${encodeURIComponent(S3_BUCKET)}`,
+          { method: "GET", headers: signed.headers }
+        );
+        if (quotaRes.ok) {
+          const qdata = await quotaRes.json();
+          totalQuotaBytes = Number(qdata?.quota?.quotasize ?? qdata?.quotasize ?? 0);
+        }
+      } catch { /* admin API not accessible — show "Not set" in UI */ }
+    }
+
+    const availableBytes = totalQuotaBytes > 0 ? Math.max(0, totalQuotaBytes - usedBytes) : 0;
     const usedPct = totalQuotaBytes > 0 ? parseFloat(((usedBytes / totalQuotaBytes) * 100).toFixed(1)) : 0;
 
     return res.json({
@@ -9051,11 +9089,12 @@ app.get("/api/admin/disk", requireAdmin, async (req, res) => {
       s3: {
         bucket: S3_BUCKET,
         endpoint: S3_ENDPOINT,
-        userCount: objectCount,
+        userCount,
         usedBytes,
         totalQuotaBytes,
         availableBytes,
         usedPct,
+        bucketQuotaSet: totalQuotaBytes > 0,
       },
       primary: null, mounts: [], nodes: nodeDisk,
     });
@@ -11570,6 +11609,14 @@ app.get("*", (req, res, next) => {
 
   if (normalizedPath === "/brand") {
     return res.sendFile(path.join(LANDING_DIR, "brand.html"));
+  }
+
+  if (normalizedPath === "/logo-concepts") {
+    return res.sendFile(path.join(LANDING_DIR, "logo-concepts.html"));
+  }
+
+  if (normalizedPath === "/logo-final") {
+    return res.sendFile(path.join(LANDING_DIR, "logo-final.html"));
   }
 
   // SEO landing cluster. Each targets a distinct search term and carries its

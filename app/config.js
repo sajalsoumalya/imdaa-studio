@@ -168,6 +168,13 @@ export const S3_BUCKET = process.env.S3_BUCKET || "netcdfstudio";
 export const S3_REGION = process.env.S3_REGION || "us-east-1";
 export const S3_FORCE_PATH_STYLE = process.env.S3_FORCE_PATH_STYLE !== "false";
 export const S3_SIGNED_URL_EXPIRY = parseInt(process.env.S3_SIGNED_URL_EXPIRY || "3600", 10);
+// Optional: explicitly declare bucket quota so the admin panel can show real capacity.
+// Set to the same value as your MinIO `mc admin quota set` command (in bytes).
+// Example: S3_BUCKET_QUOTA_BYTES=53687091200  (= 50 GiB)
+export const S3_BUCKET_QUOTA_BYTES = (() => {
+  const v = parseInt(process.env.S3_BUCKET_QUOTA_BYTES || "0", 10);
+  return Number.isFinite(v) && v > 0 ? v : 0;
+})();
 
 // ── Misc ──────────────────────────────────────────────────────────────────────
 export const ADMIN_AUTH_LOG_THROTTLE_MS = 60 * 1000;

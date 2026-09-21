@@ -45,13 +45,10 @@ function runWorker(args) {
 }
 
 describe("Python Worker - Core Conversion", () => {
-  let testZipPath;
-  
-  before(() => {
-    // Create a minimal test ZIP with a dummy .nc file
-    // This test assumes test fixtures exist or will be created
-  });
-  
+  // Positive-path coverage lives in python/test_conversion.py, which builds a
+  // synthetic IMDAA archive at runtime and asserts the real conversion output.
+  // These cases stay because they pin the worker's error contract.
+
   it("should return error for non-existent ZIP", async () => {
     try {
       await runWorker(["--mode", "peek", "--zip", "/nonexistent.zip"]);
