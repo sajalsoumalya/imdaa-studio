@@ -799,6 +799,36 @@ const DEFAULT_MEMBERSHIP_CATALOG = {
     allowedSources: ["upload", "era5", "cmip6", "aws", "esgf"],
     sourceLimits: null,
   },
+  RESEARCHER: {
+    id: "RESEARCHER",
+    label: "Researcher Access",
+    headline: "ESGF and ERA5 access for academic researchers",
+    description: "10 GB server storage with 2 processing threads, uploads up to 2 GB, ERA5 and ESGF federation access. Designed for academic and institutional research workflows.",
+    storageLimit: 10 * GB,
+    uploadLimit: 2 * GB,
+    threadLimit: 2,
+    monthlyPriceInr: 1500,
+    priceLabel: "Rs. 1500 / month",
+    active: true,
+    discussionRequired: true,
+    allowedSources: ["upload", "era5", "esgf"],
+    sourceLimits: { era5: { maxYears: 10 } },
+  },
+  DATA_ACCESS: {
+    id: "DATA_ACCESS",
+    label: "Data Access",
+    headline: "AWS Open Data and upload-only access",
+    description: "5 GB server storage with 1 processing thread, uploads up to 1 GB, AWS Open Data ERA5 access. For users who need public dataset downloads without full CMIP6 access.",
+    storageLimit: 5 * GB,
+    uploadLimit: 1 * GB,
+    threadLimit: 1,
+    monthlyPriceInr: 500,
+    priceLabel: "Rs. 500 / month",
+    active: true,
+    discussionRequired: false,
+    allowedSources: ["upload", "aws"],
+    sourceLimits: {},
+  },
 };
 
 // Load settings after default constants are initialized to avoid TDZ issues
@@ -2707,7 +2737,8 @@ function normalizeAdminSubscriptionValue(raw) {
   if (value === "FREE") {
     return "NONE";
   }
-  if (["NONE", "PRO", "MAX", "ENTERPRISE"].includes(value)) {
+  // Accept any plan that exists in the membership catalog, plus the legacy fixed set
+  if (Object.prototype.hasOwnProperty.call(DEFAULT_MEMBERSHIP_CATALOG, value) || value === "NONE") {
     return value;
   }
   return "NONE";
@@ -2920,8 +2951,11 @@ function getUserPolicySnapshot(userOrUid) {
         : MAX_UPLOAD_BYTES_CEILING
     : 0;
 
+  // Per-user allowedSources override (set by admin) beats the plan's default.
   const effectiveAllowedSources = canProcess
-    ? (membership.plan?.allowedSources || ["upload"])
+    ? (Array.isArray(profile.allowedSources) && profile.allowedSources.length > 0
+        ? profile.allowedSources
+        : membership.plan?.allowedSources || ["upload"])
     : ["upload"];
   const effectiveSourceLimits = canProcess
     ? (membership.plan?.sourceLimits ?? {})
@@ -3013,6 +3047,16 @@ function sanitizeAdminProfileUpdates(existing = {}, updates = {}) {
     const parsed = Number(updates.threadLimit);
     if (Number.isFinite(parsed) && parsed > 0) {
       next.threadLimit = Math.max(1, Math.min(32, Math.round(parsed)));
+    }
+  }
+
+  if (Object.prototype.hasOwnProperty.call(updates, "allowedSources")) {
+    const VALID_SOURCES = ["upload", "era5", "cmip6", "aws", "esgf"];
+    if (updates.allowedSources === null || updates.allowedSources === undefined) {
+      delete next.allowedSources;
+    } else if (Array.isArray(updates.allowedSources)) {
+      const cleaned = updates.allowedSources.filter(s => VALID_SOURCES.includes(s));
+      next.allowedSources = cleaned.length > 0 ? cleaned : ["upload"];
     }
   }
 
@@ -9118,7 +9162,11 @@ function buildAdminUserView(uid, requests = []) {
     storageUsedGb: Math.round(storageUsed / (1024 ** 3) * 100) / 100,
     storagePercent: policy.storageLimit ? Math.round((storageUsed / policy.storageLimit) * 100) : null,
     threadLimit: policy.threadLimit,
-    allowedSources: policy.allowedSources || ["upload"],
+    allowedSources: Array.isArray(profile.allowedSources) && profile.allowedSources.length > 0
+      ? profile.allowedSources
+      : null,
+    planAllowedSources: membership.plan?.allowedSources || ["upload"],
+    effectiveAllowedSources: policy.allowedSources || ["upload"],
     sourceLimits: policy.sourceLimits || {},
     requestCount: requests.length,
     activeRequests: requests.filter(request => activeStatuses.has(String(request.status || "").toLowerCase())).length,

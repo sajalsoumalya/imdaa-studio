@@ -2689,15 +2689,20 @@ async function openUserDetails(uid) {
               <div class="dialog-section-title">EFFECTIVE_ACCESS</div>
               <div class="detail-list">
                 ${(() => {
-                  const sources = Array.isArray(user.allowedSources) ? user.allowedSources : ["upload"];
+                  const effectiveSources = Array.isArray(user.effectiveAllowedSources) ? user.effectiveAllowedSources : ["upload"];
+                  const overrideSources = Array.isArray(user.allowedSources) ? user.allowedSources : null;
                   const limits = user.sourceLimits || {};
                   const SOURCE_LABELS = { upload: "Upload Archive", era5: "ERA5 Reanalysis", cmip6: "CMIP6 Projections", aws: "AWS Open Data", esgf: "ESGF Federation" };
                   const ALL = ["upload", "era5", "cmip6", "aws", "esgf"];
-                  return ALL.map(src => {
-                    const allowed = sources.includes(src);
+                  const rows = ALL.map(src => {
+                    const allowed = effectiveSources.includes(src);
                     const limitNote = src === "era5" && limits.era5?.maxYears ? ` (max ${limits.era5.maxYears} yr)` : src === "cmip6" && limits.cmip6?.maxModels ? ` (max ${limits.cmip6.maxModels} models)` : "";
                     return `<div class="detail-row"><span>${escapeHtml(SOURCE_LABELS[src] || src)}</span><strong style="color:${allowed ? "var(--green)" : "var(--red)"}">${allowed ? "✓ ALLOWED" : "✗ LOCKED"}${escapeHtml(limitNote)}</strong></div>`;
                   }).join("");
+                  const overrideNote = overrideSources
+                    ? `<div class="detail-row" style="opacity:0.7"><span>Override</span><strong>Admin override active</strong></div>`
+                    : `<div class="detail-row" style="opacity:0.7"><span>Override</span><strong>Using plan defaults</strong></div>`;
+                  return rows + overrideNote;
                 })()}
               </div>
             </div>
@@ -2790,9 +2795,12 @@ async function openUserEditor(uid) {
               <label for="editSubscription">SUBSCRIPTION</label>
               <select id="editSubscription" class="tui-input">
                 <option value="NONE" ${String(user.subscription).toUpperCase() === "NONE" ? "selected" : ""}>NONE</option>
+                <option value="FREE" ${String(user.subscription).toUpperCase() === "FREE" ? "selected" : ""}>FREE</option>
                 <option value="PRO" ${String(user.subscription).toUpperCase() === "PRO" ? "selected" : ""}>PRO</option>
                 <option value="MAX" ${String(user.subscription).toUpperCase() === "MAX" ? "selected" : ""}>MAX</option>
                 <option value="ENTERPRISE" ${String(user.subscription).toUpperCase() === "ENTERPRISE" ? "selected" : ""}>ENTERPRISE</option>
+                <option value="RESEARCHER" ${String(user.subscription).toUpperCase() === "RESEARCHER" ? "selected" : ""}>RESEARCHER</option>
+                <option value="DATA_ACCESS" ${String(user.subscription).toUpperCase() === "DATA_ACCESS" ? "selected" : ""}>DATA_ACCESS</option>
               </select>
             </div>
             <div class="dialog-field">
@@ -2804,11 +2812,41 @@ async function openUserEditor(uid) {
               <input id="editThreadLimit" class="tui-input" type="number" min="1" max="32" step="1" value="${escapeHtml(String(user.threadLimit || 4))}">
             </div>
             <div class="dialog-field dialog-wide">
+              <label>SOURCE_ACCESS_OVERRIDE <span style="font-weight:400;opacity:0.6">(overrides plan — leave all unchecked to use plan defaults)</span></label>
+              <div class="plan-source-checks" style="display:flex;flex-wrap:wrap;gap:10px 20px;margin-top:6px;">
+                ${(() => {
+                  const overrideSources = Array.isArray(user.allowedSources) ? user.allowedSources : null;
+                  const hasOverride = overrideSources !== null;
+                  const effectiveSources = Array.isArray(user.effectiveAllowedSources) ? user.effectiveAllowedSources : (user.planAllowedSources || ["upload"]);
+                  const ALL_SOURCES = [
+                    { id: "upload", label: "Upload" },
+                    { id: "era5",   label: "ERA5" },
+                    { id: "cmip6",  label: "CMIP6" },
+                    { id: "aws",    label: "AWS Open Data" },
+                    { id: "esgf",   label: "ESGF" },
+                  ];
+                  return ALL_SOURCES.map(src => `
+                    <label style="display:flex;align-items:center;gap:6px;cursor:pointer;">
+                      <input type="checkbox" id="editSrc_${src.id}" value="${src.id}"
+                        ${effectiveSources.includes(src.id) ? "checked" : ""}
+                        ${src.id === "upload" ? "disabled" : ""}>
+                      ${escapeHtml(src.label)}
+                    </label>
+                  `).join("");
+                })()}
+              </div>
+              <div style="margin-top:6px;font-size:0.65rem;opacity:0.55;">
+                ${Array.isArray(user.allowedSources) && user.allowedSources.length > 0
+                  ? `Override active: <strong>${escapeHtml(user.allowedSources.join(", "))}</strong>`
+                  : `Using plan defaults. Check sources above to set a per-user override.`}
+              </div>
+            </div>
+            <div class="dialog-field dialog-wide">
               <label for="editPurpose">PURPOSE</label>
               <textarea id="editPurpose" class="tui-input" rows="5">${escapeHtml(user.purpose || "")}</textarea>
             </div>
           </div>
-          <div class="dialog-note">Status changes now affect protected API access. Storage limits are enforced for uploads. Role changes affect admin access checks.</div>
+          <div class="dialog-note">Status changes now affect protected API access. Storage limits are enforced for uploads. Role changes affect admin access checks. Source overrides beat plan defaults — uncheck all non-upload sources and save to revert to plan.</div>
           <div class="dialog-actions">
             <button type="button" id="btnDialogCancelEdit" class="btn btn-ghost">Cancel</button>
             <button type="submit" id="btnDialogSaveUser" class="btn btn-primary">SAVE_USER</button>
@@ -2824,19 +2862,29 @@ async function openUserEditor(uid) {
             setActionBusy(saveButton, true);
             const limitGb = Number(root.querySelector("#editStorageLimit")?.value || 0);
             const threadLimit = Number(root.querySelector("#editThreadLimit")?.value || 4);
+            const checkedSources = ["upload"];
+            ["era5", "cmip6", "aws", "esgf"].forEach(src => {
+              if (root.querySelector(`#editSrc_${src}`)?.checked) checkedSources.push(src);
+            });
+            // Null means "remove override, fall back to plan". Non-null array = explicit override.
+            const sourceOverride = checkedSources.length > 1 || checkedSources[0] !== "upload"
+              ? checkedSources
+              : (Array.isArray(user.allowedSources) && user.allowedSources.length > 0 ? null : undefined);
+            const body = {
+              displayName: root.querySelector("#editDisplayName")?.value.trim() || user.displayName || "",
+              phone: root.querySelector("#editPhone")?.value.trim() || "",
+              background: root.querySelector("#editBackground")?.value.trim() || "",
+              purpose: root.querySelector("#editPurpose")?.value.trim() || "",
+              status: root.querySelector("#editStatus")?.value || "ACTIVE",
+              role: root.querySelector("#editRole")?.value || "user",
+              subscription: root.querySelector("#editSubscription")?.value || "NONE",
+              storageLimit: Math.round(Math.max(1, limitGb || 1) * (1024 ** 3)),
+              threadLimit: Math.max(1, Math.min(32, Math.round(threadLimit || 4))),
+            };
+            if (sourceOverride !== undefined) body.allowedSources = sourceOverride;
             await fetchAdminJSON(`/api/admin/users/${encodeURIComponent(uid)}`, {
               method: "PUT",
-              body: {
-                displayName: root.querySelector("#editDisplayName")?.value.trim() || user.displayName || "",
-                phone: root.querySelector("#editPhone")?.value.trim() || "",
-                background: root.querySelector("#editBackground")?.value.trim() || "",
-                purpose: root.querySelector("#editPurpose")?.value.trim() || "",
-                status: root.querySelector("#editStatus")?.value || "ACTIVE",
-                role: root.querySelector("#editRole")?.value || "user",
-                subscription: root.querySelector("#editSubscription")?.value || "NONE",
-                storageLimit: Math.round(Math.max(1, limitGb || 1) * (1024 ** 3)),
-                threadLimit: Math.max(1, Math.min(32, Math.round(threadLimit || 4))),
-              },
+              body,
             });
             closeDialog(false);
             window.toast("User profile updated.", "success");
