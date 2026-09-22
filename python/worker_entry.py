@@ -36,7 +36,7 @@ from region import RegionError, inspect_region
 def main():
     parser = argparse.ArgumentParser(description="IMDAA NetCDF → CSV Worker")
     parser.add_argument("--mode",     required=True,
-                        choices=["peek", "convert", "region-inspect", "era5-download", "cmip6-download", "cmip6-gee-download"])
+                        choices=["peek", "convert", "region-inspect", "era5-download", "cmip6-download", "cmip6-gee-download", "aws-download"])
     parser.add_argument("--zip",      nargs="+", default=None,
                         help="Path to one or more ZIP files (peek/convert modes)")
     parser.add_argument("--variants", default=None,
@@ -128,6 +128,30 @@ def main():
             sys.exit(1)
 
         result = download_cmip6(spec, args.output, threads=args.threads, job_id=args.job_id)
+        if not result["success"]:
+            sys.exit(1)
+        return
+
+    if args.mode == "aws-download":
+        if not args.source:
+            emit("error", message="--source is required for aws-download mode.")
+            sys.exit(1)
+        if not args.output:
+            emit("error", message="--output is required for aws-download mode.")
+            sys.exit(1)
+        try:
+            spec = json.loads(args.source)
+        except Exception as e:
+            emit("error", message=f"Invalid source JSON: {e}")
+            sys.exit(1)
+
+        try:
+            from sources.aws import download_aws
+        except ImportError as e:
+            emit("error", message=f"AWS Open Data support is unavailable in this worker: {e}")
+            sys.exit(1)
+
+        result = download_aws(spec, args.output, threads=args.threads, job_id=args.job_id)
         if not result["success"]:
             sys.exit(1)
         return

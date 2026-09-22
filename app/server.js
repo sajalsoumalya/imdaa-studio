@@ -6376,6 +6376,139 @@ async function runCmip6Download(jobId, payload = {}) {
   }
 }
 
+// ── AWS Open Data downloads ────────────────────────────────────────────────
+async function runAwsDownload(jobId, payload = {}) {
+  const job = jobs[jobId];
+  if (!job) return;
+
+  const { source, outputPath, threads = 2 } = payload;
+
+  markJob(jobId, {
+    status: "downloading",
+    phase: "downloading",
+    outputPath,
+    done: 0,
+    total: 0,
+    percent: 0,
+  });
+  await persistJobSnapshot(jobId, { force: true });
+  emitJobUpdate(jobId);
+
+  try {
+    const resolvedSource = { ...source };
+    if (resolvedSource.region) {
+      resolvedSource.region = await resolveRegionForWorker(resolvedSource.region, job.uid);
+    }
+
+    const pythonArgs = [
+      "--mode", "aws-download",
+      "--job-id", jobId,
+      "--source", JSON.stringify(resolvedSource),
+      "--output", outputPath,
+      "--threads", String(Math.max(1, Number(threads) || 1)),
+    ];
+
+    const result = await runWorker(
+      pythonArgs,
+      (evt) => {
+        const currentJob = jobs[jobId];
+        if (!currentJob) return;
+
+        ensureJobArrays(currentJob);
+        emitJobEvent(jobId, evt.event, evt);
+
+        if (evt.event === "phase") {
+          currentJob.phase = evt.phase || currentJob.phase;
+          currentJob.status = evt.phase === "converting" ? "converting" : "downloading";
+          resetEta(currentJob);
+        } else if (evt.event === "start") {
+          currentJob.total = evt.total || 0;
+          currentJob.done = 0;
+          currentJob.percent = 0;
+          currentJob.phase = "converting";
+          currentJob.status = "converting";
+          resetEta(currentJob);
+        } else if (evt.event === "diagnostic") {
+          currentJob.diagnosticCols = Array.isArray(evt.columns) ? evt.columns : [];
+        } else if (evt.event === "progress") {
+          currentJob.done = evt.done || 0;
+          currentJob.progress = evt.done || 0;
+          currentJob.total = evt.total || 0;
+          currentJob.percent = evt.total ? Math.round((evt.done / evt.total) * 100) : 0;
+          updateEta(currentJob, currentJob.done, currentJob.total);
+        } else if (evt.event === "done") {
+          currentJob.columns = cloneArray(evt.columns);
+          currentJob.errors = Array.isArray(evt.errors) ? evt.errors : [];
+          currentJob.status = "done";
+          currentJob.done = currentJob.total || currentJob.done;
+          currentJob.percent = 100;
+          currentJob.phase = null;
+          resetEta(currentJob);
+        } else if (evt.event === "error") {
+          currentJob.status = "error";
+          if (!currentJob.errors.includes(evt.message)) currentJob.errors.push(evt.message);
+          currentJob.phase = null;
+          resetEta(currentJob);
+        }
+
+        currentJob.updatedAt = now();
+        void persistJobSnapshot(jobId, {
+          force: ["done", "error", "cancelled"].includes(currentJob.status) || evt.event === "phase",
+        });
+        emitJobUpdate(jobId);
+      },
+      jobId,
+      {},
+      { kind: "download", transfersInput: false }
+    );
+
+    const currentJob = jobs[jobId];
+    if (!currentJob) return;
+
+    if (result.cancelled || currentJob.status === "cancelled") {
+      currentJob.phase = null;
+      resetEta(currentJob);
+      await persistJobSnapshot(jobId, { force: true });
+      emitJobUpdate(jobId);
+      return;
+    }
+
+    const storedOutput = resolveStoredFile(outputPath) || outputPath;
+    const csvStat = statIfExists(storedOutput);
+    currentJob.size = csvStat?.size || 0;
+
+    if (currentJob.status !== "error") {
+      currentJob.status = "done";
+      currentJob.percent = 100;
+      currentJob.done = currentJob.total || currentJob.done;
+      void syncToS3(storedOutput);
+    }
+
+    currentJob.updatedAt = now();
+    currentJob.phase = null;
+    resetEta(currentJob);
+    await persistJobSnapshot(jobId, { force: true });
+    emitJobUpdate(jobId);
+  } catch (err) {
+    const currentJob = jobs[jobId];
+    if (!currentJob) return;
+
+    ensureJobArrays(currentJob);
+    if (currentJob.status !== "cancelled") {
+      currentJob.status = "error";
+      if (!currentJob.errors.includes(err.message)) {
+        currentJob.errors.push(err.message);
+      }
+      currentJob.updatedAt = now();
+      currentJob.phase = null;
+      resetEta(currentJob);
+      await persistJobSnapshot(jobId, { force: true });
+      emitJobUpdate(jobId);
+      emitJobEvent(jobId, "error", { message: err.message });
+    }
+  }
+}
+
 // ── CMIP6 downloads (GEE / NASA NEX-GDDP-CMIP6) ──────────────────────────
 async function runCmip6GeeDownload(jobId, payload = {}) {
   const job = jobs[jobId];
@@ -7639,6 +7772,351 @@ app.post("/api/sources/cmip6/request", requireAuth, requireSourceAccess("cmip6")
     jobId,
     job: serializeJob(jobId, jobs[jobId]),
     attribution: CMIP6_ATTRIBUTION,
+    queued,
+    queuePosition: position,
+  });
+});
+
+// ── ESGF requests (direct ESGF download, distinct from GEE-based CMIP6) ─────
+//
+// These endpoints mirror /api/sources/cmip6/* but are gated with
+// requireSourceAccess("esgf") and stamp jobs with source.type = "esgf" so that
+// the queue dispatcher routes them to runCmip6Download (which calls the
+// cmip6-download Python worker, i.e. sources/cmip6.py). This reuses all of
+// the ESGF search + download logic without duplicating any Python code.
+
+app.post("/api/sources/esgf/resolve", requireAuth, requireSourceAccess("esgf"), async (req, res) => {
+  const id = (req.body?.dataset_id || "").trim();
+  if (!id) {
+    return res.status(400).json({ error: "dataset_id is required." });
+  }
+  if (!_ESGF_ID_RE.test(id)) {
+    return res.status(400).json({
+      error: "Dataset ID must start with 'CMIP6.' followed by dot-separated facets.",
+    });
+  }
+
+  try {
+    const resolveScript = `
+import json, sys
+sys.path.insert(0, '${path.join(ROOT, "python")}')
+from sources.cmip6 import resolve_dataset_id, Cmip6Error
+try:
+    files = resolve_dataset_id(${JSON.stringify(id)})
+    print(json.dumps({"ok": True, "files": files}))
+except Cmip6Error as e:
+    print(json.dumps({"ok": False, "error": str(e)}))
+except Exception as e:
+    print(json.dumps({"ok": False, "error": f"Unexpected: {e}"}))
+`.trim();
+
+    const { execFile } = await import("child_process");
+    const output = await new Promise((resolve, reject) => {
+      execFile(
+        PYTHON_BIN,
+        ["-c", resolveScript],
+        { timeout: 30000, env: { ...process.env } },
+        (err, stdout) => {
+          if (err && !stdout) return reject(err);
+          resolve(stdout || "{}");
+        }
+      );
+    });
+
+    const data = JSON.parse(output.trim().split("\n").pop() || "{}");
+    if (!data.ok) {
+      return res.status(400).json({ error: data.error || "Could not resolve dataset." });
+    }
+
+    const totalBytes = (data.files || []).reduce((s, f) => s + (f.size || 0), 0);
+    res.json({
+      ok: true,
+      files: data.files || [],
+      fileCount: (data.files || []).length,
+      totalBytes,
+    });
+  } catch (err) {
+    res.status(500).json({ error: err.message || "Resolution failed." });
+  }
+});
+
+app.post("/api/sources/esgf/request", requireAuth, requireSourceAccess("esgf"), async (req, res) => {
+  const policy = getUserPolicySnapshot(req.user);
+
+  const spec = {
+    dataset_id: (req.body?.dataset_id || "").trim(),
+    file_url: (req.body?.file_url || "").trim(),
+    region: normalizeRegion(req.body?.region, {}),
+  };
+
+  const specErrors = [
+    ...validateCmip6Spec(spec),
+    ...validateRegion(spec.region),
+  ];
+  if (specErrors.length) {
+    return res.status(400).json({ error: specErrors.join(" ") });
+  }
+
+  const jobId = uuidv4();
+  const createdAt = now();
+  const label = spec.dataset_id
+    ? `ESGF ${spec.dataset_id.split(".").slice(2, 6).join(".")}`
+    : `ESGF ${path.basename((spec.file_url || "").split("?")[0])}`;
+  const outputFilename = sanitizeOutputFilename(
+    req.body?.outputName,
+    `esgf_${Date.now()}.zip`
+  );
+  const paths = getStoragePaths(req.user.uid);
+  const outputPath = path.join(paths.processed, outputFilename);
+
+  if (fs.existsSync(outputPath)) {
+    return res.status(409).json({
+      error: "FILE_EXISTS",
+      message: `A file named "${outputFilename}" already exists in your processed directory.`,
+    });
+  }
+
+  if (policy.storageLimit > 0) {
+    const used = await getUserStorageUsage(req.user);
+    const budget = Math.floor((policy.storageLimit - used) * 0.8);
+    if (budget <= 0) {
+      return res.status(413).json({
+        error: "Storage quota reached. Free up space before starting a new download.",
+      });
+    }
+  }
+
+  const threads = Math.max(1, Math.min(Number(req.body?.threads) || policy.threadLimit, policy.threadLimit));
+
+  jobs[jobId] = {
+    id: jobId,
+    uid: req.user.uid,
+    authType: req.user.authType,
+    deviceId: req.user.deviceId || null,
+    filename: label,
+    outputFilename,
+    outputPath,
+    kind: "download",
+    jobType: "esgf",
+    status: isQueueEnabled() ? "queued" : "downloading",
+    phase: isQueueEnabled() ? "queued" : "resolving",
+    mode: "online",
+    timestamp: createdAt,
+    updatedAt: createdAt,
+    source: { type: "esgf", ...spec },
+    region: spec.region,
+    threads,
+    attribution: CMIP6_ATTRIBUTION,
+    percent: 0,
+    done: 0,
+    total: 0,
+    size: 0,
+    errors: [],
+    columns: [],
+    variants: [],
+    peekRows: null,
+    diagnosticCols: [],
+  };
+
+  await persistJobSnapshot(jobId, { force: true });
+  emitJobUpdate(jobId);
+
+  const { queued, position } = await enqueue(
+    "download",
+    jobId,
+    {
+      source: { type: "esgf", ...spec, attribution: CMIP6_ATTRIBUTION },
+      outputPath,
+      threads,
+    },
+    { uid: req.user.uid }
+  );
+
+  if (queued && Number.isFinite(position)) {
+    markJob(jobId, { queuePosition: position });
+    emitJobUpdate(jobId);
+  }
+
+  res.json({
+    ok: true,
+    jobId,
+    job: serializeJob(jobId, jobs[jobId]),
+    attribution: CMIP6_ATTRIBUTION,
+    queued,
+    queuePosition: position,
+  });
+});
+
+// ── AWS Open Data requests ─────────────────────────────────────────────────
+
+const AWS_ATTRIBUTION =
+  "ERA5 data obtained from the AWS Open Data Registry, hosted by ECMWF. " +
+  "Licensed under the Copernicus Licence to Use Copernicus Products v1.2. " +
+  "Neither the European Commission nor ECMWF is responsible for any use of " +
+  "the Copernicus information or data it contains.";
+
+const AWS_DATASETS = {
+  "era5-pds": {
+    id: "era5-pds",
+    label: "ERA5 Reanalysis (ECMWF)",
+    date_min: "1979-01",
+    date_max: "2024-12",
+    vars: [
+      { id: "air_pressure_at_mean_sea_level", label: "Mean Sea Level Pressure" },
+      { id: "air_temperature_at_2_metres", label: "2m Temperature" },
+      { id: "dew_point_temperature_at_2_metres", label: "2m Dewpoint Temperature" },
+      { id: "eastward_wind_at_10_metres", label: "10m U Wind (Eastward)" },
+      { id: "northward_wind_at_10_metres", label: "10m V Wind (Northward)" },
+      { id: "precipitation_amount_1hour_Accumulation", label: "Total Precipitation" },
+      { id: "surface_air_pressure", label: "Surface Air Pressure" },
+      { id: "sea_surface_temperature", label: "Sea Surface Temperature" },
+      { id: "skin_temperature", label: "Skin Temperature" },
+      { id: "air_temperature_at_2_metres_1hour_Maximum", label: "2m Temperature (Max)" },
+      { id: "air_temperature_at_2_metres_1hour_Minimum", label: "2m Temperature (Min)" },
+      {
+        id: "integral_wrt_time_of_surface_direct_downwelling_shortwave_flux_in_air_1hour_Accumulation",
+        label: "Surface Solar Radiation",
+      },
+      { id: "snow_density", label: "Snow Density" },
+      { id: "snow_depth", label: "Snow Depth" },
+    ],
+  },
+};
+
+app.get("/api/sources/aws/catalog", requireAuth, requireSourceAccess("aws"), (req, res) => {
+  res.json({ ok: true, datasets: AWS_DATASETS });
+});
+
+function validateAwsSpec(spec) {
+  const errors = [];
+  const dsId = (spec?.dataset || "era5-pds").trim();
+  if (!AWS_DATASETS[dsId]) {
+    errors.push(`Unknown dataset '${dsId}'.`);
+    return errors;
+  }
+  const ds = AWS_DATASETS[dsId];
+  const vars = Array.isArray(spec?.variables) ? spec.variables : [];
+  if (vars.length === 0) {
+    errors.push("Select at least one variable.");
+  }
+  const validVarIds = new Set(ds.vars.map(v => v.id));
+  const badVars = vars.filter(v => !validVarIds.has(v));
+  if (badVars.length) {
+    errors.push(`Unknown variable(s): ${badVars.join(", ")}`);
+  }
+  const start = (spec?.dateStart || "").trim();
+  const end = (spec?.dateEnd || "").trim();
+  if (!start || !end) {
+    errors.push("dateStart and dateEnd are required (YYYY-MM).");
+  } else if (start > end) {
+    errors.push("dateStart must be before or equal to dateEnd.");
+  }
+  return errors;
+}
+
+app.post("/api/sources/aws/request", requireAuth, requireSourceAccess("aws"), async (req, res) => {
+  const policy = getUserPolicySnapshot(req.user);
+
+  const spec = {
+    dataset: (req.body?.dataset || "era5-pds").trim(),
+    variables: Array.isArray(req.body?.variables) ? req.body.variables : [],
+    dateStart: (req.body?.dateStart || "").trim(),
+    dateEnd: (req.body?.dateEnd || "").trim(),
+    region: normalizeRegion(req.body?.region, {}),
+  };
+
+  const specErrors = [
+    ...validateAwsSpec(spec),
+    ...validateRegion(spec.region),
+  ];
+  if (specErrors.length) {
+    return res.status(400).json({ error: specErrors.join(" ") });
+  }
+
+  const jobId = uuidv4();
+  const createdAt = now();
+  const dsLabel = AWS_DATASETS[spec.dataset]?.label || spec.dataset;
+  const label = `AWS ${dsLabel} · ${spec.dateStart}–${spec.dateEnd}`;
+  const outputFilename = sanitizeOutputFilename(
+    req.body?.outputName,
+    `aws_${spec.dataset.replace(/-pds$/, "")}_${Date.now()}.zip`
+  );
+  const paths = getStoragePaths(req.user.uid);
+  const outputPath = path.join(paths.processed, outputFilename);
+
+  if (fs.existsSync(outputPath)) {
+    return res.status(409).json({
+      error: "FILE_EXISTS",
+      message: `A file named "${outputFilename}" already exists in your processed directory.`,
+    });
+  }
+
+  if (policy.storageLimit > 0) {
+    const used = await getUserStorageUsage(req.user);
+    const budget = Math.floor((policy.storageLimit - used) * 0.8);
+    if (budget <= 0) {
+      return res.status(413).json({
+        error: "Storage quota reached. Free up space before starting a new download.",
+      });
+    }
+  }
+
+  const threads = Math.max(1, Math.min(Number(req.body?.threads) || policy.threadLimit, policy.threadLimit));
+
+  jobs[jobId] = {
+    id: jobId,
+    uid: req.user.uid,
+    authType: req.user.authType,
+    deviceId: req.user.deviceId || null,
+    filename: label,
+    outputFilename,
+    outputPath,
+    kind: "download",
+    jobType: "aws",
+    status: isQueueEnabled() ? "queued" : "downloading",
+    phase: isQueueEnabled() ? "queued" : "downloading",
+    mode: "online",
+    timestamp: createdAt,
+    updatedAt: createdAt,
+    source: { type: "aws", ...spec },
+    region: spec.region,
+    threads,
+    attribution: AWS_ATTRIBUTION,
+    percent: 0,
+    done: 0,
+    total: 0,
+    size: 0,
+    errors: [],
+    columns: [],
+    variants: [],
+    peekRows: null,
+    diagnosticCols: [],
+  };
+
+  await persistJobSnapshot(jobId, { force: true });
+  emitJobUpdate(jobId);
+
+  const { queued, position } = await enqueue(
+    "download",
+    jobId,
+    {
+      source: { type: "aws", ...spec, attribution: AWS_ATTRIBUTION },
+      outputPath,
+      threads,
+    },
+    { uid: req.user.uid }
+  );
+
+  if (queued && Number.isFinite(position)) {
+    markJob(jobId, { queuePosition: position });
+    emitJobUpdate(jobId);
+  }
+
+  res.json({
+    ok: true,
+    jobId,
+    job: serializeJob(jobId, jobs[jobId]),
+    attribution: AWS_ATTRIBUTION,
     queued,
     queuePosition: position,
   });
@@ -11892,6 +12370,8 @@ if (!process.env.IMDAA_TEST_MODE) server.listen(PORT, "0.0.0.0", async () => {
         const t = payload?.source?.type;
         if (t === "cmip6-gee") return runCmip6GeeDownload(jobId, payload);
         if (t === "cmip6") return runCmip6Download(jobId, payload);
+        if (t === "esgf") return runCmip6Download(jobId, payload);
+        if (t === "aws") return runAwsDownload(jobId, payload);
         return runEra5Download(jobId, payload);
       },
     },

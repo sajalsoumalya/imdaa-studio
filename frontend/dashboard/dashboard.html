@@ -680,6 +680,118 @@
             </div>
           </div>
 
+          <!-- Step 1d: ESGF request (shown when source = esgf) -->
+          <div class="wizard-step" id="stepHomeEsgf">
+            <div class="card" id="cardEsgf">
+              <div class="step-label">
+                <div class="step-num current">2</div>
+                <div>
+                  <div class="step-title">ESGF Dataset</div>
+                  <div class="step-sub">Enter a CMIP6 dataset ID or a direct ESGF file URL</div>
+                </div>
+              </div>
+
+              <div style="margin-bottom:14px;">
+                <label class="input-label" for="inputEsgfDatasetId">Dataset Instance ID</label>
+                <div style="display:flex; gap:8px;">
+                  <input type="text" id="inputEsgfDatasetId" class="tui-input" style="flex:1;"
+                    placeholder="CMIP6.ScenarioMIP.MOHC.HadGEM3-GC31-LL.ssp585.r1i1p1f3.Amon.tas.gn.v20190831"
+                    aria-label="ESGF dataset ID" autocomplete="off" spellcheck="false">
+                  <button class="btn btn-ghost" id="btnEsgfResolve" style="white-space:nowrap; padding:6px 14px;">
+                    Resolve
+                  </button>
+                </div>
+                <div style="margin-top:5px; font-size:0.65rem; color:var(--fg-dim);">
+                  Paste a CMIP6 instance ID (starts with <code style="font-size:inherit;">CMIP6.</code>) — or use the field below for a direct URL instead.
+                </div>
+              </div>
+
+              <div style="margin-bottom:14px;">
+                <label class="input-label" for="inputEsgfFileUrl">— or Direct File URL —</label>
+                <input type="text" id="inputEsgfFileUrl" class="tui-input" style="width:100%;"
+                  placeholder="https://esgf-node.example.org/thredds/fileServer/…/tas_Amon_…_gn.nc"
+                  aria-label="Direct ESGF file URL" autocomplete="off" spellcheck="false">
+                <div style="margin-top:5px; font-size:0.65rem; color:var(--fg-dim);">
+                  Paste a direct HTTPS URL to a <code style="font-size:inherit;">.nc</code> file on an ESGF HTTP node. No resolve step needed.
+                </div>
+              </div>
+
+              <div id="esgfResolveStatus"
+                style="padding:10px 12px; border:1px solid var(--border); font-size:0.7rem;
+                       color:var(--fg-dim); margin-bottom:14px; display:none; line-height:1.6;">
+              </div>
+
+              <div id="esgfFileList" style="display:none; margin-bottom:14px;">
+                <label class="input-label">Files to download</label>
+                <div id="esgfFileTable"
+                  style="font-size:0.68rem; max-height:180px; overflow-y:auto;
+                         border:1px solid var(--border); padding:8px 10px; line-height:2.2;"></div>
+                <div id="esgfTotalSize" style="margin-top:5px; font-size:0.65rem; color:var(--fg-dim);"></div>
+              </div>
+
+              <div id="esgfValidationMsg"
+                style="font-size:0.7rem; color:var(--warn); min-height:18px; margin-bottom:6px;"></div>
+
+              <div style="margin-top:8px; font-size:0.62rem; color:var(--fg-dark); line-height:1.7;">
+                Data: Earth System Grid Federation (ESGF). Open-access CMIP6 model output
+                subject to the
+                <a href="https://pcmdi.llnl.gov/CMIP6/TermsOfUse/TermsOfUse6-1.html"
+                  target="_blank" rel="noopener" style="color:var(--cyan);">CMIP6 Terms of Use</a>.
+              </div>
+            </div>
+          </div>
+
+          <!-- Step 1e: AWS Open Data request (shown when source = aws) -->
+          <div class="wizard-step" id="stepHomeAws">
+            <div class="card" id="cardAws">
+              <div class="step-label">
+                <div class="step-num current">2</div>
+                <div>
+                  <div class="step-title">AWS Open Data</div>
+                  <div class="step-sub">Select dataset, variables, and date range</div>
+                </div>
+              </div>
+
+              <div style="margin-bottom:14px;">
+                <label class="input-label" for="selectAwsDataset">Dataset</label>
+                <select id="selectAwsDataset" class="tui-input" style="width:100%;">
+                  <option value="era5-pds">ERA5 Reanalysis (ECMWF) — s3://era5-pds/</option>
+                </select>
+                <div style="margin-top:5px; font-size:0.65rem; color:var(--fg-dim);">
+                  Hourly global reanalysis, 1979–2024. Public bucket — no AWS account required.
+                </div>
+              </div>
+
+              <div style="margin-bottom:14px;">
+                <label class="input-label">Variables</label>
+                <div id="awsVarGrid" class="variant-grid" style="margin-top:4px;"></div>
+              </div>
+
+              <div style="display:grid; grid-template-columns:1fr 1fr; gap:10px; margin-bottom:14px;">
+                <div>
+                  <label class="input-label" for="inputAwsStart">Date From (month)</label>
+                  <input type="month" id="inputAwsStart" class="tui-input" style="width:100%;"
+                    min="1979-01" max="2024-12" aria-label="AWS start month">
+                </div>
+                <div>
+                  <label class="input-label" for="inputAwsEnd">Date To (month)</label>
+                  <input type="month" id="inputAwsEnd" class="tui-input" style="width:100%;"
+                    min="1979-01" max="2024-12" aria-label="AWS end month">
+                </div>
+              </div>
+
+              <div id="awsValidationMsg"
+                style="font-size:0.7rem; color:var(--warn); min-height:18px; margin-bottom:6px;"></div>
+
+              <div style="margin-top:8px; font-size:0.62rem; color:var(--fg-dark); line-height:1.7;">
+                Data: ERA5 hosted on AWS Open Data by ECMWF. Subject to the
+                <a href="https://www.ecmwf.int/en/forecasts/dataset/ecmwf-reanalysis-v5"
+                  target="_blank" rel="noopener" style="color:var(--cyan);">Copernicus Licence v1.2</a>.
+                Redistribution with attribution permitted.
+              </div>
+            </div>
+          </div>
+
           <!-- Step 2: Peek -->
           <div class="wizard-step" id="stepHome2">
             <div class="card" id="cardPeek">

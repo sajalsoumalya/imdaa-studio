@@ -42,3 +42,9 @@ cdsapi>=0.7.0
 # transitively, because the code imports it directly.
 earthengine-api>=0.1.400
 google-auth>=2.20.0
+
+# ── AWS Open Data downloads (python/sources/aws.py) ──────────────────────────
+# boto3 is used with an UNSIGNED (anonymous) configuration — no AWS credentials
+# are read, required, or accepted. Public-dataset buckets like era5-pds allow
+# anonymous access; boto3 handles the unsigned S3 protocol transparently.
+boto3>=1.28.0

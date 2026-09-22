@@ -316,7 +316,7 @@ const setupPurpose = $("setupPurpose");
 // "variables" and "outputs" describe an uploaded archive's contents, which an
 // ERA5 request does not have — its variables are chosen from the CDS catalog on
 // the era5 step instead. Both paths rejoin at "region" and "review".
-const HOME_STEP_IDS = ["source", "upload", "era5", "cmip6", "variables", "outputs", "region", "review"];
+const HOME_STEP_IDS = ["source", "upload", "era5", "cmip6", "esgf", "aws", "variables", "outputs", "region", "review"];
 
 // Which source the user picked on the first step. Drives step skipping and
 // which endpoint the Convert button posts to. Starts null — nothing is
@@ -337,6 +337,8 @@ function homeStepEnabled(step) {
   }
   if (step === "era5") return selectedSource === "era5";
   if (step === "cmip6") return selectedSource === "cmip6";
+  if (step === "esgf") return selectedSource === "esgf";
+  if (step === "aws") return selectedSource === "aws";
   return true;
 }
 
@@ -3437,6 +3439,32 @@ const cmip6SelectedVars = new Set();
 const cmip6SelectedModels = new Set(["ACCESS-CM2"]);
 let cmip6ModelWired = false;
 
+// ── ESGF state ────────────────────────────────────────────────────────────────
+let esgfResolvedFiles = [];
+let esgfResolving = false;
+
+// ── AWS state ─────────────────────────────────────────────────────────────────
+const awsSelectedVars = new Set();
+const AWS_CATALOG = [
+  { id: "air_pressure_at_mean_sea_level", label: "Mean SL Pressure" },
+  { id: "air_temperature_at_2_metres", label: "2m Temperature" },
+  { id: "dew_point_temperature_at_2_metres", label: "2m Dewpoint" },
+  { id: "eastward_wind_at_10_metres", label: "10m U Wind" },
+  { id: "northward_wind_at_10_metres", label: "10m V Wind" },
+  { id: "precipitation_amount_1hour_Accumulation", label: "Precipitation" },
+  { id: "surface_air_pressure", label: "Surface Pressure" },
+  { id: "sea_surface_temperature", label: "Sea Surface Temp" },
+  { id: "skin_temperature", label: "Skin Temperature" },
+  { id: "air_temperature_at_2_metres_1hour_Maximum", label: "2m Temp Max" },
+  { id: "air_temperature_at_2_metres_1hour_Minimum", label: "2m Temp Min" },
+  {
+    id: "integral_wrt_time_of_surface_direct_downwelling_shortwave_flux_in_air_1hour_Accumulation",
+    label: "Solar Radiation",
+  },
+  { id: "snow_density", label: "Snow Density" },
+  { id: "snow_depth", label: "Snow Depth" },
+];
+
 function renderCmip6VarGrid() {
   const grid = document.getElementById("cmip6VarGrid");
   if (!grid) return;
@@ -3669,6 +3697,286 @@ window.refreshGeeStatus = refreshGeeStatus;
   });
 document.getElementById("selectCmip6Scenario")?.addEventListener("change", applyCmip6DateConstraints);
 
+// ── ESGF helpers ──────────────────────────────────────────────────────────────
+
+function esgfSelectionErrors() {
+  const id = (document.getElementById("inputEsgfDatasetId")?.value || "").trim();
+  const url = (document.getElementById("inputEsgfFileUrl")?.value || "").trim();
+  const errors = [];
+  if (!id && !url) {
+    errors.push("Enter a CMIP6 dataset ID (starts with CMIP6.) or a direct HTTPS file URL.");
+    return errors;
+  }
+  if (id && !id.startsWith("CMIP6.")) {
+    errors.push("Dataset ID must start with 'CMIP6.' followed by dot-separated facets.");
+  }
+  if (url && !/^https?:\/\//i.test(url)) {
+    errors.push("File URL must start with http:// or https://.");
+  }
+  if (url && !url.toLowerCase().endsWith(".nc")) {
+    errors.push("File URL must point to a .nc (NetCDF) file.");
+  }
+  if (id && !url && esgfResolvedFiles.length === 0) {
+    errors.push("Click Resolve to look up the dataset files before continuing.");
+  }
+  return errors;
+}
+
+function updateEsgfValidation() {
+  const msgEl = document.getElementById("esgfValidationMsg");
+  if (!msgEl) return;
+  const errors = esgfSelectionErrors();
+  msgEl.textContent = errors[0] || "";
+  if (homeWizard) homeWizard.updateUI();
+}
+
+async function resolveEsgfDataset() {
+  const id = (document.getElementById("inputEsgfDatasetId")?.value || "").trim();
+  const statusEl = document.getElementById("esgfResolveStatus");
+  const fileListEl = document.getElementById("esgfFileList");
+  const fileTableEl = document.getElementById("esgfFileTable");
+  const totalSizeEl = document.getElementById("esgfTotalSize");
+  const btnResolve = document.getElementById("btnEsgfResolve");
+
+  if (!id) { toast("Enter a dataset ID first.", "warn"); return; }
+  if (!id.startsWith("CMIP6.")) { toast("Dataset ID must start with 'CMIP6.'", "warn"); return; }
+
+  esgfResolvedFiles = [];
+  esgfResolving = true;
+  if (btnResolve) btnResolve.disabled = true;
+  if (statusEl) { statusEl.style.display = ""; statusEl.textContent = "Querying ESGF search nodes…"; }
+  if (fileListEl) fileListEl.style.display = "none";
+  if (homeWizard) homeWizard.updateUI();
+
+  try {
+    const res = await apiFetch("/api/sources/esgf/resolve", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ dataset_id: id }),
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(data.error || "Could not resolve dataset.");
+
+    esgfResolvedFiles = data.files || [];
+    if (esgfResolvedFiles.length === 0) {
+      if (statusEl) statusEl.textContent = "No HTTP-accessible files found for this dataset.";
+      return;
+    }
+
+    if (statusEl) statusEl.textContent = `Found ${esgfResolvedFiles.length} file(s).`;
+    if (fileTableEl) {
+      fileTableEl.innerHTML = esgfResolvedFiles.map(f =>
+        `<div style="display:flex;justify-content:space-between;gap:8px;">
+           <span style="word-break:break-all;">${escapeHtml(f.filename)}</span>
+           <span style="color:var(--fg-dim);white-space:nowrap;">${formatBytesRough(f.size || 0)}</span>
+         </div>`
+      ).join("");
+    }
+    const totalBytes = esgfResolvedFiles.reduce((s, f) => s + (f.size || 0), 0);
+    if (totalSizeEl) totalSizeEl.textContent = `Total: ${formatBytesRough(totalBytes)}`;
+    if (fileListEl) fileListEl.style.display = "";
+  } catch (err) {
+    if (statusEl) statusEl.textContent = `Error: ${err.message}`;
+    esgfResolvedFiles = [];
+  } finally {
+    esgfResolving = false;
+    if (btnResolve) btnResolve.disabled = false;
+    updateEsgfValidation();
+  }
+}
+
+// Wire ESGF inputs on load
+document.getElementById("btnEsgfResolve")?.addEventListener("click", resolveEsgfDataset);
+["inputEsgfDatasetId", "inputEsgfFileUrl"].forEach(id => {
+  const el = document.getElementById(id);
+  if (!el) return;
+  el.addEventListener("input", () => {
+    if (id === "inputEsgfDatasetId") esgfResolvedFiles = [];
+    updateEsgfValidation();
+  });
+});
+
+// ── AWS helpers ───────────────────────────────────────────────────────────────
+
+function awsSelectionErrors() {
+  const errors = [];
+  const start = document.getElementById("inputAwsStart")?.value || "";
+  const end = document.getElementById("inputAwsEnd")?.value || "";
+  if (!start || !end) {
+    errors.push("Select a start and end month.");
+    return errors;
+  }
+  if (start > end) errors.push("Start month must be before or equal to end month.");
+  if (awsSelectedVars.size === 0) errors.push("Select at least one variable.");
+  return errors;
+}
+
+function updateAwsValidation() {
+  const msgEl = document.getElementById("awsValidationMsg");
+  if (msgEl) msgEl.textContent = awsSelectionErrors()[0] || "";
+  if (homeWizard) homeWizard.updateUI();
+}
+
+function renderAwsVarGrid() {
+  const grid = document.getElementById("awsVarGrid");
+  if (!grid) return;
+  grid.innerHTML = "";
+  for (const v of AWS_CATALOG) {
+    const chip = document.createElement("button");
+    chip.className = "variant-chip" + (awsSelectedVars.has(v.id) ? " selected" : "");
+    chip.dataset.varId = v.id;
+    chip.textContent = v.label;
+    chip.title = v.id;
+    chip.addEventListener("click", () => {
+      if (awsSelectedVars.has(v.id)) awsSelectedVars.delete(v.id);
+      else awsSelectedVars.add(v.id);
+      chip.classList.toggle("selected", awsSelectedVars.has(v.id));
+      updateAwsValidation();
+    });
+    grid.appendChild(chip);
+  }
+}
+
+// Wire AWS inputs on load
+["inputAwsStart", "inputAwsEnd", "selectAwsDataset"].forEach(id => {
+  document.getElementById(id)?.addEventListener("change", updateAwsValidation);
+  document.getElementById(id)?.addEventListener("input", updateAwsValidation);
+});
+
+// ── ESGF submit ───────────────────────────────────────────────────────────────
+
+async function submitEsgfRequest() {
+  const errors = esgfSelectionErrors();
+  if (errors.length) { toast(errors[0], "warn"); if (homeWizard) homeWizard.goTo("esgf"); return; }
+
+  const id = (document.getElementById("inputEsgfDatasetId")?.value || "").trim();
+  const fileUrl = (document.getElementById("inputEsgfFileUrl")?.value || "").trim();
+  const region = buildRegionPayload();
+
+  const shortId = id ? id.split(".").slice(2, 5).join("_") : "download";
+  const outputName = normalizeOutputName(
+    outputNameInput?.value,
+    `esgf_${shortId}_${Date.now()}.zip`
+  );
+  if (outputNameInput) outputNameInput.value = outputName;
+
+  btnConvert.disabled = true;
+  if (convertSpinner) convertSpinner.style.display = "inline-block";
+
+  try {
+    const res = await apiFetch("/api/sources/esgf/request", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        dataset_id: id,
+        file_url: fileUrl,
+        outputName,
+        threads: parseInt(threadRange?.value || "2"),
+        ...(region ? { region } : {}),
+      }),
+    });
+    const payload = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      if (res.status === 409 && payload.error === "FILE_EXISTS") {
+        throw new Error(`⚠️ A file named "${outputName}" already exists. Choose a different output name.`);
+      }
+      throw new Error(payload.error || payload.message || "ESGF request failed.");
+    }
+
+    if (payload.job) upsertJob(payload.job);
+    if (payload.jobId) await connectSocket(payload.jobId);
+
+    addLog(`ESGF_REQUEST [ID:${String(payload.jobId || "").slice(0, 8)}]`, "info");
+    if (id) addLog(`DATASET: ${id}`, "info");
+
+    if (homeWizard) homeWizard.container.classList.add("hidden");
+    if (cardConvStarted) {
+      cardConvStarted.classList.remove("hidden");
+      cardConvStarted.classList.add("conversion-started");
+    }
+    toast("🌍 ESGF download queued — fetching from ESGF nodes.", "success", 6000);
+    setTimeout(() => {
+      cardConvStarted.classList.add("hidden");
+      resetHomeForNewJob();
+      addLog("SYSTEM_IDLE", "info");
+      navigateTo("pageRequests", "/requests");
+    }, 2500);
+    refreshJobs({ quiet: true });
+  } catch (err) {
+    toast(err.message, "error");
+    btnConvert.disabled = false;
+    if (convertSpinner) convertSpinner.style.display = "none";
+  }
+}
+
+// ── AWS submit ────────────────────────────────────────────────────────────────
+
+async function submitAwsRequest() {
+  const errors = awsSelectionErrors();
+  if (errors.length) { toast(errors[0], "warn"); if (homeWizard) homeWizard.goTo("aws"); return; }
+
+  const dataset = document.getElementById("selectAwsDataset")?.value || "era5-pds";
+  const start = document.getElementById("inputAwsStart")?.value || "";
+  const end = document.getElementById("inputAwsEnd")?.value || "";
+  const region = buildRegionPayload();
+
+  const outputName = normalizeOutputName(
+    outputNameInput?.value,
+    `aws_${dataset.replace(/-pds$/, "")}_${start}_${end}.zip`
+  );
+  if (outputNameInput) outputNameInput.value = outputName;
+
+  btnConvert.disabled = true;
+  if (convertSpinner) convertSpinner.style.display = "inline-block";
+
+  try {
+    const res = await apiFetch("/api/sources/aws/request", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        dataset,
+        variables: [...awsSelectedVars],
+        dateStart: start,
+        dateEnd: end,
+        outputName,
+        threads: parseInt(threadRange?.value || "2"),
+        ...(region ? { region } : {}),
+      }),
+    });
+    const payload = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      if (res.status === 409 && payload.error === "FILE_EXISTS") {
+        throw new Error(`⚠️ A file named "${outputName}" already exists. Choose a different output name.`);
+      }
+      throw new Error(payload.error || payload.message || "AWS request failed.");
+    }
+
+    if (payload.job) upsertJob(payload.job);
+    if (payload.jobId) await connectSocket(payload.jobId);
+
+    addLog(`AWS_REQUEST [ID:${String(payload.jobId || "").slice(0, 8)}]`, "info");
+    addLog(`DATASET: ${dataset} · ${start}–${end} · ${awsSelectedVars.size} var(s)`, "info");
+
+    if (homeWizard) homeWizard.container.classList.add("hidden");
+    if (cardConvStarted) {
+      cardConvStarted.classList.remove("hidden");
+      cardConvStarted.classList.add("conversion-started");
+    }
+    toast("☁️ AWS Open Data download queued.", "success", 6000);
+    setTimeout(() => {
+      cardConvStarted.classList.add("hidden");
+      resetHomeForNewJob();
+      addLog("SYSTEM_IDLE", "info");
+      navigateTo("pageRequests", "/requests");
+    }, 2500);
+    refreshJobs({ quiet: true });
+  } catch (err) {
+    toast(err.message, "error");
+    btnConvert.disabled = false;
+    if (convertSpinner) convertSpinner.style.display = "none";
+  }
+}
+
 async function submitCmip6Request() {
   const errors = cmip6SelectionErrors();
   if (errors.length) {
@@ -3750,6 +4058,11 @@ function setSelectedSource(source) {
     onEra5SelectionChanged();
   } else if (selectedSource === "cmip6") {
     void refreshGeeStatus();
+  } else if (selectedSource === "aws") {
+    renderAwsVarGrid();
+    updateAwsValidation();
+  } else if (selectedSource === "esgf") {
+    updateEsgfValidation();
   }
 
   if (homeWizard) homeWizard.updateUI();
@@ -3804,11 +4117,15 @@ function generateJobSummary() {
 
   const isEra5 = selectedSource === "era5";
   const isCmip6 = selectedSource === "cmip6";
+  const isEsgf = selectedSource === "esgf";
+  const isAws = selectedSource === "aws";
   const vars = isEra5
     ? [...era5SelectedVars]
     : isCmip6
       ? [...cmip6SelectedVars]
-      : [...variantGrid.querySelectorAll(".variant-chip.selected")].map(c => c.dataset.fv);
+      : isAws
+        ? AWS_CATALOG.filter(v => awsSelectedVars.has(v.id)).map(v => v.label)
+        : [...variantGrid.querySelectorAll(".variant-chip.selected")].map(c => c.dataset.fv);
 
   let sourceLine;
   if (isEra5) {
@@ -3816,6 +4133,17 @@ function generateJobSummary() {
     const end = document.getElementById("inputEra5End")?.value || "?";
     const hours = era5SelectedHours.size || 24;
     sourceLine = `ERA5 via Copernicus CDS · ${start} → ${end} · ${hours} hour(s)/day`;
+  } else if (isEsgf) {
+    const id = (document.getElementById("inputEsgfDatasetId")?.value || "").trim();
+    const url = (document.getElementById("inputEsgfFileUrl")?.value || "").trim();
+    sourceLine = id
+      ? `ESGF · ${id.split(".").slice(2, 6).join(".")}`
+      : `ESGF · ${url.split("/").pop() || "direct URL"}`;
+  } else if (isAws) {
+    const dataset = document.getElementById("selectAwsDataset")?.value || "era5-pds";
+    const start = document.getElementById("inputAwsStart")?.value || "?";
+    const end = document.getElementById("inputAwsEnd")?.value || "?";
+    sourceLine = `AWS Open Data · ${dataset} · ${start} → ${end}`;
   } else if (isCmip6) {
     const nModels = cmip6SelectedModels.size;
     const model = nModels === 0 ? "?"
@@ -3851,6 +4179,15 @@ function generateJobSummary() {
     ? `<div style="margin-top:10px; color:var(--fg-dark); font-size:0.62rem; line-height:1.7;">
          Generated using Copernicus Climate Change Service information. Neither the European
          Commission nor ECMWF is responsible for any use of the Copernicus information or data it contains.
+       </div>`
+    : isEsgf
+    ? `<div style="margin-top:10px; color:var(--fg-dark); font-size:0.62rem; line-height:1.7;">
+         CMIP6 model output obtained from the Earth System Grid Federation (ESGF).
+         Subject to the CMIP6 Terms of Use.
+       </div>`
+    : isAws
+    ? `<div style="margin-top:10px; color:var(--fg-dark); font-size:0.62rem; line-height:1.7;">
+         ERA5 data from AWS Open Data (ECMWF). Subject to the Copernicus Licence v1.2.
        </div>`
     : "";
 
@@ -3956,6 +4293,10 @@ function refreshConvertButton() {
     updateRegionRequiredMark();
   } else if (selectedSource === "cmip6") {
     btnConvert.disabled = cmip6SelectionErrors().length > 0;
+  } else if (selectedSource === "esgf") {
+    btnConvert.disabled = esgfSelectionErrors().length > 0;
+  } else if (selectedSource === "aws") {
+    btnConvert.disabled = awsSelectionErrors().length > 0;
   } else {
     btnConvert.disabled = [...variantGrid.querySelectorAll(".variant-chip.selected")].length === 0;
   }
@@ -4082,6 +4423,14 @@ btnConvert.addEventListener("click", async () => {
     await submitCmip6Request();
     return;
   }
+  if (selectedSource === "esgf") {
+    await submitEsgfRequest();
+    return;
+  }
+  if (selectedSource === "aws") {
+    await submitAwsRequest();
+    return;
+  }
 
   const selectedVariants = [...variantGrid.querySelectorAll(".variant-chip.selected")]
     .map(c => c.dataset.fv);
@@ -4178,6 +4527,17 @@ function resetHomeForNewJob() {
   era5SelectedVars = new Set();
   era5SelectedLevels = new Set();
   era5LastEstimate = null;
+  esgfResolvedFiles = [];
+  esgfResolving = false;
+  awsSelectedVars.clear();
+  const esgfIdEl = document.getElementById("inputEsgfDatasetId");
+  if (esgfIdEl) esgfIdEl.value = "";
+  const esgfUrlEl = document.getElementById("inputEsgfFileUrl");
+  if (esgfUrlEl) esgfUrlEl.value = "";
+  const esgfStatusEl = document.getElementById("esgfResolveStatus");
+  if (esgfStatusEl) { esgfStatusEl.textContent = ""; esgfStatusEl.style.display = "none"; }
+  const esgfFileListEl = document.getElementById("esgfFileList");
+  if (esgfFileListEl) esgfFileListEl.style.display = "none";
   clearSelectedSource();
 
   if (homeWizard) {
@@ -5351,12 +5711,16 @@ init().then(async () => {
         onEra5SelectionChanged();
       }
       if (step === "cmip6") void refreshGeeStatus();
+      if (step === "esgf") updateEsgfValidation();
+      if (step === "aws") { renderAwsVarGrid(); updateAwsValidation(); }
     },
     validate: (step) => {
-      if (step === "source") return selectedSource === "upload" || selectedSource === "era5" || selectedSource === "cmip6";
+      if (step === "source") return selectedSource === "upload" || selectedSource === "era5" || selectedSource === "cmip6" || selectedSource === "esgf" || selectedSource === "aws";
       if (step === "upload") return !!(selectedFiles.length || selectedRemoteArchives.length);
       if (step === "era5") return era5SelectionErrors().length === 0;
       if (step === "cmip6") return cmip6SelectionErrors().length === 0;
+      if (step === "esgf") return esgfSelectionErrors().length === 0;
+      if (step === "aws") return awsSelectionErrors().length === 0;
       if (step === "outputs") return [...variantGrid.querySelectorAll(".variant-chip.selected")].length > 0;
       if (step === "region") {
         if (regionSelectionErrors().length) return false;
