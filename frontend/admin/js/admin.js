@@ -156,6 +156,8 @@ btnAdminGoogleSignIn?.addEventListener("click", async () => {
 
 let currentAdmin = null;
 let currentStats = null;
+// H-20: previous snapshot for trend computation
+let _prevStats = null;
 let latestNodesData = null;
 let membershipOverview = null;
 let queuePage = 1;
@@ -684,9 +686,17 @@ function renderDashboard() {
   safeSetText("statProcessingRequests", formatNumber(processing));
   safeSetText("statCompleted24h", formatNumber(completed));
   safeSetText("statFailed24h", formatNumber(failed));
-  safeSetText("statActiveUsersTrend", "+0%");
-  safeSetText("statCompletedTrend", "+0%");
-  safeSetText("statFailedTrend", "-0%");
+  // H-20: real trend badges — compare current snapshot to previous
+  function trendText(curr, prev) {
+    if (prev == null) return "—";
+    const delta = curr - prev;
+    const pct = prev === 0 ? (delta === 0 ? 0 : 100) : Math.round(Math.abs(delta) / prev * 100);
+    return (delta >= 0 ? "+" : "−") + pct + "%";
+  }
+  safeSetText("statActiveUsersTrend", trendText(activeUsers, _prevStats?.activeUsers ?? null));
+  safeSetText("statCompletedTrend", trendText(completed, _prevStats?.completedRequests ?? null));
+  safeSetText("statFailedTrend", trendText(failed, _prevStats?.failedRequests ?? null));
+  _prevStats = { activeUsers, completedRequests: completed, failedRequests: failed };
   
   safeSetText("footerActiveUsers", activeUsers);
   safeSetText("footerActiveJobs", processing);
@@ -1130,6 +1140,8 @@ function showActivityDetail(jobId) {
 
   panel.classList.remove("hidden");
 }
+// H-19: expose for inline onclick attributes in ES module context
+window.showActivityDetail = showActivityDetail;
 
 function getFilteredRequests() {
   const query = requestSearch?.value.trim().toLowerCase() || "";
@@ -4645,4 +4657,49 @@ document.getElementById("btnMiddlewareLive")?.addEventListener("click", () => {
     clearInterval(mwState.liveInterval);
     mwState.liveInterval = null;
   }
+});
+
+// ── H-17: Add User (invite) ──────────────────────────────────────────────────
+document.getElementById("btnAddUser")?.addEventListener("click", () => {
+  const email = window.prompt("Enter the email address to invite:");
+  if (!email?.trim()) return;
+  fetchAdminJSON("/api/admin/users/invite", { method: "POST", body: JSON.stringify({ email: email.trim() }) })
+    .then(data => {
+      if (data?.ok) {
+        window.toast(`Invitation created for ${email.trim()}. Share the password-reset link with them.`, "success");
+        void loadOverviewData();
+      } else {
+        window.toast(data?.error || "Failed to create invitation.", "error");
+      }
+    })
+    .catch(err => window.toast(err.message || "Network error.", "error"));
+});
+
+// ── H-18: System buttons ─────────────────────────────────────────────────────
+document.getElementById("btnClearLogs")?.addEventListener("click", () => {
+  if (!window.confirm("Clear all middleware request logs? This cannot be undone.")) return;
+  fetchAdminJSON("/api/admin/system/clear-logs", { method: "POST" })
+    .then(data => {
+      if (data?.ok) {
+        window.toast(`Cleared ${data.cleared} log entries.`, "success");
+        void renderMiddlewareLogs();
+      } else {
+        window.toast(data?.error || "Failed to clear logs.", "error");
+      }
+    })
+    .catch(err => window.toast(err.message || "Network error.", "error"));
+});
+
+document.getElementById("btnRestartWorkers")?.addEventListener("click", () => {
+  if (!window.confirm("Cancel all queued jobs and drain the worker queue? Running conversions are not affected.")) return;
+  fetchAdminJSON("/api/admin/system/restart-workers", { method: "POST" })
+    .then(data => {
+      if (data?.ok) {
+        window.toast(`Workers drained. ${data.cancelledQueued} queued job(s) cancelled.`, "success");
+        void loadOverviewData();
+      } else {
+        window.toast(data?.error || "Failed to restart workers.", "error");
+      }
+    })
+    .catch(err => window.toast(err.message || "Network error.", "error"));
 });

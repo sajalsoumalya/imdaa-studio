@@ -2201,6 +2201,16 @@ if (btnHeaderTheme) {
     };
 }
 
+// H-15: avatar dropdown theme toggle — visible on mobile where btnHeaderTheme is hidden.
+const btnAvatarThemeToggle = $("btnAvatarThemeToggle");
+if (btnAvatarThemeToggle) {
+    btnAvatarThemeToggle.onclick = () => {
+        applyTheme(currentTheme === "light" ? "dark" : "light");
+        // Close the dropdown after toggling.
+        document.getElementById("userAvatarDropdown")?.classList.add("hidden");
+    };
+}
+
 function confirmAndLogout() {
     window.showConfirm({
         title: "[ LOGOUT_CONFIRMATION ]",
@@ -2433,10 +2443,17 @@ async function connectSocket(id) {
   localSocket.on("policy_updated", evt => {
     if (evt?.policy) {
       const prevSources = (userPolicy.allowedSources || ["upload"]).slice().sort().join(",");
+      const prevPlan = userPolicy.plan;
       applyUserPolicy(evt.policy);
       const nextSources = (userPolicy.allowedSources || ["upload"]).slice().sort().join(",");
       if (prevSources !== nextSources) {
         toast("Your data source access has been updated by an admin.", "info", 5000);
+      }
+      // If the user was in a pending/disconnected state and their plan just
+      // became active, reconnect so real-time job updates resume without a
+      // page reload.
+      if (prevPlan === "none" && evt.policy.plan && evt.policy.plan !== "none") {
+        connectSocket().catch(() => {});
       }
       refreshJobs({ quiet: true });
     }
@@ -3530,7 +3547,7 @@ function renderCmip6ModelMenu(filter = "") {
   const f = filter.trim().toLowerCase();
   const matches = GEE_MODELS.filter(m => m.toLowerCase().includes(f));
   if (!matches.length) {
-    menu.innerHTML = `<div style="padding:8px 10px; font-size:0.7rem; color:var(--fg-dark);">No models match “${filter}”.</div>`;
+    menu.innerHTML = `<div style=”padding:8px 10px; font-size:0.7rem; color:var(--fg-dark);”>No models match &#8220;${escapeHtml(filter)}&#8221;.</div>`;
     return;
   }
   menu.innerHTML = matches.map(m => {

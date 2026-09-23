@@ -878,6 +878,8 @@ const engineBus = new EventEmitter();
 const moduleSchemaCache = new Map();
 const MODULE_SCHEMA_CACHE_MAX = 50;
 const activeCorrectionRuns = new Set();
+// Guard against duplicate POST /api/convert for the same jobId.
+const _activeConvertJobs = new Set();
 
 // ── Firebase Admin Setup ──────────────────────────────────────────────────
 let db = null;
@@ -1334,12 +1336,31 @@ function saveLocalProfileStore({ skipFirebase = false } = {}) {
   }
 }
 
-function saveLocalJobStore({ skipFirebase = false } = {}) {
-  if (!FIREBASE_ADMIN_READY) {
-    try {
-      atomicWriteFileSync(JOB_STORE_PATH, JSON.stringify(localJobStore, null, 2));
-    } catch (err) {
-      console.error("Failed to save local job store:", err.message);
+// Debounce the local disk write so rapid-fire calls (many jobs writing within the
+// same 2s throttle window) collapse into a single fsync. Firebase mirroring has
+// its own async queue and is unaffected. 500ms is short enough to be a durable
+// backup while eliminating the per-job synchronous write storm.
+let _jobStoreDiskTimer = null;
+function _flushJobStoreToDisk() {
+  _jobStoreDiskTimer = null;
+  try {
+    atomicWriteFileSync(JOB_STORE_PATH, JSON.stringify(localJobStore, null, 2));
+  } catch (err) {
+    console.error("Failed to save local job store:", err.message);
+  }
+}
+
+function saveLocalJobStore({ skipFirebase = false, immediate = false } = {}) {
+  // Always write to disk — serves as a crash-recovery backup regardless of
+  // whether Firebase is also syncing. Without this, a crash between Firebase
+  // writes loses all in-flight job state.
+  if (immediate) {
+    if (_jobStoreDiskTimer) { clearTimeout(_jobStoreDiskTimer); _jobStoreDiskTimer = null; }
+    _flushJobStoreToDisk();
+  } else {
+    if (!_jobStoreDiskTimer) {
+      _jobStoreDiskTimer = setTimeout(_flushJobStoreToDisk, 500);
+      if (typeof _jobStoreDiskTimer.unref === "function") _jobStoreDiskTimer.unref();
     }
   }
   if (!skipFirebase) {
@@ -2249,10 +2270,13 @@ app.use((req, res, next) => {
   res.on("finish", () => {
     if (QUIET_URL_RE.test(req.originalUrl.split("?")[0])) return;
     const durationMs = Number(process.hrtime.bigint() - start) / 1e6;
+    // Strip HMAC download tokens from the logged URL — they are valid for 6 h
+    // and replaying a logged token would bypass auth on the download route.
+    const safeUrl = req.originalUrl.replace(/([?&])t=[^&]*/g, "$1t=REDACTED");
     log.api.info({
       reqId: req.id,
       method: req.method,
-      url: req.originalUrl,
+      url: safeUrl,
       status: res.statusCode,
       durationMs: Math.round(durationMs),
       ip: req.ip,
@@ -4511,7 +4535,7 @@ async function removePersistedJob(job) {
     if (Object.keys(localJobStore[job.uid]).length === 0) {
       delete localJobStore[job.uid];
     }
-    saveLocalJobStore();
+    saveLocalJobStore({ immediate: true }); // deletion must land on disk immediately
   }
 
   if (FIREBASE_ADMIN_READY && job.authType === "firebase") {
@@ -5368,9 +5392,18 @@ async function buildUserDashboardPayload(user) {
   };
 }
 
+// 30-second TTL cache for per-user storage usage so the admin overview does
+// not block the event loop with N sequential full-payload builds.
+const _storageUsageCache = new Map(); // uid → { value, expiresAt }
+const STORAGE_USAGE_TTL_MS = 30_000;
+
 async function getUserStorageUsage(user) {
+  const cached = _storageUsageCache.get(user.uid);
+  if (cached && cached.expiresAt > Date.now()) return cached.value;
   const payload = await buildUserDashboardPayload(user);
-  return payload.quota.used;
+  const value = payload.quota.used;
+  _storageUsageCache.set(user.uid, { value, expiresAt: Date.now() + STORAGE_USAGE_TTL_MS });
+  return value;
 }
 
 function pruneExpiredCorrectionRunDirs(user, maxAgeMs = 5 * 60 * 1000) {
@@ -7325,11 +7358,19 @@ app.post("/api/convert/:jobId", requireAuth, async (req, res) => {
     return;
   }
 
+  // 🚨 DUPLICATE JOB GUARD — prevents two concurrent POSTs for the same jobId
+  // from both passing the existence check and racing to write the same output.
+  if (_activeConvertJobs.has(jobId)) {
+    return res.status(409).json({ error: "CONVERT_IN_PROGRESS", message: "Conversion for this job is already in progress." });
+  }
+  _activeConvertJobs.add(jobId);
+
   // 🚨 DUPLICATE FILE CHECK (RESEARCHER PROTECTION)
   const paths = getStoragePaths(req.user.uid);
   const finalOutputPath = path.join(paths.processed, outputFilename);
 
   if (fs.existsSync(finalOutputPath)) {
+    _activeConvertJobs.delete(jobId);
     return res.status(409).json({
       error: "FILE_EXISTS",
       message: `A file named "${outputFilename}" already exists in your processed directory. Please choose a different name to avoid overwriting your data.`
@@ -7398,6 +7439,7 @@ app.post("/api/convert/:jobId", requireAuth, async (req, res) => {
     emitJobUpdate(jobId);
   }
 
+  _activeConvertJobs.delete(jobId);
   res.json({
     ok: true,
     jobId,
@@ -9952,25 +9994,23 @@ app.put("/api/admin/users/:uid/resources", requireAdmin, async (req, res) => {
 // List all user resource usage
 app.get("/api/admin/resources/overview", requireAdmin, async (req, res) => {
   const allProfiles = loadAllProfiles();
-  const usersWithUsage = [];
 
-  for (const profile of allProfiles) {
+  const usersWithUsage = await Promise.all(allProfiles.map(async (profile) => {
     const storageUsed = await getUserStorageUsage({ uid: profile.uid });
     const membership = getMembershipForProfile(profile);
-
-    usersWithUsage.push({
+    return {
       uid: profile.uid,
       email: profile.email,
       displayName: profile.displayName,
-      storageUsed: storageUsed,
+      storageUsed,
       storageUsedGb: Math.round(storageUsed / 1024 / 1024 / 1024 * 10) / 10,
       storageLimitGb: membership.plan?.storageLimit ? Math.round(membership.plan.storageLimit / 1024 / 1024 / 1024 * 10) / 10 : null,
       threadLimit: membership.plan?.threadLimit || 1,
       plan: membership.plan?.id || "NONE",
       membershipActive: membership.active,
       membershipEndsAt: membership.expiresAt
-    });
-  }
+    };
+  }));
 
   // Sort by storage usage descending
   usersWithUsage.sort((a, b) => b.storageUsed - a.storageUsed);
@@ -11506,6 +11546,61 @@ app.post("/api/admin/bootstrap-modules", requireAdmin, async (req, res) => {
   }
 });
 
+// ── Admin system actions ─────────────────────────────────────────────────────
+
+// H-18: Clear the in-memory middleware request log.
+app.post("/api/admin/system/clear-logs", requireAdmin, (req, res) => {
+  const cleared = middlewareLogs.length;
+  middlewareLogs.splice(0);
+  logAdminAction(req.user.uid, "system_clear_logs", { cleared });
+  res.json({ ok: true, cleared });
+});
+
+// H-18: Drain all queued (not converting) jobs and mark them cancelled.
+// Running workers are allowed to finish; only waiting jobs are cancelled.
+app.post("/api/admin/system/restart-workers", requireAdmin, async (req, res) => {
+  let cancelled = 0;
+  for (const uid of Object.keys(localJobStore)) {
+    for (const jobId of Object.keys(localJobStore[uid] || {})) {
+      const job = jobs[jobId];
+      if (!job || job.status !== "queued") continue;
+      markJob(jobId, { status: "cancelled", cancelledBy: "admin", cancelReason: "Worker restart requested by admin." });
+      await persistJobSnapshot(jobId, { force: true });
+      emitJobUpdate(jobId);
+      cancelled++;
+    }
+  }
+  logAdminAction(req.user.uid, "system_restart_workers", { cancelledQueued: cancelled });
+  res.json({ ok: true, cancelledQueued: cancelled });
+});
+
+// H-17: Create a Firebase user by email and send them a password-set link.
+app.post("/api/admin/users/invite", requireAdmin, async (req, res) => {
+  if (!FIREBASE_ADMIN_READY) return res.status(503).json({ error: "Firebase not configured." });
+  const { email } = req.body;
+  if (!email || typeof email !== "string" || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) {
+    return res.status(400).json({ error: "Valid email required." });
+  }
+  const normalizedEmail = email.trim().toLowerCase();
+  try {
+    let uid;
+    try {
+      const existing = await admin.auth().getUserByEmail(normalizedEmail);
+      uid = existing.uid;
+    } catch (notFound) {
+      if (notFound.code !== "auth/user-not-found") throw notFound;
+      const created = await admin.auth().createUser({ email: normalizedEmail });
+      uid = created.uid;
+      logAdminAction(req.user.uid, "user_invite_created", { targetEmail: normalizedEmail, targetUid: uid });
+    }
+    const link = await admin.auth().generatePasswordResetLink(normalizedEmail);
+    res.json({ ok: true, uid, passwordResetLink: link, message: `Invitation link generated for ${normalizedEmail}.` });
+  } catch (err) {
+    log.system.error({ err: err.message }, "Admin invite failed");
+    res.status(500).json({ error: err.message || "Failed to create user." });
+  }
+});
+
 // ── Middleware Logs ──────────────────────────────────────────────────────────
 app.get("/api/admin/middleware/logs", requireAdmin, (req, res) => {
   const levelFilter = String(req.query.level || "all").toLowerCase();
@@ -11969,7 +12064,9 @@ app.post("/api/corrections/apply", requireAuth, enforceStorageQuota, largeJson, 
 
       } catch (err) {
         console.error("Module result processing error:", err.message);
-        if (!res.headersSent) res.status(500).json({ error: "Failed to process results.", details: err.message });
+        try {
+          if (!res.headersSent) res.status(500).json({ error: "Failed to process results.", details: err.message });
+        } catch { /* socket already gone — nothing to send */ }
       } finally {
         activeCorrectionRuns.delete(runId);
       }
