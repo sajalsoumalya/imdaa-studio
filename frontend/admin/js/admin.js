@@ -1627,11 +1627,17 @@ async function renderServerConfig() {
           <span class="settings-metric-label">Python</span>
           <span class="settings-metric-value">${escapeHtml((d.python || "—").replace("Python ", ""))}</span>
         </div>
-        <div class="settings-metric">
-          <span class="settings-metric-icon"><i class="fa-solid fa-memory"></i></span>
-          <span class="settings-metric-label">Heap / RSS</span>
-          <span class="settings-metric-value">${d.memory?.heapUsedMB || 0} / ${d.memory?.rssMB || 0} MB</span>
-        </div>
+        ${(() => {
+          const heapUsed = d.memory?.heapUsedMB || 0;
+          const rss = d.memory?.rssMB || 1;
+          const heapPct = Math.min(Math.round((heapUsed / rss) * 100), 100);
+          const heapColor = heapPct > 80 ? "var(--admin-red)" : heapPct > 55 ? "var(--admin-yellow)" : "var(--admin-green)";
+          return `<div class="settings-metric srv-live-metric" style="--live-pct:${heapPct}%;--live-color:${heapColor}">
+            <span class="settings-metric-icon"><i class="fa-solid fa-memory"></i></span>
+            <span class="settings-metric-label">Heap / RSS</span>
+            <span class="settings-metric-value" style="color:${heapColor}">${heapUsed} / ${rss} MB</span>
+          </div>`;
+        })()}
 
         <!-- Row 2: CPU (dynamic card), RAM (dynamic card), Nodes -->
         <div class="settings-metric srv-live-metric" id="srvCpuCard">
@@ -1652,10 +1658,10 @@ async function renderServerConfig() {
         </div>
 
         <!-- Row 3: storage, auth -->
-        <div class="settings-metric">
+        <div class="settings-metric srv-live-metric" id="srvStorageCard">
           <span class="settings-metric-icon"><i class="fa-brands fa-aws"></i></span>
           <span class="settings-metric-label">Storage</span>
-          <span class="settings-metric-value" style="color:var(--admin-green)">${storageIsS3 ? "S3 / MinIO" : "Local Disk"}</span>
+          <span class="settings-metric-value" id="srvStorageValue" style="color:var(--admin-green)">${storageIsS3 ? "S3 / MinIO" : "Local Disk"}</span>
         </div>
         <div class="settings-metric">
           <span class="settings-metric-icon"><i class="fa-solid fa-shield-halved"></i></span>
@@ -1919,6 +1925,15 @@ function renderSystemHealth() {
   if (srvRamCard) { srvRamCard.style.setProperty("--live-pct", `${ramPct}%`); srvRamCard.style.setProperty("--live-color", ramColor); }
   if (srvCpuVal) { srvCpuVal.textContent = cpuVal; srvCpuVal.style.color = cpuColor; }
   if (srvRamVal) { srvRamVal.textContent = ramVal; srvRamVal.style.color = ramColor; }
+  // Storage live tile in Server Health card (only meaningful when total is known)
+  const srvStorageCard = document.getElementById("srvStorageCard");
+  const srvStorageVal  = document.getElementById("srvStorageValue");
+  if (srvStorageCard && _storageTotal > 0) {
+    const storageColor = storagePct > 85 ? "var(--admin-red)" : storagePct > 65 ? "var(--admin-yellow)" : "var(--admin-green)";
+    srvStorageCard.style.setProperty("--live-pct", `${storagePct}%`);
+    srvStorageCard.style.setProperty("--live-color", storageColor);
+    if (srvStorageVal) { srvStorageVal.textContent = `${formatBytes(_storageUsed)} / ${formatBytes(_storageTotal)}`; srvStorageVal.style.color = storageColor; }
+  }
   document.getElementById("systemWorkerValue") && (document.getElementById("systemWorkerValue").textContent = formatNumber(stats.processingJobs ?? 0));
   document.getElementById("opsWorkersValue") && (document.getElementById("opsWorkersValue").textContent = formatNumber(stats.activeWorkers ?? 0));
   // Storage — use byte-accurate fields; fall back to legacy GB string
