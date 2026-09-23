@@ -1,0 +1,389 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Site Map | NetCDF Studio</title>
+  <meta name="description"
+    content="Full site map for NetCDF Studio — climate data research platform for IMDAA, ERA5, CMIP6, AWS and ESGF datasets.">
+  <meta name="robots" content="index, follow">
+  <meta name="author" content="NetCDF Studio">
+  <link rel="canonical" href="https://netcdfstudio.soumalya.in/sitemap">
+  <link rel="sitemap" type="application/xml" title="Sitemap" href="/sitemap.xml">
+  <link rel="manifest" href="manifest.json?v=20260820-01">
+  <link rel="apple-touch-icon" href="icons/netcdf-studio-mark.svg">
+  <!-- Open Graph -->
+  <meta property="og:site_name" content="NetCDF Studio">
+  <meta property="og:type" content="website">
+  <meta property="og:url" content="https://netcdfstudio.soumalya.in/sitemap">
+  <meta property="og:title" content="Site Map | NetCDF Studio">
+  <meta property="og:description" content="All pages on NetCDF Studio — climate data research platform for IMDAA, ERA5, CMIP6, AWS and ESGF.">
+  <meta property="og:image" content="https://netcdfstudio.soumalya.in/icons/netcdf-studio-social.png">
+  <meta property="og:image:type" content="image/png">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:site" content="@netcdfstudio">
+  <meta name="twitter:title" content="Site Map | NetCDF Studio">
+  <meta name="twitter:image" content="https://netcdfstudio.soumalya.in/icons/netcdf-studio-social.png">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Outfit:wght@400;500;600;700;800&family=JetBrains+Mono&display=swap" rel="stylesheet">
+  <script>
+    (() => {
+      try {
+        const savedTheme = localStorage.getItem("atmonexus_theme");
+        document.documentElement.dataset.theme = savedTheme === "dark" ? "dark" : "light";
+      } catch (_err) {
+        document.documentElement.dataset.theme = "light";
+      }
+    })();
+  </script>
+  <link rel="icon" type="image/svg+xml" href="icons/netcdf-studio-mark.svg">
+  <link rel="stylesheet" href="../shared/fa/all.min.css">
+  <link rel="stylesheet" href="../shared/css/style.css?v=20260902-01">
+  <meta name="theme-color" content="#f6f3ec">
+  <style>
+    .sitemap-shell { max-width: 860px; margin: 0 auto; padding: 32px 20px 64px; }
+    .sitemap-hero { text-align: center; margin-bottom: 48px; }
+    .sitemap-hero .hero-kicker { margin-bottom: 8px; }
+    .sitemap-title { font-size: 2rem; font-weight: 800; margin: 0 0 10px; }
+    .sitemap-sub { color: var(--fg-dim); font-size: 0.9rem; margin: 0; }
+
+    /* Root node */
+    .sitemap-root { display: flex; flex-direction: column; align-items: center; gap: 0; margin-bottom: 8px; }
+    .sitemap-root-card {
+      display: flex; align-items: center; gap: 12px;
+      background: var(--card-bg); border: 1.5px solid var(--accent, var(--border));
+      border-radius: 12px; padding: 16px 24px; text-decoration: none; color: inherit;
+      font-weight: 700; font-size: 1rem; width: 100%; max-width: 340px;
+      justify-content: center; transition: box-shadow .15s;
+    }
+    .sitemap-root-card:hover { box-shadow: 0 4px 20px color-mix(in srgb, var(--accent) 18%, transparent); }
+    .sitemap-root-card i { font-size: 1.1rem; color: var(--accent); }
+    .sitemap-connector-down {
+      width: 2px; height: 28px; background: var(--border); margin: 0 auto;
+    }
+
+    /* Section groups */
+    .sitemap-section { margin-bottom: 40px; }
+    .sitemap-section-label {
+      text-transform: uppercase; letter-spacing: .1em; font-size: 0.68rem;
+      font-weight: 700; color: var(--fg-dim); margin-bottom: 14px;
+      display: flex; align-items: center; gap: 8px;
+    }
+    .sitemap-section-label::after {
+      content: ""; flex: 1; height: 1px; background: var(--border);
+    }
+
+    /* 2-column grid of page cards */
+    .sitemap-grid {
+      display: grid; grid-template-columns: 1fr 1fr; gap: 12px;
+    }
+    .sitemap-card {
+      display: flex; align-items: flex-start; gap: 13px;
+      background: var(--card-bg); border: 1px solid var(--border);
+      border-radius: 10px; padding: 16px 18px; text-decoration: none;
+      color: inherit; transition: border-color .15s, box-shadow .15s;
+    }
+    .sitemap-card:hover {
+      border-color: var(--accent);
+      box-shadow: 0 2px 12px color-mix(in srgb, var(--accent) 10%, transparent);
+    }
+    .sitemap-card-icon {
+      width: 36px; height: 36px; border-radius: 8px; flex-shrink: 0;
+      background: color-mix(in srgb, var(--accent) 10%, transparent);
+      display: flex; align-items: center; justify-content: center;
+      color: var(--accent); font-size: 0.95rem; margin-top: 1px;
+    }
+    .sitemap-card-body { min-width: 0; }
+    .sitemap-card-title { font-weight: 700; font-size: 0.88rem; margin-bottom: 3px; }
+    .sitemap-card-url {
+      font-family: "JetBrains Mono", monospace; font-size: 0.68rem;
+      color: var(--fg-dim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+    }
+    .sitemap-card-desc { font-size: 0.78rem; color: var(--fg-dim); margin-top: 4px; line-height: 1.4; }
+
+    /* Priority badge */
+    .sitemap-card[data-priority="high"] { --accent: var(--success, #3e9e67); }
+    .sitemap-card[data-priority="med"]  { --accent: var(--link, #4a7cdc); }
+    .sitemap-card[data-priority="low"]  { --accent: var(--fg-dim); }
+
+    /* XML sitemap link */
+    .sitemap-xml-note {
+      text-align: center; margin-top: 48px; padding-top: 24px; border-top: 1px solid var(--border);
+      color: var(--fg-dim); font-size: 0.8rem;
+    }
+    .sitemap-xml-note a { color: var(--link); }
+
+    @media (max-width: 600px) {
+      .sitemap-grid { grid-template-columns: 1fr; }
+      .sitemap-title { font-size: 1.5rem; }
+    }
+  </style>
+</head>
+
+<body>
+
+  <header class="public-nav">
+    <div class="public-nav-bar">
+      <div class="nav-brand">
+        <div class="brand-emblem brand-emblem-nav" aria-hidden="true">
+          <span></span><span></span><span></span>
+        </div>
+        <div class="nav-brand-copy">
+          <span class="nav-brand-title">NetCDF Studio</span>
+          <span class="nav-brand-sub">Site Map</span>
+        </div>
+      </div>
+      <div class="public-nav-actions">
+        <button class="btn-theme-toggle" id="btnThemeToggle" aria-label="Toggle theme">
+          <i class="fa-solid fa-moon"></i>
+        </button>
+        <a href="/" class="btn btn-ghost">← Home</a>
+      </div>
+    </div>
+  </header>
+
+  <main class="public-shell sitemap-shell">
+
+    <div class="sitemap-hero">
+      <div class="hero-kicker">Navigation</div>
+      <h1 class="sitemap-title">Site Map</h1>
+      <p class="sitemap-sub">Every page on NetCDF Studio, organised by section.</p>
+    </div>
+
+    <!-- Root -->
+    <div class="sitemap-root">
+      <a href="/" class="sitemap-root-card">
+        <i class="fa-solid fa-house"></i>
+        netcdfstudio.soumalya.in — Home
+      </a>
+      <div class="sitemap-connector-down"></div>
+    </div>
+
+    <!-- Get Started -->
+    <section class="sitemap-section">
+      <div class="sitemap-section-label"><i class="fa-solid fa-rocket"></i> Get Started</div>
+      <div class="sitemap-grid">
+        <a href="/dashboard" class="sitemap-card" data-priority="high">
+          <div class="sitemap-card-icon"><i class="fa-solid fa-user-plus"></i></div>
+          <div class="sitemap-card-body">
+            <div class="sitemap-card-title">Sign Up Free</div>
+            <div class="sitemap-card-url">/dashboard</div>
+            <div class="sitemap-card-desc">Create an account and start processing climate datasets.</div>
+          </div>
+        </a>
+        <a href="/dashboard" class="sitemap-card" data-priority="high">
+          <div class="sitemap-card-icon"><i class="fa-solid fa-right-to-bracket"></i></div>
+          <div class="sitemap-card-body">
+            <div class="sitemap-card-title">Log In</div>
+            <div class="sitemap-card-url">/dashboard</div>
+            <div class="sitemap-card-desc">Return to your research workspace and job history.</div>
+          </div>
+        </a>
+      </div>
+    </section>
+
+    <!-- Tools -->
+    <section class="sitemap-section">
+      <div class="sitemap-section-label"><i class="fa-solid fa-wrench"></i> Tools</div>
+      <div class="sitemap-grid">
+        <a href="/netcdf-to-csv" class="sitemap-card" data-priority="high">
+          <div class="sitemap-card-icon"><i class="fa-solid fa-file-csv"></i></div>
+          <div class="sitemap-card-body">
+            <div class="sitemap-card-title">Convert NetCDF to CSV</div>
+            <div class="sitemap-card-url">/netcdf-to-csv</div>
+            <div class="sitemap-card-desc">Turn any NetCDF climate file into analysis-ready CSV rows.</div>
+          </div>
+        </a>
+        <a href="/dashboard" class="sitemap-card" data-priority="high">
+          <div class="sitemap-card-icon"><i class="fa-solid fa-wand-magic-sparkles"></i></div>
+          <div class="sitemap-card-body">
+            <div class="sitemap-card-title">Apply Scientific Corrections</div>
+            <div class="sitemap-card-url">/dashboard</div>
+            <div class="sitemap-card-desc">Temperature, radiation, wind speed, and soil moisture correction engines.</div>
+          </div>
+        </a>
+      </div>
+    </section>
+
+    <!-- Data Sources -->
+    <section class="sitemap-section">
+      <div class="sitemap-section-label"><i class="fa-solid fa-database"></i> Data Sources</div>
+      <div class="sitemap-grid">
+        <a href="/imdaa-to-csv" class="sitemap-card" data-priority="high">
+          <div class="sitemap-card-icon"><i class="fa-solid fa-cloud-sun-rain"></i></div>
+          <div class="sitemap-card-body">
+            <div class="sitemap-card-title">IMDAA — Indian Monsoon Reanalysis</div>
+            <div class="sitemap-card-url">/imdaa-to-csv</div>
+            <div class="sitemap-card-desc">NCMRWF IMDAA reanalysis converted to CSV. Free online, no code.</div>
+          </div>
+        </a>
+        <a href="/era5-to-csv" class="sitemap-card" data-priority="high">
+          <div class="sitemap-card-icon"><i class="fa-solid fa-earth-europe"></i></div>
+          <div class="sitemap-card-body">
+            <div class="sitemap-card-title">ERA5 — Copernicus Reanalysis</div>
+            <div class="sitemap-card-url">/era5-to-csv</div>
+            <div class="sitemap-card-desc">Download ERA5 from the Copernicus Climate Data Store and export to CSV.</div>
+          </div>
+        </a>
+        <a href="/cmip6-to-csv" class="sitemap-card" data-priority="med">
+          <div class="sitemap-card-icon"><i class="fa-solid fa-chart-line"></i></div>
+          <div class="sitemap-card-body">
+            <div class="sitemap-card-title">CMIP6 — Climate Projections</div>
+            <div class="sitemap-card-url">/cmip6-to-csv</div>
+            <div class="sitemap-card-desc">Future scenario projections from CMIP6 model ensembles.</div>
+          </div>
+        </a>
+        <a href="/aws-to-csv" class="sitemap-card" data-priority="med">
+          <div class="sitemap-card-icon"><i class="fa-brands fa-aws"></i></div>
+          <div class="sitemap-card-body">
+            <div class="sitemap-card-title">AWS Open Data</div>
+            <div class="sitemap-card-url">/aws-to-csv</div>
+            <div class="sitemap-card-desc">Public climate datasets from Amazon Web Services Open Data Registry.</div>
+          </div>
+        </a>
+        <a href="/esgf-to-csv" class="sitemap-card" data-priority="med">
+          <div class="sitemap-card-icon"><i class="fa-solid fa-server"></i></div>
+          <div class="sitemap-card-body">
+            <div class="sitemap-card-title">ESGF Federation</div>
+            <div class="sitemap-card-url">/esgf-to-csv</div>
+            <div class="sitemap-card-desc">CMIP and CORDEX datasets from the Earth System Grid Federation.</div>
+          </div>
+        </a>
+      </div>
+    </section>
+
+    <!-- Documentation -->
+    <section class="sitemap-section">
+      <div class="sitemap-section-label"><i class="fa-solid fa-book-open"></i> Documentation</div>
+      <div class="sitemap-grid">
+        <a href="/docs" class="sitemap-card" data-priority="high">
+          <div class="sitemap-card-icon"><i class="fa-solid fa-book"></i></div>
+          <div class="sitemap-card-body">
+            <div class="sitemap-card-title">User Guide</div>
+            <div class="sitemap-card-url">/docs</div>
+            <div class="sitemap-card-desc">Complete guide to all features — data sources, conversions, corrections.</div>
+          </div>
+        </a>
+        <a href="/docs/correction-engines" class="sitemap-card" data-priority="med">
+          <div class="sitemap-card-icon"><i class="fa-solid fa-flask"></i></div>
+          <div class="sitemap-card-body">
+            <div class="sitemap-card-title">Correction Engines</div>
+            <div class="sitemap-card-url">/docs/correction-engines</div>
+            <div class="sitemap-card-desc">Scientific correction methods for temperature, radiation, wind and soil.</div>
+          </div>
+        </a>
+        <a href="/docs/google-earth-engine" class="sitemap-card" data-priority="med">
+          <div class="sitemap-card-icon"><i class="fa-solid fa-satellite"></i></div>
+          <div class="sitemap-card-body">
+            <div class="sitemap-card-title">Google Earth Engine</div>
+            <div class="sitemap-card-url">/docs/google-earth-engine</div>
+            <div class="sitemap-card-desc">Connecting your GEE credentials for CMIP6 data access.</div>
+          </div>
+        </a>
+        <a href="/docs/scientific-modules" class="sitemap-card" data-priority="med">
+          <div class="sitemap-card-icon"><i class="fa-solid fa-microscope"></i></div>
+          <div class="sitemap-card-body">
+            <div class="sitemap-card-title">Scientific Modules</div>
+            <div class="sitemap-card-url">/docs/scientific-modules</div>
+            <div class="sitemap-card-desc">FAO-56, Penman-Monteith, and other built-in computation modules.</div>
+          </div>
+        </a>
+        <a href="/docs/uploading-archives" class="sitemap-card" data-priority="med">
+          <div class="sitemap-card-icon"><i class="fa-solid fa-file-zipper"></i></div>
+          <div class="sitemap-card-body">
+            <div class="sitemap-card-title">Uploading Archives</div>
+            <div class="sitemap-card-url">/docs/uploading-archives</div>
+            <div class="sitemap-card-desc">How to upload and process your own IMDAA ZIP archives.</div>
+          </div>
+        </a>
+        <a href="/docs/file-management" class="sitemap-card" data-priority="low">
+          <div class="sitemap-card-icon"><i class="fa-solid fa-folder-open"></i></div>
+          <div class="sitemap-card-body">
+            <div class="sitemap-card-title">File Management</div>
+            <div class="sitemap-card-url">/docs/file-management</div>
+            <div class="sitemap-card-desc">Organising, downloading and deleting your processed output files.</div>
+          </div>
+        </a>
+        <a href="/docs/unit-conversion" class="sitemap-card" data-priority="low">
+          <div class="sitemap-card-icon"><i class="fa-solid fa-ruler"></i></div>
+          <div class="sitemap-card-body">
+            <div class="sitemap-card-title">Unit Conversion</div>
+            <div class="sitemap-card-url">/docs/unit-conversion</div>
+            <div class="sitemap-card-desc">Automatic unit normalisation during CSV export.</div>
+          </div>
+        </a>
+        <a href="/docs/faq" class="sitemap-card" data-priority="low">
+          <div class="sitemap-card-icon"><i class="fa-solid fa-circle-question"></i></div>
+          <div class="sitemap-card-body">
+            <div class="sitemap-card-title">Frequently Asked Questions</div>
+            <div class="sitemap-card-url">/docs/faq</div>
+            <div class="sitemap-card-desc">Common questions about data formats, quotas, and corrections.</div>
+          </div>
+        </a>
+      </div>
+    </section>
+
+    <!-- Legal -->
+    <section class="sitemap-section">
+      <div class="sitemap-section-label"><i class="fa-solid fa-scale-balanced"></i> Legal</div>
+      <div class="sitemap-grid">
+        <a href="/privacy" class="sitemap-card" data-priority="low">
+          <div class="sitemap-card-icon"><i class="fa-solid fa-shield-halved"></i></div>
+          <div class="sitemap-card-body">
+            <div class="sitemap-card-title">Privacy Policy</div>
+            <div class="sitemap-card-url">/privacy</div>
+            <div class="sitemap-card-desc">How we handle your research files, credentials, and account data.</div>
+          </div>
+        </a>
+        <a href="/terms" class="sitemap-card" data-priority="low">
+          <div class="sitemap-card-icon"><i class="fa-solid fa-file-contract"></i></div>
+          <div class="sitemap-card-body">
+            <div class="sitemap-card-title">Terms of Service</div>
+            <div class="sitemap-card-url">/terms</div>
+            <div class="sitemap-card-desc">Acceptable use, memberships, storage quotas, and research responsibilities.</div>
+          </div>
+        </a>
+      </div>
+    </section>
+
+    <div class="sitemap-xml-note">
+      Machine-readable sitemap for search engines:
+      <a href="/sitemap.xml" target="_blank" rel="noopener">/sitemap.xml</a>
+    </div>
+
+  </main>
+
+  <footer class="public-footer">
+    <div>NetCDF Studio · Climate Data Research Platform</div>
+    <div class="public-footer-links">
+      <a href="/">Home</a>
+      <a href="/dashboard" data-dashboard-link>Dashboard</a>
+      <a href="/docs">User Guide</a>
+      <a href="/terms">Terms of Service</a>
+      <a href="/privacy">Privacy Policy</a>
+    </div>
+  </footer>
+
+  <script>
+    const themeBtn = document.getElementById("btnThemeToggle");
+    if (themeBtn) {
+      function syncIcon() {
+        const isDark = document.documentElement.dataset.theme === "dark";
+        themeBtn.querySelector("i").className = isDark ? "fa-solid fa-sun" : "fa-solid fa-moon";
+      }
+      syncIcon();
+      themeBtn.addEventListener("click", () => {
+        const next = document.documentElement.dataset.theme === "dark" ? "light" : "dark";
+        document.documentElement.dataset.theme = next;
+        try { localStorage.setItem("atmonexus_theme", next); } catch (_) {}
+        syncIcon();
+      });
+    }
+  </script>
+
+</body>
+</html>

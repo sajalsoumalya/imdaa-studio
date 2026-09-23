@@ -12462,6 +12462,10 @@ app.get("*", (req, res, next) => {
     return res.sendFile(path.join(LANDING_DIR, "terms.html"));
   }
 
+  if (normalizedPath === "/sitemap") {
+    return res.sendFile(path.join(LANDING_DIR, "sitemap.html"));
+  }
+
   if (normalizedPath === "/brand") {
     return res.sendFile(path.join(LANDING_DIR, "brand.html"));
   }
