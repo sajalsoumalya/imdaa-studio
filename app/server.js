@@ -492,34 +492,31 @@ async function deleteSourceFromDataset(uid, datasetId) {
   // Any failure here returns before the metadata rewrite below, leaving the
   // dataset exactly as it was so the user can retry.
   try {
-    // Delete source file
+    // Delete source file.
+    // deleteRemoteObject is a no-op when S3 is not configured.
+    // deleteIfExists is a no-op when the local file is absent.
+    // Both are called unconditionally so S3-only files are not skipped.
     if (meta.sourceFile) {
       const sourcePath = path.join(paths.source, meta.sourceFile);
-      if (fs.existsSync(sourcePath)) {
-        await deleteRemoteObject(sourcePath);
-        deleteIfExists(sourcePath);
-        deletedFiles.push(meta.sourceFile);
-      }
+      await deleteRemoteObject(sourcePath);
+      deleteIfExists(sourcePath);
+      deletedFiles.push(meta.sourceFile);
     }
 
     // Cascade delete: remove ALL processed files
     for (const processedFile of meta.files.processed) {
       const filePath = path.join(paths.processed, processedFile);
-      if (fs.existsSync(filePath)) {
-        await deleteRemoteObject(filePath);
-        deleteIfExists(filePath);
-        deletedFiles.push(processedFile);
-      }
+      await deleteRemoteObject(filePath);
+      deleteIfExists(filePath);
+      deletedFiles.push(processedFile);
     }
 
     // Cascade delete: remove ALL correction files
     for (const corrFile of meta.files.corrections) {
       const filePath = path.join(paths.corrections, corrFile);
-      if (fs.existsSync(filePath)) {
-        await deleteRemoteObject(filePath);
-        deleteIfExists(filePath);
-        deletedFiles.push(corrFile);
-      }
+      await deleteRemoteObject(filePath);
+      deleteIfExists(filePath);
+      deletedFiles.push(corrFile);
     }
   } catch (err) {
     console.error(`[S3] Source delete failed for dataset ${datasetId}: ${err.message}`);
@@ -556,7 +553,12 @@ async function deleteDatasetFile(uid, datasetId, subfolder, filename) {
   if (!paths || !fs.existsSync(paths.meta)) return { success: false, error: "Dataset not found" };
 
   const filePath = path.join(paths[subfolder], filename);
-  if (!fs.existsSync(filePath)) return { success: false, error: "File not found on disk" };
+  // In S3 mode the file may not exist locally — still attempt the remote
+  // delete. Only short-circuit when there is genuinely nowhere to look.
+  const localFileExists = fs.existsSync(filePath);
+  if (!localFileExists && !fileBackend?.isS3) {
+    return { success: false, error: "File not found." };
+  }
 
   // Delete the stored object first. If the bucket delete fails we return
   // without touching meta.json, so the file stays listed and retryable.

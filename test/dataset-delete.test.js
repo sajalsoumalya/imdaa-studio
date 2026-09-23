@@ -124,6 +124,29 @@ function seedDataset(root, uid = "user1", datasetId = "ds1") {
   return { paths: p, metaPath: path.join(p, "meta.json"), meta };
 }
 
+/**
+ * A dataset where meta.json exists locally but the data files live only in S3
+ * (no local copies). This is the normal production state after a container
+ * restart wipes ephemeral local storage while the bucket retains the objects.
+ */
+function seedS3OnlyDataset(root, uid = "user1", datasetId = "ds1") {
+  const p = path.join(root, "users", uid, "datasets", datasetId);
+  // Directories exist so path.join works, but no data files are written.
+  for (const dir of ["source", "processed", "corrections"]) fs.mkdirSync(path.join(p, dir), { recursive: true });
+
+  const meta = {
+    id: datasetId,
+    name: "IMDAA S3-only test",
+    sourceFile: "input.zip",
+    files: { source: ["input.zip"], processed: ["out.csv"], corrections: ["corr.csv"] },
+    relationships: { sourceToProcessed: [], sourceToCorrections: [] },
+    createdAt: 1,
+    updatedAt: 1,
+  };
+  fs.writeFileSync(path.join(p, "meta.json"), JSON.stringify(meta, null, 2));
+  return { paths: p, metaPath: path.join(p, "meta.json"), meta };
+}
+
 function tmpRoot() {
   return fs.mkdtempSync(path.join(os.tmpdir(), "ds-delete-"));
 }
@@ -191,6 +214,33 @@ describe("C-2 deleteDatasetFile", () => {
     assert.deepEqual(meta.files.corrections, []);
     assert.ok(!fs.existsSync(path.join(root, "users/user1/datasets/ds1/corrections", "corr.csv")));
   });
+
+  it("deletes an S3-only file (no local copy) without returning 'not found'", async () => {
+    const root = tmpRoot();
+    const backend = fakeS3Backend();
+    const { deleteDatasetFile } = makeDeleters(backend, root);
+    // Files exist in S3 only — nothing on local disk.
+    const { metaPath } = seedS3OnlyDataset(root);
+
+    const result = await deleteDatasetFile("user1", "ds1", "processed", "out.csv");
+
+    assert.equal(result.success, true, `expected success but got: ${result.error}`);
+    assert.deepEqual(backend.deleted, ["users/user1/datasets/ds1/processed/out.csv"]);
+    const meta = JSON.parse(fs.readFileSync(metaPath, "utf8"));
+    assert.deepEqual(meta.files.processed, []);
+  });
+
+  it("returns 'not found' only when neither local nor S3 applies", async () => {
+    const root = tmpRoot();
+    const localBackend = { isS3: false, toKey: (p) => p, async delete() {} };
+    const { deleteDatasetFile } = makeDeleters(localBackend, root);
+    seedS3OnlyDataset(root); // meta exists but no local files and no S3
+
+    const result = await deleteDatasetFile("user1", "ds1", "processed", "out.csv");
+
+    assert.equal(result.success, false);
+    assert.match(result.error, /not found/i);
+  });
 });
 
 describe("C-2 deleteSourceFromDataset", () => {
@@ -228,6 +278,23 @@ describe("C-2 deleteSourceFromDataset", () => {
     assert.match(result.error, /still available/i);
     // Nothing was rewritten, so every derived file stays visible and retryable.
     assert.equal(fs.readFileSync(metaPath, "utf8"), before);
+  });
+
+  it("cascade-deletes S3-only files even when no local copies exist", async () => {
+    const root = tmpRoot();
+    const backend = fakeS3Backend();
+    const { deleteSourceFromDataset } = makeDeleters(backend, root);
+    // Metadata present locally; data lives only in S3.
+    const { metaPath } = seedS3OnlyDataset(root);
+
+    const result = await deleteSourceFromDataset("user1", "ds1");
+
+    assert.equal(result.success, true, `expected success but got: ${result.error}`);
+    assert.deepEqual(result.deletedFiles.sort(), ["corr.csv", "input.zip", "out.csv"]);
+    assert.equal(backend.deleted.length, 3);
+    const meta = JSON.parse(fs.readFileSync(metaPath, "utf8"));
+    assert.deepEqual(meta.files.processed, []);
+    assert.deepEqual(meta.files.corrections, []);
   });
 });
 
