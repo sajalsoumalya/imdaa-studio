@@ -1633,18 +1633,16 @@ async function renderServerConfig() {
           <span class="settings-metric-value">${d.memory?.heapUsedMB || 0} / ${d.memory?.rssMB || 0} MB</span>
         </div>
 
-        <!-- Row 2: CPU (with live load bar), RAM (live), Nodes -->
-        <div class="settings-metric">
+        <!-- Row 2: CPU (dynamic card), RAM (dynamic card), Nodes -->
+        <div class="settings-metric srv-live-metric" id="srvCpuCard">
           <span class="settings-metric-icon"><i class="fa-solid fa-microchip"></i></span>
           <span class="settings-metric-label">CPU · ${escapeHtml(String(d.cores || "—"))} cores</span>
           <span class="settings-metric-value" id="srvCpuValue">—</span>
-          <div class="srv-inline-bar"><div class="srv-live-bar-fill" id="srvCpuBar" style="width:0%"></div></div>
         </div>
-        <div class="settings-metric">
+        <div class="settings-metric srv-live-metric" id="srvRamCard">
           <span class="settings-metric-icon"><i class="fa-solid fa-server"></i></span>
           <span class="settings-metric-label">RAM</span>
           <span class="settings-metric-value" id="srvRamValue">—</span>
-          <div class="srv-inline-bar"><div class="srv-live-bar-fill" id="srvRamBar" style="width:0%"></div></div>
         </div>
         <div class="settings-metric">
           <span class="settings-metric-icon"><i class="fa-solid fa-circle-nodes"></i></span>
@@ -1911,14 +1909,16 @@ function renderSystemHealth() {
   document.getElementById("opsRamValue") && (document.getElementById("opsRamValue").textContent = ramVal);
 
   // Update live tiles in Server Health card
+  const srvCpuCard = document.getElementById("srvCpuCard");
+  const srvRamCard = document.getElementById("srvRamCard");
   const srvCpuVal = document.getElementById("srvCpuValue");
-  const srvCpuBar = document.getElementById("srvCpuBar");
   const srvRamVal = document.getElementById("srvRamValue");
-  const srvRamBar = document.getElementById("srvRamBar");
-  if (srvCpuVal) srvCpuVal.textContent = cpuVal;
-  if (srvCpuBar) { srvCpuBar.style.width = `${cpuPct}%`; srvCpuBar.className = `srv-live-bar-fill${cpuPct > 75 ? " err" : cpuPct > 50 ? " warn" : ""}`; }
-  if (srvRamVal) srvRamVal.textContent = ramVal;
-  if (srvRamBar) { srvRamBar.style.width = `${ramPct}%`; srvRamBar.className = `srv-live-bar-fill${ramPct > 80 ? " err" : ramPct > 60 ? " warn" : ""}`; }
+  const cpuColor = cpuPct > 75 ? "var(--admin-red)" : cpuPct > 50 ? "var(--admin-yellow)" : "var(--admin-green)";
+  const ramColor = ramPct > 80 ? "var(--admin-red)" : ramPct > 60 ? "var(--admin-yellow)" : "var(--admin-green)";
+  if (srvCpuCard) { srvCpuCard.style.setProperty("--live-pct", `${cpuPct}%`); srvCpuCard.style.setProperty("--live-color", cpuColor); }
+  if (srvRamCard) { srvRamCard.style.setProperty("--live-pct", `${ramPct}%`); srvRamCard.style.setProperty("--live-color", ramColor); }
+  if (srvCpuVal) { srvCpuVal.textContent = cpuVal; srvCpuVal.style.color = cpuColor; }
+  if (srvRamVal) { srvRamVal.textContent = ramVal; srvRamVal.style.color = ramColor; }
   document.getElementById("systemWorkerValue") && (document.getElementById("systemWorkerValue").textContent = formatNumber(stats.processingJobs ?? 0));
   document.getElementById("opsWorkersValue") && (document.getElementById("opsWorkersValue").textContent = formatNumber(stats.activeWorkers ?? 0));
   // Storage — use byte-accurate fields; fall back to legacy GB string

@@ -5105,13 +5105,68 @@ body.tui-body {
 .settings-metric-value { font-size: 0.8rem; font-family: "JetBrains Mono", monospace; font-weight: 700; color: var(--fg); line-height: 1.1; }
 .settings-metric-sub { font-size: 0.54rem; font-family: "JetBrains Mono", monospace; color: var(--fg-dim); opacity: 0.55; margin-top: 2px; }
 
-/* Inline progress bar inside a settings-metric card */
-.srv-inline-bar {
-  height: 3px;
-  background: var(--admin-panel-edge);
-  border-radius: 2px;
+/* ── Live utilisation metric card (CPU / RAM) ──────────────────────────────── */
+/*
+ * --live-pct and --live-color are set by JS on each update.
+ * The ::before pseudo fills from the bottom like a liquid level.
+ * The ::after pseudo adds a subtle shimmer sweep for the "watery" feel.
+ */
+.srv-live-metric {
+  --live-pct: 0%;
+  --live-color: var(--admin-green);
+  position: relative;
   overflow: hidden;
-  margin-top: 6px;
+  /* dynamic border glow */
+  border-color: color-mix(in srgb, var(--live-color) 35%, var(--admin-panel-edge)) !important;
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--live-color) 18%, transparent),
+              0 4px 18px color-mix(in srgb, var(--live-color) 6%, transparent);
+  transition: border-color 0.6s ease, box-shadow 0.6s ease;
+}
+
+/* Liquid fill rising from the bottom */
+.srv-live-metric::before {
+  content: "";
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  right: 0;
+  height: var(--live-pct);
+  background: linear-gradient(to top,
+    color-mix(in srgb, var(--live-color) 22%, transparent) 0%,
+    color-mix(in srgb, var(--live-color) 6%, transparent) 100%);
+  transition: height 0.9s cubic-bezier(0.4, 0, 0.2, 1),
+              background 0.6s ease;
+  pointer-events: none;
+  /* subtle wave pulse */
+  animation: srv-wave 4s ease-in-out infinite;
+}
+
+/* Shimmer sweep left→right for the "watery" sheen */
+.srv-live-metric::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(105deg,
+    transparent 30%,
+    color-mix(in srgb, var(--live-color) 8%, transparent) 50%,
+    transparent 70%);
+  background-size: 200% 100%;
+  animation: srv-shimmer 3.5s ease-in-out infinite;
+  pointer-events: none;
+  opacity: 0.7;
+}
+
+/* Ensure text elements stay above the pseudo-fills */
+.srv-live-metric > * { position: relative; z-index: 1; }
+
+@keyframes srv-wave {
+  0%, 100% { opacity: 1; }
+  50%       { opacity: 0.72; }
+}
+
+@keyframes srv-shimmer {
+  0%   { background-position: 200% 0; }
+  100% { background-position: -200% 0; }
 }
 
 /* ── Infrastructure Page Redesign ─────────────────────────────────────────── */
