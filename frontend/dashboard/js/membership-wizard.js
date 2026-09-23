@@ -113,14 +113,18 @@
     return await res.json();
   }
 
+  let _mwReleaseTrap = null;
+
   function showOverlay() {
     overlay.classList.remove("hidden");
     document.body.style.overflow = "hidden";
+    if (typeof window.trapFocus === "function") _mwReleaseTrap = window.trapFocus(overlay.querySelector(".mw-modal") || overlay);
   }
 
   function hideOverlay() {
     overlay.classList.add("hidden");
     document.body.style.overflow = "";
+    if (typeof _mwReleaseTrap === "function") { _mwReleaseTrap(); _mwReleaseTrap = null; }
   }
 
   function getMembershipState() {
@@ -357,12 +361,16 @@
     cards.forEach(card => {
       const isSelected = selectedBackground && card.dataset.work === selectedBackground;
       card.classList.toggle("selected", isSelected);
-      card.onclick = () => {
+      card.setAttribute("tabindex", "0");
+      card.setAttribute("role", "button");
+      const selectCard = () => {
         cards.forEach(item => item.classList.remove("selected"));
         card.classList.add("selected");
         wizardData.profile = { ...(wizardData.profile || {}), background: card.dataset.work || "" };
         if (nextButton) nextButton.disabled = false;
       };
+      card.onclick = selectCard;
+      card.addEventListener("keydown", e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); selectCard(); } });
     });
 
     if (nextButton) {
@@ -416,12 +424,16 @@
     }).join("");
 
     grid.querySelectorAll(".mw-plan-card-tui").forEach(card => {
-      card.onclick = () => {
+      card.setAttribute("tabindex", "0");
+      card.setAttribute("role", "button");
+      const selectPlan = () => {
         grid.querySelectorAll(".mw-plan-card-tui").forEach(item => item.classList.remove("selected"));
         card.classList.add("selected");
         wizardData.selectedPlanId = String(card.dataset.planId || "").toUpperCase();
         if (btnConfirmPlan) btnConfirmPlan.disabled = false;
       };
+      card.onclick = selectPlan;
+      card.addEventListener("keydown", e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); selectPlan(); } });
     });
 
     if (btnConfirmPlan) {

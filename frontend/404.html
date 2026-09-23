@@ -1,0 +1,79 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>404 — Page Not Found | NetCDF Studio</title>
+  <meta name="robots" content="noindex, nofollow">
+  <script>
+    (() => {
+      try {
+        const savedTheme = localStorage.getItem("atmonexus_theme");
+        document.documentElement.dataset.theme = savedTheme === "dark" ? "dark" : "light";
+      } catch (_err) {
+        document.documentElement.dataset.theme = "light";
+      }
+    })();
+  </script>
+  <link rel="icon" type="image/svg+xml" href="/icons/netcdf-studio-mark.svg">
+  <link rel="stylesheet" href="/shared/fa/all.min.css">
+  <link rel="stylesheet" href="/shared/css/style.css?v=20260902-01">
+  <style>
+    .not-found-wrap {
+      min-height: 100vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 40px 20px;
+    }
+    .not-found-card {
+      max-width: 520px;
+      width: 100%;
+      text-align: center;
+    }
+    .not-found-code {
+      font-size: 6rem;
+      font-weight: 800;
+      line-height: 1;
+      color: var(--cyan, #0af);
+      letter-spacing: -4px;
+      margin-bottom: 8px;
+    }
+    .not-found-title {
+      font-size: 1.4rem;
+      font-weight: 700;
+      color: var(--fg);
+      margin: 0 0 12px;
+    }
+    .not-found-body {
+      color: var(--fg-dim);
+      font-size: 0.85rem;
+      line-height: 1.7;
+      margin-bottom: 28px;
+    }
+    .not-found-links {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 12px;
+      justify-content: center;
+    }
+  </style>
+</head>
+<body>
+  <div class="not-found-wrap">
+    <div class="card not-found-card">
+      <div class="not-found-code">404</div>
+      <h1 class="not-found-title">Page Not Found</h1>
+      <p class="not-found-body">
+        The URL you requested doesn't exist or may have moved.<br>
+        Check the address or use one of the links below to find your way back.
+      </p>
+      <div class="not-found-links">
+        <a href="/" class="btn btn-primary"><i class="fa-solid fa-house"></i> Home</a>
+        <a href="/dashboard" class="btn btn-ghost"><i class="fa-solid fa-gauge"></i> Dashboard</a>
+        <a href="/docs" class="btn btn-ghost"><i class="fa-solid fa-book"></i> Documentation</a>
+      </div>
+    </div>
+  </div>
+</body>
+</html>

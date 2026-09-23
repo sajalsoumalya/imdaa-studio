@@ -157,7 +157,7 @@
   </div>
 
   <!-- ── TUI Membership Wizard (6-Step Onboarding) ────────────────── -->
-  <div id="membershipWizardOverlay" class="mw-overlay hidden">
+  <div id="membershipWizardOverlay" class="mw-overlay hidden" role="dialog" aria-modal="true" aria-label="Membership setup wizard">
     <div class="mw-modal tui-wizard-modal">
       <div class="mw-header-tui">
         <div class="mw-tui-title">Workspace Setup</div>
@@ -1839,7 +1839,7 @@
   <div id="toastWrap" class="toast-wrap"></div>
 
   <!-- TUI Confirmation Modal -->
-  <div id="modalOverlay" class="modal-overlay hidden">
+  <div id="modalOverlay" class="modal-overlay hidden" role="dialog" aria-modal="true" aria-labelledby="modalMsg">
     <div class="modal-card">
       <div class="modal-header">
         <div class="modal-title">Confirm</div>
@@ -1853,7 +1853,7 @@
     </div>
   </div>
 
-  <div id="csvPreviewOverlay" class="modal-overlay hidden">
+  <div id="csvPreviewOverlay" class="modal-overlay hidden" role="dialog" aria-modal="true" aria-label="CSV preview">
     <div class="modal-card csv-preview-modal">
       <div class="modal-header">
         <div class="modal-title">CSV Preview</div>
@@ -1873,7 +1873,7 @@
 
   <!-- Membership wizard handled by membership-wizard.js -->
 
-  <div id="confirmOverlay" class="modal-overlay hidden">
+  <div id="confirmOverlay" class="modal-overlay hidden" role="dialog" aria-modal="true" aria-labelledby="confirmTitle">
     <div class="modal-card" style="border-color: var(--cyan);">
       <div class="modal-header">
         <div class="modal-title" id="confirmTitle">Confirm</div>

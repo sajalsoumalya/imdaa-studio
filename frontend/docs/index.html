@@ -288,6 +288,15 @@
           <a href="/docs/compute-nodes" class="doc-nav-item" data-page="pageNodes"><i class="fa-solid fa-network-wired"></i> Compute Nodes</a>
         </div>
         <div class="doc-nav-group">
+          <div class="doc-nav-group-title">DATA SOURCES</div>
+          <a href="/docs/aws-open-data" class="doc-nav-item" data-page="pageAWS"><i class="fa-brands fa-aws"></i> AWS Open Data</a>
+          <a href="/docs/esgf" class="doc-nav-item" data-page="pageESGF"><i class="fa-solid fa-globe"></i> ESGF Federation</a>
+        </div>
+        <div class="doc-nav-group">
+          <div class="doc-nav-group-title">ACCOUNT</div>
+          <a href="/docs/membership-plans" class="doc-nav-item" data-page="pageMembership"><i class="fa-solid fa-id-card"></i> Membership Plans</a>
+        </div>
+        <div class="doc-nav-group">
           <div class="doc-nav-group-title">REFERENCE</div>
           <a href="/docs/scientific-modules" class="doc-nav-item" data-page="pageModules"><i class="fa-solid fa-microscope"></i> Scientific Modules</a>
           <a href="/docs/build-custom-engines" class="doc-nav-item" data-page="pageBuild"><i class="fa-solid fa-hammer"></i> Build Custom Engines</a>
@@ -1224,6 +1233,225 @@ AGGREGATION_SCHEMA = {
         <p>Make sure Node.js v18+ and Python 3.9+ are installed on the node machine. Confirm the node token is correct and the server URL does not have a trailing slash.</p>
       </div>
 
+      <!-- H-24: AWS Open Data page -->
+      <div class="doc-page" aria-hidden="true" id="pageAWS">
+        <h1>AWS Open Data</h1>
+        <p class="doc-subtitle">Retrieve atmospheric datasets from the AWS Open Data Registry without leaving NetCDF Studio.</p>
+
+        <h2>What is AWS Open Data?</h2>
+        <p>
+          The <strong>AWS Open Data Registry</strong> is a catalogue of publicly available scientific
+          datasets hosted on Amazon S3. NetCDF Studio can fetch selected atmospheric and climate datasets
+          from this registry directly into your processing pipeline — no AWS account or IAM credentials
+          required for the supported open datasets.
+        </p>
+
+        <h2>Supported Datasets</h2>
+        <div class="doc-step">
+          <div class="doc-step-num"><i class="fa-brands fa-aws"></i></div>
+          <div class="doc-step-body">
+            <strong>IMDAA Reanalysis (AWS S3)</strong> — The Indian Monsoon Data Assimilation and Analysis
+            dataset is mirrored on AWS Open Data. NetCDF Studio can retrieve specific variables and date
+            ranges directly from S3, bypassing the need for manual downloads.
+          </div>
+        </div>
+        <div class="doc-step">
+          <div class="doc-step-num"><i class="fa-solid fa-cloud-sun"></i></div>
+          <div class="doc-step-body">
+            <strong>ERA5 (via CDS)</strong> — ERA5 is retrieved through the Copernicus CDS API rather than
+            AWS directly. See the <a href="#" onclick="navTo('pageERA5');return false;">ERA5 Reanalysis</a> page.
+          </div>
+        </div>
+
+        <h2>How to Use AWS Open Data</h2>
+        <ol>
+          <li>On the Dashboard Home page, select the <strong>AWS</strong> tab from the data source selector.</li>
+          <li>Choose a dataset from the dropdown (e.g., <em>IMDAA Reanalysis</em>).</li>
+          <li>Select the variables you need using the chip grid (e.g., Temperature at 2m, Wind Speed).</li>
+          <li>Set the date range — hourly, 6-hourly, or daily granularity depending on the dataset.</li>
+          <li>Click <strong>Request</strong>. The server fetches the relevant S3 objects and queues a conversion job.</li>
+        </ol>
+
+        <h2>No AWS Credentials Required</h2>
+        <p>
+          The datasets available through the AWS tab are part of the AWS Open Data program — they are
+          publicly accessible without authentication. NetCDF Studio handles the S3 access server-side;
+          you never need to configure or supply AWS credentials.
+        </p>
+
+        <h2>Output</h2>
+        <p>
+          Fetched data goes through the same conversion pipeline as uploaded archives: variable selection,
+          scientific corrections (if enabled), unit conversion, and final CSV export. The resulting files
+          appear on your <strong>Files</strong> page once the job completes.
+        </p>
+      </div>
+
+      <!-- H-24: ESGF page -->
+      <div class="doc-page" aria-hidden="true" id="pageESGF">
+        <h1>ESGF Federation</h1>
+        <p class="doc-subtitle">Access CMIP6 and other climate model outputs via the Earth System Grid Federation.</p>
+
+        <h2>What is ESGF?</h2>
+        <p>
+          The <strong>Earth System Grid Federation (ESGF)</strong> is a global network of data nodes that
+          distributes climate model outputs — including CMIP5, CMIP6, CORDEX, and other multi-model
+          ensembles — produced by major modelling centres worldwide.
+        </p>
+
+        <h2>ESGF in NetCDF Studio</h2>
+        <p>
+          NetCDF Studio provides two routes to CMIP6 data:
+        </p>
+        <ul>
+          <li><strong>GEE/CMIP6 route</strong> — retrieves pre-processed CMIP6 outputs via NASA NEX-GDDP
+            through Google Earth Engine (requires a GEE account). Best for downscaled, bias-corrected
+            projections. See the <a href="#" onclick="navTo('pageGEE');return false;">Google Earth Engine</a> page.</li>
+          <li><strong>ESGF direct route</strong> — supply a dataset ID and file URL from an ESGF node
+            to download and convert a specific model output file directly. This does not require a GEE
+            account but does require you to locate the dataset on an ESGF search portal.</li>
+        </ul>
+
+        <h2>How to Use the ESGF Route</h2>
+        <ol>
+          <li>Visit an ESGF search portal (e.g. <strong>esgf-node.llnl.gov</strong>) and find the dataset you need.</li>
+          <li>Copy the <strong>Dataset ID</strong> (e.g. <code class="doc-inline">CMIP6.ScenarioMIP.MIROC.MIROC6.ssp585.r1i1p1f3.Amon.tas.gn.v20191108</code>).</li>
+          <li>Copy the direct <strong>File URL</strong> for the specific <code class="doc-inline">.nc</code> file from the ESGF node.</li>
+          <li>On the Dashboard Home page, select the <strong>ESGF</strong> tab.</li>
+          <li>Paste the Dataset ID and File URL into the respective fields.</li>
+          <li>Click <strong>Request</strong>. The server downloads the file and queues a conversion job.</li>
+        </ol>
+
+        <h2>Supported Variables</h2>
+        <p>
+          ESGF files can contain any CMIP6-standard variable. After the file is downloaded, NetCDF Studio
+          extracts all variables present and presents them for selection before generating the CSV output.
+          No pre-configuration of variable names is required.
+        </p>
+
+        <h2>Notes and Limitations</h2>
+        <ul>
+          <li>ESGF file servers can be slow or temporarily unavailable. If a download fails, retry after a few minutes.</li>
+          <li>File sizes can be large; your plan's upload limit does not apply to ESGF downloads (they are server-side), but your storage quota does count the output files.</li>
+          <li>Some ESGF nodes require OpenID credentials — NetCDF Studio does not manage ESGF authentication; ensure you supply a publicly accessible file URL.</li>
+        </ul>
+      </div>
+
+      <!-- H-23: Membership Plans page -->
+      <div class="doc-page" aria-hidden="true" id="pageMembership">
+        <h1>Membership Plans</h1>
+        <p class="doc-subtitle">Understanding storage quotas, processing limits, and plan tiers.</p>
+
+        <h2>Plan Overview</h2>
+        <p>
+          NetCDF Studio uses a tiered membership model. Every account starts on the <strong>FREE</strong>
+          tier automatically. Upgrades to paid tiers require an admin-approved membership application.
+        </p>
+
+        <div style="overflow-x: auto; margin: 16px 0;">
+          <table style="width: 100%; border-collapse: collapse; font-size: 0.82rem; min-width: 520px;">
+            <thead>
+              <tr style="background: var(--bg2);">
+                <th style="text-align:left; padding: 10px 12px; border-bottom: 2px solid var(--border);">Feature</th>
+                <th style="text-align:center; padding: 10px 12px; border-bottom: 2px solid var(--border); color: var(--green);">FREE</th>
+                <th style="text-align:center; padding: 10px 12px; border-bottom: 2px solid var(--border); color: var(--cyan);">PRO</th>
+                <th style="text-align:center; padding: 10px 12px; border-bottom: 2px solid var(--border); color: var(--magenta);">MAX</th>
+                <th style="text-align:center; padding: 10px 12px; border-bottom: 2px solid var(--border); color: var(--yellow);">ENTERPRISE</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td style="padding: 8px 12px; border-bottom: 1px solid var(--border);">Cloud storage</td>
+                <td style="text-align:center; padding: 8px 12px; border-bottom: 1px solid var(--border);">1.5 GB</td>
+                <td style="text-align:center; padding: 8px 12px; border-bottom: 1px solid var(--border);">10 GB</td>
+                <td style="text-align:center; padding: 8px 12px; border-bottom: 1px solid var(--border);">20 GB</td>
+                <td style="text-align:center; padding: 8px 12px; border-bottom: 1px solid var(--border);">Negotiated</td>
+              </tr>
+              <tr>
+                <td style="padding: 8px 12px; border-bottom: 1px solid var(--border);">Processing threads</td>
+                <td style="text-align:center; padding: 8px 12px; border-bottom: 1px solid var(--border);">1</td>
+                <td style="text-align:center; padding: 8px 12px; border-bottom: 1px solid var(--border);">3</td>
+                <td style="text-align:center; padding: 8px 12px; border-bottom: 1px solid var(--border);">5</td>
+                <td style="text-align:center; padding: 8px 12px; border-bottom: 1px solid var(--border);">Dedicated nodes</td>
+              </tr>
+              <tr>
+                <td style="padding: 8px 12px; border-bottom: 1px solid var(--border);">Max upload size</td>
+                <td style="text-align:center; padding: 8px 12px; border-bottom: 1px solid var(--border);">500 MB</td>
+                <td style="text-align:center; padding: 8px 12px; border-bottom: 1px solid var(--border);">2 GB</td>
+                <td style="text-align:center; padding: 8px 12px; border-bottom: 1px solid var(--border);">2 GB</td>
+                <td style="text-align:center; padding: 8px 12px; border-bottom: 1px solid var(--border);">Negotiated</td>
+              </tr>
+              <tr>
+                <td style="padding: 8px 12px; border-bottom: 1px solid var(--border);">All 7 correction modules</td>
+                <td style="text-align:center; padding: 8px 12px; border-bottom: 1px solid var(--border);">✓</td>
+                <td style="text-align:center; padding: 8px 12px; border-bottom: 1px solid var(--border);">✓</td>
+                <td style="text-align:center; padding: 8px 12px; border-bottom: 1px solid var(--border);">✓</td>
+                <td style="text-align:center; padding: 8px 12px; border-bottom: 1px solid var(--border);">✓</td>
+              </tr>
+              <tr>
+                <td style="padding: 8px 12px; border-bottom: 1px solid var(--border);">Google Earth Engine</td>
+                <td style="text-align:center; padding: 8px 12px; border-bottom: 1px solid var(--border);">—</td>
+                <td style="text-align:center; padding: 8px 12px; border-bottom: 1px solid var(--border);">✓</td>
+                <td style="text-align:center; padding: 8px 12px; border-bottom: 1px solid var(--border);">✓</td>
+                <td style="text-align:center; padding: 8px 12px; border-bottom: 1px solid var(--border);">✓</td>
+              </tr>
+              <tr>
+                <td style="padding: 8px 12px; border-bottom: 1px solid var(--border);">Priority queue</td>
+                <td style="text-align:center; padding: 8px 12px; border-bottom: 1px solid var(--border);">—</td>
+                <td style="text-align:center; padding: 8px 12px; border-bottom: 1px solid var(--border);">✓</td>
+                <td style="text-align:center; padding: 8px 12px; border-bottom: 1px solid var(--border);">✓</td>
+                <td style="text-align:center; padding: 8px 12px; border-bottom: 1px solid var(--border);">✓</td>
+              </tr>
+              <tr>
+                <td style="padding: 8px 12px;">Dedicated compute nodes</td>
+                <td style="text-align:center; padding: 8px 12px;">—</td>
+                <td style="text-align:center; padding: 8px 12px;">—</td>
+                <td style="text-align:center; padding: 8px 12px;">—</td>
+                <td style="text-align:center; padding: 8px 12px;">✓</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+
+        <h2>Membership Application</h2>
+        <p>
+          When you first sign up, your account is placed in the <strong>NONE</strong> (pending) state.
+          Completing the onboarding wizard submits a membership application to the administrators for review.
+          You will be notified when your membership is approved or if additional information is needed.
+        </p>
+        <p>
+          To upgrade an existing plan, contact an administrator or use the <strong>Upgrade Plan</strong>
+          option in the membership wizard (accessible from your Profile page).
+        </p>
+
+        <h2>Storage Quota</h2>
+        <p>
+          Your storage quota covers all files in your workspace — uploaded archives, generated CSV outputs,
+          and correction results. The quota bar on the Files page shows current usage. You can free space
+          at any time by deleting individual files or using <strong>Settings → Purge Studio Files</strong>
+          to remove all outputs.
+        </p>
+
+        <h2>Processing Threads</h2>
+        <p>
+          Processing threads control how many conversion jobs can run in parallel for your account.
+          On the FREE tier, only one job runs at a time — additional submissions are queued. PRO and MAX
+          plans support concurrent processing, which significantly reduces turnaround time when working
+          with multiple datasets.
+        </p>
+
+        <h2>Membership States</h2>
+        <ul>
+          <li><strong>NONE</strong> — New account; application not yet submitted or still in review.</li>
+          <li><strong>PENDING</strong> — Application submitted and awaiting admin approval.</li>
+          <li><strong>FREE</strong> — Active free-tier membership.</li>
+          <li><strong>PRO</strong> — Active PRO membership.</li>
+          <li><strong>MAX</strong> — Active MAX membership.</li>
+          <li><strong>ENTERPRISE</strong> — Active Enterprise membership (custom quota).</li>
+          <li><strong>EXPIRED</strong> — Membership lapsed; contact an admin to renew.</li>
+        </ul>
+      </div>
+
     </main>
   </div>
 
@@ -1239,6 +1467,9 @@ AGGREGATION_SCHEMA = {
       { id: 'pageERA5',        label: 'ERA5 Reanalysis',       slug: 'era5-reanalysis',       studioUrl: '/dashboard',    studioLabel: 'Open Dashboard' },
       { id: 'pageGEE',         label: 'Google Earth Engine',   slug: 'google-earth-engine',   studioUrl: '/dashboard',    studioLabel: 'Open Dashboard' },
       { id: 'pageNodes',       label: 'Compute Nodes',         slug: 'compute-nodes',         studioUrl: null,            studioLabel: null },
+      { id: 'pageAWS',         label: 'AWS Open Data',         slug: 'aws-open-data',         studioUrl: '/dashboard',    studioLabel: 'Open Dashboard' },
+      { id: 'pageESGF',        label: 'ESGF Federation',       slug: 'esgf',                  studioUrl: '/dashboard',    studioLabel: 'Open Dashboard' },
+      { id: 'pageMembership',  label: 'Membership Plans',      slug: 'membership-plans',      studioUrl: '/dashboard',    studioLabel: 'View Account' },
       { id: 'pageModules',     label: 'Scientific Modules',    slug: 'scientific-modules',    studioUrl: '/corrections',  studioLabel: 'Open Corrections' },
       { id: 'pageBuild',       label: 'Build Custom Engines',  slug: 'build-custom-engines',  studioUrl: '/corrections',  studioLabel: 'Upload Module' },
       { id: 'pageDevRef',      label: 'Developer Reference',   slug: 'developer-reference',   studioUrl: '/corrections',  studioLabel: 'Open Corrections' },

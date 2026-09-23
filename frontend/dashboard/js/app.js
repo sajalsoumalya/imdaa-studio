@@ -604,6 +604,31 @@ if (btnGoToRequests) {
 }
 
 // ── Utilities ─────────────────────────────────────────────────────────────
+
+const FOCUSABLE_SELECTORS = 'a[href],button:not([disabled]),input:not([disabled]),select:not([disabled]),textarea:not([disabled]),[tabindex]:not([tabindex="-1"])';
+
+/** Trap keyboard focus inside `container`. Returns a cleanup function. */
+function trapFocus(container) {
+  if (!container) return () => {};
+  const getFocusable = () => [...container.querySelectorAll(FOCUSABLE_SELECTORS)].filter(el => !el.closest("[hidden]"));
+  const first = getFocusable()[0];
+  if (first) first.focus();
+  function onKeydown(e) {
+    if (e.key !== "Tab") return;
+    const els = getFocusable();
+    if (!els.length) { e.preventDefault(); return; }
+    const firstEl = els[0], lastEl = els[els.length - 1];
+    if (e.shiftKey) {
+      if (document.activeElement === firstEl) { e.preventDefault(); lastEl.focus(); }
+    } else {
+      if (document.activeElement === lastEl) { e.preventDefault(); firstEl.focus(); }
+    }
+  }
+  container.addEventListener("keydown", onKeydown);
+  return () => container.removeEventListener("keydown", onKeydown);
+}
+window.trapFocus = trapFocus;
+
 function fmtSize(bytes) {
   if (!bytes || bytes === 0) return "0 B";
   if (bytes < 1024) return `${bytes} B`;
@@ -1371,10 +1396,14 @@ function openSetupWizard() {
   renderSetupWizard();
   setSetupWizardNotice("These details are required to unlock NetCDF Studio.");
   setupWizardOverlay.classList.remove("hidden");
+  setupWizardOverlay._releaseTrap = trapFocus(setupWizardOverlay);
 }
 
 function closeSetupWizard() {
-  if (setupWizardOverlay) setupWizardOverlay.classList.add("hidden");
+  if (setupWizardOverlay) {
+    setupWizardOverlay.classList.add("hidden");
+    if (typeof setupWizardOverlay._releaseTrap === "function") { setupWizardOverlay._releaseTrap(); setupWizardOverlay._releaseTrap = null; }
+  }
 }
 
 function ensureResearchProfileSetup() {
@@ -1825,7 +1854,10 @@ function renderCsvPreviewTable(previewText) {
 }
 
 function closeCsvPreview() {
-  if (csvPreviewOverlay) csvPreviewOverlay.classList.add("hidden");
+  if (csvPreviewOverlay) {
+    csvPreviewOverlay.classList.add("hidden");
+    if (typeof csvPreviewOverlay._releaseTrap === "function") { csvPreviewOverlay._releaseTrap(); csvPreviewOverlay._releaseTrap = null; }
+  }
   if (csvPreviewFile) csvPreviewFile.textContent = "Preview.csv";
   if (csvPreviewMeta) csvPreviewMeta.innerHTML = "";
   if (csvPreviewNote) csvPreviewNote.textContent = "";
@@ -1866,6 +1898,7 @@ function openCsvPreviewModal(payload, sourceLabel = "CSV_PREVIEW") {
 
   renderCsvPreviewTable(previewText);
   csvPreviewOverlay.classList.remove("hidden");
+  csvPreviewOverlay._releaseTrap = trapFocus(csvPreviewOverlay.querySelector(".modal-card") || csvPreviewOverlay);
 }
 
 async function previewCsvFromApi(previewUrl, fallbackName, sourceLabel = "CSV_PREVIEW") {
@@ -2751,6 +2784,8 @@ function buildVariantChips(variants) {
     const chip = document.createElement("div");
     chip.className = "variant-chip selected tooltip";
     chip.dataset.fv = fv;
+    chip.setAttribute("tabindex", "0");
+    chip.setAttribute("role", "button");
     chip.setAttribute("data-tooltip", `Variable: ${escapeHtml(fv)}. Click to include/exclude from CSV output.`);
     chip.setAttribute("aria-label", `Variable ${escapeHtml(fv)}, click to toggle`);
     chip.innerHTML = `
@@ -2758,7 +2793,9 @@ function buildVariantChips(variants) {
       <span>${escapeHtml(fv)}</span>
       <span class="vc-check">✓</span>
     `;
-    chip.addEventListener("click", () => { chip.classList.toggle("selected"); updateSelCount(); });
+    const toggle = () => { chip.classList.toggle("selected"); updateSelCount(); };
+    chip.addEventListener("click", toggle);
+    chip.addEventListener("keydown", e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); toggle(); } });
     variantGrid.appendChild(chip);
   });
   updateSelCount();
@@ -3214,18 +3251,22 @@ function renderChipGrid(container, items, selectedSet, onToggle, icon) {
     const isOn = selectedSet.has(id);
     chip.className = `variant-chip${isOn ? " selected" : ""}`;
     chip.dataset.value = id;
+    chip.setAttribute("tabindex", "0");
+    chip.setAttribute("role", "button");
     chip.setAttribute("aria-label", `${label}, click to toggle`);
     chip.innerHTML = `
       <span class="vc-icon">${icon}</span>
       <span>${label}</span>
       <span class="vc-check">✓</span>
     `;
-    chip.addEventListener("click", () => {
+    const toggle = () => {
       if (selectedSet.has(id)) selectedSet.delete(id);
       else selectedSet.add(id);
       chip.classList.toggle("selected");
       onToggle();
-    });
+    };
+    chip.addEventListener("click", toggle);
+    chip.addEventListener("keydown", e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); toggle(); } });
     container.appendChild(chip);
   });
 }
@@ -4612,9 +4653,11 @@ window.showConfirm = function(optionsOrMsg = {}, legacyOnYes) {
 
     msgEl.textContent = optionsOrMsg;
     overlay.classList.remove("hidden");
+    const _releaseTrap = trapFocus(overlay.querySelector(".modal-card") || overlay);
 
     const cleanup = () => {
       overlay.classList.add("hidden");
+      _releaseTrap();
       btnYes.onclick = null;
       btnNo.onclick = null;
     };
@@ -4662,9 +4705,11 @@ window.showConfirm = function(optionsOrMsg = {}, legacyOnYes) {
   }
 
   overlay.classList.remove("hidden");
+  const _releaseTrap = trapFocus(overlay.querySelector(".modal-card") || overlay);
 
   const close = () => {
     overlay.classList.add("hidden");
+    _releaseTrap();
     okBtn.onclick = null;
     cancelBtn.onclick = null;
   };
