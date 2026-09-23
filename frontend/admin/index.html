@@ -795,14 +795,20 @@
                                     </button>
                                 </div>
                             </div>
-                            <div class="svc-health-grid" id="svcHealthList">
-                                <!-- cards rendered by renderServiceHealth() -->
-                                <div class="svc-card off svc-skeleton"><div class="svc-card-icon"><i class="fa-solid fa-circle-notch fa-spin"></i></div><div class="svc-card-label">LOADING…</div><div class="svc-card-value off">—</div></div>
-                                <div class="svc-card off svc-skeleton"><div class="svc-card-icon"></div><div class="svc-card-label">—</div><div class="svc-card-value off">—</div></div>
-                                <div class="svc-card off svc-skeleton"><div class="svc-card-icon"></div><div class="svc-card-label">—</div><div class="svc-card-value off">—</div></div>
-                                <div class="svc-card off svc-skeleton"><div class="svc-card-icon"></div><div class="svc-card-label">—</div><div class="svc-card-value off">—</div></div>
-                                <div class="svc-card off svc-skeleton"><div class="svc-card-icon"></div><div class="svc-card-label">—</div><div class="svc-card-value off">—</div></div>
-                                <div class="svc-card off svc-skeleton"><div class="svc-card-icon"></div><div class="svc-card-label">—</div><div class="svc-card-value off">—</div></div>
+                            <div id="svcHealthList">
+                                <!-- hero + metric grid rendered by renderServiceHealth() -->
+                                <div class="settings-status-hero" style="opacity:0.4">
+                                    <span class="settings-status-dot" style="background:var(--fg-dim)"></span>
+                                    <span>Checking services…</span>
+                                </div>
+                                <div class="settings-metric-grid">
+                                    <div class="settings-metric svc-skeleton"><span class="settings-metric-icon"></span><span class="settings-metric-label">—</span><span class="settings-metric-value">—</span></div>
+                                    <div class="settings-metric svc-skeleton"><span class="settings-metric-icon"></span><span class="settings-metric-label">—</span><span class="settings-metric-value">—</span></div>
+                                    <div class="settings-metric svc-skeleton"><span class="settings-metric-icon"></span><span class="settings-metric-label">—</span><span class="settings-metric-value">—</span></div>
+                                    <div class="settings-metric svc-skeleton"><span class="settings-metric-icon"></span><span class="settings-metric-label">—</span><span class="settings-metric-value">—</span></div>
+                                    <div class="settings-metric svc-skeleton"><span class="settings-metric-icon"></span><span class="settings-metric-label">—</span><span class="settings-metric-value">—</span></div>
+                                    <div class="settings-metric svc-skeleton"><span class="settings-metric-icon"></span><span class="settings-metric-label">—</span><span class="settings-metric-value">—</span></div>
+                                </div>
                             </div>
                             <!-- hidden operation buttons, still wired in JS -->
                             <div style="display:none">

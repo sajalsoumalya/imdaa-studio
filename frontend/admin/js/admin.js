@@ -1665,14 +1665,13 @@ const SVC_META = [
 
 function buildSvcRow(meta, svc) {
   const s = svc?.status || "off";
-  const detail = escapeHtml(svc?.detail || "—");
   const statusLabel = s === "ok" ? "HEALTHY" : s === "warn" ? "DEGRADED" : s === "err" ? "ERROR" : "UNKNOWN";
+  const valueColor = s === "ok" ? "var(--admin-green)" : s === "err" ? "var(--admin-red)" : s === "warn" ? "var(--admin-yellow)" : "var(--fg-dim)";
   return `
-    <div class="svc-card ${s}">
-      <div class="svc-card-icon"><i class="fa-solid ${meta.icon}"></i></div>
-      <div class="svc-card-label">${escapeHtml(meta.label.toUpperCase())}</div>
-      <div class="svc-card-value ${s}">${statusLabel}</div>
-      <div class="svc-card-detail">${detail}</div>
+    <div class="settings-metric">
+      <span class="settings-metric-icon"><i class="fa-solid ${meta.icon}"></i></span>
+      <span class="settings-metric-label">${escapeHtml(meta.label)}</span>
+      <span class="settings-metric-value" style="color:${valueColor}">${statusLabel}</span>
     </div>`;
 }
 
@@ -1686,17 +1685,36 @@ async function renderServiceHealth() {
     const r = await fetchAdminJSON("/api/admin/services/health");
     data = r;
   } catch {
-    list.innerHTML = `<div class="svc-card err" style="grid-column:1/-1"><div class="svc-card-icon"><i class="fa-solid fa-triangle-exclamation"></i></div><div class="svc-card-label">HEALTH CHECK</div><div class="svc-card-value err">ERROR</div><div class="svc-card-detail">Server unreachable</div></div>`;
+    list.innerHTML = `
+      <div class="settings-status-hero err">
+        <span class="settings-status-dot"></span>
+        <span>● UNREACHABLE — health check failed</span>
+      </div>`;
     return;
   }
 
-  if (label) {
-    const t = data.checkedAt ? new Date(data.checkedAt) : new Date();
-    label.textContent = `checked ${t.getHours().toString().padStart(2,"0")}:${t.getMinutes().toString().padStart(2,"0")}:${t.getSeconds().toString().padStart(2,"0")}`;
-  }
+  const t = data.checkedAt ? new Date(data.checkedAt) : new Date();
+  const timeStr = `${t.getHours().toString().padStart(2,"0")}:${t.getMinutes().toString().padStart(2,"0")}:${t.getSeconds().toString().padStart(2,"0")}`;
+  if (label) label.textContent = `checked ${timeStr}`;
 
   const svcs = data.services || {};
-  list.innerHTML = SVC_META.map(m => buildSvcRow(m, svcs[m.key])).join("");
+  const statuses = SVC_META.map(m => svcs[m.key]?.status || "off");
+  const okCount = statuses.filter(s => s === "ok").length;
+  const anyErr  = statuses.some(s => s === "err");
+  const anyWarn = statuses.some(s => s === "warn");
+  const heroStatus = (okCount === SVC_META.length) ? "ok" : anyErr ? "err" : "warn";
+  const heroLabel  = heroStatus === "ok" ? "ALL SERVICES HEALTHY"
+                   : heroStatus === "err" ? "SERVICE DEGRADED"
+                   : "SERVICE DEGRADED";
+
+  list.innerHTML = `
+    <div class="settings-status-hero ${heroStatus}">
+      <span class="settings-status-dot"></span>
+      <span>● ${heroLabel} · ${okCount}/${SVC_META.length} operational · checked ${timeStr}</span>
+    </div>
+    <div class="settings-metric-grid">
+      ${SVC_META.map(m => buildSvcRow(m, svcs[m.key])).join("")}
+    </div>`;
 }
 
 function startServiceHealthPolling() {
