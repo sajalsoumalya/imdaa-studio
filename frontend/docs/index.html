@@ -301,11 +301,6 @@
           <a href="/docs/build-custom-engines" class="doc-nav-item" data-page="pageBuild"><i class="fa-solid fa-hammer"></i> Build Custom Engines</a>
           <a href="/docs/faq" class="doc-nav-item" data-page="pageFaq"><i class="fa-solid fa-circle-question"></i> FAQ</a>
         </div>
-        <div class="doc-nav-group doc-nav-group-admin">
-          <div class="doc-nav-group-title"><i class="fa-solid fa-lock" style="font-size:0.7em;margin-right:4px;opacity:0.7"></i> ADMINISTRATION</div>
-          <a href="/docs/compute-nodes" class="doc-nav-item doc-nav-item-admin" data-page="pageNodes"><i class="fa-solid fa-network-wired"></i> Compute Nodes <span class="doc-nav-badge-lock"><i class="fa-solid fa-lock"></i></span></a>
-          <a href="/docs/developer-reference" class="doc-nav-item doc-nav-item-admin" data-page="pageDevRef"><i class="fa-solid fa-code"></i> Developer Reference <span class="doc-nav-badge-lock"><i class="fa-solid fa-lock"></i></span></a>
-        </div>
       </nav>
       <div class="doc-sidebar-footer">
         <a href="/"><i class="fa-solid fa-arrow-left"></i> Back to NetCDF Studio</a>
@@ -1103,100 +1098,6 @@ AGGREGATION_SCHEMA = {
         </div>
       </div>
 
-      <!-- Compute Nodes -->
-      <div class="doc-page" aria-hidden="true" id="pageNodes">
-        <h1>Compute Nodes</h1>
-        <p class="doc-subtitle">Lend additional machines to your NetCDF Studio server to scale processing capacity.</p>
-
-        <h2>What Are Compute Nodes?</h2>
-        <p>A compute node is any machine — a workstation, a spare laptop, a cloud VM — that runs the <code class="doc-inline">netcdf-studio-node</code> agent. The agent dials out to your server over WebSocket and receives jobs from it. No firewall changes or port forwarding required on the node side.</p>
-
-        <div class="doc-alert info">
-          <span class="doc-alert-icon">🔒</span>
-          <div>Nodes connect <strong>outbound only</strong> — the server never initiates a connection to the node machine. Job credentials are passed through the authenticated socket, never via command-line arguments (which are visible in the process list).</div>
-        </div>
-
-        <h2>Installing the Node Agent</h2>
-        <div class="doc-step">
-          <div class="doc-step-num">1</div>
-          <div class="doc-step-content">
-            <div class="doc-step-title">Install Node.js (v18+)</div>
-            <div class="doc-step-body">The agent requires Node.js 18 or later on the remote machine.</div>
-          </div>
-        </div>
-        <div class="doc-step">
-          <div class="doc-step-num">2</div>
-          <div class="doc-step-content">
-            <div class="doc-step-title">Install the Agent Package</div>
-            <div class="doc-step-body">
-              <div class="doc-code"><span class="pfx">$ </span>npm install -g netcdf-studio-node</div>
-            </div>
-          </div>
-        </div>
-        <div class="doc-step">
-          <div class="doc-step-num">3</div>
-          <div class="doc-step-content">
-            <div class="doc-step-title">Enrol the Node in Admin</div>
-            <div class="doc-step-body">In the Admin Panel → Nodes page, click <strong>Enrol Node</strong>. Fill in the node name, roles (Compute, Storage, or both), cores to utilise, and max parallel jobs. The panel will show a one-time token — copy it before closing.</div>
-          </div>
-        </div>
-        <div class="doc-step">
-          <div class="doc-step-num">4</div>
-          <div class="doc-step-content">
-            <div class="doc-step-title">Start the Agent</div>
-            <div class="doc-step-body">
-              <div class="doc-code"><span class="pfx">$ </span>netcdf-studio-node --server https://your-server.example.com --token &lt;token&gt;</div>
-              <p>Or use the environment variable to keep the token out of your shell history:</p>
-              <div class="doc-code"><span class="pfx">$ </span>NETCDF_NODE_TOKEN=&lt;token&gt; netcdf-studio-node --server https://your-server.example.com</div>
-            </div>
-          </div>
-        </div>
-
-        <h2>Node Roles</h2>
-        <table class="doc-table">
-          <thead><tr><th>Role</th><th>What It Does</th></tr></thead>
-          <tbody>
-            <tr><td><strong>Compute</strong></td><td>Receives and runs processing jobs (Python worker). Requires Python 3.9+ on the node machine.</td></tr>
-            <tr><td><strong>Storage</strong></td><td>Holds cold archive files for the server. Frees up primary server disk. Files are never deleted on agent restart — the server treats this as the durable cold copy.</td></tr>
-          </tbody>
-        </table>
-
-        <h2>Node Options</h2>
-        <table class="doc-table">
-          <thead><tr><th>Flag</th><th>Description</th></tr></thead>
-          <tbody>
-            <tr><td><code class="doc-inline">--server &lt;url&gt;</code></td><td>Base URL of the NetCDF Studio server. Required.</td></tr>
-            <tr><td><code class="doc-inline">--token &lt;token&gt;</code></td><td>Node token from the Admin enrol dialog. Prefer <code class="doc-inline">NETCDF_NODE_TOKEN</code> env var.</td></tr>
-            <tr><td><code class="doc-inline">--name &lt;label&gt;</code></td><td>Display name shown in the Admin Nodes panel. Defaults to hostname.</td></tr>
-            <tr><td><code class="doc-inline">--concurrency &lt;n&gt;</code></td><td>Max simultaneous jobs (informational — the server enforces the limit set at enrolment).</td></tr>
-            <tr><td><code class="doc-inline">--python &lt;path&gt;</code></td><td>Python interpreter to use. Defaults to <code class="doc-inline">python3</code> (or <code class="doc-inline">python</code> on Windows).</td></tr>
-            <tr><td><code class="doc-inline">--worker &lt;path&gt;</code></td><td>Path to <code class="doc-inline">worker_entry.py</code>. Only needed if the agent is not installed from the same release as the server.</td></tr>
-          </tbody>
-        </table>
-
-        <h2>Security Notes</h2>
-        <ul>
-          <li>Node tokens are shown <strong>once only</strong> at enrolment and stored HMAC-hashed on the server. If lost, enrol a new node.</li>
-          <li>Job scratch directories are deleted immediately after each job completes — no data lingers on the node machine.</li>
-          <li>Credentials passed to jobs (GEE keys, CDS tokens) arrive over the encrypted socket and go into the worker's environment — never written to disk or passed via argv.</li>
-        </ul>
-      </div>
-
-      <!-- Developer Reference -->
-      <div class="doc-page" aria-hidden="true" id="pageDevRef">
-        <h1>Developer Reference</h1>
-        <p class="doc-subtitle">Complete technical specification for the IMDAA Correction Engine. Use this to build custom correction modules.</p>
-        
-        <div class="doc-alert info">
-          <span class="doc-alert-icon">📄</span>
-          <div>This page loads the live technical specification from <code class="doc-inline">/api/docs/correction-engine</code>. The content is the same markdown served to the dashboard for module development.</div>
-        </div>
-        
-        <div id="devRefContent" class="doc-markdown" style="line-height: 1.7;">
-          <div class="doc-loading">Loading technical specification...</div>
-        </div>
-      </div>
-
       <!-- FAQ -->
       <div class="doc-page" aria-hidden="true" id="pageFaq">
         <h1>Frequently Asked Questions</h1>
@@ -1218,10 +1119,7 @@ AGGREGATION_SCHEMA = {
         <p><strong>No.</strong> ERA5 data from the Copernicus CDS is free. GEE/CMIP6 usage is billed by Google to your GEE account. Your NetCDF Studio plan covers server-side computation only. See the <a href="#" onclick="navTo('pageGEE');return false;">Google Earth Engine</a> page for a full cost breakdown.</p>
 
         <h2>Do I need Python installed?</h2>
-        <p><strong>No.</strong> The web app handles everything in the cloud. Python 3.9 or later is only required if you run a <strong>Compute Node</strong> — its agent uses Python for scientific data processing.</p>
-
-        <h2>What is a Compute Node?</h2>
-        <p>A compute node is a secondary machine that you connect to your NetCDF Studio server to add processing capacity. It runs the <code class="doc-inline">netcdf-studio-node</code> agent, which dials out to the server and receives jobs over WebSocket. No port forwarding is required. See the <a href="#" onclick="navTo('pageNodes');return false;">Compute Nodes</a> page for setup instructions.</p>
+        <p><strong>No.</strong> The web app handles everything in the cloud. Python is only used on the server side — you never need to install anything locally.</p>
 
         <h2>Can I re-use uploaded archives?</h2>
         <p>Yes. Previously uploaded archives are saved in your workspace. You can select them again during the upload step to create new CSV variants without re-uploading.</p>
@@ -1232,8 +1130,6 @@ AGGREGATION_SCHEMA = {
         <h2>How do I check my storage usage?</h2>
         <p>Go to the <strong>Files</strong> page — the storage quota bar at the top shows how much of your plan's storage is used. Your plan and storage limit are also shown on the Profile page under Membership Access.</p>
 
-        <h2>What if my Compute Node won't connect?</h2>
-        <p>Make sure Node.js v18+ and Python 3.9+ are installed on the node machine. Confirm the node token is correct and the server URL does not have a trailing slash.</p>
       </div>
 
       <!-- H-24: AWS Open Data page -->
@@ -1469,13 +1365,11 @@ AGGREGATION_SCHEMA = {
       { id: 'pageUnits',       label: 'Unit Conversion',       slug: 'unit-conversion',       studioUrl: '/dashboard',    studioLabel: 'Open Unit Converter' },
       { id: 'pageERA5',        label: 'ERA5 Reanalysis',       slug: 'era5-reanalysis',       studioUrl: '/dashboard',    studioLabel: 'Open Dashboard' },
       { id: 'pageGEE',         label: 'Google Earth Engine',   slug: 'google-earth-engine',   studioUrl: '/dashboard',    studioLabel: 'Open Dashboard' },
-      { id: 'pageNodes',       label: 'Compute Nodes',         slug: 'compute-nodes',         studioUrl: null,            studioLabel: null },
       { id: 'pageAWS',         label: 'AWS Open Data',         slug: 'aws-open-data',         studioUrl: '/dashboard',    studioLabel: 'Open Dashboard' },
       { id: 'pageESGF',        label: 'ESGF Federation',       slug: 'esgf',                  studioUrl: '/dashboard',    studioLabel: 'Open Dashboard' },
       { id: 'pageMembership',  label: 'Membership Plans',      slug: 'membership-plans',      studioUrl: '/dashboard',    studioLabel: 'View Account' },
       { id: 'pageModules',     label: 'Scientific Modules',    slug: 'scientific-modules',    studioUrl: '/corrections',  studioLabel: 'Open Corrections' },
       { id: 'pageBuild',       label: 'Build Custom Engines',  slug: 'build-custom-engines',  studioUrl: '/corrections',  studioLabel: 'Upload Module' },
-      { id: 'pageDevRef',      label: 'Developer Reference',   slug: 'developer-reference',   studioUrl: '/corrections',  studioLabel: 'Open Corrections' },
       { id: 'pageFaq',         label: 'FAQ',                   slug: 'faq',                   studioUrl: null,            studioLabel: null },
     ];
 
@@ -1571,38 +1465,6 @@ AGGREGATION_SCHEMA = {
       if (backLink) backLink.href = 'https://' + window.location.hostname.replace(/^docs?\./, '');
     }
 
-    // ── Admin-only page gate (defined first — used by navTo and activateFromUrl) ──
-    const ADMIN_PAGES = new Set(['pageNodes', 'pageDevRef']);
-    let _adminVerified = null; // null=unknown, true=admin, false=not-admin
-
-    async function checkIsAdmin() {
-      if (_adminVerified !== null) return _adminVerified;
-      try {
-        const r = await fetch('/api/admin/verify', { credentials: 'include' });
-        _adminVerified = r.ok;
-      } catch { _adminVerified = false; }
-      document.querySelectorAll('.doc-nav-item-admin').forEach(el => {
-        el.classList.toggle('doc-nav-item-admin-unlocked', _adminVerified);
-      });
-      return _adminVerified;
-    }
-
-    function showAdminWall(pageId) {
-      const page = document.getElementById(pageId);
-      if (!page || page.querySelector('.doc-admin-wall')) return;
-      const wall = document.createElement('div');
-      wall.className = 'doc-admin-wall';
-      wall.innerHTML = `
-        <div class="doc-admin-wall-icon"><i class="fa-solid fa-lock"></i></div>
-        <h2>Admin Access Required</h2>
-        <p>This documentation is restricted to administrators. Sign in with an admin account to view this page.</p>
-        <a href="/admin" class="doc-admin-wall-btn"><i class="fa-solid fa-user-shield"></i> Go to Admin Panel</a>
-      `;
-      page.innerHTML = '';
-      page.appendChild(wall);
-    }
-
-    // ── Base navTo (raw page switcher, no gate) ──
     function navTo(pageId, skipPush) {
       document.querySelectorAll('.doc-page').forEach(p => { p.classList.remove('active'); p.setAttribute('aria-hidden', 'true'); });
       document.querySelectorAll('.doc-nav-item').forEach(n => n.classList.remove('active'));
@@ -1631,31 +1493,13 @@ AGGREGATION_SCHEMA = {
       }
     }
 
-    // Gated navTo — wrap the raw switcher with admin check for restricted pages
-    const _origNavTo = navTo;
-    window.navTo = async function(pageId, skipPush) {
-      if (ADMIN_PAGES.has(pageId)) {
-        _origNavTo(pageId, skipPush);
-        const isAdmin = await checkIsAdmin();
-        if (!isAdmin) { showAdminWall(pageId); return; }
-        if (pageId === 'pageDevRef') setTimeout(loadDevReference, 100);
-        return;
-      }
-      _origNavTo(pageId, skipPush);
-    };
+    window.navTo = navTo;
 
-    async function activateFromUrl() {
+    function activateFromUrl() {
       const slug = window.location.pathname.replace(/^\/docs\/?/, '').replace(/^\//, '').replace(/\/$/, '');
       const entry = PAGE_ORDER.find(e => e.slug === slug);
       const pageId = entry ? entry.id : 'pageWelcome';
-      if (ADMIN_PAGES.has(pageId)) {
-        _origNavTo(pageId, true);
-        const ok = await checkIsAdmin();
-        if (!ok) showAdminWall(pageId);
-        else if (pageId === 'pageDevRef') loadDevReference();
-      } else {
-        _origNavTo(pageId, true);
-      }
+      navTo(pageId, true);
     }
 
     document.querySelectorAll('.doc-nav-item').forEach(link => {
@@ -1668,9 +1512,6 @@ AGGREGATION_SCHEMA = {
     window.addEventListener('popstate', activateFromUrl);
     buildPageExtras();
     activateFromUrl();
-
-    // Pre-fetch admin status so sidebar lock icons update immediately
-    checkIsAdmin();
 
     // ── Copy-to-clipboard for code blocks ──
     document.querySelectorAll('.doc-code').forEach(block => {
@@ -1687,47 +1528,6 @@ AGGREGATION_SCHEMA = {
       block.appendChild(btn);
     });
 
-    // Load Developer Reference markdown from API
-    async function loadDevReference() {
-      const container = document.getElementById('devRefContent');
-      if (!container) return;
-      
-      try {
-        const res = await fetch('/api/docs/correction-engine');
-        if (!res.ok) throw new Error('Failed to load');
-        const md = await res.text();
-        
-        if (window.marked && typeof window.marked.parse === 'function') {
-          const rawHtml = window.marked.parse(md);
-          const safeDiv = document.createElement('div');
-          safeDiv.innerHTML = rawHtml;
-          container.innerHTML = '';
-          while (safeDiv.firstChild) container.appendChild(safeDiv.firstChild);
-          container.querySelectorAll('script,iframe,object,embed,form').forEach(el => el.remove());
-          
-          if (window.renderMathInElement) {
-            window.renderMathInElement(container, {
-              delimiters: [
-                { left: '$$', right: '$$', display: true },
-                { left: '$', right: '$', display: false },
-                { left: '\\(', right: '\\)', display: false },
-                { left: '\\[', right: '\\]', display: true },
-              ],
-              throwOnError: false,
-            });
-          }
-        } else {
-          container.innerHTML = '<pre>' + md.replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])) + '</pre>';
-        }
-      } catch (err) {
-        container.innerHTML = '<div class="doc-alert error">Failed to load developer reference. <a href="/api/docs/correction-engine" target="_blank">Open directly</a></div>';
-      }
-    }
-    
-    // Load immediately if already on dev reference page AND admin confirmed
-    if (document.getElementById('pageDevRef')?.classList.contains('active')) {
-      checkIsAdmin().then(ok => { if (ok) loadDevReference(); else showAdminWall('pageDevRef'); });
-    }
   </script>
   <script src="../shared/js/fa-fallback.js?v=20260818-01"></script>
 </body>

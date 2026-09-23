@@ -111,6 +111,21 @@
                         </button>
                     </div>
                 </div>
+
+                <div class="nav-group" data-group="guide">
+                    <button class="nav-group-toggle" data-target="guide">
+                        <span>Guide</span>
+                        <i class="fa-solid fa-chevron-down nav-chevron"></i>
+                    </button>
+                    <div class="nav-group-items">
+                        <button class="nav-item" data-page="pageGuideNodes" data-title="Compute Nodes Guide">
+                            <i class="fa-solid fa-network-wired"></i> Compute Nodes
+                        </button>
+                        <button class="nav-item" data-page="pageGuideDevRef" data-title="Developer Reference">
+                            <i class="fa-solid fa-code"></i> Developer Reference
+                        </button>
+                    </div>
+                </div>
             </nav>
 
             <div class="sidebar-footer">
@@ -1215,6 +1230,76 @@
                         </div>
                     </div>
 
+                </section>
+
+                <!-- ── Guide: Compute Nodes ─────────────────────────────── -->
+                <section id="pageGuideNodes" class="admin-page hidden">
+                    <div class="card" style="max-width:820px;padding:28px 32px;">
+                        <h2 style="margin-top:0;font-size:1.15rem;font-weight:800;">Compute Nodes Setup</h2>
+                        <p style="font-size:0.82rem;color:var(--muted);margin-bottom:20px;">Connect additional machines to scale processing capacity. Nodes dial out to this server — no firewall changes required on the node side.</p>
+
+                        <h3 style="font-size:0.88rem;font-weight:700;margin:20px 0 10px;padding-bottom:6px;border-bottom:1px solid var(--border);">Prerequisites</h3>
+                        <ul style="font-size:0.8rem;line-height:1.8;padding-left:20px;">
+                            <li><strong>Node.js v18+</strong> on the remote machine</li>
+                            <li><strong>Python 3.9+</strong> for Compute role jobs</li>
+                        </ul>
+
+                        <h3 style="font-size:0.88rem;font-weight:700;margin:20px 0 10px;padding-bottom:6px;border-bottom:1px solid var(--border);">Step 1 — Install the agent</h3>
+                        <pre style="background:var(--bg2,#111);color:#c9d1d9;font-family:var(--font-mono,monospace);font-size:0.72rem;padding:12px 16px;border-radius:8px;overflow-x:auto;">npm install -g netcdf-studio-node</pre>
+
+                        <h3 style="font-size:0.88rem;font-weight:700;margin:20px 0 10px;padding-bottom:6px;border-bottom:1px solid var(--border);">Step 2 — Enrol the node</h3>
+                        <p style="font-size:0.8rem;line-height:1.7;">Go to <strong>System → Infrastructure</strong>, click <strong>Enrol Node</strong>, fill in name and roles, then copy the one-time token before closing the dialog.</p>
+
+                        <h3 style="font-size:0.88rem;font-weight:700;margin:20px 0 10px;padding-bottom:6px;border-bottom:1px solid var(--border);">Step 3 — Start the agent</h3>
+                        <pre style="background:var(--bg2,#111);color:#c9d1d9;font-family:var(--font-mono,monospace);font-size:0.72rem;padding:12px 16px;border-radius:8px;overflow-x:auto;">NETCDF_NODE_TOKEN=&lt;token&gt; netcdf-studio-node --server https://your-server.example.com</pre>
+                        <p style="font-size:0.78rem;color:var(--muted);margin-top:6px;">Pass the token via environment variable to keep it out of shell history and process lists.</p>
+
+                        <h3 style="font-size:0.88rem;font-weight:700;margin:20px 0 10px;padding-bottom:6px;border-bottom:1px solid var(--border);">Node Roles</h3>
+                        <table style="width:100%;border-collapse:collapse;font-size:0.78rem;">
+                            <thead><tr style="background:var(--bg2,#f5f5f5);">
+                                <th style="padding:8px 12px;text-align:left;border-bottom:1px solid var(--border);">Role</th>
+                                <th style="padding:8px 12px;text-align:left;border-bottom:1px solid var(--border);">What It Does</th>
+                            </tr></thead>
+                            <tbody>
+                                <tr><td style="padding:8px 12px;border-bottom:1px solid var(--border);"><strong>Compute</strong></td><td style="padding:8px 12px;border-bottom:1px solid var(--border);">Receives and runs processing jobs via Python worker.</td></tr>
+                                <tr><td style="padding:8px 12px;"><strong>Storage</strong></td><td style="padding:8px 12px;">Holds cold archive files; frees primary server disk.</td></tr>
+                            </tbody>
+                        </table>
+
+                        <h3 style="font-size:0.88rem;font-weight:700;margin:20px 0 10px;padding-bottom:6px;border-bottom:1px solid var(--border);">Agent Flags</h3>
+                        <table style="width:100%;border-collapse:collapse;font-size:0.78rem;">
+                            <thead><tr style="background:var(--bg2,#f5f5f5);">
+                                <th style="padding:8px 12px;text-align:left;border-bottom:1px solid var(--border);">Flag</th>
+                                <th style="padding:8px 12px;text-align:left;border-bottom:1px solid var(--border);">Description</th>
+                            </tr></thead>
+                            <tbody>
+                                <tr><td style="padding:8px 12px;border-bottom:1px solid var(--border);font-family:var(--font-mono,monospace);font-size:0.72rem;">--server &lt;url&gt;</td><td style="padding:8px 12px;border-bottom:1px solid var(--border);">Base URL of this server. Required.</td></tr>
+                                <tr><td style="padding:8px 12px;border-bottom:1px solid var(--border);font-family:var(--font-mono,monospace);font-size:0.72rem;">--token &lt;token&gt;</td><td style="padding:8px 12px;border-bottom:1px solid var(--border);">Node token from the Enrol dialog. Prefer <code>NETCDF_NODE_TOKEN</code> env var.</td></tr>
+                                <tr><td style="padding:8px 12px;border-bottom:1px solid var(--border);font-family:var(--font-mono,monospace);font-size:0.72rem;">--name &lt;label&gt;</td><td style="padding:8px 12px;border-bottom:1px solid var(--border);">Display name in the Nodes panel. Defaults to hostname.</td></tr>
+                                <tr><td style="padding:8px 12px;border-bottom:1px solid var(--border);font-family:var(--font-mono,monospace);font-size:0.72rem;">--concurrency &lt;n&gt;</td><td style="padding:8px 12px;border-bottom:1px solid var(--border);">Max simultaneous jobs (server enforces the enrolment limit).</td></tr>
+                                <tr><td style="padding:8px 12px;font-family:var(--font-mono,monospace);font-size:0.72rem;">--python &lt;path&gt;</td><td style="padding:8px 12px;">Python interpreter path. Defaults to <code>python3</code>.</td></tr>
+                            </tbody>
+                        </table>
+
+                        <h3 style="font-size:0.88rem;font-weight:700;margin:20px 0 10px;padding-bottom:6px;border-bottom:1px solid var(--border);">Security Notes</h3>
+                        <ul style="font-size:0.8rem;line-height:1.8;padding-left:20px;">
+                            <li>Node tokens are shown <strong>once only</strong> and stored HMAC-hashed. If lost, enrol a new node.</li>
+                            <li>Nodes connect <strong>outbound only</strong> — the server never initiates connections to node machines.</li>
+                            <li>Job scratch directories are deleted immediately after each job completes.</li>
+                            <li>Credentials (GEE keys, CDS tokens) arrive over the encrypted socket and go into the worker environment — never written to disk or passed via argv.</li>
+                        </ul>
+                    </div>
+                </section>
+
+                <!-- ── Guide: Developer Reference ────────────────────────── -->
+                <section id="pageGuideDevRef" class="admin-page hidden">
+                    <div class="card" style="max-width:820px;padding:28px 32px;">
+                        <h2 style="margin-top:0;font-size:1.15rem;font-weight:800;">Developer Reference</h2>
+                        <p style="font-size:0.82rem;color:var(--muted);margin-bottom:20px;">Live technical specification for the correction engine — the same markdown served to correction module authors.</p>
+                        <div id="adminDevRefContent" style="font-size:0.82rem;line-height:1.8;">
+                            <div style="color:var(--muted);padding:24px 0;">Loading specification…</div>
+                        </div>
+                    </div>
                 </section>
 
             </div>

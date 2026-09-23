@@ -3243,6 +3243,8 @@ function switchPage(pageId, title, updateUrl = true) {
   } else if (pageId === "pageMiddleware") {
     mwState.offset = 0;
     void renderMiddlewareLogs();
+  } else if (pageId === "pageGuideDevRef") {
+    void loadAdminDevReference();
   }
 }
 
@@ -4713,3 +4715,25 @@ document.getElementById("btnRestartWorkers")?.addEventListener("click", () => {
     })
     .catch(err => window.toast(err.message || "Network error.", "error"));
 });
+
+// ── Guide: Developer Reference loader ────────────────────────────────────────
+let _adminDevRefLoaded = false;
+async function loadAdminDevReference() {
+  if (_adminDevRefLoaded) return;
+  const container = document.getElementById("adminDevRefContent");
+  if (!container) return;
+  try {
+    const user = auth.currentUser;
+    const token = user ? await user.getIdToken() : null;
+    const res = await fetch(`${CONFIG.API_BASE}/api/docs/correction-engine`, {
+      headers: token ? { Authorization: `Bearer ${token}` } : {},
+    });
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    const md = await res.text();
+    const escaped = md.replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+    container.innerHTML = `<pre style="white-space:pre-wrap;word-break:break-word;font-size:0.78rem;line-height:1.7;">${escaped}</pre>`;
+    _adminDevRefLoaded = true;
+  } catch (err) {
+    container.innerHTML = `<p style="color:var(--red);">Failed to load specification: ${err.message}</p>`;
+  }
+}
