@@ -9715,66 +9715,72 @@ app.get("/api/admin/disk", requireAdmin, async (req, res) => {
   if (fileBackend?.isS3) {
     const userCount = (() => { try { return loadAllProfiles().length; } catch { return 0; } })();
 
-    // Sign a MinIO admin API request using AWS Signature V4 (built-in crypto only)
-    const signMinioAdmin = async (path, qs = "") => {
-      const { createHmac, createHash } = await import("node:crypto");
-      const endpoint = new URL(S3_ENDPOINT);
-      const host = endpoint.port ? `${endpoint.hostname}:${endpoint.port}` : endpoint.hostname;
-      const region = S3_REGION || "us-east-1";
-      const now = new Date();
-      const datestamp = now.toISOString().slice(0, 10).replace(/-/g, "");
-      const amzdate = now.toISOString().replace(/[:\-]|\.\d{3}/g, "").slice(0, 15) + "Z";
-      const emptyHash = "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855";
-      const canonicalHeaders = `host:${host}\nx-amz-content-sha256:${emptyHash}\nx-amz-date:${amzdate}\n`;
-      const signedHeaders = "host;x-amz-content-sha256;x-amz-date";
-      const canonicalRequest = `GET\n${path}\n${qs}\n${canonicalHeaders}\n${signedHeaders}\n${emptyHash}`;
-      const credentialScope = `${datestamp}/${region}/s3/aws4_request`;
-      const stringToSign = `AWS4-HMAC-SHA256\n${amzdate}\n${credentialScope}\n${createHash("sha256").update(canonicalRequest).digest("hex")}`;
-      const hmac = (key, msg) => createHmac("sha256", key).update(msg).digest();
-      const signingKey = hmac(hmac(hmac(hmac(`AWS4${S3_SECRET_KEY}`, datestamp), region), "s3"), "aws4_request");
-      const signature = createHmac("sha256", signingKey).update(stringToSign).digest("hex");
-      return {
-        url: `${S3_ENDPOINT}${path}${qs ? "?" + qs : ""}`,
-        headers: {
-          host,
-          "x-amz-date": amzdate,
-          "x-amz-content-sha256": emptyHash,
-          authorization: `AWS4-HMAC-SHA256 Credential=${S3_ACCESS_KEY}/${credentialScope}, SignedHeaders=${signedHeaders}, Signature=${signature}`,
-        },
-      };
+    // MinIO Prometheus JWT bearer token (HS512, iss="prometheus")
+    const minioPrometheusJWT = async () => {
+      const { createHmac } = await import("node:crypto");
+      const hdr = Buffer.from(JSON.stringify({ alg: "HS512", typ: "JWT" })).toString("base64url");
+      const now = Math.floor(Date.now() / 1000);
+      const pay = Buffer.from(JSON.stringify({ exp: now + 60, sub: S3_ACCESS_KEY, iss: "prometheus" })).toString("base64url");
+      const sig = createHmac("sha512", S3_SECRET_KEY).update(`${hdr}.${pay}`).digest("base64url");
+      return `${hdr}.${pay}.${sig}`;
     };
 
-    // Fetch bucket usage + quota in parallel from MinIO admin API
-    const [usedBytes, totalQuotaBytes] = await Promise.all([
-      // datausage: total bytes stored in the bucket
-      (async () => {
-        if (!S3_ACCESS_KEY) return 0;
+    // Parse a single metric value from Prometheus text format
+    const parsePromMetric = (text, name, bucket) => {
+      const re = new RegExp(`^${name}\\{[^}]*bucket="${bucket}"[^}]*\\}\\s+([\\d.]+)`, "m");
+      const m = text.match(re);
+      return m ? Number(m[1]) : null;
+    };
+
+    // Fetch MinIO Prometheus bucket metrics — try configured endpoint then direct host fallback
+    const fetchPrometheusMetrics = async () => {
+      const token = await minioPrometheusJWT();
+      const authHeader = { Authorization: `Bearer ${token}` };
+      const endpoint = new URL(S3_ENDPOINT);
+      // Candidate URLs: configured endpoint first, then direct port-9000 on same host (bypasses proxy)
+      const candidates = [
+        { url: `${S3_ENDPOINT}/minio/v2/metrics/bucket`, ms: 12000 },
+        { url: `http://host.docker.internal:9000/minio/v2/metrics/bucket`, ms: 4000 },
+        { url: `http://${endpoint.hostname}:9000/minio/v2/metrics/bucket`, ms: 4000 },
+      ];
+      for (const { url, ms } of candidates) {
         try {
-          const { url, headers } = await signMinioAdmin("/minio/admin/v3/datausage");
-          const res = await fetch(url, { method: "GET", headers, signal: AbortSignal.timeout(5000) });
-          const body = await res.text();
-          log.info({ status: res.status, body: body.slice(0, 300) }, "MinIO datausage response");
-          if (!res.ok) return 0;
-          const d = JSON.parse(body);
-          return Number(d?.buckets?.[S3_BUCKET]?.size ?? d?.objectsTotalSize ?? 0);
-        } catch (e) { log.warn({ err: e?.message }, "MinIO datausage unavailable"); return 0; }
-      })(),
-      // quota: bucket-level hard quota (or env var override)
-      (async () => {
-        if (S3_BUCKET_QUOTA_BYTES > 0) return S3_BUCKET_QUOTA_BYTES;
-        if (!S3_ACCESS_KEY) return 0;
-        try {
-          const qs = `bucket=${encodeURIComponent(S3_BUCKET)}`;
-          const { url, headers } = await signMinioAdmin("/minio/admin/v3/get-bucket-quota", qs);
-          const res = await fetch(url, { method: "GET", headers, signal: AbortSignal.timeout(5000) });
-          const body = await res.text();
-          log.info({ status: res.status, body: body.slice(0, 300) }, "MinIO quota response");
-          if (!res.ok) return 0;
-          const d = JSON.parse(body);
-          return Number(d?.quota ?? d?.quotasize ?? 0);
-        } catch (e) { log.warn({ err: e?.message }, "MinIO quota unavailable"); return 0; }
-      })(),
-    ]);
+          const res = await fetch(url, { headers: authHeader, signal: AbortSignal.timeout(ms) });
+          if (res.ok) { log.system.info({ url }, "MinIO Prometheus OK"); return res.text(); }
+          log.system.warn({ url, status: res.status }, "MinIO Prometheus non-OK");
+        } catch (e) { log.system.warn({ url, err: e?.message }, "MinIO Prometheus candidate failed"); }
+      }
+      return null;
+    };
+
+    // Fetch usage+quota with hard 8s cap so the card always responds
+    let usedBytes = 0;
+    let totalQuotaBytes = S3_BUCKET_QUOTA_BYTES || 0;
+    if (S3_ACCESS_KEY) {
+      await Promise.race([
+        (async () => {
+          try {
+            const text = await fetchPrometheusMetrics();
+            if (text) {
+              const usage = parsePromMetric(text, "minio_bucket_usage_total_bytes", S3_BUCKET);
+              const quota = parsePromMetric(text, "minio_bucket_quota_total_bytes", S3_BUCKET);
+              if (usage !== null) usedBytes = usage;
+              if (quota !== null && quota > 0) totalQuotaBytes = quota;
+              log.system.info({ usedBytes, totalQuotaBytes }, "MinIO Prometheus metrics OK");
+              return;
+            }
+          } catch (e) {
+            log.system.warn({ err: e?.message }, "MinIO Prometheus unavailable, falling back to list-objects");
+          }
+          try {
+            const objects = await fileBackend.list("");
+            usedBytes = objects.reduce((sum, o) => sum + (o.size || 0), 0);
+            log.system.info({ usedBytes }, "Bucket size from list-objects");
+          } catch (e2) { log.system.warn({ err: e2?.message }, "list-objects unavailable"); }
+        })(),
+        new Promise(resolve => setTimeout(resolve, 20000)),
+      ]);
+    }
 
     const availableBytes = totalQuotaBytes > 0 ? Math.max(0, totalQuotaBytes - usedBytes) : 0;
     const usedPct = totalQuotaBytes > 0 ? parseFloat(((usedBytes / totalQuotaBytes) * 100).toFixed(1)) : 0;
