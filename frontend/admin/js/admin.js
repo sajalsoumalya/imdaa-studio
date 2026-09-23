@@ -1654,22 +1654,31 @@ async function renderServerConfig() {
 // ── Service Health Dashboard ──────────────────────────────────────────────────
 let _svcHealthInterval = null;
 
-function svcRow(dotCls, name, detail, badgeCls, badgeText) {
+const SVC_META = [
+  { key: "upload",     icon: "fa-file-zipper",  label: "Upload & Conversion",  desc: "IMDAA ZIP processing pipeline" },
+  { key: "era5",       icon: "fa-cloud-sun",     label: "ERA5 Reanalysis",      desc: "Copernicus CDS download" },
+  { key: "cmip6",      icon: "fa-earth-europe",  label: "CMIP6 Projections",    desc: "NASA NEX via Google Earth Engine" },
+  { key: "aws",        icon: "fa-brands fa-aws", label: "AWS Open Data",        desc: "Public S3 climate datasets" },
+  { key: "esgf",       icon: "fa-server",        label: "ESGF Federation",      desc: "CMIP/CORDEX distributed archive" },
+  { key: "correction", icon: "fa-wand-magic-sparkles", label: "Correction Engine", desc: "Statistical correction pipeline" },
+];
+
+function buildSvcRow(meta, svc) {
+  const s = svc?.status || "off";
+  const detail = escapeHtml(svc?.detail || "—");
   return `
     <div class="svc-row">
-      <span class="svc-dot ${dotCls}"></span>
-      <span class="svc-name">${name}</span>
-      <span class="svc-detail">${escapeHtml(detail)}</span>
-      <span class="svc-badge ${badgeCls}">${badgeText}</span>
+      <span class="svc-dot ${s}"></span>
+      <span class="svc-icon"><i class="fa-solid ${meta.icon}"></i></span>
+      <div class="svc-info">
+        <span class="svc-name">${escapeHtml(meta.label)}</span>
+        <span class="svc-desc">${escapeHtml(meta.desc)}</span>
+      </div>
+      <div class="svc-right">
+        <span class="svc-detail-line">${detail}</span>
+        <span class="svc-badge ${s}">${s === "ok" ? "HEALTHY" : s === "warn" ? "DEGRADED" : s === "err" ? "ERROR" : "UNKNOWN"}</span>
+      </div>
     </div>`;
-}
-
-function uptimeFmt(s) {
-  if (!s) return "—";
-  if (s < 60) return `${s}s`;
-  if (s < 3600) return `${Math.floor(s / 60)}m`;
-  const h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60);
-  return `${h}h ${m}m`;
 }
 
 async function renderServiceHealth() {
@@ -1677,101 +1686,22 @@ async function renderServiceHealth() {
   const label = document.getElementById("svcLastRefresh");
   if (!list) return;
 
-  let h = null, r = null;
+  let data = null;
   try {
-    const [hRes, rRes] = await Promise.all([fetch("/api/health"), fetch("/api/ready")]);
-    h = await hRes.json();
-    r = await rRes.json();
+    const r = await fetchAdminJSON("/api/admin/services/health");
+    data = r;
   } catch {
-    list.innerHTML = `<div class="svc-row svc-skeleton"><span class="svc-dot err"></span><span class="svc-name">Fetch failed — server unreachable</span></div>`;
+    list.innerHTML = `<div class="svc-row"><span class="svc-dot err"></span><span class="svc-name" style="grid-column:2/-1">Health check failed — server unreachable</span></div>`;
     return;
   }
 
   if (label) {
-    const now = new Date();
-    label.textContent = `refreshed ${now.getHours().toString().padStart(2,"0")}:${now.getMinutes().toString().padStart(2,"0")}:${now.getSeconds().toString().padStart(2,"0")}`;
+    const t = data.checkedAt ? new Date(data.checkedAt) : new Date();
+    label.textContent = `checked ${t.getHours().toString().padStart(2,"0")}:${t.getMinutes().toString().padStart(2,"0")}:${t.getSeconds().toString().padStart(2,"0")}`;
   }
 
-  const heapUsed  = h?.memory?.heapUsedMB  || 0;
-  const heapTotal = h?.memory?.heapTotalMB || 0;
-  const rssMB     = h?.memory?.rssMB || 0;
-  const heapPct   = heapTotal > 0 ? Math.round((heapUsed / heapTotal) * 100) : 0;
-
-  const storageBackend = h?.storage?.backend === "s3" ? "S3 / MinIO" : "Local Disk";
-  const storageAvail   = r?.checks?.storage !== false;
-  const pythonOk       = r?.checks?.python  !== false;
-  const memOk          = r?.checks?.memory  !== false;
-  const firebaseOk     = h?.firebase === "connected";
-  const authOk         = h?.authConfigured === true;
-  const activeJobs     = Number(h?.activeJobs  || 0);
-  const corrections    = Number(h?.activeCorrectionRuns || 0);
-  const isHealthy      = h?.ok === true;
-  const pyVer          = h?.python ? String(h.python).replace("Python ", "v") : "—";
-
-  // Workers: check via stats if available
-  const statsWorkers   = Number(currentStats?.activeWorkers || 0);
-
-  const rows = [
-    svcRow(
-      isHealthy ? "ok" : "warn",
-      "NODE_SERVER",
-      `${h?.node || "—"} · up ${uptimeFmt(h?.uptime)}`,
-      isHealthy ? "ok" : "warn",
-      isHealthy ? "HEALTHY" : "DEGRADED"
-    ),
-    svcRow(
-      pythonOk ? "ok" : "err",
-      "PYTHON_WORKER",
-      `${pyVer} · ${pythonOk ? "packages OK" : "import failed"}`,
-      pythonOk ? "ok" : "err",
-      pythonOk ? "HEALTHY" : "ERROR"
-    ),
-    svcRow(
-      firebaseOk ? "ok" : authOk ? "warn" : "err",
-      "FIREBASE_AUTH",
-      firebaseOk ? "Admin SDK connected" : authOk ? "Token verify only" : "Not configured",
-      firebaseOk ? "ok" : authOk ? "warn" : "err",
-      firebaseOk ? "CONNECTED" : authOk ? "LIMITED" : "OFFLINE"
-    ),
-    svcRow(
-      storageAvail ? "ok" : "err",
-      "STORAGE",
-      `${storageBackend}${h?.storage?.bucket ? " · " + h.storage.bucket : ""}`,
-      storageAvail ? "ok" : "err",
-      storageAvail ? "AVAILABLE" : "UNAVAILABLE"
-    ),
-    `<div class="svc-divider"></div>`,
-    svcRow(
-      memOk ? heapPct < 70 ? "ok" : "warn" : "err",
-      "MEMORY",
-      `heap ${heapUsed}MB / ${heapTotal}MB · RSS ${rssMB}MB`,
-      memOk ? heapPct < 70 ? "ok" : "warn" : "err",
-      memOk ? `${heapPct}% USED` : "HIGH"
-    ),
-    svcRow(
-      activeJobs === 0 ? "ok" : activeJobs < 5 ? "ok" : "warn",
-      "ACTIVE_JOBS",
-      activeJobs === 0 ? "No jobs running" : `${activeJobs} job${activeJobs === 1 ? "" : "s"} in flight`,
-      activeJobs < 5 ? "ok" : "warn",
-      `${activeJobs} RUNNING`
-    ),
-    svcRow(
-      statsWorkers === 0 ? "off" : "ok",
-      "WORKER_THREADS",
-      statsWorkers === 0 ? "Idle" : `${statsWorkers} active thread${statsWorkers === 1 ? "" : "s"}`,
-      statsWorkers === 0 ? "off" : "ok",
-      statsWorkers === 0 ? "IDLE" : `${statsWorkers} ACTIVE`
-    ),
-    svcRow(
-      corrections === 0 ? "ok" : "warn",
-      "CORRECTIONS",
-      corrections === 0 ? "No correction runs" : `${corrections} run${corrections === 1 ? "" : "s"} active`,
-      corrections === 0 ? "ok" : "warn",
-      corrections === 0 ? "IDLE" : `${corrections} ACTIVE`
-    ),
-  ];
-
-  list.innerHTML = rows.join("");
+  const svcs = data.services || {};
+  list.innerHTML = SVC_META.map(m => buildSvcRow(m, svcs[m.key])).join("");
 }
 
 function startServiceHealthPolling() {
@@ -1783,8 +1713,8 @@ function startServiceHealthPolling() {
 const btnRefreshHealth = document.getElementById("btnRefreshHealth");
 if (btnRefreshHealth) {
   btnRefreshHealth.addEventListener("click", () => {
-    btnRefreshHealth.classList.add("spinning");
-    renderServiceHealth().finally(() => btnRefreshHealth.classList.remove("spinning"));
+    btnRefreshHealth.querySelector("i")?.classList.add("spinning");
+    renderServiceHealth().finally(() => btnRefreshHealth.querySelector("i")?.classList.remove("spinning"));
   });
 }
 

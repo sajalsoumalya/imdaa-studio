@@ -2848,13 +2848,16 @@ body.tui-body::before {
 
 .svc-row {
     display: grid;
-    grid-template-columns: 10px 1fr auto auto;
+    grid-template-columns: 8px 22px 1fr auto;
     align-items: center;
     gap: 10px;
-    padding: 9px 8px;
+    padding: 10px 8px;
     border-radius: 8px;
     transition: background 0.15s ease;
+    border-bottom: 1px solid var(--admin-panel-edge);
 }
+
+.svc-row:last-child { border-bottom: none; }
 
 .svc-row:hover {
     background: var(--admin-panel-soft);
@@ -2866,48 +2869,79 @@ body.tui-body::before {
     border-radius: 50%;
     flex-shrink: 0;
     background: var(--fg-dim);
-    opacity: 0.4;
+    opacity: 0.3;
 }
 
-.svc-dot.ok     { background: var(--admin-green); box-shadow: 0 0 6px var(--admin-green); opacity: 1; }
-.svc-dot.warn   { background: var(--admin-yellow); box-shadow: 0 0 6px var(--admin-yellow); opacity: 1; }
-.svc-dot.err    { background: var(--admin-red); box-shadow: 0 0 6px var(--admin-red); opacity: 1; }
-.svc-dot.off    { background: var(--fg-dim); opacity: 0.35; }
+.svc-dot.ok   { background: var(--admin-green);  box-shadow: 0 0 7px var(--admin-green);  opacity: 1; }
+.svc-dot.warn { background: var(--admin-yellow); box-shadow: 0 0 7px var(--admin-yellow); opacity: 1; }
+.svc-dot.err  { background: var(--admin-red);    box-shadow: 0 0 7px var(--admin-red);    opacity: 1; }
+.svc-dot.off  { background: var(--fg-dim); opacity: 0.3; }
+
+.svc-icon {
+    font-size: 0.8rem;
+    color: var(--fg-dim);
+    opacity: 0.6;
+    text-align: center;
+}
+
+.svc-info {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    min-width: 0;
+}
 
 .svc-name {
     font-size: 0.65rem;
     font-weight: 700;
     font-family: "JetBrains Mono", monospace;
-    letter-spacing: 0.04em;
+    letter-spacing: 0.03em;
     color: var(--fg);
     white-space: nowrap;
 }
 
-.svc-detail {
-    font-size: 0.6rem;
-    font-family: "JetBrains Mono", monospace;
+.svc-desc {
+    font-size: 0.58rem;
     color: var(--fg-dim);
-    opacity: 0.7;
+    opacity: 0.55;
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
-    max-width: 160px;
+}
+
+.svc-right {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-end;
+    gap: 3px;
+    flex-shrink: 0;
+}
+
+.svc-detail-line {
+    font-size: 0.58rem;
+    font-family: "JetBrains Mono", monospace;
+    color: var(--fg-dim);
+    opacity: 0.65;
+    white-space: nowrap;
+    max-width: 180px;
+    overflow: hidden;
+    text-overflow: ellipsis;
 }
 
 .svc-badge {
-    font-size: 0.55rem;
+    font-size: 0.52rem;
     font-weight: 700;
     font-family: "JetBrains Mono", monospace;
-    letter-spacing: 0.06em;
+    letter-spacing: 0.07em;
     padding: 2px 7px;
     border-radius: 4px;
     white-space: nowrap;
 }
 
-.svc-badge.ok   { color: var(--admin-green); background: var(--admin-green-soft); }
+.svc-badge.ok   { color: var(--admin-green);  background: var(--admin-green-soft); }
 .svc-badge.warn { color: var(--admin-yellow); background: rgba(183,138,29,0.12); }
-.svc-badge.err  { color: var(--admin-red); background: var(--admin-red-soft); }
-.svc-badge.off  { color: var(--fg-dim); background: var(--admin-panel-soft); }
+.svc-badge.err  { color: var(--admin-red);    background: var(--admin-red-soft); }
+.svc-badge.off  { color: var(--fg-dim);       background: var(--admin-panel-soft); }
 
 .svc-skeleton .svc-dot {
     animation: svc-pulse 1.2s infinite;

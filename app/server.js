@@ -6797,6 +6797,77 @@ async function checkPythonAvailable() {
   }
 }
 
+// ── Service Health Checks ─────────────────────────────────────────────────────
+// Each check returns { ok, status, detail } where status is "ok"|"warn"|"err".
+const _svcHealthCache = { ts: 0, result: null };
+const SVC_HEALTH_TTL_MS = 25_000;
+
+async function checkServicesHealth() {
+  if (_svcHealthCache.result && Date.now() - _svcHealthCache.ts < SVC_HEALTH_TTL_MS) {
+    return _svcHealthCache.result;
+  }
+
+  const { execFileSync } = await import("child_process");
+  const pyCheck = (importStr) => {
+    try { execFileSync(PYTHON_BIN, ["-c", importStr], { timeout: 8000 }); return true; }
+    catch { return false; }
+  };
+  const httpHead = async (url) => {
+    try {
+      const ctrl = new AbortController();
+      const t = setTimeout(() => ctrl.abort(), 6000);
+      const r = await fetch(url, { method: "HEAD", signal: ctrl.signal });
+      clearTimeout(t);
+      return r.ok || r.status < 500;
+    } catch { return false; }
+  };
+
+  const [
+    convOk,
+    era5Ok,
+    cmip6Ok,
+    awsOk,
+    esgfOk,
+  ] = await Promise.all([
+    Promise.resolve(pyCheck("import xarray, pandas, netCDF4, scipy")),
+    Promise.resolve(pyCheck("import cdsapi")),
+    Promise.resolve(pyCheck("import ee, google.oauth2.credentials")),
+    Promise.resolve(pyCheck("import boto3")),
+    httpHead("https://esgf-node.llnl.gov/esg-search/search?limit=0&format=application%2Fsolr%2Bjson"),
+  ]);
+
+  const storageOk = fs.existsSync(STORAGE_ROOT);
+  const corrActive = activeCorrectionRuns.size;
+
+  const result = {
+    upload:     { ok: convOk && storageOk, status: convOk && storageOk ? "ok" : "err",
+                  detail: convOk ? storageOk ? "Conversion pipeline ready" : "Storage unavailable" : "Python packages missing" },
+    era5:       { ok: era5Ok, status: era5Ok ? "ok" : "warn",
+                  detail: era5Ok ? "cdsapi installed · CDS token per-user" : "cdsapi not installed" },
+    cmip6:      { ok: cmip6Ok, status: cmip6Ok ? "ok" : "warn",
+                  detail: cmip6Ok ? "earthengine-api installed · GEE per-user" : "earthengine-api not installed" },
+    aws:        { ok: awsOk, status: awsOk ? "ok" : "err",
+                  detail: awsOk ? "boto3 installed · anonymous S3 access" : "boto3 not installed" },
+    esgf:       { ok: esgfOk, status: esgfOk ? "ok" : "warn",
+                  detail: esgfOk ? "LLNL search node reachable" : "ESGF search node unreachable" },
+    correction: { ok: convOk, status: convOk ? corrActive > 0 ? "warn" : "ok" : "err",
+                  detail: convOk ? corrActive > 0 ? `${corrActive} run${corrActive > 1 ? "s" : ""} active` : "Idle · ready" : "Correction modules missing" },
+  };
+
+  _svcHealthCache.result = result;
+  _svcHealthCache.ts = Date.now();
+  return result;
+}
+
+app.get("/api/admin/services/health", requireAdmin, async (_req, res) => {
+  try {
+    const services = await checkServicesHealth();
+    res.json({ ok: true, services, checkedAt: new Date().toISOString() });
+  } catch (err) {
+    res.status(500).json({ ok: false, error: err.message });
+  }
+});
+
 // ── Public Documentation Endpoints ────────────────────────────────────
 app.get("/api/docs/correction-engine", async (_req, res) => {
   try {
