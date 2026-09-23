@@ -1670,11 +1670,21 @@ async function renderServerConfig() {
         </div>
 
         <!-- Row 3: storage, auth -->
-        <div class="settings-metric srv-live-metric" id="srvStorageCard">
-          <span class="settings-metric-icon"><i class="fa-brands fa-aws"></i></span>
-          <span class="settings-metric-label">Storage</span>
-          <span class="settings-metric-value" id="srvStorageValue" style="color:var(--admin-green)">${storageIsS3 ? "S3 / MinIO" : "Local Disk"}</span>
-        </div>
+        ${(() => {
+          const sUsed  = d.storage?.usedBytes  || 0;
+          const sTotal = d.storage?.totalBytes || 0;
+          const sPct   = sTotal > 0 ? Math.min((sUsed / sTotal) * 100, 100) : 0;
+          const sColor = sPct > 85 ? "var(--admin-red)" : sPct > 65 ? "var(--admin-yellow)" : "var(--admin-green)";
+          const sLabel = storageIsS3
+            ? (sTotal > 0 ? `${formatBytes(sUsed)} / ${formatBytes(sTotal)}` : "S3 / MinIO")
+            : "Local Disk";
+          const livePct = sTotal > 0 ? `style="--live-pct:${sPct.toFixed(0)}%;--live-color:${sColor}"` : "";
+          return `<div class="settings-metric srv-live-metric" id="srvStorageCard" ${livePct}>
+            <span class="settings-metric-icon"><i class="fa-brands fa-aws"></i></span>
+            <span class="settings-metric-label">Storage</span>
+            <span class="settings-metric-value" id="srvStorageValue" style="color:${sTotal > 0 ? sColor : "var(--admin-green)"}">${sLabel}</span>
+          </div>`;
+        })()}
         <div class="settings-metric">
           <span class="settings-metric-icon"><i class="fa-solid fa-shield-halved"></i></span>
           <span class="settings-metric-label">Auth</span>

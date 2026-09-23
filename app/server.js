@@ -6801,6 +6801,56 @@ function getMembershipForProfile(profile) {
 // ── Health & Readiness ──────────────────────────────────────────────────────
 let _cachedPyVersion = null;
 
+// Cached MinIO bucket storage metrics — refreshed every 5 minutes in S3 mode.
+const _minioStorageCache = { usedBytes: 0, totalBytes: 0, ts: 0 };
+const MINIO_CACHE_TTL_MS = 5 * 60 * 1000;
+
+async function refreshMinioStorageCache() {
+  if (!S3_ENABLED || !S3_ACCESS_KEY) return;
+  try {
+    const { createHmac } = await import("node:crypto");
+    const hdr = Buffer.from(JSON.stringify({ alg: "HS512", typ: "JWT" })).toString("base64url");
+    const now = Math.floor(Date.now() / 1000);
+    const pay = Buffer.from(JSON.stringify({ exp: now + 60, sub: S3_ACCESS_KEY, iss: "prometheus" })).toString("base64url");
+    const sig = createHmac("sha512", S3_SECRET_KEY).update(`${hdr}.${pay}`).digest("base64url");
+    const token = `${hdr}.${pay}.${sig}`;
+    const endpoint = new URL(S3_ENDPOINT);
+    const candidates = [
+      `${S3_ENDPOINT}/minio/v2/metrics/bucket`,
+      `http://host.docker.internal:9000/minio/v2/metrics/bucket`,
+      `http://${endpoint.hostname}:9000/minio/v2/metrics/bucket`,
+    ];
+    const reMetric = (name, bucket) =>
+      new RegExp(`^${name}\\{[^}]*bucket="${bucket}"[^}]*\\}\\s+([\\d.eE+\\-]+)`, "m");
+    for (const url of candidates) {
+      try {
+        const r = await fetch(url, { headers: { Authorization: `Bearer ${token}` }, signal: AbortSignal.timeout(8000) });
+        if (!r.ok) continue;
+        const text = await r.text();
+        const used  = Number((text.match(reMetric("minio_bucket_usage_total_bytes", S3_BUCKET)) || [])[1]) || 0;
+        const total = Number((text.match(reMetric("minio_bucket_quota_total_bytes", S3_BUCKET)) || [])[1]) || 0;
+        _minioStorageCache.usedBytes  = used;
+        _minioStorageCache.totalBytes = total > 0 ? total : (S3_BUCKET_QUOTA_BYTES || 0);
+        _minioStorageCache.ts = Date.now();
+        return;
+      } catch { /* try next candidate */ }
+    }
+    // Fallback: sum object sizes
+    if (fileBackend?.list) {
+      const objects = await fileBackend.list("").catch(() => []);
+      _minioStorageCache.usedBytes  = objects.reduce((s, o) => s + (o.size || 0), 0);
+      _minioStorageCache.totalBytes = S3_BUCKET_QUOTA_BYTES || 0;
+      _minioStorageCache.ts = Date.now();
+    }
+  } catch { /* cache stays stale */ }
+}
+
+// Kick off an initial refresh shortly after boot, then every 5 minutes.
+if (S3_ENABLED) {
+  setTimeout(() => refreshMinioStorageCache(), 10_000);
+  setInterval(() => refreshMinioStorageCache(), MINIO_CACHE_TTL_MS).unref?.();
+}
+
 app.get("/api/health", async (_req, res) => {
   let pyVersion = _cachedPyVersion || "Unknown";
   if (!_cachedPyVersion) {
@@ -6834,7 +6884,8 @@ app.get("/api/health", async (_req, res) => {
       externalMB: Math.round(memUsage.external / 1024 / 1024)
     },
     storage: S3_ENABLED
-      ? { backend: "s3", endpoint: process.env.S3_ENDPOINT || "S3", bucket: process.env.S3_BUCKET || "" }
+      ? { backend: "s3", endpoint: process.env.S3_ENDPOINT || "S3", bucket: process.env.S3_BUCKET || "",
+          usedBytes: _minioStorageCache.usedBytes, totalBytes: _minioStorageCache.totalBytes }
       : { backend: "local", root: STORAGE_ROOT, available: storageAvailable },
     authConfigured:
       FIREBASE_ADMIN_READY ||
@@ -9043,9 +9094,9 @@ function buildAdminStatsSnapshot() {
   let storageTotalBytes = 0;
 
   if (S3_ENABLED) {
-    // S3 mode: sum sizes recorded on request records (no local disk to scan)
-    totalStorageUsed = requests.reduce((acc, r) => acc + (Number(r.size) || 0), 0);
-    // No meaningful total capacity for S3 — bar renders as bytes-only
+    // S3 mode: use the MinIO metrics cache for accurate bucket usage/quota
+    totalStorageUsed = _minioStorageCache.usedBytes || requests.reduce((acc, r) => acc + (Number(r.size) || 0), 0);
+    storageTotalBytes = _minioStorageCache.totalBytes || 0;
   } else {
     const storageRoot = STORAGE_ROOT;
     if (fs.existsSync(storageRoot)) {
@@ -9784,6 +9835,11 @@ app.get("/api/admin/disk", requireAdmin, async (req, res) => {
 
     const availableBytes = totalQuotaBytes > 0 ? Math.max(0, totalQuotaBytes - usedBytes) : 0;
     const usedPct = totalQuotaBytes > 0 ? parseFloat(((usedBytes / totalQuotaBytes) * 100).toFixed(1)) : 0;
+
+    // Keep the shared cache in sync with the freshest data
+    _minioStorageCache.usedBytes  = usedBytes;
+    _minioStorageCache.totalBytes = totalQuotaBytes;
+    _minioStorageCache.ts = Date.now();
 
     return res.json({
       ok: true,
