@@ -754,6 +754,25 @@
 
                 <!-- System Page -->
                 <section id="pageSystem" class="admin-page hidden">
+
+                    <!-- Server Health — full width -->
+                    <div class="system-server-health-row">
+                        <div class="card settings-card" data-accent="health">
+                            <div class="card-header card-header-split">
+                                <div>
+                                    <h2>Server Health</h2>
+                                    <p class="section-copy">Live — auto-refreshes with dashboard</p>
+                                </div>
+                                <button id="btnEditServerConfig" class="btn btn-ghost btn-sm" data-tooltip="Environment variable reference">
+                                    <i class="fa-solid fa-circle-info"></i> Env Ref
+                                </button>
+                            </div>
+                            <div id="serverConfigOverview" class="config-overview">
+                                <div class="config-item"><span class="config-label">Status</span><span class="config-value" style="color:var(--fg-dim)">Loading…</span></div>
+                            </div>
+                        </div>
+                    </div>
+
                     <div class="system-overview">
                         <div class="health-card">
                             <div class="health-header">
@@ -861,24 +880,8 @@
                 <section id="pageConfigs" class="admin-page hidden">
                     <div class="settings-page-grid">
 
-                        <!-- LEFT column: Server Health + Storage Quotas -->
+                        <!-- LEFT column: Storage Quotas -->
                         <div class="settings-col-left">
-
-                        <!-- Server Health -->
-                        <div class="card settings-card" data-accent="health">
-                            <div class="card-header card-header-split">
-                                <div>
-                                    <h2>Server Health</h2>
-                                    <p class="section-copy">Live — auto-refreshes with dashboard</p>
-                                </div>
-                                <button id="btnEditServerConfig" class="btn btn-ghost btn-sm" data-tooltip="Environment variable reference">
-                                    <i class="fa-solid fa-circle-info"></i> Env Ref
-                                </button>
-                            </div>
-                            <div id="serverConfigOverview" class="config-overview">
-                                <div class="config-item"><span class="config-label">Status</span><span class="config-value" style="color:var(--fg-dim)">Loading…</span></div>
-                            </div>
-                        </div>
 
                         <!-- Storage Quotas -->
                         <div class="card settings-card" data-accent="quotas">

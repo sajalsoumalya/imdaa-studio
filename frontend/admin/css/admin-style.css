@@ -2723,6 +2723,10 @@ body.tui-body::before {
     font-family: "JetBrains Mono", monospace;
 }
 
+.system-server-health-row {
+    margin-bottom: 20px;
+}
+
 .system-overview {
     display: grid;
     grid-template-columns: 1fr 1fr;
