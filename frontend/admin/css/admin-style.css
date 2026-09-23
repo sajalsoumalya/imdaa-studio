@@ -2729,7 +2729,7 @@ body.tui-body::before {
     grid-template-columns: 1fr 1fr;
     gap: 20px;
     margin-bottom: 20px;
-    align-items: start;
+    align-items: stretch;
 }
 
 /* Section sub-label inside Server Health */

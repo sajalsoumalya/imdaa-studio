@@ -3192,6 +3192,7 @@ function switchPage(pageId, title, updateUrl = true) {
     try { renderActivityLog(true); } catch(e) { console.error("renderActivityLog error:", e); }
   } else if (pageId === "pageSystem") {
     try { renderSystemHealth(); } catch(e) { console.error("renderSystemHealth error:", e); }
+    void renderServerConfig();
     startServiceHealthPolling();
   } else if (pageId === "pageConfigs") {
     try { renderMembershipConfigurations(); } catch(e) { console.error("renderMembershipConfigurations error:", e); }
