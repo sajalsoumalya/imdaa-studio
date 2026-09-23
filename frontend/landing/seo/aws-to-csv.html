@@ -1,0 +1,224 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>AWS Open Data to CSV — Climate Datasets | NetCDF Studio</title>
+  <meta name="description" content="Access and convert AWS Open Data climate datasets to CSV. Browse public S3 buckets for NOAA, NASA and other climate archives — no AWS account needed. Free online.">
+  <meta name="keywords" content="AWS Open Data climate, AWS S3 climate data, NOAA data CSV, NASA climate datasets, public climate data download, NetCDF to CSV AWS">
+  <link rel="canonical" href="https://netcdfstudio.soumalya.in/aws-to-csv">
+  <meta name="application-name" content="NetCDF Studio">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <script>(() => { try { const t = localStorage.getItem("atmonexus_theme"); document.documentElement.dataset.theme = t === "dark" ? "dark" : "light"; } catch (_) { document.documentElement.dataset.theme = "light"; } })();</script>
+  <link rel="icon" type="image/svg+xml" href="/icons/netcdf-studio-mark.svg">
+  <link rel="stylesheet" href="/shared/fa/all.min.css">
+  <link rel="stylesheet" href="/shared/css/style.css?v=20260820-01">
+  <meta name="robots" content="index, follow">
+  <meta name="theme-color" content="#f6f3ec">
+  <meta property="og:site_name" content="NetCDF Studio">
+  <meta property="og:type" content="article">
+  <meta property="og:url" content="https://netcdfstudio.soumalya.in/aws-to-csv">
+  <meta property="og:title" content="AWS Open Data to CSV — Climate Datasets | NetCDF Studio">
+  <meta property="og:description" content="Access NOAA, NASA and other public climate datasets on AWS Open Data and convert to CSV. No AWS account required. Part of NetCDF Studio — also supporting IMDAA, ERA5, CMIP6 and ESGF.">
+  <meta property="og:image" content="https://netcdfstudio.soumalya.in/icons/netcdf-studio-social.png">
+  <meta property="og:image:type" content="image/png">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="AWS Open Data to CSV — Climate Datasets | NetCDF Studio">
+  <meta name="twitter:description" content="Browse NOAA, NASA and public climate datasets on AWS and get analysis-ready CSV. Free, no AWS account. Also supports IMDAA, ERA5, CMIP6 and ESGF.">
+  <meta name="twitter:image" content="https://netcdfstudio.soumalya.in/icons/netcdf-studio-social.png">
+  <script type="application/ld+json">{"@context":"https://schema.org","@type":"FAQPage","mainEntity":[{"@type":"Question","name":"Do I need an AWS account to access Open Data?","acceptedAnswer":{"@type":"Answer","text":"No. AWS Open Data Registry datasets are publicly accessible without an AWS account. NetCDF Studio handles the S3 access on your behalf — you just select the dataset and the variables you want."}},{"@type":"Question","name":"Which climate datasets are available on AWS Open Data?","acceptedAnswer":{"@type":"Answer","text":"The AWS Open Data Registry hosts datasets from NOAA (GOES, NEXRAD, GFS), NASA (MERRA-2, GLDAS), and numerous research institutions. NetCDF Studio exposes a curated list of climate-relevant archives in NetCDF format."}},{"@type":"Question","name":"How is AWS Open Data different from ERA5 or IMDAA?","acceptedAnswer":{"@type":"Answer","text":"ERA5 and IMDAA are specific reanalysis products with their own access portals. AWS Open Data is a broader registry hosting many different datasets (reanalysis, satellite, model output) from multiple agencies on a common infrastructure."}}]}</script>
+  <script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"NetCDF Studio","item":"https://netcdfstudio.soumalya.in"},{"@type":"ListItem","position":2,"name":"AWS Open Data to CSV","item":"https://netcdfstudio.soumalya.in/aws-to-csv"}]}</script>
+  <style>
+    .seo-faq details { border: 1px solid var(--border); margin-bottom: 8px; background: var(--surface); }
+    .seo-faq summary { padding: 14px 18px; cursor: pointer; font-weight: 700; font-size: 0.85rem; list-style: none; display: flex; justify-content: space-between; align-items: center; }
+    .seo-faq summary::-webkit-details-marker { display: none; }
+    .seo-faq summary::after { content: "+"; font-size: 1rem; color: var(--green); flex-shrink: 0; margin-left: 12px; }
+    .seo-faq details[open] summary::after { content: "−"; }
+    .seo-faq-body { padding: 0 18px 16px; font-size: 0.82rem; color: var(--fg-dim); line-height: 1.8; }
+    .seo-sources-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; }
+    .seo-source-link { display: flex; align-items: center; gap: 10px; padding: 12px 14px; background: var(--surface); border: 1px solid var(--border); text-decoration: none; color: inherit; font-size: 0.8rem; font-weight: 700; transition: border-color var(--t); }
+    .seo-source-link:hover { border-color: var(--green); color: var(--green); }
+    .seo-source-link i { color: var(--cyan); width: 16px; text-align: center; }
+    .pipeline-step-tui { border: 1px solid var(--border); background: var(--surface); padding: 20px; position: relative; }
+    .pipeline-step-tui::after { content: '→'; position: absolute; top: 50%; right: -18px; color: var(--green); font-weight: 800; transform: translateY(-50%); z-index: 1; }
+    .pipeline-step-tui:last-child::after { display: none; }
+    .step-num-tui { display: inline-block; width: 28px; height: 28px; background: var(--green); color: var(--bg); font-weight: 800; font-size: 0.75rem; text-align: center; line-height: 28px; margin-bottom: 12px; }
+    .step-title-tui { font-weight: 700; color: var(--fg); margin-bottom: 8px; font-size: 0.9rem; }
+    .step-desc-tui { color: var(--fg-dim); font-size: 0.78rem; line-height: 1.6; }
+    .landing-grid-3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; }
+    .stat-bar { display: flex; flex-wrap: wrap; gap: 24px; padding: 16px 0; border-top: 1px solid var(--border); border-bottom: 1px solid var(--border); margin: 16px 0 24px; }
+    .stat-item { display: flex; flex-direction: column; gap: 2px; }
+    .stat-value { font-size: 1.5rem; font-weight: 800; color: var(--fg); }
+    .stat-label { font-size: 0.6rem; text-transform: uppercase; letter-spacing: 1px; color: var(--fg-dark); }
+    .glance-table { width: 100%; border-collapse: collapse; font-size: 0.82rem; }
+    .glance-table td { padding: 12px 16px; border: 1px solid var(--border); vertical-align: top; line-height: 1.5; }
+    .glance-table td:first-child { font-weight: 700; color: var(--fg-dim); background: var(--bg-2); width: 170px; white-space: nowrap; }
+    @media (max-width: 640px) { .landing-grid-3 { grid-template-columns: 1fr; } .seo-sources-grid { grid-template-columns: 1fr; } .pipeline-step-tui::after { display: none; } }
+  </style>
+</head>
+<body data-app-page="public" class="public-body">
+
+  <header class="public-nav">
+    <div class="public-nav-bar">
+      <div class="nav-brand">
+        <div class="brand-emblem brand-emblem-nav" aria-hidden="true"><span></span><span></span><span></span></div>
+        <div class="nav-brand-copy">
+          <span class="nav-brand-title">NetCDF Studio</span>
+          <span class="nav-brand-sub">NetCDF → CSV</span>
+        </div>
+      </div>
+      <nav class="public-nav-links">
+        <a href="/netcdf-to-csv">NetCDF</a>
+        <a href="/imdaa-to-csv">IMDAA</a>
+        <a href="/era5-to-csv">ERA5</a>
+        <a href="/cmip6-to-csv">CMIP6</a>
+        <a href="/aws-to-csv" aria-current="page" style="color:var(--green);">AWS</a>
+        <a href="/esgf-to-csv">ESGF</a>
+        <a href="/docs">Docs</a>
+      </nav>
+      <div class="public-nav-actions">
+        <button class="btn-theme-toggle" id="btnThemeToggle" aria-label="Toggle theme"><i class="fa-solid fa-moon"></i></button>
+        <a href="/dashboard" class="btn btn-primary">Get Started Free</a>
+      </div>
+    </div>
+  </header>
+
+  <main class="public-shell">
+
+    <section class="card" style="border-color: var(--green); border-left: 3px solid var(--green);">
+      <nav aria-label="Breadcrumb" style="font-size:0.65rem; color:var(--fg-dark); margin-bottom:16px;">
+        <a href="/" style="color:inherit;">Home</a> / <span>AWS Open Data to CSV</span>
+      </nav>
+      <span style="font-size:0.6rem; letter-spacing:2px; text-transform:uppercase; color:var(--green); font-weight:800;">AWS · NOAA · NASA</span>
+      <h1 style="font-size:clamp(1.4rem, 3vw, 2.2rem); line-height:1.1; margin:8px 0 12px; color:var(--fg);">AWS Open Data Climate Datasets to CSV</h1>
+      <p style="color:var(--fg-dim); line-height:1.7; margin-bottom:20px; max-width:720px;">The AWS Open Data Registry hosts petabytes of public climate data from NOAA, NASA, and research institutions — all freely accessible from S3 without an AWS account. NetCDF Studio lets you browse these datasets, select variables and a time range, and receive a clean CSV without writing a single line of Python or AWS CLI commands.</p>
+
+      <div class="stat-bar">
+        <div class="stat-item"><span class="stat-value">No AWS</span><span class="stat-label">Account Needed</span></div>
+        <div class="stat-item"><span class="stat-value">NOAA</span><span class="stat-label">GOES · GFS · NEXRAD</span></div>
+        <div class="stat-item"><span class="stat-value">NASA</span><span class="stat-label">MERRA-2 · GLDAS</span></div>
+        <div class="stat-item"><span class="stat-value">No-Code</span><span class="stat-label">Workflow</span></div>
+      </div>
+
+      <div style="display:flex; gap:12px; flex-wrap:wrap;">
+        <a href="/dashboard" class="btn btn-primary">Browse AWS Datasets</a>
+        <a href="/docs" class="btn btn-ghost">Read the Docs</a>
+      </div>
+    </section>
+
+    <section style="margin-top:4px;">
+      <div style="margin-bottom:16px;">
+        <span style="font-size:0.6rem; letter-spacing:2px; text-transform:uppercase; color:var(--yellow); font-weight:800;">DATASET OVERVIEW</span>
+        <h2 style="font-size:1.4rem; margin:8px 0 4px; color:var(--fg);">At a Glance</h2>
+      </div>
+      <div style="border:1px solid var(--border); background:var(--surface);">
+        <table class="glance-table">
+          <tbody>
+            <tr><td>Source</td><td>AWS Open Data Registry — public S3 buckets, no account required</td></tr>
+            <tr><td>Providers</td><td>NOAA (GOES, GFS, NEXRAD), NASA (MERRA-2, GLDAS), and community archives</td></tr>
+            <tr><td>Coverage</td><td>Global; resolution and temporal frequency vary by dataset</td></tr>
+            <tr><td>Credentials</td><td>None required — all datasets are publicly accessible</td></tr>
+            <tr><td>Output</td><td>CSV with one row per grid cell per time step, ready for Excel, QGIS, Python and R</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <section style="margin-top:24px;">
+      <div style="margin-bottom:20px;">
+        <span style="font-size:0.6rem; letter-spacing:2px; text-transform:uppercase; color:var(--yellow); font-weight:800;">PROCESSING PIPELINE</span>
+        <h2 style="font-size:1.4rem; margin:8px 0 4px; color:var(--fg);">How It Works</h2>
+      </div>
+      <div class="landing-grid-3">
+        <article class="pipeline-step-tui">
+          <span class="step-num-tui">01</span>
+          <div class="step-title-tui">Browse &amp; Select</div>
+          <p class="step-desc-tui">Browse the curated AWS climate catalog. Pick a dataset (e.g. NOAA GFS, NASA MERRA-2), variable, and time range. No S3 paths or bucket names to remember.</p>
+        </article>
+        <article class="pipeline-step-tui">
+          <span class="step-num-tui">02</span>
+          <div class="step-title-tui">Download &amp; Convert</div>
+          <p class="step-desc-tui">NetCDF Studio fetches the file from the public S3 bucket and converts it — applying any optional correction modules in a single pass.</p>
+        </article>
+        <article class="pipeline-step-tui">
+          <span class="step-num-tui">03</span>
+          <div class="step-title-tui">Download CSV</div>
+          <p class="step-desc-tui">Your CSV is ready in your workspace — one row per grid cell per time step, with ISO 8601 timestamps. Opens in Excel, QGIS, Python and R without any transformation.</p>
+        </article>
+      </div>
+    </section>
+
+    <section style="margin-top:24px;">
+      <div style="margin-bottom:16px;">
+        <span style="font-size:0.6rem; letter-spacing:2px; text-transform:uppercase; color:var(--magenta); font-weight:800;">FAQ</span>
+        <h2 style="font-size:1.4rem; margin:8px 0 4px; color:var(--fg);">Common Questions</h2>
+      </div>
+      <div class="seo-faq">
+        <details>
+          <summary>Do I need an AWS account?</summary>
+          <div class="seo-faq-body">No. AWS Open Data datasets are publicly accessible without an account. NetCDF Studio handles the S3 access on your behalf — you select the dataset and the variables you need.</div>
+        </details>
+        <details>
+          <summary>Which datasets are available?</summary>
+          <div class="seo-faq-body">NetCDF Studio exposes a curated list of climate-relevant archives from the AWS Open Data Registry, including NOAA GOES imagery, GFS forecasts, NASA MERRA-2 reanalysis, and GLDAS land surface data. The list is updated regularly as new climate datasets join the registry.</div>
+        </details>
+        <details>
+          <summary>How is this different from ERA5 or IMDAA?</summary>
+          <div class="seo-faq-body">ERA5 and IMDAA are specific reanalysis products with their own access portals and credentialing. AWS Open Data is a broader registry hosting many different datasets (reanalysis, satellite, model output) from multiple agencies on a common infrastructure — no individual credentials are required for any of them.</div>
+        </details>
+        <details>
+          <summary>Can I apply correction modules to AWS datasets?</summary>
+          <div class="seo-faq-body">Yes. All NetCDF Studio correction modules are available for AWS datasets — temperature unit conversion, radiation integration, FAO-56 evapotranspiration, wind speed normalisation, and more. Each module is optional and fully documented.</div>
+        </details>
+      </div>
+    </section>
+
+    <section style="margin-top:24px; padding:32px; border:1px solid var(--green); background:var(--surface); text-align:center;">
+      <span style="font-size:0.6rem; letter-spacing:2px; text-transform:uppercase; color:var(--green); font-weight:800;">FREE TIER</span>
+      <h2 style="font-size:1.3rem; margin:10px 0 8px; color:var(--fg);">Access AWS climate data today</h2>
+      <p style="color:var(--fg-dim); font-size:0.85rem; margin-bottom:20px;">1.5 GB storage · all correction modules · no AWS account · no credit card required</p>
+      <a href="/dashboard" class="btn btn-primary" style="font-size:0.95rem; padding:12px 28px;">Get started free</a>
+    </section>
+
+    <section style="margin-top:24px;">
+      <div style="margin-bottom:16px;">
+        <span style="font-size:0.6rem; letter-spacing:2px; text-transform:uppercase; color:var(--cyan); font-weight:800;">ALL DATA SOURCES</span>
+        <h2 style="font-size:1.4rem; margin:8px 0 4px; color:var(--fg);">Supported Datasets</h2>
+      </div>
+      <div class="seo-sources-grid">
+        <a href="/netcdf-to-csv" class="seo-source-link"><i class="fa-solid fa-file-csv"></i> Convert any NetCDF to CSV</a>
+        <a href="/imdaa-to-csv" class="seo-source-link"><i class="fa-solid fa-cloud-sun-rain"></i> IMDAA — Indian Monsoon Reanalysis</a>
+        <a href="/era5-to-csv" class="seo-source-link"><i class="fa-solid fa-earth-europe"></i> ERA5 — Copernicus Global Reanalysis</a>
+        <a href="/cmip6-to-csv" class="seo-source-link"><i class="fa-solid fa-chart-line"></i> CMIP6 — Climate Projections</a>
+        <a href="/esgf-to-csv" class="seo-source-link"><i class="fa-solid fa-server"></i> ESGF Federation — CMIP6 &amp; CORDEX</a>
+        <a href="/docs" class="seo-source-link"><i class="fa-solid fa-book"></i> User Guide &amp; Documentation</a>
+      </div>
+    </section>
+
+  </main>
+
+  <footer class="public-footer">
+    <div>NetCDF Studio · Climate Data Research Platform</div>
+    <div class="public-footer-links">
+      <a href="/">Home</a>
+      <a href="/netcdf-to-csv">NetCDF to CSV</a>
+      <a href="/imdaa-to-csv">IMDAA</a>
+      <a href="/era5-to-csv">ERA5</a>
+      <a href="/cmip6-to-csv">CMIP6</a>
+      <a href="/aws-to-csv">AWS Open Data</a>
+      <a href="/esgf-to-csv">ESGF</a>
+      <a href="/docs">Docs</a>
+      <a href="/privacy">Privacy</a>
+    </div>
+  </footer>
+
+  <script>
+    const tb = document.getElementById("btnThemeToggle");
+    if (tb) { const sync = () => { tb.querySelector("i").className = document.documentElement.dataset.theme === "dark" ? "fa-solid fa-sun" : "fa-solid fa-moon"; }; sync(); tb.addEventListener("click", () => { const n = document.documentElement.dataset.theme === "dark" ? "light" : "dark"; document.documentElement.dataset.theme = n; try { localStorage.setItem("atmonexus_theme", n); } catch(_){} sync(); }); }
+  </script>
+</body>
+</html>

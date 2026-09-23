@@ -1,183 +1,224 @@
 <!DOCTYPE html>
 <html lang="en">
-
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>CMIP6 to CSV — Climate Projections | NetCDF Studio</title>
-  <meta name="description" content="CMIP6 future climate projection support for NetCDF Studio is in development. Convert IMDAA and ERA5 to CSV today, with CMIP6 scenario downloads planned.">
-  <meta name="keywords" content="cmip6 to csv, cmip6 data download, climate projections csv, ssp scenarios, esgf download">
+  <title>CMIP6 to CSV — Climate Model Projections Converter | NetCDF Studio</title>
+  <meta name="description" content="Download CMIP6 climate model projections and convert to CSV. Choose scenario, variable, model and region — no scripting, no Python environment. Free for researchers.">
+  <meta name="keywords" content="CMIP6 to CSV, CMIP6 download, climate model projections CSV, CMIP6 converter, SSP scenarios data, ScenarioMIP CSV">
   <link rel="canonical" href="https://netcdfstudio.soumalya.in/cmip6-to-csv">
   <meta name="application-name" content="NetCDF Studio">
-
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-  <script>
-    (() => {
-      try {
-        const savedTheme = localStorage.getItem("atmonexus_theme");
-        document.documentElement.dataset.theme = savedTheme === "dark" ? "dark" : "light";
-      } catch (_err) {
-        document.documentElement.dataset.theme = "light";
-      }
-    })();
-  </script>
+  <script>(() => { try { const t = localStorage.getItem("atmonexus_theme"); document.documentElement.dataset.theme = t === "dark" ? "dark" : "light"; } catch (_) { document.documentElement.dataset.theme = "light"; } })();</script>
   <link rel="icon" type="image/svg+xml" href="/icons/netcdf-studio-mark.svg">
   <link rel="stylesheet" href="/shared/fa/all.min.css">
   <link rel="stylesheet" href="/shared/css/style.css?v=20260820-01">
   <meta name="robots" content="index, follow">
   <meta name="theme-color" content="#f6f3ec">
-
   <meta property="og:site_name" content="NetCDF Studio">
   <meta property="og:type" content="article">
   <meta property="og:url" content="https://netcdfstudio.soumalya.in/cmip6-to-csv">
-  <meta property="og:title" content="CMIP6 to CSV — Future Climate Projections | NetCDF Studio">
-  <meta property="og:description" content="Download CMIP6 climate projections and convert to CSV. NetCDF Studio supports CMIP6 alongside IMDAA, ERA5, AWS Open Data and ESGF — one platform for observed and projected climate data.">
+  <meta property="og:title" content="CMIP6 to CSV — Climate Model Projections | NetCDF Studio">
+  <meta property="og:description" content="Download CMIP6 climate projections and convert to analysis-ready CSV. Pick your SSP scenario, variable, model and region — no scripting. Part of NetCDF Studio.">
   <meta property="og:image" content="https://netcdfstudio.soumalya.in/icons/netcdf-studio-social.png">
   <meta property="og:image:type" content="image/png">
   <meta property="og:image:width" content="1200">
   <meta property="og:image:height" content="630">
   <meta name="twitter:card" content="summary_large_image">
-  <meta name="twitter:title" content="CMIP6 to CSV — Future Climate Projections | NetCDF Studio">
-  <meta name="twitter:description" content="Download CMIP6 projections and get analysis-ready CSV. Supports IMDAA, ERA5, AWS and ESGF too. Free for researchers.">
+  <meta name="twitter:title" content="CMIP6 to CSV — Climate Model Projections | NetCDF Studio">
+  <meta name="twitter:description" content="Download CMIP6 climate projections and convert to CSV. No Python. Free for researchers. Also supports IMDAA, ERA5, AWS and ESGF.">
   <meta name="twitter:image" content="https://netcdfstudio.soumalya.in/icons/netcdf-studio-social.png">
-
-  <script type="application/ld+json">
-{
-  "@context": "https://schema.org",
-  "@type": "FAQPage",
-  "mainEntity": [
-    {
-      "@type": "Question",
-      "name": "Can I download CMIP6 data here yet?",
-      "acceptedAnswer": {
-        "@type": "Answer",
-        "text": "Not yet. IMDAA and ERA5 are available today. CMIP6 is in development and this page will be updated when it ships."
-      }
-    },
-    {
-      "@type": "Question",
-      "name": "Why is CMIP6 harder than ERA5?",
-      "acceptedAnswer": {
-        "@type": "Answer",
-        "text": "ERA5 comes from one API with one grid and one calendar. CMIP6 spans many models, each with its own grid and one of three different calendars, distributed across federated ESGF nodes that go offline independently."
-      }
-    }
-  ]
-}
-  </script>
-  <script type="application/ld+json">
-{
-  "@context": "https://schema.org",
-  "@type": "BreadcrumbList",
-  "itemListElement": [
-    {
-      "@type": "ListItem",
-      "position": 1,
-      "name": "NetCDF Studio",
-      "item": "https://netcdfstudio.soumalya.in"
-    },
-    {
-      "@type": "ListItem",
-      "position": 2,
-      "name": "CMIP6 climate projections to CSV",
-      "item": "https://netcdfstudio.soumalya.in/cmip6-to-csv"
-    }
-  ]
-}
-  </script>
+  <script type="application/ld+json">{"@context":"https://schema.org","@type":"FAQPage","mainEntity":[{"@type":"Question","name":"What is CMIP6?","acceptedAnswer":{"@type":"Answer","text":"CMIP6 (Coupled Model Intercomparison Project Phase 6) is the latest generation of coordinated climate model experiments. It includes historical simulations and future projections under SSP1, SSP2, SSP3, SSP5 and other scenarios."}},{"@type":"Question","name":"Which CMIP6 scenarios are supported?","acceptedAnswer":{"@type":"Answer","text":"NetCDF Studio supports SSP1-2.6, SSP2-4.5, SSP3-7.0 and SSP5-8.5, which are the four tier-1 ScenarioMIP experiments most widely used in impact research."}},{"@type":"Question","name":"Which variables are available?","acceptedAnswer":{"@type":"Answer","text":"Surface temperature (tas), precipitation (pr), sea-level pressure, humidity, wind, and many others — availability depends on which models archived a given variable."}}]}</script>
+  <script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"NetCDF Studio","item":"https://netcdfstudio.soumalya.in"},{"@type":"ListItem","position":2,"name":"CMIP6 to CSV","item":"https://netcdfstudio.soumalya.in/cmip6-to-csv"}]}</script>
+  <style>
+    .seo-faq details { border: 1px solid var(--border); margin-bottom: 8px; background: var(--surface); }
+    .seo-faq summary { padding: 14px 18px; cursor: pointer; font-weight: 700; font-size: 0.85rem; list-style: none; display: flex; justify-content: space-between; align-items: center; }
+    .seo-faq summary::-webkit-details-marker { display: none; }
+    .seo-faq summary::after { content: "+"; font-size: 1rem; color: var(--green); flex-shrink: 0; margin-left: 12px; }
+    .seo-faq details[open] summary::after { content: "−"; }
+    .seo-faq-body { padding: 0 18px 16px; font-size: 0.82rem; color: var(--fg-dim); line-height: 1.8; }
+    .seo-sources-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; }
+    .seo-source-link { display: flex; align-items: center; gap: 10px; padding: 12px 14px; background: var(--surface); border: 1px solid var(--border); text-decoration: none; color: inherit; font-size: 0.8rem; font-weight: 700; transition: border-color var(--t); }
+    .seo-source-link:hover { border-color: var(--green); color: var(--green); }
+    .seo-source-link i { color: var(--cyan); width: 16px; text-align: center; }
+    .pipeline-step-tui { border: 1px solid var(--border); background: var(--surface); padding: 20px; position: relative; }
+    .pipeline-step-tui::after { content: '→'; position: absolute; top: 50%; right: -18px; color: var(--green); font-weight: 800; transform: translateY(-50%); z-index: 1; }
+    .pipeline-step-tui:last-child::after { display: none; }
+    .step-num-tui { display: inline-block; width: 28px; height: 28px; background: var(--green); color: var(--bg); font-weight: 800; font-size: 0.75rem; text-align: center; line-height: 28px; margin-bottom: 12px; }
+    .step-title-tui { font-weight: 700; color: var(--fg); margin-bottom: 8px; font-size: 0.9rem; }
+    .step-desc-tui { color: var(--fg-dim); font-size: 0.78rem; line-height: 1.6; }
+    .landing-grid-3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; }
+    .stat-bar { display: flex; flex-wrap: wrap; gap: 24px; padding: 16px 0; border-top: 1px solid var(--border); border-bottom: 1px solid var(--border); margin: 16px 0 24px; }
+    .stat-item { display: flex; flex-direction: column; gap: 2px; }
+    .stat-value { font-size: 1.5rem; font-weight: 800; color: var(--fg); }
+    .stat-label { font-size: 0.6rem; text-transform: uppercase; letter-spacing: 1px; color: var(--fg-dark); }
+    .glance-table { width: 100%; border-collapse: collapse; font-size: 0.82rem; }
+    .glance-table td { padding: 12px 16px; border: 1px solid var(--border); vertical-align: top; line-height: 1.5; }
+    .glance-table td:first-child { font-weight: 700; color: var(--fg-dim); background: var(--bg-2); width: 170px; white-space: nowrap; }
+    @media (max-width: 640px) { .landing-grid-3 { grid-template-columns: 1fr; } .seo-sources-grid { grid-template-columns: 1fr; } .pipeline-step-tui::after { display: none; } }
+  </style>
 </head>
+<body data-app-page="public" class="public-body">
 
-<body>
-  <header class="public-header">
-    <div class="public-header-inner">
+  <header class="public-nav">
+    <div class="public-nav-bar">
       <div class="nav-brand">
-        <a href="/" style="display:flex; align-items:center; gap:10px; text-decoration:none; color:inherit;">
-          <img src="/icons/netcdf-studio-mark.svg" alt="" width="28" height="28">
-          <div class="nav-brand-copy">
-            <span class="nav-brand-title">NetCDF Studio</span>
-            <span class="nav-brand-sub">NetCDF → CSV</span>
-          </div>
-        </a>
+        <div class="brand-emblem brand-emblem-nav" aria-hidden="true"><span></span><span></span><span></span></div>
+        <div class="nav-brand-copy">
+          <span class="nav-brand-title">NetCDF Studio</span>
+          <span class="nav-brand-sub">NetCDF → CSV</span>
+        </div>
       </div>
       <nav class="public-nav-links">
         <a href="/netcdf-to-csv">NetCDF</a>
         <a href="/imdaa-to-csv">IMDAA</a>
         <a href="/era5-to-csv">ERA5</a>
-        <a href="/cmip6-to-csv">CMIP6</a>
+        <a href="/cmip6-to-csv" aria-current="page" style="color:var(--green);">CMIP6</a>
+        <a href="/aws-to-csv">AWS</a>
+        <a href="/esgf-to-csv">ESGF</a>
         <a href="/docs">Docs</a>
-        <a href="/#faq">FAQ</a>
       </nav>
       <div class="public-nav-actions">
-        <a href="/signup?plan=FREE" class="btn btn-primary">Get Started Free</a>
+        <button class="btn-theme-toggle" id="btnThemeToggle" aria-label="Toggle theme"><i class="fa-solid fa-moon"></i></button>
+        <a href="/dashboard" class="btn btn-primary">Get Started Free</a>
       </div>
     </div>
   </header>
 
-  <main class="public-shell" style="max-width: 900px; margin: 0 auto; padding: 40px 20px;">
-    <nav aria-label="Breadcrumb" style="font-size:0.7rem; color:var(--fg-dark); margin-bottom:18px;">
-      <a href="/" style="color:inherit;">Home</a> / <span>CMIP6 climate projections to CSV</span>
-    </nav>
+  <main class="public-shell">
 
-    <h1 style="font-size:1.9rem; margin-bottom:14px;">CMIP6 climate projections to CSV</h1>
-    <p style="color:var(--fg-dim); line-height:1.8; margin-bottom:24px;">CMIP6 is the sixth Coupled Model Intercomparison Project — the multi-model archive behind IPCC projections, spanning dozens of models and several SSP scenarios.</p>
+    <section class="card" style="border-color: var(--green); border-left: 3px solid var(--green);">
+      <nav aria-label="Breadcrumb" style="font-size:0.65rem; color:var(--fg-dark); margin-bottom:16px;">
+        <a href="/" style="color:inherit;">Home</a> / <span>CMIP6 to CSV</span>
+      </nav>
+      <span style="font-size:0.6rem; letter-spacing:2px; text-transform:uppercase; color:var(--green); font-weight:800;">WCRP · SCENARIOMIP</span>
+      <h1 style="font-size:clamp(1.4rem, 3vw, 2.2rem); line-height:1.1; margin:8px 0 12px; color:var(--fg);">Download CMIP6 Projections as CSV</h1>
+      <p style="color:var(--fg-dim); line-height:1.7; margin-bottom:20px; max-width:720px;">CMIP6 contains multi-model climate projections under four SSP scenarios out to 2100. Accessing it normally means navigating ESGF nodes, running wget scripts, and post-processing NetCDF files. NetCDF Studio provides a guided interface — pick scenario, variable, model, and region, then download a clean CSV.</p>
 
-    <div style="border:1px solid var(--border); border-left:3px solid var(--fg-dark); padding:14px 16px; margin-bottom:26px;">
-      <strong style="display:block; margin-bottom:6px; font-size:0.75rem; letter-spacing:1px; text-transform:uppercase;">Not available yet</strong>
-      <p style="margin:0; color:var(--fg-dim); font-size:0.8rem; line-height:1.7;">CMIP6 download is not available yet. It is genuinely harder than ERA5: ESGF federates across nodes that go offline independently, each model uses its own grid, and three different calendars are in circulation (360-day, no-leap and standard). Shipping it half-working would produce plausible-looking numbers that are quietly wrong, so it is being built as its own phase.</p>
-    </div>
+      <div class="stat-bar">
+        <div class="stat-item"><span class="stat-value">100+</span><span class="stat-label">Climate Models</span></div>
+        <div class="stat-item"><span class="stat-value">4</span><span class="stat-label">SSP Scenarios</span></div>
+        <div class="stat-item"><span class="stat-value">2100</span><span class="stat-label">Projection End</span></div>
+        <div class="stat-item"><span class="stat-value">No-Code</span><span class="stat-label">Workflow</span></div>
+      </div>
 
-    <h2 style="font-size:1.1rem; margin:28px 0 12px;">At a glance</h2>
-    <div class="table-wrap">
-      <table class="data-table">
-        <tbody>
-          <tr><td style="width:190px;"><strong>Status</strong></td><td>In development — not yet available</td></tr>
-          <tr><td style="width:190px;"><strong>Available today</strong></td><td>IMDAA archive upload and ERA5 download</td></tr>
-          <tr><td style="width:190px;"><strong>Planned source</strong></td><td>ESGF federation</td></tr>
-          <tr><td style="width:190px;"><strong>Known challenges</strong></td><td>Per-model grids, three calendar systems, node outages</td></tr>
-        </tbody>
-      </table>
-    </div>
+      <div style="display:flex; gap:12px; flex-wrap:wrap;">
+        <a href="/dashboard" class="btn btn-primary">Download CMIP6 Data</a>
+        <a href="/docs" class="btn btn-ghost">Read the Docs</a>
+      </div>
+    </section>
 
-    <h2 style="font-size:1.1rem; margin:32px 0 12px;">Questions</h2>
-    <details style="border-bottom:1px solid var(--border); padding:12px 0;">
-      <summary style="cursor:pointer; font-weight:600;">Can I download CMIP6 data here yet?</summary>
-      <p style="color:var(--fg-dim); line-height:1.8; margin-top:10px;">Not yet. IMDAA and ERA5 are available today. CMIP6 is in development and this page will be updated when it ships.</p>
-    </details>
-    <details style="border-bottom:1px solid var(--border); padding:12px 0;">
-      <summary style="cursor:pointer; font-weight:600;">Why is CMIP6 harder than ERA5?</summary>
-      <p style="color:var(--fg-dim); line-height:1.8; margin-top:10px;">ERA5 comes from one API with one grid and one calendar. CMIP6 spans many models, each with its own grid and one of three different calendars, distributed across federated ESGF nodes that go offline independently.</p>
-    </details>
+    <section style="margin-top:4px;">
+      <div style="margin-bottom:16px;">
+        <span style="font-size:0.6rem; letter-spacing:2px; text-transform:uppercase; color:var(--yellow); font-weight:800;">DATASET OVERVIEW</span>
+        <h2 style="font-size:1.4rem; margin:8px 0 4px; color:var(--fg);">At a Glance</h2>
+      </div>
+      <div style="border:1px solid var(--border); background:var(--surface);">
+        <table class="glance-table">
+          <tbody>
+            <tr><td>Project</td><td>Coupled Model Intercomparison Project Phase 6 (CMIP6), coordinated by WCRP</td></tr>
+            <tr><td>Scenarios</td><td>SSP1-2.6, SSP2-4.5, SSP3-7.0, SSP5-8.5 (ScenarioMIP); historical runs from 1850</td></tr>
+            <tr><td>Coverage</td><td>Global; resolution varies by model (typically 100–250 km)</td></tr>
+            <tr><td>Variables</td><td>tas (temperature), pr (precipitation), humidity, sea-level pressure, wind, and more</td></tr>
+            <tr><td>Distribution</td><td>Hosted across ESGF federation nodes; NetCDF Studio handles node selection automatically</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
 
-    <div style="margin-top:36px; padding-top:24px; border-top:1px solid var(--border);">
-      <a href="/signup?plan=FREE" class="btn btn-primary">Get started free</a>
-      <p style="font-size:0.7rem; color:var(--fg-dark); margin-top:12px;">
-        Free tier: 1.5 GB storage, all correction modules, no credit card.
-      </p>
-    </div>
+    <section style="margin-top:24px;">
+      <div style="margin-bottom:20px;">
+        <span style="font-size:0.6rem; letter-spacing:2px; text-transform:uppercase; color:var(--yellow); font-weight:800;">PROCESSING PIPELINE</span>
+        <h2 style="font-size:1.4rem; margin:8px 0 4px; color:var(--fg);">How It Works</h2>
+      </div>
+      <div class="landing-grid-3">
+        <article class="pipeline-step-tui">
+          <span class="step-num-tui">01</span>
+          <div class="step-title-tui">Select Scenario &amp; Variable</div>
+          <p class="step-desc-tui">Pick your SSP scenario, variable (e.g. tas, pr), model, and time period. NetCDF Studio queries the ESGF search index to find matching files.</p>
+        </article>
+        <article class="pipeline-step-tui">
+          <span class="step-num-tui">02</span>
+          <div class="step-title-tui">Download &amp; Convert</div>
+          <p class="step-desc-tui">NetCDF Studio retrieves the file from the best available ESGF node and converts it — applying any optional correction modules in a single pass.</p>
+        </article>
+        <article class="pipeline-step-tui">
+          <span class="step-num-tui">03</span>
+          <div class="step-title-tui">Download CSV</div>
+          <p class="step-desc-tui">Your CSV is ready — one row per grid cell per time step, with ISO 8601 timestamps and SI units. Opens directly in Excel, QGIS, Python and R.</p>
+        </article>
+      </div>
+    </section>
 
-    <div style="margin-top:28px; font-size:0.72rem; line-height:1.8; color:var(--fg-dim);">
-      <strong>Related docs:</strong>
-      <a href="/docs/google-earth-engine" style="color:var(--fg-dim);">Google Earth Engine</a> ·
-      <a href="/docs/scientific-modules" style="color:var(--fg-dim);">Scientific Modules</a> ·
-      <a href="/docs/compute-nodes" style="color:var(--fg-dim);">Compute Nodes</a> ·
-      <a href="/docs/developer-reference" style="color:var(--fg-dim);">Developer Reference</a>
-    </div>
+    <section style="margin-top:24px;">
+      <div style="margin-bottom:16px;">
+        <span style="font-size:0.6rem; letter-spacing:2px; text-transform:uppercase; color:var(--magenta); font-weight:800;">FAQ</span>
+        <h2 style="font-size:1.4rem; margin:8px 0 4px; color:var(--fg);">Common Questions</h2>
+      </div>
+      <div class="seo-faq">
+        <details>
+          <summary>What is CMIP6?</summary>
+          <div class="seo-faq-body">CMIP6 (Coupled Model Intercomparison Project Phase 6) is the latest generation of coordinated climate model experiments, coordinated by WCRP. It includes historical simulations and future projections under SSP1, SSP2, SSP3, SSP5 and other scenarios, contributed by modelling centres worldwide.</div>
+        </details>
+        <details>
+          <summary>Which CMIP6 scenarios are supported?</summary>
+          <div class="seo-faq-body">NetCDF Studio supports SSP1-2.6, SSP2-4.5, SSP3-7.0 and SSP5-8.5, which are the four tier-1 ScenarioMIP experiments most widely used in impact research. Historical runs are also accessible.</div>
+        </details>
+        <details>
+          <summary>Which variables are available?</summary>
+          <div class="seo-faq-body">Surface temperature (tas), precipitation (pr), sea-level pressure, specific humidity, wind speed and direction, and many others. Availability depends on which models archived a given variable — NetCDF Studio shows only models that have your chosen variable.</div>
+        </details>
+        <details>
+          <summary>Do I need an ESGF account?</summary>
+          <div class="seo-faq-body">For most CMIP6 ScenarioMIP and historical variables, no account is required — the data is openly accessible. Some datasets may require an ESGF OpenID; NetCDF Studio will indicate when this is the case.</div>
+        </details>
+      </div>
+    </section>
+
+    <section style="margin-top:24px; padding:32px; border:1px solid var(--green); background:var(--surface); text-align:center;">
+      <span style="font-size:0.6rem; letter-spacing:2px; text-transform:uppercase; color:var(--green); font-weight:800;">FREE TIER</span>
+      <h2 style="font-size:1.3rem; margin:10px 0 8px; color:var(--fg);">Get CMIP6 projections in minutes</h2>
+      <p style="color:var(--fg-dim); font-size:0.85rem; margin-bottom:20px;">1.5 GB storage · all correction modules · no account required for most datasets · no credit card</p>
+      <a href="/dashboard" class="btn btn-primary" style="font-size:0.95rem; padding:12px 28px;">Get started free</a>
+    </section>
+
+    <section style="margin-top:24px;">
+      <div style="margin-bottom:16px;">
+        <span style="font-size:0.6rem; letter-spacing:2px; text-transform:uppercase; color:var(--cyan); font-weight:800;">ALL DATA SOURCES</span>
+        <h2 style="font-size:1.4rem; margin:8px 0 4px; color:var(--fg);">Supported Datasets</h2>
+      </div>
+      <div class="seo-sources-grid">
+        <a href="/netcdf-to-csv" class="seo-source-link"><i class="fa-solid fa-file-csv"></i> Convert any NetCDF to CSV</a>
+        <a href="/imdaa-to-csv" class="seo-source-link"><i class="fa-solid fa-cloud-sun-rain"></i> IMDAA — Indian Monsoon Reanalysis</a>
+        <a href="/era5-to-csv" class="seo-source-link"><i class="fa-solid fa-earth-europe"></i> ERA5 — Copernicus Global Reanalysis</a>
+        <a href="/aws-to-csv" class="seo-source-link"><i class="fa-brands fa-aws"></i> AWS Open Data — NOAA, NASA</a>
+        <a href="/esgf-to-csv" class="seo-source-link"><i class="fa-solid fa-server"></i> ESGF Federation — CMIP6 &amp; CORDEX</a>
+        <a href="/docs" class="seo-source-link"><i class="fa-solid fa-book"></i> User Guide &amp; Documentation</a>
+      </div>
+    </section>
+
   </main>
 
   <footer class="public-footer">
-    <div>NetCDF Studio · NetCDF → CSV Engine</div>
+    <div>NetCDF Studio · Climate Data Research Platform</div>
     <div class="public-footer-links">
       <a href="/">Home</a>
       <a href="/netcdf-to-csv">NetCDF to CSV</a>
-      <a href="/imdaa-to-csv">IMDAA to CSV</a>
-      <a href="/era5-to-csv">ERA5 to CSV</a>
-      <a href="/cmip6-to-csv">CMIP6 to CSV</a>
-      <a href="/docs">Documentation</a>
-      <a href="/privacy">Privacy Policy</a>
+      <a href="/imdaa-to-csv">IMDAA</a>
+      <a href="/era5-to-csv">ERA5</a>
+      <a href="/cmip6-to-csv">CMIP6</a>
+      <a href="/aws-to-csv">AWS Open Data</a>
+      <a href="/esgf-to-csv">ESGF</a>
+      <a href="/docs">Docs</a>
+      <a href="/privacy">Privacy</a>
     </div>
   </footer>
-</body>
 
+  <script>
+    const tb = document.getElementById("btnThemeToggle");
+    if (tb) { const sync = () => { tb.querySelector("i").className = document.documentElement.dataset.theme === "dark" ? "fa-solid fa-sun" : "fa-solid fa-moon"; }; sync(); tb.addEventListener("click", () => { const n = document.documentElement.dataset.theme === "dark" ? "light" : "dark"; document.documentElement.dataset.theme = n; try { localStorage.setItem("atmonexus_theme", n); } catch(_){} sync(); }); }
+  </script>
+</body>
 </html>

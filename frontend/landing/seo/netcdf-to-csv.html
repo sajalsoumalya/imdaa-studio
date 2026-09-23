@@ -1,6 +1,5 @@
 <!DOCTYPE html>
 <html lang="en">
-
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
@@ -9,26 +8,15 @@
   <meta name="keywords" content="netcdf to csv, convert netcdf to csv, nc to csv, netcdf converter, netcdf to excel, open netcdf file">
   <link rel="canonical" href="https://netcdfstudio.soumalya.in/netcdf-to-csv">
   <meta name="application-name" content="NetCDF Studio">
-
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-  <script>
-    (() => {
-      try {
-        const savedTheme = localStorage.getItem("atmonexus_theme");
-        document.documentElement.dataset.theme = savedTheme === "dark" ? "dark" : "light";
-      } catch (_err) {
-        document.documentElement.dataset.theme = "light";
-      }
-    })();
-  </script>
+  <script>(() => { try { const t = localStorage.getItem("atmonexus_theme"); document.documentElement.dataset.theme = t === "dark" ? "dark" : "light"; } catch (_) { document.documentElement.dataset.theme = "light"; } })();</script>
   <link rel="icon" type="image/svg+xml" href="/icons/netcdf-studio-mark.svg">
   <link rel="stylesheet" href="/shared/fa/all.min.css">
   <link rel="stylesheet" href="/shared/css/style.css?v=20260820-01">
   <meta name="robots" content="index, follow">
   <meta name="theme-color" content="#f6f3ec">
-
   <meta property="og:site_name" content="NetCDF Studio">
   <meta property="og:type" content="article">
   <meta property="og:url" content="https://netcdfstudio.soumalya.in/netcdf-to-csv">
@@ -42,151 +30,206 @@
   <meta name="twitter:title" content="NetCDF to CSV Converter — Free Online | NetCDF Studio">
   <meta name="twitter:description" content="Convert IMDAA, ERA5, CMIP6, AWS and ESGF NetCDF files to CSV. Free, no code, no installation. Ready for Excel, QGIS, Python and R.">
   <meta name="twitter:image" content="https://netcdfstudio.soumalya.in/icons/netcdf-studio-social.png">
-
-  <script type="application/ld+json">
-{
-  "@context": "https://schema.org",
-  "@type": "FAQPage",
-  "mainEntity": [
-    {
-      "@type": "Question",
-      "name": "How do I convert a .nc file to CSV?",
-      "acceptedAnswer": {
-        "@type": "Answer",
-        "text": "Upload a ZIP of your NetCDF files, pick the variables you want, and click Process. NetCDF Studio writes a CSV where every row is one time step at one grid cell, with your selected variables as columns."
-      }
-    },
-    {
-      "@type": "Question",
-      "name": "Can I open NetCDF in Excel?",
-      "acceptedAnswer": {
-        "@type": "Answer",
-        "text": "Not directly — Excel cannot read NetCDF. Converting to CSV first is the usual route, and CSV opens natively in Excel, Google Sheets, QGIS, ArcGIS, pandas and R."
-      }
-    },
-    {
-      "@type": "Question",
-      "name": "Does converting NetCDF to CSV lose precision?",
-      "acceptedAnswer": {
-        "@type": "Answer",
-        "text": "No. Values are written as they are stored in the file. Unit conversions are only applied if you explicitly enable a correction module."
-      }
-    }
-  ]
-}
-  </script>
-  <script type="application/ld+json">
-{
-  "@context": "https://schema.org",
-  "@type": "BreadcrumbList",
-  "itemListElement": [
-    {
-      "@type": "ListItem",
-      "position": 1,
-      "name": "NetCDF Studio",
-      "item": "https://netcdfstudio.soumalya.in"
-    },
-    {
-      "@type": "ListItem",
-      "position": 2,
-      "name": "Convert NetCDF to CSV",
-      "item": "https://netcdfstudio.soumalya.in/netcdf-to-csv"
-    }
-  ]
-}
-  </script>
+  <script type="application/ld+json">{"@context":"https://schema.org","@type":"FAQPage","mainEntity":[{"@type":"Question","name":"How do I convert a .nc file to CSV?","acceptedAnswer":{"@type":"Answer","text":"Upload a ZIP of your NetCDF files, pick the variables you want, and click Process. NetCDF Studio writes a CSV where every row is one time step at one grid cell, with your selected variables as columns."}},{"@type":"Question","name":"Can I open NetCDF in Excel?","acceptedAnswer":{"@type":"Answer","text":"Not directly — Excel cannot read NetCDF. Converting to CSV first is the usual route, and CSV opens natively in Excel, Google Sheets, QGIS, ArcGIS, pandas and R."}},{"@type":"Question","name":"Does converting NetCDF to CSV lose precision?","acceptedAnswer":{"@type":"Answer","text":"No. Values are written as they are stored in the file. Unit conversions are only applied if you explicitly enable a correction module."}}]}</script>
+  <script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"NetCDF Studio","item":"https://netcdfstudio.soumalya.in"},{"@type":"ListItem","position":2,"name":"Convert NetCDF to CSV","item":"https://netcdfstudio.soumalya.in/netcdf-to-csv"}]}</script>
+  <style>
+    .seo-faq details { border: 1px solid var(--border); margin-bottom: 8px; background: var(--surface); }
+    .seo-faq summary { padding: 14px 18px; cursor: pointer; font-weight: 700; font-size: 0.85rem; list-style: none; display: flex; justify-content: space-between; align-items: center; }
+    .seo-faq summary::-webkit-details-marker { display: none; }
+    .seo-faq summary::after { content: "+"; font-size: 1rem; color: var(--green); flex-shrink: 0; margin-left: 12px; }
+    .seo-faq details[open] summary::after { content: "−"; }
+    .seo-faq-body { padding: 0 18px 16px; font-size: 0.82rem; color: var(--fg-dim); line-height: 1.8; }
+    .seo-sources-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; }
+    .seo-source-link { display: flex; align-items: center; gap: 10px; padding: 12px 14px; background: var(--surface); border: 1px solid var(--border); text-decoration: none; color: inherit; font-size: 0.8rem; font-weight: 700; transition: border-color var(--t); }
+    .seo-source-link:hover { border-color: var(--green); color: var(--green); }
+    .seo-source-link i { color: var(--cyan); width: 16px; text-align: center; }
+    .pipeline-step-tui { border: 1px solid var(--border); background: var(--surface); padding: 20px; position: relative; }
+    .pipeline-step-tui::after { content: '→'; position: absolute; top: 50%; right: -18px; color: var(--green); font-weight: 800; transform: translateY(-50%); z-index: 1; }
+    .pipeline-step-tui:last-child::after { display: none; }
+    .step-num-tui { display: inline-block; width: 28px; height: 28px; background: var(--green); color: var(--bg); font-weight: 800; font-size: 0.75rem; text-align: center; line-height: 28px; margin-bottom: 12px; }
+    .step-title-tui { font-weight: 700; color: var(--fg); margin-bottom: 8px; font-size: 0.9rem; }
+    .step-desc-tui { color: var(--fg-dim); font-size: 0.78rem; line-height: 1.6; }
+    .landing-grid-3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; }
+    .stat-bar { display: flex; flex-wrap: wrap; gap: 24px; padding: 16px 0; border-top: 1px solid var(--border); border-bottom: 1px solid var(--border); margin: 16px 0 24px; }
+    .stat-item { display: flex; flex-direction: column; gap: 2px; }
+    .stat-value { font-size: 1.5rem; font-weight: 800; color: var(--fg); }
+    .stat-label { font-size: 0.6rem; text-transform: uppercase; letter-spacing: 1px; color: var(--fg-dark); }
+    .glance-table { width: 100%; border-collapse: collapse; font-size: 0.82rem; }
+    .glance-table td { padding: 12px 16px; border: 1px solid var(--border); vertical-align: top; line-height: 1.5; }
+    .glance-table td:first-child { font-weight: 700; color: var(--fg-dim); background: var(--bg-2); width: 170px; white-space: nowrap; }
+    @media (max-width: 640px) { .landing-grid-3 { grid-template-columns: 1fr; } .seo-sources-grid { grid-template-columns: 1fr; } .pipeline-step-tui::after { display: none; } }
+  </style>
 </head>
+<body data-app-page="public" class="public-body">
 
-<body>
-  <header class="public-header">
-    <div class="public-header-inner">
+  <header class="public-nav">
+    <div class="public-nav-bar">
       <div class="nav-brand">
-        <a href="/" style="display:flex; align-items:center; gap:10px; text-decoration:none; color:inherit;">
-          <img src="/icons/netcdf-studio-mark.svg" alt="" width="28" height="28">
-          <div class="nav-brand-copy">
-            <span class="nav-brand-title">NetCDF Studio</span>
-            <span class="nav-brand-sub">NetCDF → CSV</span>
-          </div>
-        </a>
+        <div class="brand-emblem brand-emblem-nav" aria-hidden="true"><span></span><span></span><span></span></div>
+        <div class="nav-brand-copy">
+          <span class="nav-brand-title">NetCDF Studio</span>
+          <span class="nav-brand-sub">NetCDF → CSV</span>
+        </div>
       </div>
       <nav class="public-nav-links">
-        <a href="/netcdf-to-csv">NetCDF</a>
+        <a href="/netcdf-to-csv" aria-current="page" style="color:var(--green);">NetCDF</a>
         <a href="/imdaa-to-csv">IMDAA</a>
         <a href="/era5-to-csv">ERA5</a>
         <a href="/cmip6-to-csv">CMIP6</a>
+        <a href="/aws-to-csv">AWS</a>
+        <a href="/esgf-to-csv">ESGF</a>
         <a href="/docs">Docs</a>
-        <a href="/#faq">FAQ</a>
       </nav>
       <div class="public-nav-actions">
-        <a href="/signup?plan=FREE" class="btn btn-primary">Get Started Free</a>
+        <button class="btn-theme-toggle" id="btnThemeToggle" aria-label="Toggle theme"><i class="fa-solid fa-moon"></i></button>
+        <a href="/dashboard" class="btn btn-primary">Get Started Free</a>
       </div>
     </div>
   </header>
 
-  <main class="public-shell" style="max-width: 900px; margin: 0 auto; padding: 40px 20px;">
-    <nav aria-label="Breadcrumb" style="font-size:0.7rem; color:var(--fg-dark); margin-bottom:18px;">
-      <a href="/" style="color:inherit;">Home</a> / <span>Convert NetCDF to CSV</span>
-    </nav>
+  <main class="public-shell">
 
-    <h1 style="font-size:1.9rem; margin-bottom:14px;">Convert NetCDF to CSV</h1>
-    <p style="color:var(--fg-dim); line-height:1.8; margin-bottom:24px;">NetCDF is the standard format for gridded climate and weather data, and almost nothing outside scientific Python can open it. NetCDF Studio turns a NetCDF archive into a flat CSV: one row per location per time step, one column per variable.</p>
+    <!-- Hero -->
+    <section class="card" style="border-color: var(--green); border-left: 3px solid var(--green);">
+      <nav aria-label="Breadcrumb" style="font-size:0.65rem; color:var(--fg-dark); margin-bottom:16px;">
+        <a href="/" style="color:inherit;">Home</a> / <span>NetCDF to CSV</span>
+      </nav>
+      <span style="font-size:0.6rem; letter-spacing:2px; text-transform:uppercase; color:var(--green); font-weight:800;">FREE ONLINE CONVERTER</span>
+      <h1 style="font-size:clamp(1.4rem, 3vw, 2.2rem); line-height:1.1; margin:8px 0 12px; color:var(--fg);">Convert NetCDF to CSV — No Code Required</h1>
+      <p style="color:var(--fg-dim); line-height:1.7; margin-bottom:20px; max-width: 720px;">NetCDF is the standard format for gridded climate data, and almost nothing outside scientific Python can open it. NetCDF Studio converts your archive into a flat CSV — one row per location per time step, one column per variable. Works with IMDAA, ERA5, CMIP6, AWS Open Data, ESGF, or any NetCDF file.</p>
 
+      <div class="stat-bar">
+        <div class="stat-item"><span class="stat-value">5+</span><span class="stat-label">Data Sources</span></div>
+        <div class="stat-item"><span class="stat-value">1.5 GB</span><span class="stat-label">Free Storage</span></div>
+        <div class="stat-item"><span class="stat-value">&lt; 2 min</span><span class="stat-label">Avg. Conversion</span></div>
+        <div class="stat-item"><span class="stat-value">No-Code</span><span class="stat-label">Workflow</span></div>
+      </div>
 
-    <h2 style="font-size:1.1rem; margin:28px 0 12px;">At a glance</h2>
-    <div class="table-wrap">
-      <table class="data-table">
-        <tbody>
-          <tr><td style="width:190px;"><strong>Input</strong></td><td>ZIP of <code>.nc</code> files named <code>&lt;variable&gt;_&lt;YYYYMMDD&gt;.nc</code></td></tr>
-          <tr><td style="width:190px;"><strong>Output</strong></td><td>Wide CSV — <code>time, lat, lon</code> plus one column per variable</td></tr>
-          <tr><td style="width:190px;"><strong>Coordinates</strong></td><td>Handles <code>lat/latitude</code>, <code>lon/longitude</code>, <code>time/valid_time</code></td></tr>
-          <tr><td style="width:190px;"><strong>Grids</strong></td><td>Regular lat/lon grids, ascending or descending latitude</td></tr>
-          <tr><td style="width:190px;"><strong>Longitude</strong></td><td>Both −180…180 and 0…360 conventions</td></tr>
-        </tbody>
-      </table>
-    </div>
+      <div style="display:flex; gap:12px; flex-wrap:wrap;">
+        <a href="/dashboard" class="btn btn-primary">Process Your Archive</a>
+        <a href="/docs" class="btn btn-ghost">Read the Docs</a>
+      </div>
+    </section>
 
-    <h2 style="font-size:1.1rem; margin:32px 0 12px;">Questions</h2>
-    <details style="border-bottom:1px solid var(--border); padding:12px 0;">
-      <summary style="cursor:pointer; font-weight:600;">How do I convert a .nc file to CSV?</summary>
-      <p style="color:var(--fg-dim); line-height:1.8; margin-top:10px;">Upload a ZIP of your NetCDF files, pick the variables you want, and click Process. NetCDF Studio writes a CSV where every row is one time step at one grid cell, with your selected variables as columns.</p>
-    </details>
-    <details style="border-bottom:1px solid var(--border); padding:12px 0;">
-      <summary style="cursor:pointer; font-weight:600;">Can I open NetCDF in Excel?</summary>
-      <p style="color:var(--fg-dim); line-height:1.8; margin-top:10px;">Not directly — Excel cannot read NetCDF. Converting to CSV first is the usual route, and CSV opens natively in Excel, Google Sheets, QGIS, ArcGIS, pandas and R.</p>
-    </details>
-    <details style="border-bottom:1px solid var(--border); padding:12px 0;">
-      <summary style="cursor:pointer; font-weight:600;">Does converting NetCDF to CSV lose precision?</summary>
-      <p style="color:var(--fg-dim); line-height:1.8; margin-top:10px;">No. Values are written as they are stored in the file. Unit conversions are only applied if you explicitly enable a correction module.</p>
-    </details>
+    <!-- At a glance -->
+    <section style="margin-top:4px;">
+      <div style="margin-bottom:16px;">
+        <span style="font-size:0.6rem; letter-spacing:2px; text-transform:uppercase; color:var(--yellow); font-weight:800;">FORMAT DETAILS</span>
+        <h2 style="font-size:1.4rem; margin:8px 0 4px; color:var(--fg);">At a Glance</h2>
+      </div>
+      <div style="border:1px solid var(--border); background:var(--surface);">
+        <table class="glance-table">
+          <tbody>
+            <tr><td>Input</td><td>ZIP of <code>.nc</code> files — any climate dataset in NetCDF-3 or NetCDF-4 format</td></tr>
+            <tr><td>Output</td><td>Wide CSV — <code>time, lat, lon</code> plus one column per selected variable</td></tr>
+            <tr><td>Coordinates</td><td>Handles <code>lat / latitude</code>, <code>lon / longitude</code>, <code>time / valid_time</code> naming conventions</td></tr>
+            <tr><td>Grids</td><td>Regular lat/lon grids; ascending or descending latitude; 0–360 and −180–180 longitude</td></tr>
+            <tr><td>Corrections</td><td>Optional scientific modules — temperature, radiation, wind, soil moisture, FAO-56 ET</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
 
-    <div style="margin-top:36px; padding-top:24px; border-top:1px solid var(--border);">
-      <a href="/signup?plan=FREE" class="btn btn-primary">Get started free</a>
-      <p style="font-size:0.7rem; color:var(--fg-dark); margin-top:12px;">
-        Free tier: 1.5 GB storage, all correction modules, no credit card.
-      </p>
-    </div>
+    <!-- Pipeline -->
+    <section style="margin-top:24px;">
+      <div style="margin-bottom:20px;">
+        <span style="font-size:0.6rem; letter-spacing:2px; text-transform:uppercase; color:var(--yellow); font-weight:800;">PROCESSING PIPELINE</span>
+        <h2 style="font-size:1.4rem; margin:8px 0 4px; color:var(--fg);">How It Works</h2>
+        <p style="color:var(--fg-dim); font-size:0.85rem;">Three steps, fully automated. Transparent and reproducible.</p>
+      </div>
+      <div class="landing-grid-3">
+        <article class="pipeline-step-tui">
+          <span class="step-num-tui">01</span>
+          <div class="step-title-tui">Upload Archive</div>
+          <p class="step-desc-tui">Upload a ZIP of your NetCDF files. NetCDF Studio extracts, validates coordinates, time axes, and available variables automatically.</p>
+        </article>
+        <article class="pipeline-step-tui">
+          <span class="step-num-tui">02</span>
+          <div class="step-title-tui">Select &amp; Correct</div>
+          <p class="step-desc-tui">Pick the variables you need. Optionally enable correction modules — FAO-56 ET, unit conversions, radiation integration, wind normalisation.</p>
+        </article>
+        <article class="pipeline-step-tui">
+          <span class="step-num-tui">03</span>
+          <div class="step-title-tui">Download CSV</div>
+          <p class="step-desc-tui">Get a wide-format CSV — ISO 8601 timestamps, SI units, one row per location per time step. Opens directly in Excel, QGIS, Python and R.</p>
+        </article>
+      </div>
+    </section>
 
-    <div style="margin-top:28px; font-size:0.72rem; line-height:1.8; color:var(--fg-dim);">
-      <strong>Related docs:</strong>
-      <a href="/docs/correction-engines" style="color:var(--fg-dim);">Correction Engines</a> ·
-      <a href="/docs/file-management" style="color:var(--fg-dim);">File Management</a> ·
-      <a href="/docs/scientific-modules" style="color:var(--fg-dim);">Scientific Modules</a> ·
-      <a href="/docs/uploading-archives" style="color:var(--fg-dim);">Uploading Archives</a>
-    </div>
+    <!-- FAQ -->
+    <section style="margin-top:24px;">
+      <div style="margin-bottom:16px;">
+        <span style="font-size:0.6rem; letter-spacing:2px; text-transform:uppercase; color:var(--magenta); font-weight:800;">FAQ</span>
+        <h2 style="font-size:1.4rem; margin:8px 0 4px; color:var(--fg);">Common Questions</h2>
+      </div>
+      <div class="seo-faq">
+        <details>
+          <summary>How do I convert a .nc file to CSV?</summary>
+          <div class="seo-faq-body">Upload a ZIP of your NetCDF files, pick the variables you want, and click Process. NetCDF Studio writes a CSV where every row is one time step at one grid cell, with your selected variables as columns.</div>
+        </details>
+        <details>
+          <summary>Can I open NetCDF in Excel?</summary>
+          <div class="seo-faq-body">Not directly — Excel cannot read NetCDF. Converting to CSV first is the standard route, and CSV opens natively in Excel, Google Sheets, QGIS, ArcGIS, pandas and R.</div>
+        </details>
+        <details>
+          <summary>Does converting NetCDF to CSV lose precision?</summary>
+          <div class="seo-faq-body">No. Values are written exactly as stored in the file. Unit conversions are only applied if you explicitly enable a correction module.</div>
+        </details>
+        <details>
+          <summary>What climate datasets does NetCDF Studio support?</summary>
+          <div class="seo-faq-body">Any NetCDF file from any source. There are also guided workflows for IMDAA, ERA5, CMIP6, AWS Open Data and ESGF that handle source-specific download and naming automatically.</div>
+        </details>
+      </div>
+    </section>
+
+    <!-- CTA -->
+    <section style="margin-top:24px; padding:32px; border:1px solid var(--green); background:var(--surface); text-align:center;">
+      <span style="font-size:0.6rem; letter-spacing:2px; text-transform:uppercase; color:var(--green); font-weight:800;">FREE TIER</span>
+      <h2 style="font-size:1.3rem; margin:10px 0 8px; color:var(--fg);">Ready to convert your first file?</h2>
+      <p style="color:var(--fg-dim); font-size:0.85rem; margin-bottom:20px;">1.5 GB storage · all correction modules · all data sources · no credit card required</p>
+      <a href="/dashboard" class="btn btn-primary" style="font-size:0.95rem; padding:12px 28px;">Get started free</a>
+    </section>
+
+    <!-- Other sources -->
+    <section style="margin-top:24px;">
+      <div style="margin-bottom:16px;">
+        <span style="font-size:0.6rem; letter-spacing:2px; text-transform:uppercase; color:var(--cyan); font-weight:800;">ALL DATA SOURCES</span>
+        <h2 style="font-size:1.4rem; margin:8px 0 4px; color:var(--fg);">Supported Datasets</h2>
+      </div>
+      <div class="seo-sources-grid">
+        <a href="/imdaa-to-csv" class="seo-source-link"><i class="fa-solid fa-cloud-sun-rain"></i> IMDAA — Indian Monsoon Reanalysis</a>
+        <a href="/era5-to-csv" class="seo-source-link"><i class="fa-solid fa-earth-europe"></i> ERA5 — Copernicus Global Reanalysis</a>
+        <a href="/cmip6-to-csv" class="seo-source-link"><i class="fa-solid fa-chart-line"></i> CMIP6 — Climate Model Projections</a>
+        <a href="/aws-to-csv" class="seo-source-link"><i class="fa-brands fa-aws"></i> AWS Open Data — NOAA, NASA &amp; more</a>
+        <a href="/esgf-to-csv" class="seo-source-link"><i class="fa-solid fa-server"></i> ESGF Federation — CMIP6 &amp; CORDEX</a>
+        <a href="/docs" class="seo-source-link"><i class="fa-solid fa-book"></i> User Guide &amp; Documentation</a>
+      </div>
+    </section>
+
   </main>
 
   <footer class="public-footer">
-    <div>NetCDF Studio · NetCDF → CSV Engine</div>
+    <div>NetCDF Studio · Climate Data Research Platform</div>
     <div class="public-footer-links">
       <a href="/">Home</a>
       <a href="/netcdf-to-csv">NetCDF to CSV</a>
-      <a href="/imdaa-to-csv">IMDAA to CSV</a>
-      <a href="/era5-to-csv">ERA5 to CSV</a>
-      <a href="/cmip6-to-csv">CMIP6 to CSV</a>
-      <a href="/docs">Documentation</a>
-      <a href="/privacy">Privacy Policy</a>
+      <a href="/imdaa-to-csv">IMDAA</a>
+      <a href="/era5-to-csv">ERA5</a>
+      <a href="/cmip6-to-csv">CMIP6</a>
+      <a href="/aws-to-csv">AWS Open Data</a>
+      <a href="/esgf-to-csv">ESGF</a>
+      <a href="/docs">Docs</a>
+      <a href="/privacy">Privacy</a>
     </div>
   </footer>
-</body>
 
+  <script>
+    const tb = document.getElementById("btnThemeToggle");
+    if (tb) {
+      const sync = () => { tb.querySelector("i").className = document.documentElement.dataset.theme === "dark" ? "fa-solid fa-sun" : "fa-solid fa-moon"; };
+      sync();
+      tb.addEventListener("click", () => { const n = document.documentElement.dataset.theme === "dark" ? "light" : "dark"; document.documentElement.dataset.theme = n; try { localStorage.setItem("atmonexus_theme", n); } catch(_){} sync(); });
+    }
+  </script>
+</body>
 </html>

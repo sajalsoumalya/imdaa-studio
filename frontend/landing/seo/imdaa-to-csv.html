@@ -1,192 +1,224 @@
 <!DOCTYPE html>
 <html lang="en">
-
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>IMDAA to CSV Converter — Free Online | NetCDF Studio</title>
-  <meta name="description" content="Convert IMDAA NetCDF reanalysis to CSV free online. Built for researchers using NCMRWF's Indian Monsoon Data Assimilation and Analysis dataset. No code required.">
-  <meta name="keywords" content="imdaa to csv, imdaa converter, imdaa netcdf to csv, imdaa reanalysis data, ncmrwf imdaa, imdaa data download">
+  <title>IMDAA to CSV — Indian Monsoon Reanalysis Converter | NetCDF Studio</title>
+  <meta name="description" content="Convert IMDAA (Indian Monsoon Data Assimilation and Analysis) NetCDF archives to CSV online. No code, no cdsapi. Free for researchers.">
+  <meta name="keywords" content="IMDAA to CSV, IMDAA converter, NCMRWF IMDAA, Indian monsoon reanalysis, IMDAA NetCDF, IMD data download, India climate data CSV">
   <link rel="canonical" href="https://netcdfstudio.soumalya.in/imdaa-to-csv">
   <meta name="application-name" content="NetCDF Studio">
-
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-  <script>
-    (() => {
-      try {
-        const savedTheme = localStorage.getItem("atmonexus_theme");
-        document.documentElement.dataset.theme = savedTheme === "dark" ? "dark" : "light";
-      } catch (_err) {
-        document.documentElement.dataset.theme = "light";
-      }
-    })();
-  </script>
+  <script>(() => { try { const t = localStorage.getItem("atmonexus_theme"); document.documentElement.dataset.theme = t === "dark" ? "dark" : "light"; } catch (_) { document.documentElement.dataset.theme = "light"; } })();</script>
   <link rel="icon" type="image/svg+xml" href="/icons/netcdf-studio-mark.svg">
   <link rel="stylesheet" href="/shared/fa/all.min.css">
   <link rel="stylesheet" href="/shared/css/style.css?v=20260820-01">
   <meta name="robots" content="index, follow">
   <meta name="theme-color" content="#f6f3ec">
-
   <meta property="og:site_name" content="NetCDF Studio">
   <meta property="og:type" content="article">
   <meta property="og:url" content="https://netcdfstudio.soumalya.in/imdaa-to-csv">
-  <meta property="og:title" content="IMDAA to CSV — Indian Monsoon Reanalysis | NetCDF Studio">
-  <meta property="og:description" content="Convert NCMRWF IMDAA NetCDF reanalysis to CSV free online. NetCDF Studio also supports ERA5, CMIP6, AWS Open Data and ESGF datasets — one platform for all your climate research.">
+  <meta property="og:title" content="IMDAA to CSV — Indian Monsoon Reanalysis Converter | NetCDF Studio">
+  <meta property="og:description" content="Convert IMDAA NetCDF archives from NCMRWF to analysis-ready CSV. Temperature, rainfall, wind, soil moisture — all supported. Free for researchers.">
   <meta property="og:image" content="https://netcdfstudio.soumalya.in/icons/netcdf-studio-social.png">
   <meta property="og:image:type" content="image/png">
   <meta property="og:image:width" content="1200">
   <meta property="og:image:height" content="630">
   <meta name="twitter:card" content="summary_large_image">
   <meta name="twitter:title" content="IMDAA to CSV — Indian Monsoon Reanalysis | NetCDF Studio">
-  <meta name="twitter:description" content="Convert NCMRWF IMDAA NetCDF to CSV free. Also supports ERA5, CMIP6, AWS and ESGF. No code required.">
+  <meta name="twitter:description" content="Convert IMDAA NetCDF reanalysis to CSV online. Free for researchers. Also supports ERA5, CMIP6, AWS and ESGF.">
   <meta name="twitter:image" content="https://netcdfstudio.soumalya.in/icons/netcdf-studio-social.png">
-
-  <script type="application/ld+json">
-{
-  "@context": "https://schema.org",
-  "@type": "FAQPage",
-  "mainEntity": [
-    {
-      "@type": "Question",
-      "name": "What is IMDAA data?",
-      "acceptedAnswer": {
-        "@type": "Answer",
-        "text": "IMDAA is a high-resolution regional reanalysis produced by NCMRWF, covering the Indian subcontinent. It combines observations with a numerical weather model to give a continuous gridded record of past atmospheric conditions."
-      }
-    },
-    {
-      "@type": "Question",
-      "name": "How do I convert IMDAA files to CSV?",
-      "acceptedAnswer": {
-        "@type": "Answer",
-        "text": "Upload your IMDAA archive as a ZIP of NetCDF files, select the variables and any correction modules you need, and click Process. Every grid cell and time step becomes a CSV row."
-      }
-    },
-    {
-      "@type": "Question",
-      "name": "Can I extract IMDAA data for one district or state?",
-      "acceptedAnswer": {
-        "@type": "Answer",
-        "text": "Yes. Draw a bounding box, list specific coordinates, or upload a Shapefile or GeoJSON boundary, and only cells inside that region are written."
-      }
-    }
-  ]
-}
-  </script>
-  <script type="application/ld+json">
-{
-  "@context": "https://schema.org",
-  "@type": "BreadcrumbList",
-  "itemListElement": [
-    {
-      "@type": "ListItem",
-      "position": 1,
-      "name": "NetCDF Studio",
-      "item": "https://netcdfstudio.soumalya.in"
-    },
-    {
-      "@type": "ListItem",
-      "position": 2,
-      "name": "Convert IMDAA reanalysis to CSV",
-      "item": "https://netcdfstudio.soumalya.in/imdaa-to-csv"
-    }
-  ]
-}
-  </script>
+  <script type="application/ld+json">{"@context":"https://schema.org","@type":"FAQPage","mainEntity":[{"@type":"Question","name":"What is IMDAA reanalysis?","acceptedAnswer":{"@type":"Answer","text":"IMDAA (Indian Monsoon Data Assimilation and Analysis) is a high-resolution gridded reanalysis produced by NCMRWF. It covers the Indian subcontinent at 12 km resolution from 1979 to present."}},{"@type":"Question","name":"How do I download IMDAA data?","acceptedAnswer":{"@type":"Answer","text":"Download IMDAA ZIP archives from the NCMRWF portal. Upload the ZIP to NetCDF Studio, select the variables you need, and click Process to receive a CSV."}},{"@type":"Question","name":"What variables are available in IMDAA?","acceptedAnswer":{"@type":"Answer","text":"IMDAA includes temperature, rainfall, wind speed and direction, humidity, solar radiation, and soil moisture at multiple depths."}}]}</script>
+  <script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"NetCDF Studio","item":"https://netcdfstudio.soumalya.in"},{"@type":"ListItem","position":2,"name":"IMDAA to CSV","item":"https://netcdfstudio.soumalya.in/imdaa-to-csv"}]}</script>
+  <style>
+    .seo-faq details { border: 1px solid var(--border); margin-bottom: 8px; background: var(--surface); }
+    .seo-faq summary { padding: 14px 18px; cursor: pointer; font-weight: 700; font-size: 0.85rem; list-style: none; display: flex; justify-content: space-between; align-items: center; }
+    .seo-faq summary::-webkit-details-marker { display: none; }
+    .seo-faq summary::after { content: "+"; font-size: 1rem; color: var(--green); flex-shrink: 0; margin-left: 12px; }
+    .seo-faq details[open] summary::after { content: "−"; }
+    .seo-faq-body { padding: 0 18px 16px; font-size: 0.82rem; color: var(--fg-dim); line-height: 1.8; }
+    .seo-sources-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; }
+    .seo-source-link { display: flex; align-items: center; gap: 10px; padding: 12px 14px; background: var(--surface); border: 1px solid var(--border); text-decoration: none; color: inherit; font-size: 0.8rem; font-weight: 700; transition: border-color var(--t); }
+    .seo-source-link:hover { border-color: var(--green); color: var(--green); }
+    .seo-source-link i { color: var(--cyan); width: 16px; text-align: center; }
+    .pipeline-step-tui { border: 1px solid var(--border); background: var(--surface); padding: 20px; position: relative; }
+    .pipeline-step-tui::after { content: '→'; position: absolute; top: 50%; right: -18px; color: var(--green); font-weight: 800; transform: translateY(-50%); z-index: 1; }
+    .pipeline-step-tui:last-child::after { display: none; }
+    .step-num-tui { display: inline-block; width: 28px; height: 28px; background: var(--green); color: var(--bg); font-weight: 800; font-size: 0.75rem; text-align: center; line-height: 28px; margin-bottom: 12px; }
+    .step-title-tui { font-weight: 700; color: var(--fg); margin-bottom: 8px; font-size: 0.9rem; }
+    .step-desc-tui { color: var(--fg-dim); font-size: 0.78rem; line-height: 1.6; }
+    .landing-grid-3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; }
+    .stat-bar { display: flex; flex-wrap: wrap; gap: 24px; padding: 16px 0; border-top: 1px solid var(--border); border-bottom: 1px solid var(--border); margin: 16px 0 24px; }
+    .stat-item { display: flex; flex-direction: column; gap: 2px; }
+    .stat-value { font-size: 1.5rem; font-weight: 800; color: var(--fg); }
+    .stat-label { font-size: 0.6rem; text-transform: uppercase; letter-spacing: 1px; color: var(--fg-dark); }
+    .glance-table { width: 100%; border-collapse: collapse; font-size: 0.82rem; }
+    .glance-table td { padding: 12px 16px; border: 1px solid var(--border); vertical-align: top; line-height: 1.5; }
+    .glance-table td:first-child { font-weight: 700; color: var(--fg-dim); background: var(--bg-2); width: 170px; white-space: nowrap; }
+    @media (max-width: 640px) { .landing-grid-3 { grid-template-columns: 1fr; } .seo-sources-grid { grid-template-columns: 1fr; } .pipeline-step-tui::after { display: none; } }
+  </style>
 </head>
+<body data-app-page="public" class="public-body">
 
-<body>
-  <header class="public-header">
-    <div class="public-header-inner">
+  <header class="public-nav">
+    <div class="public-nav-bar">
       <div class="nav-brand">
-        <a href="/" style="display:flex; align-items:center; gap:10px; text-decoration:none; color:inherit;">
-          <img src="/icons/netcdf-studio-mark.svg" alt="" width="28" height="28">
-          <div class="nav-brand-copy">
-            <span class="nav-brand-title">NetCDF Studio</span>
-            <span class="nav-brand-sub">NetCDF → CSV</span>
-          </div>
-        </a>
+        <div class="brand-emblem brand-emblem-nav" aria-hidden="true"><span></span><span></span><span></span></div>
+        <div class="nav-brand-copy">
+          <span class="nav-brand-title">NetCDF Studio</span>
+          <span class="nav-brand-sub">NetCDF → CSV</span>
+        </div>
       </div>
       <nav class="public-nav-links">
         <a href="/netcdf-to-csv">NetCDF</a>
-        <a href="/imdaa-to-csv">IMDAA</a>
+        <a href="/imdaa-to-csv" aria-current="page" style="color:var(--green);">IMDAA</a>
         <a href="/era5-to-csv">ERA5</a>
         <a href="/cmip6-to-csv">CMIP6</a>
+        <a href="/aws-to-csv">AWS</a>
+        <a href="/esgf-to-csv">ESGF</a>
         <a href="/docs">Docs</a>
-        <a href="/#faq">FAQ</a>
       </nav>
       <div class="public-nav-actions">
-        <a href="/signup?plan=FREE" class="btn btn-primary">Get Started Free</a>
+        <button class="btn-theme-toggle" id="btnThemeToggle" aria-label="Toggle theme"><i class="fa-solid fa-moon"></i></button>
+        <a href="/dashboard" class="btn btn-primary">Get Started Free</a>
       </div>
     </div>
   </header>
 
-  <main class="public-shell" style="max-width: 900px; margin: 0 auto; padding: 40px 20px;">
-    <nav aria-label="Breadcrumb" style="font-size:0.7rem; color:var(--fg-dark); margin-bottom:18px;">
-      <a href="/" style="color:inherit;">Home</a> / <span>Convert IMDAA reanalysis to CSV</span>
-    </nav>
+  <main class="public-shell">
 
-    <h1 style="font-size:1.9rem; margin-bottom:14px;">Convert IMDAA reanalysis to CSV</h1>
-    <p style="color:var(--fg-dim); line-height:1.8; margin-bottom:24px;">IMDAA (Indian Monsoon Data Assimilation and Analysis) is NCMRWF's high-resolution regional reanalysis for the Indian subcontinent. It ships as NetCDF, which is why most researchers hit a wall before any analysis starts. This is the flow NetCDF Studio was originally built for.</p>
+    <section class="card" style="border-color: var(--green); border-left: 3px solid var(--green);">
+      <nav aria-label="Breadcrumb" style="font-size:0.65rem; color:var(--fg-dark); margin-bottom:16px;">
+        <a href="/" style="color:inherit;">Home</a> / <span>IMDAA to CSV</span>
+      </nav>
+      <span style="font-size:0.6rem; letter-spacing:2px; text-transform:uppercase; color:var(--green); font-weight:800;">NCMRWF · INDIAN REANALYSIS</span>
+      <h1 style="font-size:clamp(1.4rem, 3vw, 2.2rem); line-height:1.1; margin:8px 0 12px; color:var(--fg);">Convert IMDAA Reanalysis to CSV</h1>
+      <p style="color:var(--fg-dim); line-height:1.7; margin-bottom:20px; max-width:720px;">IMDAA (Indian Monsoon Data Assimilation and Analysis) is India's highest-resolution gridded reanalysis — 12 km horizontal, hourly, from 1979 to near-present. NetCDF Studio converts your IMDAA ZIP archives to analysis-ready CSV with optional FAO-56 corrections, without a single line of Python.</p>
 
+      <div class="stat-bar">
+        <div class="stat-item"><span class="stat-value">12 km</span><span class="stat-label">Resolution</span></div>
+        <div class="stat-item"><span class="stat-value">1979</span><span class="stat-label">Archive Start</span></div>
+        <div class="stat-item"><span class="stat-value">Hourly</span><span class="stat-label">Timestep</span></div>
+        <div class="stat-item"><span class="stat-value">FAO-56</span><span class="stat-label">Corrections Built-in</span></div>
+      </div>
 
-    <h2 style="font-size:1.1rem; margin:28px 0 12px;">At a glance</h2>
-    <div class="table-wrap">
-      <table class="data-table">
-        <tbody>
-          <tr><td style="width:190px;"><strong>Producer</strong></td><td>NCMRWF (National Centre for Medium Range Weather Forecasting)</td></tr>
-          <tr><td style="width:190px;"><strong>Resolution</strong></td><td>12 km regional reanalysis</td></tr>
-          <tr><td style="width:190px;"><strong>Coverage</strong></td><td>Indian subcontinent and surrounding region</td></tr>
-          <tr><td style="width:190px;"><strong>Typical use</strong></td><td>Monsoon studies, drought analysis, crop modelling, hydrology</td></tr>
-          <tr><td style="width:190px;"><strong>File layout</strong></td><td><code>&lt;variable&gt;_&lt;YYYYMMDD&gt;.nc</code>, one file per variable per day</td></tr>
-        </tbody>
-      </table>
-    </div>
+      <div style="display:flex; gap:12px; flex-wrap:wrap;">
+        <a href="/dashboard" class="btn btn-primary">Process Your IMDAA Archive</a>
+        <a href="/docs/uploading-archives" class="btn btn-ghost">Upload Guide</a>
+      </div>
+    </section>
 
-    <h2 style="font-size:1.1rem; margin:32px 0 12px;">Questions</h2>
-    <details style="border-bottom:1px solid var(--border); padding:12px 0;">
-      <summary style="cursor:pointer; font-weight:600;">What is IMDAA data?</summary>
-      <p style="color:var(--fg-dim); line-height:1.8; margin-top:10px;">IMDAA is a high-resolution regional reanalysis produced by NCMRWF, covering the Indian subcontinent. It combines observations with a numerical weather model to give a continuous gridded record of past atmospheric conditions.</p>
-    </details>
-    <details style="border-bottom:1px solid var(--border); padding:12px 0;">
-      <summary style="cursor:pointer; font-weight:600;">How do I convert IMDAA files to CSV?</summary>
-      <p style="color:var(--fg-dim); line-height:1.8; margin-top:10px;">Upload your IMDAA archive as a ZIP of NetCDF files, select the variables and any correction modules you need, and click Process. Every grid cell and time step becomes a CSV row.</p>
-    </details>
-    <details style="border-bottom:1px solid var(--border); padding:12px 0;">
-      <summary style="cursor:pointer; font-weight:600;">Can I extract IMDAA data for one district or state?</summary>
-      <p style="color:var(--fg-dim); line-height:1.8; margin-top:10px;">Yes. Draw a bounding box, list specific coordinates, or upload a Shapefile or GeoJSON boundary, and only cells inside that region are written.</p>
-    </details>
+    <section style="margin-top:4px;">
+      <div style="margin-bottom:16px;">
+        <span style="font-size:0.6rem; letter-spacing:2px; text-transform:uppercase; color:var(--yellow); font-weight:800;">DATASET OVERVIEW</span>
+        <h2 style="font-size:1.4rem; margin:8px 0 4px; color:var(--fg);">At a Glance</h2>
+      </div>
+      <div style="border:1px solid var(--border); background:var(--surface);">
+        <table class="glance-table">
+          <tbody>
+            <tr><td>Producer</td><td>NCMRWF (National Centre for Medium Range Weather Forecasting), India</td></tr>
+            <tr><td>Resolution</td><td>12.5 km horizontal, 3-hourly and hourly temporal</td></tr>
+            <tr><td>Coverage</td><td>South Asian domain, 1979 to near-present</td></tr>
+            <tr><td>Variables</td><td>Temperature, rainfall, wind, humidity, solar radiation, soil moisture (multiple depths)</td></tr>
+            <tr><td>Input format</td><td>ZIP archive of NetCDF files downloaded from the NCMRWF portal</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
 
-    <div style="margin-top:36px; padding-top:24px; border-top:1px solid var(--border);">
-      <a href="/signup?plan=FREE" class="btn btn-primary">Get started free</a>
-      <p style="font-size:0.7rem; color:var(--fg-dark); margin-top:12px;">
-        Free tier: 1.5 GB storage, all correction modules, no credit card.
-      </p>
-    </div>
+    <section style="margin-top:24px;">
+      <div style="margin-bottom:20px;">
+        <span style="font-size:0.6rem; letter-spacing:2px; text-transform:uppercase; color:var(--yellow); font-weight:800;">PROCESSING PIPELINE</span>
+        <h2 style="font-size:1.4rem; margin:8px 0 4px; color:var(--fg);">How It Works</h2>
+      </div>
+      <div class="landing-grid-3">
+        <article class="pipeline-step-tui">
+          <span class="step-num-tui">01</span>
+          <div class="step-title-tui">Upload IMDAA ZIP</div>
+          <p class="step-desc-tui">Download your IMDAA archive from the NCMRWF portal and upload the ZIP here. No need to unpack or rename files.</p>
+        </article>
+        <article class="pipeline-step-tui">
+          <span class="step-num-tui">02</span>
+          <div class="step-title-tui">Select Variables &amp; Corrections</div>
+          <p class="step-desc-tui">Pick variables (temperature, wind, rain, soil moisture). Enable FAO-56 ET, radiation integration, unit conversions — each module is optional.</p>
+        </article>
+        <article class="pipeline-step-tui">
+          <span class="step-num-tui">03</span>
+          <div class="step-title-tui">Download CSV</div>
+          <p class="step-desc-tui">Receive a wide-format CSV — one row per grid cell per time step. Opens in Excel, QGIS, Python and R without any transformation.</p>
+        </article>
+      </div>
+    </section>
 
-    <div style="margin-top:28px; font-size:0.72rem; line-height:1.8; color:var(--fg-dim);">
-      <strong>Related docs:</strong>
-      <a href="/docs/correction-engines" style="color:var(--fg-dim);">Correction Engines</a> ·
-      <a href="/docs/uploading-archives" style="color:var(--fg-dim);">Uploading Archives</a> ·
-      <a href="/docs/scientific-modules" style="color:var(--fg-dim);">Scientific Modules</a> ·
-      <a href="/docs/unit-conversion" style="color:var(--fg-dim);">Unit Conversion</a>
-    </div>
+    <section style="margin-top:24px;">
+      <div style="margin-bottom:16px;">
+        <span style="font-size:0.6rem; letter-spacing:2px; text-transform:uppercase; color:var(--magenta); font-weight:800;">FAQ</span>
+        <h2 style="font-size:1.4rem; margin:8px 0 4px; color:var(--fg);">Common Questions</h2>
+      </div>
+      <div class="seo-faq">
+        <details>
+          <summary>What is IMDAA reanalysis?</summary>
+          <div class="seo-faq-body">IMDAA (Indian Monsoon Data Assimilation and Analysis) is a high-resolution gridded reanalysis produced by NCMRWF. It covers the Indian subcontinent at 12 km resolution from 1979 to near-present, making it the primary dataset for Indian weather and climate research.</div>
+        </details>
+        <details>
+          <summary>How do I download IMDAA data?</summary>
+          <div class="seo-faq-body">Download IMDAA ZIP archives from the NCMRWF portal. Upload the ZIP to NetCDF Studio, select the variables you need, and click Process to receive a CSV.</div>
+        </details>
+        <details>
+          <summary>What variables are available in IMDAA?</summary>
+          <div class="seo-faq-body">IMDAA includes temperature (2m and pressure levels), rainfall, wind speed and direction, humidity, solar radiation, and soil moisture at multiple depths. NetCDF Studio detects available variables automatically from your uploaded file.</div>
+        </details>
+        <details>
+          <summary>Can I apply FAO-56 corrections to IMDAA data?</summary>
+          <div class="seo-faq-body">Yes — the correction engine supports FAO-56 Penman-Monteith evapotranspiration, radiation integration from W/m² to MJ/m²/day, temperature unit conversion, vapour pressure, and rainfall erosivity. Each module is optional and fully documented.</div>
+        </details>
+      </div>
+    </section>
+
+    <section style="margin-top:24px; padding:32px; border:1px solid var(--green); background:var(--surface); text-align:center;">
+      <span style="font-size:0.6rem; letter-spacing:2px; text-transform:uppercase; color:var(--green); font-weight:800;">FREE TIER</span>
+      <h2 style="font-size:1.3rem; margin:10px 0 8px; color:var(--fg);">Start converting IMDAA data today</h2>
+      <p style="color:var(--fg-dim); font-size:0.85rem; margin-bottom:20px;">1.5 GB storage · all correction modules · no credit card required</p>
+      <a href="/dashboard" class="btn btn-primary" style="font-size:0.95rem; padding:12px 28px;">Get started free</a>
+    </section>
+
+    <section style="margin-top:24px;">
+      <div style="margin-bottom:16px;">
+        <span style="font-size:0.6rem; letter-spacing:2px; text-transform:uppercase; color:var(--cyan); font-weight:800;">ALL DATA SOURCES</span>
+        <h2 style="font-size:1.4rem; margin:8px 0 4px; color:var(--fg);">Supported Datasets</h2>
+      </div>
+      <div class="seo-sources-grid">
+        <a href="/netcdf-to-csv" class="seo-source-link"><i class="fa-solid fa-file-csv"></i> Convert any NetCDF to CSV</a>
+        <a href="/era5-to-csv" class="seo-source-link"><i class="fa-solid fa-earth-europe"></i> ERA5 — Copernicus Reanalysis</a>
+        <a href="/cmip6-to-csv" class="seo-source-link"><i class="fa-solid fa-chart-line"></i> CMIP6 — Climate Projections</a>
+        <a href="/aws-to-csv" class="seo-source-link"><i class="fa-brands fa-aws"></i> AWS Open Data — NOAA, NASA</a>
+        <a href="/esgf-to-csv" class="seo-source-link"><i class="fa-solid fa-server"></i> ESGF Federation — CMIP6 &amp; CORDEX</a>
+        <a href="/docs" class="seo-source-link"><i class="fa-solid fa-book"></i> User Guide &amp; Documentation</a>
+      </div>
+    </section>
+
   </main>
 
   <footer class="public-footer">
-    <div>NetCDF Studio · NetCDF → CSV Engine</div>
+    <div>NetCDF Studio · Climate Data Research Platform</div>
     <div class="public-footer-links">
       <a href="/">Home</a>
       <a href="/netcdf-to-csv">NetCDF to CSV</a>
-      <a href="/imdaa-to-csv">IMDAA to CSV</a>
-      <a href="/era5-to-csv">ERA5 to CSV</a>
-      <a href="/cmip6-to-csv">CMIP6 to CSV</a>
-      <a href="/docs">Documentation</a>
-      <a href="/privacy">Privacy Policy</a>
+      <a href="/imdaa-to-csv">IMDAA</a>
+      <a href="/era5-to-csv">ERA5</a>
+      <a href="/cmip6-to-csv">CMIP6</a>
+      <a href="/aws-to-csv">AWS Open Data</a>
+      <a href="/esgf-to-csv">ESGF</a>
+      <a href="/docs">Docs</a>
+      <a href="/privacy">Privacy</a>
     </div>
   </footer>
-</body>
 
+  <script>
+    const tb = document.getElementById("btnThemeToggle");
+    if (tb) { const sync = () => { tb.querySelector("i").className = document.documentElement.dataset.theme === "dark" ? "fa-solid fa-sun" : "fa-solid fa-moon"; }; sync(); tb.addEventListener("click", () => { const n = document.documentElement.dataset.theme === "dark" ? "light" : "dark"; document.documentElement.dataset.theme = n; try { localStorage.setItem("atmonexus_theme", n); } catch(_){} sync(); }); }
+  </script>
+</body>
 </html>
