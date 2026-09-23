@@ -7,6 +7,8 @@
 #   • Replaces the `coolify` external network with a plain bridge network so
 #     you don't need to run `docker network create coolify` first
 #   • Overrides NODE_ENV to development for better error messages
+#   • Mounts ./local-storage on the host → /app/app/storage in the container
+#     so data persists across rebuilds when S3_ENABLED=false
 
 services:
   api:
@@ -14,6 +16,8 @@ services:
       - "3000:3000"
     environment:
       NODE_ENV: development
+    volumes:
+      - ./local-storage:/app/app/storage
     networks:
       - local
 
