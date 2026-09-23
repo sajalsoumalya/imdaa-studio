@@ -9727,7 +9727,7 @@ app.get("/api/admin/disk", requireAdmin, async (req, res) => {
 
     // Parse a single metric value from Prometheus text format
     const parsePromMetric = (text, name, bucket) => {
-      const re = new RegExp(`^${name}\\{[^}]*bucket="${bucket}"[^}]*\\}\\s+([\\d.]+)`, "m");
+      const re = new RegExp(`^${name}\\{[^}]*bucket="${bucket}"[^}]*\\}\\s+([\\d.eE+\\-]+)`, "m");
       const m = text.match(re);
       return m ? Number(m[1]) : null;
     };
