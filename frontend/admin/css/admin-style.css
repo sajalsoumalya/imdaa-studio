@@ -2804,6 +2804,134 @@ body.tui-body::before {
     color: var(--fg);
 }
 
+/* ── Service Health Dashboard ─────────────────────────────────────── */
+.svc-health-card {
+    display: flex;
+    flex-direction: column;
+    gap: 0;
+}
+
+.svc-health-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    padding-bottom: 12px;
+    border-bottom: 1px solid var(--admin-panel-edge);
+    margin-bottom: 4px;
+}
+
+.svc-health-meta {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+
+.svc-refresh-label {
+    font-size: 0.6rem;
+    font-family: "JetBrains Mono", monospace;
+    color: var(--fg-dim);
+    opacity: 0.6;
+}
+
+.btn-xs {
+    padding: 3px 7px;
+    font-size: 0.6rem;
+    min-height: 22px;
+}
+
+.svc-health-list {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+}
+
+.svc-row {
+    display: grid;
+    grid-template-columns: 10px 1fr auto auto;
+    align-items: center;
+    gap: 10px;
+    padding: 9px 8px;
+    border-radius: 8px;
+    transition: background 0.15s ease;
+}
+
+.svc-row:hover {
+    background: var(--admin-panel-soft);
+}
+
+.svc-dot {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    flex-shrink: 0;
+    background: var(--fg-dim);
+    opacity: 0.4;
+}
+
+.svc-dot.ok     { background: var(--admin-green); box-shadow: 0 0 6px var(--admin-green); opacity: 1; }
+.svc-dot.warn   { background: var(--admin-yellow); box-shadow: 0 0 6px var(--admin-yellow); opacity: 1; }
+.svc-dot.err    { background: var(--admin-red); box-shadow: 0 0 6px var(--admin-red); opacity: 1; }
+.svc-dot.off    { background: var(--fg-dim); opacity: 0.35; }
+
+.svc-name {
+    font-size: 0.65rem;
+    font-weight: 700;
+    font-family: "JetBrains Mono", monospace;
+    letter-spacing: 0.04em;
+    color: var(--fg);
+    white-space: nowrap;
+}
+
+.svc-detail {
+    font-size: 0.6rem;
+    font-family: "JetBrains Mono", monospace;
+    color: var(--fg-dim);
+    opacity: 0.7;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    max-width: 160px;
+}
+
+.svc-badge {
+    font-size: 0.55rem;
+    font-weight: 700;
+    font-family: "JetBrains Mono", monospace;
+    letter-spacing: 0.06em;
+    padding: 2px 7px;
+    border-radius: 4px;
+    white-space: nowrap;
+}
+
+.svc-badge.ok   { color: var(--admin-green); background: var(--admin-green-soft); }
+.svc-badge.warn { color: var(--admin-yellow); background: rgba(183,138,29,0.12); }
+.svc-badge.err  { color: var(--admin-red); background: var(--admin-red-soft); }
+.svc-badge.off  { color: var(--fg-dim); background: var(--admin-panel-soft); }
+
+.svc-skeleton .svc-dot {
+    animation: svc-pulse 1.2s infinite;
+}
+
+@keyframes svc-pulse {
+    0%, 100% { opacity: 0.2; }
+    50% { opacity: 0.6; }
+}
+
+.spinning i, i.spinning {
+    animation: spin 0.6s linear infinite;
+}
+
+@keyframes spin {
+    to { transform: rotate(360deg); }
+}
+
+.svc-divider {
+    height: 1px;
+    background: var(--admin-panel-edge);
+    margin: 4px 0;
+}
+
 .system-actions-card .system-ops-grid {
     display: grid;
     grid-template-columns: repeat(2, 1fr);

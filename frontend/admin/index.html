@@ -785,27 +785,29 @@
                             </div>
                         </div>
 
-                        <div class="system-actions-card">
-                            <div class="card-header">
-                                <h2>System Operations</h2>
+                        <div class="system-actions-card svc-health-card">
+                            <div class="card-header svc-health-header">
+                                <h2>Service Health</h2>
+                                <div class="svc-health-meta">
+                                    <span class="svc-refresh-label" id="svcLastRefresh">—</span>
+                                    <button class="btn btn-ghost btn-xs" id="btnRefreshHealth" title="Refresh now">
+                                        <i class="fa-solid fa-rotate-right"></i>
+                                    </button>
+                                </div>
                             </div>
-                            <div class="system-ops-grid">
-                                <button class="system-op" id="btnRunCleanup">
-                                    <i class="fa-solid fa-broom"></i>
-                                    <span>Cleanup</span>
-                                </button>
-                                <button class="system-op" id="btnRestartWorkers">
-                                    <i class="fa-solid fa-rotate-right"></i>
-                                    <span>Restart Workers</span>
-                                </button>
-                                <button class="system-op" id="btnClearLogs">
-                                    <i class="fa-solid fa-trash"></i>
-                                    <span>Clear Logs</span>
-                                </button>
-                                <button class="system-op" id="btnBootstrapModules">
-                                    <i class="fa-solid fa-box"></i>
-                                    <span>Bootstrap Modules</span>
-                                </button>
+                            <div class="svc-health-list" id="svcHealthList">
+                                <!-- rows rendered by renderServiceHealth() -->
+                                <div class="svc-row svc-skeleton">
+                                    <span class="svc-dot"></span>
+                                    <span class="svc-name">Loading…</span>
+                                </div>
+                            </div>
+                            <!-- hidden operation buttons, still wired in JS -->
+                            <div style="display:none">
+                                <button id="btnRunCleanup"></button>
+                                <button id="btnRestartWorkers"></button>
+                                <button id="btnClearLogs"></button>
+                                <button id="btnBootstrapModules"></button>
                             </div>
                         </div>
                     </div>

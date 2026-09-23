@@ -1651,6 +1651,143 @@ async function renderServerConfig() {
   }
 }
 
+// ── Service Health Dashboard ──────────────────────────────────────────────────
+let _svcHealthInterval = null;
+
+function svcRow(dotCls, name, detail, badgeCls, badgeText) {
+  return `
+    <div class="svc-row">
+      <span class="svc-dot ${dotCls}"></span>
+      <span class="svc-name">${name}</span>
+      <span class="svc-detail">${escapeHtml(detail)}</span>
+      <span class="svc-badge ${badgeCls}">${badgeText}</span>
+    </div>`;
+}
+
+function uptimeFmt(s) {
+  if (!s) return "—";
+  if (s < 60) return `${s}s`;
+  if (s < 3600) return `${Math.floor(s / 60)}m`;
+  const h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60);
+  return `${h}h ${m}m`;
+}
+
+async function renderServiceHealth() {
+  const list = document.getElementById("svcHealthList");
+  const label = document.getElementById("svcLastRefresh");
+  if (!list) return;
+
+  let h = null, r = null;
+  try {
+    const [hRes, rRes] = await Promise.all([fetch("/api/health"), fetch("/api/ready")]);
+    h = await hRes.json();
+    r = await rRes.json();
+  } catch {
+    list.innerHTML = `<div class="svc-row svc-skeleton"><span class="svc-dot err"></span><span class="svc-name">Fetch failed — server unreachable</span></div>`;
+    return;
+  }
+
+  if (label) {
+    const now = new Date();
+    label.textContent = `refreshed ${now.getHours().toString().padStart(2,"0")}:${now.getMinutes().toString().padStart(2,"0")}:${now.getSeconds().toString().padStart(2,"0")}`;
+  }
+
+  const heapUsed  = h?.memory?.heapUsedMB  || 0;
+  const heapTotal = h?.memory?.heapTotalMB || 0;
+  const rssMB     = h?.memory?.rssMB || 0;
+  const heapPct   = heapTotal > 0 ? Math.round((heapUsed / heapTotal) * 100) : 0;
+
+  const storageBackend = h?.storage?.backend === "s3" ? "S3 / MinIO" : "Local Disk";
+  const storageAvail   = r?.checks?.storage !== false;
+  const pythonOk       = r?.checks?.python  !== false;
+  const memOk          = r?.checks?.memory  !== false;
+  const firebaseOk     = h?.firebase === "connected";
+  const authOk         = h?.authConfigured === true;
+  const activeJobs     = Number(h?.activeJobs  || 0);
+  const corrections    = Number(h?.activeCorrectionRuns || 0);
+  const isHealthy      = h?.ok === true;
+  const pyVer          = h?.python ? String(h.python).replace("Python ", "v") : "—";
+
+  // Workers: check via stats if available
+  const statsWorkers   = Number(currentStats?.activeWorkers || 0);
+
+  const rows = [
+    svcRow(
+      isHealthy ? "ok" : "warn",
+      "NODE_SERVER",
+      `${h?.node || "—"} · up ${uptimeFmt(h?.uptime)}`,
+      isHealthy ? "ok" : "warn",
+      isHealthy ? "HEALTHY" : "DEGRADED"
+    ),
+    svcRow(
+      pythonOk ? "ok" : "err",
+      "PYTHON_WORKER",
+      `${pyVer} · ${pythonOk ? "packages OK" : "import failed"}`,
+      pythonOk ? "ok" : "err",
+      pythonOk ? "HEALTHY" : "ERROR"
+    ),
+    svcRow(
+      firebaseOk ? "ok" : authOk ? "warn" : "err",
+      "FIREBASE_AUTH",
+      firebaseOk ? "Admin SDK connected" : authOk ? "Token verify only" : "Not configured",
+      firebaseOk ? "ok" : authOk ? "warn" : "err",
+      firebaseOk ? "CONNECTED" : authOk ? "LIMITED" : "OFFLINE"
+    ),
+    svcRow(
+      storageAvail ? "ok" : "err",
+      "STORAGE",
+      `${storageBackend}${h?.storage?.bucket ? " · " + h.storage.bucket : ""}`,
+      storageAvail ? "ok" : "err",
+      storageAvail ? "AVAILABLE" : "UNAVAILABLE"
+    ),
+    `<div class="svc-divider"></div>`,
+    svcRow(
+      memOk ? heapPct < 70 ? "ok" : "warn" : "err",
+      "MEMORY",
+      `heap ${heapUsed}MB / ${heapTotal}MB · RSS ${rssMB}MB`,
+      memOk ? heapPct < 70 ? "ok" : "warn" : "err",
+      memOk ? `${heapPct}% USED` : "HIGH"
+    ),
+    svcRow(
+      activeJobs === 0 ? "ok" : activeJobs < 5 ? "ok" : "warn",
+      "ACTIVE_JOBS",
+      activeJobs === 0 ? "No jobs running" : `${activeJobs} job${activeJobs === 1 ? "" : "s"} in flight`,
+      activeJobs < 5 ? "ok" : "warn",
+      `${activeJobs} RUNNING`
+    ),
+    svcRow(
+      statsWorkers === 0 ? "off" : "ok",
+      "WORKER_THREADS",
+      statsWorkers === 0 ? "Idle" : `${statsWorkers} active thread${statsWorkers === 1 ? "" : "s"}`,
+      statsWorkers === 0 ? "off" : "ok",
+      statsWorkers === 0 ? "IDLE" : `${statsWorkers} ACTIVE`
+    ),
+    svcRow(
+      corrections === 0 ? "ok" : "warn",
+      "CORRECTIONS",
+      corrections === 0 ? "No correction runs" : `${corrections} run${corrections === 1 ? "" : "s"} active`,
+      corrections === 0 ? "ok" : "warn",
+      corrections === 0 ? "IDLE" : `${corrections} ACTIVE`
+    ),
+  ];
+
+  list.innerHTML = rows.join("");
+}
+
+function startServiceHealthPolling() {
+  renderServiceHealth();
+  if (_svcHealthInterval) clearInterval(_svcHealthInterval);
+  _svcHealthInterval = setInterval(renderServiceHealth, 30_000);
+}
+
+const btnRefreshHealth = document.getElementById("btnRefreshHealth");
+if (btnRefreshHealth) {
+  btnRefreshHealth.addEventListener("click", () => {
+    btnRefreshHealth.classList.add("spinning");
+    renderServiceHealth().finally(() => btnRefreshHealth.classList.remove("spinning"));
+  });
+}
+
 function renderMembershipAdmin() {
   const requests = Array.isArray(membershipOverview?.requests) ? membershipOverview.requests : [];
   const summary = membershipOverview?.summary || {};
@@ -3073,6 +3210,7 @@ function switchPage(pageId, title, updateUrl = true) {
     try { renderActivityLog(true); } catch(e) { console.error("renderActivityLog error:", e); }
   } else if (pageId === "pageSystem") {
     try { renderSystemHealth(); } catch(e) { console.error("renderSystemHealth error:", e); }
+    startServiceHealthPolling();
   } else if (pageId === "pageConfigs") {
     try { renderMembershipConfigurations(); } catch(e) { console.error("renderMembershipConfigurations error:", e); }
     void renderServerConfig();
@@ -3690,6 +3828,7 @@ onAuthStateChanged(auth, async user => {
     await Promise.all([loadOverviewData(), ensureUsersLoaded(true)]);
     showAdminPanel();
     startRefreshLoop();
+    startServiceHealthPolling();
   } catch (err) {
     handleAuthError(err.message || "System error: failed to verify admin credentials.");
   }
