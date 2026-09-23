@@ -1562,6 +1562,10 @@ function applyLoadedUserProfile(profile = null) {
 }
 
 let profileIncompleteToastShown = false;
+// Only show the "complete your profile" toast after the server fetch has settled.
+// Without this guard, the initial applyLoadedUserProfile(null) call (before the
+// API responds) would fire the toast on every page refresh even for complete profiles.
+let profileFetchSettled = false;
 
 function renderProfileMode(profile) {
   if (!profileViewMode || !accProfileForm) return;
@@ -1581,7 +1585,7 @@ function renderProfileMode(profile) {
   } else {
     profileViewMode.classList.add("hidden");
     accProfileForm.classList.remove("hidden");
-    if (currentUser && !profileIncompleteToastShown) {
+    if (currentUser && profileFetchSettled && !profileIncompleteToastShown) {
       toast("Complete your profile to get started.", "warn");
       profileIncompleteToastShown = true;
     }
@@ -2028,6 +2032,7 @@ async function activateUserSession(user) {
   applyLoadedUserProfile(userProfile);
 
   await loadUserProfile({ quiet: true });
+  profileFetchSettled = true;
   if (hasWorkspaceMembershipAccess()) {
     await connectSocket();
   }
