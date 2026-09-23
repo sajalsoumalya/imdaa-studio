@@ -6763,6 +6763,7 @@ app.get("/api/health", async (_req, res) => {
     firebase: FIREBASE_ADMIN_READY ? "connected" : "disconnected",
     activeJobs: Object.keys(jobs).length,
     activeCorrectionRuns: activeCorrectionRuns.size,
+    pid: process.pid,
     timestamp: new Date().toISOString()
   });
 });

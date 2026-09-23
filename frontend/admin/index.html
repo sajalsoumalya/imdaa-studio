@@ -755,8 +755,10 @@
                 <!-- System Page -->
                 <section id="pageSystem" class="admin-page hidden">
 
-                    <!-- Server Health — full width -->
-                    <div class="system-server-health-row">
+                    <!-- Server Health + Service Health — side by side -->
+                    <div class="system-dual-health-row">
+
+                        <!-- Server Health -->
                         <div class="card settings-card" data-accent="health">
                             <div class="card-header card-header-split">
                                 <div>
@@ -771,51 +773,22 @@
                                 <div class="config-item"><span class="config-label">Status</span><span class="config-value" style="color:var(--fg-dim)">Loading…</span></div>
                             </div>
                         </div>
-                    </div>
 
-                    <div class="system-overview">
-                        <div class="health-card">
-                            <div class="health-header">
-                                <span class="health-title">System Health</span>
-                                <span class="health-status" id="systemHealthStatus">HEALTHY</span>
-                            </div>
-                            <div class="health-metrics">
-                                <div class="health-metric">
-                                    <span class="metric-name">CPU</span>
-                                    <div class="health-bar">
-                                        <div class="health-fill" id="systemCpuFill" style="width: 0%"></div>
-                                    </div>
-                                    <span class="metric-value" id="systemCpuValue">0%</span>
+                        <!-- Service Health -->
+                        <div class="card settings-card" data-accent="services">
+                            <div class="card-header card-header-split">
+                                <div>
+                                    <h2>Service Health</h2>
+                                    <p class="section-copy">Data pipeline availability · auto-refreshes</p>
                                 </div>
-                                <div class="health-metric">
-                                    <span class="metric-name">RAM</span>
-                                    <div class="health-bar">
-                                        <div class="health-fill" id="systemRamFill" style="width: 0%"></div>
-                                    </div>
-                                    <span class="metric-value" id="systemRamValue">0/0 GB</span>
-                                </div>
-                                <div class="health-metric">
-                                    <span class="metric-name">S3</span>
-                                    <div class="health-bar">
-                                        <div class="health-fill" id="systemDiskFill" style="width: 0%"></div>
-                                    </div>
-                                    <span class="metric-value" id="systemDiskValue">0 B</span>
-                                </div>
-                            </div>
-                        </div>
-
-                        <div class="system-actions-card svc-health-card">
-                            <div class="card-header svc-health-header">
-                                <h2>Service Health</h2>
-                                <div class="svc-health-meta">
+                                <div style="display:flex;align-items:center;gap:8px">
                                     <span class="svc-refresh-label" id="svcLastRefresh">—</span>
-                                    <button class="btn btn-ghost btn-xs" id="btnRefreshHealth" title="Refresh now">
+                                    <button class="btn btn-ghost btn-sm" id="btnRefreshHealth" title="Refresh now">
                                         <i class="fa-solid fa-rotate-right"></i>
                                     </button>
                                 </div>
                             </div>
                             <div id="svcHealthList">
-                                <!-- hero + metric grid rendered by renderServiceHealth() -->
                                 <div class="settings-status-hero" style="opacity:0.4">
                                     <span class="settings-status-dot" style="background:var(--fg-dim)"></span>
                                     <span>Checking services…</span>
@@ -829,7 +802,7 @@
                                     <div class="settings-metric svc-skeleton"><span class="settings-metric-icon"></span><span class="settings-metric-label">—</span><span class="settings-metric-value">—</span></div>
                                 </div>
                             </div>
-                            <!-- hidden operation buttons, still wired in JS -->
+                            <!-- hidden operation buttons still wired in JS -->
                             <div style="display:none">
                                 <button id="btnRunCleanup"></button>
                                 <button id="btnRestartWorkers"></button>
@@ -837,6 +810,7 @@
                                 <button id="btnBootstrapModules"></button>
                             </div>
                         </div>
+
                     </div>
 
                     <div class="system-details-grid">

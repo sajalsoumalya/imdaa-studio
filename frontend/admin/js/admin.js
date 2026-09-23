@@ -1612,6 +1612,8 @@ async function renderServerConfig() {
         <span class="settings-status-dot"></span>
         <span>${isOk ? "● HEALTHY" : "● DEGRADED"} — ${escapeHtml(d.version || "v?")} · uptime ${uptimeFmt(d.uptime || 0)}</span>
       </div>
+
+      <!-- Static runtime info -->
       <div class="settings-metric-grid">
         <div class="settings-metric">
           <span class="settings-metric-icon"><i class="fa-brands fa-node-js"></i></span>
@@ -1644,7 +1646,34 @@ async function renderServerConfig() {
           <span class="settings-metric-value" style="color:${d.authConfigured ? "var(--admin-green)" : "var(--admin-yellow)"}">${d.authConfigured ? "Firebase ✓" : "Not Ready"}</span>
         </div>
       </div>
-      ${storageIsS3 ? `<div style="margin-top:10px;font-size:0.6rem;color:var(--fg-dim);font-family:'JetBrains Mono',monospace;"><i class="fa-solid fa-bucket" style="margin-right:4px;"></i>${escapeHtml(d.storage?.bucket || "")} @ ${escapeHtml(d.storage?.endpoint || "")}</div>` : ""}
+
+      <!-- Live utilisation tiles (updated by renderSystemHealth) -->
+      <div class="srv-section-label">Live Utilisation</div>
+      <div class="srv-live-grid">
+        <div class="srv-live-tile">
+          <div class="srv-live-tile-header">
+            <span class="srv-live-tile-label"><i class="fa-solid fa-gauge-high"></i> CPU LOAD</span>
+            <span class="srv-live-tile-value" id="srvCpuValue">—</span>
+          </div>
+          <div class="srv-live-bar-track"><div class="srv-live-bar-fill" id="srvCpuBar" style="width:0%"></div></div>
+        </div>
+        <div class="srv-live-tile">
+          <div class="srv-live-tile-header">
+            <span class="srv-live-tile-label"><i class="fa-solid fa-memory"></i> RAM</span>
+            <span class="srv-live-tile-value" id="srvRamValue">—</span>
+          </div>
+          <div class="srv-live-bar-track"><div class="srv-live-bar-fill" id="srvRamBar" style="width:0%"></div></div>
+        </div>
+      </div>
+
+      <!-- Nodes -->
+      <div class="srv-section-label">Nodes</div>
+      <div class="srv-nodes-row">
+        <span class="srv-node-chip ok"><i class="fa-solid fa-circle-dot"></i> Primary · PID ${escapeHtml(String(d.pid || "—"))}</span>
+        <span class="srv-node-chip na"><i class="fa-solid fa-minus"></i> Cluster — N/A</span>
+      </div>
+
+      ${storageIsS3 ? `<div class="srv-bucket-line"><i class="fa-solid fa-bucket"></i> ${escapeHtml(d.storage?.bucket || "")} @ ${escapeHtml(d.storage?.endpoint || "")}</div>` : ""}
     `;
   } catch {
     if (el) el.innerHTML = '<div class="settings-status-hero err"><span class="settings-status-dot"></span>Fetch failed — server unreachable</div>';
@@ -1881,6 +1910,16 @@ function renderSystemHealth() {
   document.getElementById("opsCpuValue") && (document.getElementById("opsCpuValue").textContent = cpuVal);
   document.getElementById("systemRamValue") && (document.getElementById("systemRamValue").textContent = ramVal);
   document.getElementById("opsRamValue") && (document.getElementById("opsRamValue").textContent = ramVal);
+
+  // Update live tiles in Server Health card
+  const srvCpuVal = document.getElementById("srvCpuValue");
+  const srvCpuBar = document.getElementById("srvCpuBar");
+  const srvRamVal = document.getElementById("srvRamValue");
+  const srvRamBar = document.getElementById("srvRamBar");
+  if (srvCpuVal) srvCpuVal.textContent = cpuVal;
+  if (srvCpuBar) { srvCpuBar.style.width = `${cpuPct}%`; srvCpuBar.className = `srv-live-bar-fill${cpuPct > 75 ? " err" : cpuPct > 50 ? " warn" : ""}`; }
+  if (srvRamVal) srvRamVal.textContent = ramVal;
+  if (srvRamBar) { srvRamBar.style.width = `${ramPct}%`; srvRamBar.className = `srv-live-bar-fill${ramPct > 80 ? " err" : ramPct > 60 ? " warn" : ""}`; }
   document.getElementById("systemWorkerValue") && (document.getElementById("systemWorkerValue").textContent = formatNumber(stats.processingJobs ?? 0));
   document.getElementById("opsWorkersValue") && (document.getElementById("opsWorkersValue").textContent = formatNumber(stats.activeWorkers ?? 0));
   // Storage — use byte-accurate fields; fall back to legacy GB string
