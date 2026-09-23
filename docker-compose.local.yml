@@ -1,0 +1,30 @@
+# Local development override — merges with docker-compose.yml.
+# Usage:
+#   docker compose -f docker-compose.yml -f docker-compose.local.yml up --build -d
+#
+# What this changes:
+#   • Exposes api port 3000 to localhost (production routes through Traefik instead)
+#   • Replaces the `coolify` external network with a plain bridge network so
+#     you don't need to run `docker network create coolify` first
+#   • Overrides NODE_ENV to development for better error messages
+
+services:
+  api:
+    ports:
+      - "3000:3000"
+    environment:
+      NODE_ENV: development
+    networks:
+      - local
+
+  redis:
+    networks:
+      - local
+
+networks:
+  coolify:
+    # Shadow the external: true declaration so Docker doesn't look for it
+    external: false
+    name: imdaa-local
+  local:
+    driver: bridge
