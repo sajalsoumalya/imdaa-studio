@@ -2347,9 +2347,17 @@ const heavyLimiter = rateLimit({
 // Apply limiters
 app.use("/api/auth/", authLimiter);
 app.use("/api/membership/request", authLimiter);
-app.use("/api/upload", heavyLimiter);
-app.use("/api/convert", heavyLimiter);
-app.use("/api/corrections/execute", heavyLimiter);
+// Heavy subprocess-spawning routes — 20 per hour per user
+app.use("/api/upload",                       heavyLimiter);
+app.use("/api/convert",                      heavyLimiter);
+app.use("/api/corrections/apply",            heavyLimiter);
+app.use("/api/datasets",                     heavyLimiter); // /api/datasets/:id/corrections
+app.use("/api/jobs/restart",                 heavyLimiter);
+app.use("/api/sources/era5/request",         heavyLimiter);
+app.use("/api/sources/cmip6/request",        heavyLimiter);
+app.use("/api/sources/cmip6/gee/request",    heavyLimiter);
+app.use("/api/sources/esgf/request",         heavyLimiter);
+app.use("/api/sources/aws/request",          heavyLimiter);
 app.use("/api/", apiLimiter);
 
 // Derive allowed origins dynamically from PUBLIC_BASE_URL so domain
@@ -12019,10 +12027,11 @@ app.post("/api/corrections/apply", requireAuth, enforceStorageQuota, largeJson, 
           // Cleanup on failure
           // Keep input.csv for potential re-run, only clean up output temp
           try { fs.rmSync(path.join(runDir, "output"), { recursive: true, force: true }); } catch {}
-          return res.status(500).json({
+          if (!res.headersSent) res.status(500).json({
             error: result.error || `Python execution failed (exit code: ${code}).`,
             details: stderr || result.error || "No details available"
           });
+          return;
         }
 
         // ── Dataset-based storage with deterministic filenames ─────────────────
@@ -12158,7 +12167,7 @@ app.post("/api/corrections/apply", requireAuth, enforceStorageQuota, largeJson, 
 
         fs.rmSync(runDir, { recursive: true, force: true });
 
-        res.json({
+        if (!res.headersSent) res.json({
           success: true,
           runId,
           files,
@@ -12481,7 +12490,7 @@ app.get("*", (req, res, next) => {
   // SEO landing cluster. Each targets a distinct search term and carries its
   // own canonical, so they must resolve to their own file — serving index.html
   // for these would make every URL a duplicate of the home page.
-  const SEO_PAGES = new Set(["netcdf-to-csv", "imdaa-to-csv", "era5-to-csv", "cmip6-to-csv"]);
+  const SEO_PAGES = new Set(["netcdf-to-csv", "imdaa-to-csv", "era5-to-csv", "cmip6-to-csv", "aws-to-csv", "esgf-to-csv"]);
   const seoSlug = normalizedPath.replace(/^\//, "");
   if (SEO_PAGES.has(seoSlug)) {
     return res.sendFile(path.join(LANDING_DIR, "seo", `${seoSlug}.html`));
