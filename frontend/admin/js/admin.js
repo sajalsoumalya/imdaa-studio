@@ -1666,18 +1666,13 @@ const SVC_META = [
 function buildSvcRow(meta, svc) {
   const s = svc?.status || "off";
   const detail = escapeHtml(svc?.detail || "—");
+  const statusLabel = s === "ok" ? "HEALTHY" : s === "warn" ? "DEGRADED" : s === "err" ? "ERROR" : "UNKNOWN";
   return `
-    <div class="svc-row">
-      <span class="svc-dot ${s}"></span>
-      <span class="svc-icon"><i class="fa-solid ${meta.icon}"></i></span>
-      <div class="svc-info">
-        <span class="svc-name">${escapeHtml(meta.label)}</span>
-        <span class="svc-desc">${escapeHtml(meta.desc)}</span>
-      </div>
-      <div class="svc-right">
-        <span class="svc-detail-line">${detail}</span>
-        <span class="svc-badge ${s}">${s === "ok" ? "HEALTHY" : s === "warn" ? "DEGRADED" : s === "err" ? "ERROR" : "UNKNOWN"}</span>
-      </div>
+    <div class="svc-card ${s}">
+      <div class="svc-card-icon"><i class="fa-solid ${meta.icon}"></i></div>
+      <div class="svc-card-label">${escapeHtml(meta.label.toUpperCase())}</div>
+      <div class="svc-card-value ${s}">${statusLabel}</div>
+      <div class="svc-card-detail">${detail}</div>
     </div>`;
 }
 
@@ -1691,7 +1686,7 @@ async function renderServiceHealth() {
     const r = await fetchAdminJSON("/api/admin/services/health");
     data = r;
   } catch {
-    list.innerHTML = `<div class="svc-row"><span class="svc-dot err"></span><span class="svc-name" style="grid-column:2/-1">Health check failed — server unreachable</span></div>`;
+    list.innerHTML = `<div class="svc-card err" style="grid-column:1/-1"><div class="svc-card-icon"><i class="fa-solid fa-triangle-exclamation"></i></div><div class="svc-card-label">HEALTH CHECK</div><div class="svc-card-value err">ERROR</div><div class="svc-card-detail">Server unreachable</div></div>`;
     return;
   }
 
