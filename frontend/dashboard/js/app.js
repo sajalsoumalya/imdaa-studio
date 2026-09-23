@@ -2369,12 +2369,23 @@ async function connectSocket(id) {
     transports: ["websocket", "polling"],
   });
 
+  let _socketConnectCount = 0;
   localSocket.on("connect", () => {
     const roomsToRejoin = [...joinedJobRooms];
     joinedJobRooms = new Set();
     addLog("REALTIME_LINK_ACTIVE", "success");
     roomsToRejoin.forEach(joinJobRoom);
     if (id) joinJobRoom(id);
+
+    // On reconnect (not the very first connection) re-fetch the policy in case
+    // the admin changed it while the socket was down.
+    _socketConnectCount++;
+    if (_socketConnectCount > 1) {
+      apiFetch("/api/profile")
+        .then(r => r.json())
+        .then(d => { if (d?.policy) applyUserPolicy(d.policy); })
+        .catch(() => {});
+    }
   });
 
   localSocket.on("connect_error", err => {
@@ -2421,7 +2432,12 @@ async function connectSocket(id) {
 
   localSocket.on("policy_updated", evt => {
     if (evt?.policy) {
+      const prevSources = (userPolicy.allowedSources || ["upload"]).slice().sort().join(",");
       applyUserPolicy(evt.policy);
+      const nextSources = (userPolicy.allowedSources || ["upload"]).slice().sort().join(",");
+      if (prevSources !== nextSources) {
+        toast("Your data source access has been updated by an admin.", "info", 5000);
+      }
       refreshJobs({ quiet: true });
     }
   });
