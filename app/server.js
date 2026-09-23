@@ -282,6 +282,11 @@ const PUBLIC_BASE_URL = String(
   (process.env.APP_DOMAIN ? `https://${process.env.APP_DOMAIN}` : "")
 ).replace(/\/+$/, "");
 
+// Docs subdomain URL — used to rewrite %%DOC_URL%% placeholders in landing HTML.
+const DOC_URL = process.env.DOC_DOMAIN
+  ? `https://${process.env.DOC_DOMAIN}`
+  : (process.env.APP_DOMAIN ? `https://docs.${process.env.APP_DOMAIN}` : "https://docs.netcdfstudio.soumalya.in");
+
 // Google Earth Engine — server-managed via Firebase service account.
 // No per-user OAuth; the server's own service account handles all GEE requests.
 
@@ -3314,6 +3319,15 @@ async function deleteRemoteObject(localPath) {
   if (!fileBackend?.isS3 || !localPath) return;
   const key = fileBackend.toKey(localPath);
   await fileBackend.delete(key);
+}
+
+// Serve a landing/SEO HTML file with %%DOC_URL%% replaced by the configured
+// docs subdomain (DOC_DOMAIN env var → APP_DOMAIN fallback → hardcoded default).
+function sendTemplatedLanding(res, filePath) {
+  fs.readFile(filePath, "utf8", (err, html) => {
+    if (err) return res.status(err.code === "ENOENT" ? 404 : 500).end();
+    res.type("html").send(html.replaceAll("%%DOC_URL%%", DOC_URL));
+  });
 }
 
 function sendFileDownload(res, filePath, filename, contentType = "application/octet-stream") {
@@ -12472,7 +12486,7 @@ app.get("*", (req, res, next) => {
   }
 
   if (normalizedPath === "/sitemap") {
-    return res.sendFile(path.join(LANDING_DIR, "sitemap.html"));
+    return sendTemplatedLanding(res, path.join(LANDING_DIR, "sitemap.html"));
   }
 
   if (normalizedPath === "/brand") {
@@ -12493,7 +12507,7 @@ app.get("*", (req, res, next) => {
   const SEO_PAGES = new Set(["netcdf-to-csv", "imdaa-to-csv", "era5-to-csv", "cmip6-to-csv", "aws-to-csv", "esgf-to-csv"]);
   const seoSlug = normalizedPath.replace(/^\//, "");
   if (SEO_PAGES.has(seoSlug)) {
-    return res.sendFile(path.join(LANDING_DIR, "seo", `${seoSlug}.html`));
+    return sendTemplatedLanding(res, path.join(LANDING_DIR, "seo", `${seoSlug}.html`));
   }
 
   if (dashboardRoutes.has(normalizedPath)) {
@@ -12501,7 +12515,7 @@ app.get("*", (req, res, next) => {
   }
 
   if (publicRoutes.has(normalizedPath)) {
-    return res.sendFile(path.join(LANDING_DIR, "index.html"));
+    return sendTemplatedLanding(res, path.join(LANDING_DIR, "index.html"));
   }
 
   // Unknown path: a real 404, not the home page with a 200.
