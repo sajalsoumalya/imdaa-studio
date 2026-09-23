@@ -371,6 +371,29 @@ function getDatasetPaths(uid, datasetId) {
 }
 
 /**
+ * Load dataset meta from disk; fall back to Firebase when in S3 mode and the
+ * local file is absent. If the meta is fetched from Firebase it is written
+ * back to disk so the rest of the caller can treat it as a normal local file.
+ * Returns null when the dataset does not exist in either store.
+ */
+async function loadDatasetMeta(uid, datasetId, paths) {
+  if (fs.existsSync(paths.meta)) {
+    try { return JSON.parse(fs.readFileSync(paths.meta, "utf8")); } catch { /* fall through */ }
+  }
+  if (!fileBackend?.isS3) return null;
+  const remote = await readDatasetMetaFromFirebase(uid, datasetId);
+  if (!remote) return null;
+  // Write it locally so the rest of the mutating flow can use atomicWriteFileSync.
+  try {
+    [paths.source, paths.processed, paths.corrections].forEach(d => {
+      if (!fs.existsSync(d)) fs.mkdirSync(d, { recursive: true });
+    });
+    atomicWriteFileSync(paths.meta, JSON.stringify(remote, null, 2));
+  } catch { /* best-effort; mutating operations will create as needed */ }
+  return remote;
+}
+
+/**
  * Create a new dataset for an uploaded file
  */
 function createDataset(uid, uploadFilename, metadata = {}) {
@@ -513,9 +536,8 @@ async function deleteDataset(uid, datasetId) {
 async function deleteSourceFromDataset(uid, datasetId) {
   return withDatasetLock(uid, datasetId, async () => {
   const paths = getDatasetPaths(uid, datasetId);
-  if (!fs.existsSync(paths.meta)) return { success: false, error: "Dataset not found" };
-
-  const meta = JSON.parse(fs.readFileSync(paths.meta, "utf8"));
+  const meta = await loadDatasetMeta(uid, datasetId, paths);
+  if (!meta) return { success: false, error: "Dataset not found" };
   const deletedFiles = [];
 
   // The stored objects must be gone before meta.json stops referencing them,
@@ -584,7 +606,9 @@ async function deleteDatasetFile(uid, datasetId, subfolder, filename) {
 
   return withDatasetLock(uid, datasetId, async () => {
     const paths = getDatasetPaths(uid, datasetId);
-    if (!paths || !fs.existsSync(paths.meta)) return { success: false, error: "Dataset not found" };
+    if (!paths) return { success: false, error: "Dataset not found" };
+    const metaObj = await loadDatasetMeta(uid, datasetId, paths);
+    if (!metaObj) return { success: false, error: "Dataset not found" };
 
     const filePath = path.join(paths[subfolder], filename);
     // In S3 mode the file may not exist locally — still attempt the remote
@@ -608,8 +632,8 @@ async function deleteDatasetFile(uid, datasetId, subfolder, filename) {
 
     deleteIfExists(filePath);
 
-    // Update meta to remove the file reference
-    const meta = JSON.parse(fs.readFileSync(paths.meta, "utf8"));
+    // Update meta to remove the file reference (metaObj was already loaded above)
+    const meta = metaObj;
     if (subfolder === "processed" && meta.files.processed) {
       meta.files.processed = meta.files.processed.filter((f) => f !== filename);
     } else if (subfolder === "corrections" && meta.files.corrections) {
@@ -3955,6 +3979,19 @@ function statIfExists(filePath) {
   return null;
 }
 
+/** Returns the byte size of a file, checking local disk first then S3. */
+async function getOutputFileSize(localPath) {
+  const local = statIfExists(localPath);
+  if (local) return local.size;
+  if (fileBackend?.isS3 && localPath) {
+    try {
+      const s3Stat = await fileBackend.stat(fileBackend.toKey(localPath));
+      return s3Stat?.size || 0;
+    } catch { /* fall through */ }
+  }
+  return 0;
+}
+
 function cloneArray(value) {
   return Array.isArray(value) ? [...value] : [];
 }
@@ -6078,8 +6115,7 @@ async function runConvert(jobId, variants, outputPath, threads = 4, spatialFilte
     }
 
     const storedOutput = resolveStoredFile(outputPath) || outputPath;
-    const csvStat = statIfExists(storedOutput);
-    currentJob.size = csvStat?.size || 0;
+    currentJob.size = await getOutputFileSize(storedOutput);
 
     if (currentJob.status !== "error") {
       currentJob.status = "done";
@@ -6319,8 +6355,7 @@ async function runEra5Download(jobId, payload = {}) {
     // The worker writes the gzipped form, so stat the file that actually
     // exists rather than the logical .csv name we handed it.
     const storedOutput = resolveStoredFile(outputPath) || outputPath;
-    const csvStat = statIfExists(storedOutput);
-    currentJob.size = csvStat?.size || 0;
+    currentJob.size = await getOutputFileSize(storedOutput);
 
     if (currentJob.status !== "error") {
       currentJob.status = "done";
@@ -6464,8 +6499,7 @@ async function runCmip6Download(jobId, payload = {}) {
     }
 
     const storedOutput = resolveStoredFile(outputPath) || outputPath;
-    const csvStat = statIfExists(storedOutput);
-    currentJob.size = csvStat?.size || 0;
+    currentJob.size = await getOutputFileSize(storedOutput);
 
     if (currentJob.status !== "error") {
       currentJob.status = "done";
@@ -6597,8 +6631,7 @@ async function runAwsDownload(jobId, payload = {}) {
     }
 
     const storedOutput = resolveStoredFile(outputPath) || outputPath;
-    const csvStat = statIfExists(storedOutput);
-    currentJob.size = csvStat?.size || 0;
+    currentJob.size = await getOutputFileSize(storedOutput);
 
     if (currentJob.status !== "error") {
       currentJob.status = "done";
@@ -6743,8 +6776,7 @@ async function runCmip6GeeDownload(jobId, payload = {}) {
     }
 
     const storedOutput = resolveStoredFile(outputPath) || outputPath;
-    const csvStat = statIfExists(storedOutput);
-    currentJob.size = csvStat?.size || 0;
+    currentJob.size = await getOutputFileSize(storedOutput);
 
     if (currentJob.status !== "error") {
       currentJob.status = "done";
@@ -10546,7 +10578,9 @@ app.delete("/api/storage/:bucket/:filename", requireAuth, async (req, res) => {
     return;
   }
 
-  if (!statIfExists(resolved.filePath)) {
+  // In S3 mode files live in the bucket, not on disk — skip the local stat check.
+  const localExists = !!statIfExists(resolved.filePath);
+  if (!localExists && !fileBackend?.isS3) {
     res.status(404).json({ error: "File not found." });
     return;
   }
@@ -10563,6 +10597,14 @@ app.delete("/api/storage/:bucket/:filename", requireAuth, async (req, res) => {
     return;
   }
 
+  // Delete from S3 first; only then remove any local copy and sync job state.
+  try {
+    await deleteRemoteObject(resolved.filePath);
+  } catch (err) {
+    console.error(`[S3] Storage file delete failed (${resolved.filePath}): ${err.message}`);
+    res.status(500).json({ error: "Failed to delete the stored file. Please try again." });
+    return;
+  }
   deleteIfExists(resolved.filePath);
 
   if (resolved.bucket === "corrected") {
