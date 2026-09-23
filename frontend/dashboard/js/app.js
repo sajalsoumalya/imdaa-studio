@@ -4926,15 +4926,18 @@ window.resumePeekedJob = async (id) => {
 };
 
 // ── Job Actions ───────────────────────────────────────────────────────────
-window.controlJob = async (id, cmd) => {
-  try {
-    const res = await apiFetch(`/api/job/${id}/cancel`, { method: "POST" });
-    if (!res.ok) throw new Error((await res.json()).error || "Failed to cancel job.");
-    toast("Cancellation requested.", "info");
-    refreshJobs({ quiet: true });
-  } catch (err) {
-    toast(err.message, "error");
-  }
+window.controlJob = (id, cmd) => {
+  // H-12: always confirm before cancelling — a misclick destroys an in-flight job.
+  showConfirm("Cancel this job? Any progress so far will be lost.", async () => {
+    try {
+      const res = await apiFetch(`/api/job/${id}/cancel`, { method: "POST" });
+      if (!res.ok) throw new Error((await res.json()).error || "Failed to cancel job.");
+      toast("Cancellation requested.", "info");
+      refreshJobs({ quiet: true });
+    } catch (err) {
+      toast(err.message, "error");
+    }
+  });
 };
 
 window.deleteJob = async (id) => {

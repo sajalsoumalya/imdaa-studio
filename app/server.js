@@ -327,6 +327,31 @@ function getStoragePaths(uid) {
  *   corrections/     - correction module outputs
  */
 
+// ── Per-dataset async mutex (H-3) ───────────────────────────────────────────
+// Serializes all read-modify-write operations on a dataset's meta.json.
+// Without this, an async operation (e.g. deleteDatasetFile awaiting S3) can
+// overlap with a sync one (addFileToDataset), and the last writer wins —
+// losing the other's changes.
+//
+// Usage:
+//   return withDatasetLock(uid, datasetId, async () => { /* read / mutate / write */ });
+//
+const _datasetLocks = new Map();
+function withDatasetLock(uid, datasetId, fn) {
+  const key = `${uid}:${datasetId}`;
+  // Build a serial chain: this fn runs only after the previous holder resolves.
+  const prev = _datasetLocks.get(key) || Promise.resolve();
+  let release;
+  const barrier = new Promise(resolve => { release = resolve; });
+  _datasetLocks.set(key, barrier);
+  const result = prev.then(fn).catch(fn);          // run fn; propagate error to caller
+  result.finally(() => {
+    release();                                       // unblock the next waiter
+    if (_datasetLocks.get(key) === barrier) _datasetLocks.delete(key);
+  });
+  return result;
+}
+
 function getDatasetPaths(uid, datasetId) {
   if (!uid || !datasetId) return null;
   // Validate datasetId format to prevent path traversal
@@ -378,48 +403,53 @@ function createDataset(uid, uploadFilename, metadata = {}) {
  * Update dataset metadata (e.g., after processing or correction)
  */
 function updateDatasetMeta(uid, datasetId, updates) {
-  const paths = getDatasetPaths(uid, datasetId);
-  if (!fs.existsSync(paths.meta)) return null;
+  return withDatasetLock(uid, datasetId, () => {
+    const paths = getDatasetPaths(uid, datasetId);
+    if (!fs.existsSync(paths.meta)) return null;
 
-  const meta = JSON.parse(fs.readFileSync(paths.meta, "utf8"));
-  const updated = { ...meta, ...updates, updatedAt: Date.now() };
-  atomicWriteFileSync(paths.meta, JSON.stringify(updated, null, 2));
-  mirrorDatasetMeta(uid, datasetId, updated);
-  return updated;
+    const meta = JSON.parse(fs.readFileSync(paths.meta, "utf8"));
+    const updated = { ...meta, ...updates, updatedAt: Date.now() };
+    atomicWriteFileSync(paths.meta, JSON.stringify(updated, null, 2));
+    mirrorDatasetMeta(uid, datasetId, updated);
+    return updated;
+  });
 }
 
 /**
- * Add file to dataset and update relationships
+ * Add file to dataset and update relationships.
+ * Returns a Promise<meta|null> — await at every call site.
  */
 function addFileToDataset(uid, datasetId, fileType, filename) {
-  const paths = getDatasetPaths(uid, datasetId);
-  if (!fs.existsSync(paths.meta)) return null;
+  return withDatasetLock(uid, datasetId, () => {
+    const paths = getDatasetPaths(uid, datasetId);
+    if (!fs.existsSync(paths.meta)) return null;
 
-  const meta = JSON.parse(fs.readFileSync(paths.meta, "utf8"));
-  if (!meta.files[fileType]) meta.files[fileType] = [];
-  if (!meta.files[fileType].includes(filename)) {
-    meta.files[fileType].push(filename);
-  }
-  meta.updatedAt = Date.now();
+    const meta = JSON.parse(fs.readFileSync(paths.meta, "utf8"));
+    if (!meta.files[fileType]) meta.files[fileType] = [];
+    if (!meta.files[fileType].includes(filename)) {
+      meta.files[fileType].push(filename);
+    }
+    meta.updatedAt = Date.now();
 
-  // Update relationships
-  if (fileType === "processed" && meta.sourceFile) {
-    meta.relationships.sourceToProcessed.push({
-      source: meta.sourceFile,
-      output: filename,
-      type: "conversion"
-    });
-  } else if (fileType === "corrections" && meta.sourceFile) {
-    meta.relationships.sourceToCorrections.push({
-      source: meta.sourceFile,
-      correction: filename,
-      type: "correction"
-    });
-  }
+    // Update relationships
+    if (fileType === "processed" && meta.sourceFile) {
+      meta.relationships.sourceToProcessed.push({
+        source: meta.sourceFile,
+        output: filename,
+        type: "conversion"
+      });
+    } else if (fileType === "corrections" && meta.sourceFile) {
+      meta.relationships.sourceToCorrections.push({
+        source: meta.sourceFile,
+        correction: filename,
+        type: "correction"
+      });
+    }
 
-  atomicWriteFileSync(paths.meta, JSON.stringify(meta, null, 2));
-  mirrorDatasetMeta(uid, datasetId, meta);
-  return meta;
+    atomicWriteFileSync(paths.meta, JSON.stringify(meta, null, 2));
+    mirrorDatasetMeta(uid, datasetId, meta);
+    return meta;
+  });
 }
 
 /**
@@ -481,6 +511,7 @@ async function deleteDataset(uid, datasetId) {
  * Delete source file from dataset - triggers cascade delete of all derived files
  */
 async function deleteSourceFromDataset(uid, datasetId) {
+  return withDatasetLock(uid, datasetId, async () => {
   const paths = getDatasetPaths(uid, datasetId);
   if (!fs.existsSync(paths.meta)) return { success: false, error: "Dataset not found" };
 
@@ -536,12 +567,14 @@ async function deleteSourceFromDataset(uid, datasetId) {
   mirrorDatasetMeta(uid, datasetId, meta);
 
   return { success: true, deletedFiles };
+  }); // end withDatasetLock
 }
 
 /**
  * Delete an individual file from a dataset (processed or correction)
  */
 async function deleteDatasetFile(uid, datasetId, subfolder, filename) {
+  // Input validation before acquiring the lock — no I/O, safe to do upfront.
   if (!isSafePathComponent(subfolder) || !isSafePathComponent(filename)) {
     return { success: false, error: "Invalid path component." };
   }
@@ -549,46 +582,48 @@ async function deleteDatasetFile(uid, datasetId, subfolder, filename) {
     return { success: false, error: "Invalid subfolder. Use source, processed, or corrections." };
   }
 
-  const paths = getDatasetPaths(uid, datasetId);
-  if (!paths || !fs.existsSync(paths.meta)) return { success: false, error: "Dataset not found" };
+  return withDatasetLock(uid, datasetId, async () => {
+    const paths = getDatasetPaths(uid, datasetId);
+    if (!paths || !fs.existsSync(paths.meta)) return { success: false, error: "Dataset not found" };
 
-  const filePath = path.join(paths[subfolder], filename);
-  // In S3 mode the file may not exist locally — still attempt the remote
-  // delete. Only short-circuit when there is genuinely nowhere to look.
-  const localFileExists = fs.existsSync(filePath);
-  if (!localFileExists && !fileBackend?.isS3) {
-    return { success: false, error: "File not found." };
-  }
+    const filePath = path.join(paths[subfolder], filename);
+    // In S3 mode the file may not exist locally — still attempt the remote
+    // delete. Only short-circuit when there is genuinely nowhere to look.
+    const localFileExists = fs.existsSync(filePath);
+    if (!localFileExists && !fileBackend?.isS3) {
+      return { success: false, error: "File not found." };
+    }
 
-  // Delete the stored object first. If the bucket delete fails we return
-  // without touching meta.json, so the file stays listed and retryable.
-  try {
-    await deleteRemoteObject(filePath);
-  } catch (err) {
-    console.error(`[S3] Delete failed for ${filePath}: ${err.message}`);
-    return {
-      success: false,
-      error: "Failed to delete the stored file. It is still available — please try again.",
-    };
-  }
+    // Delete the stored object first. If the bucket delete fails we return
+    // without touching meta.json, so the file stays listed and retryable.
+    try {
+      await deleteRemoteObject(filePath);
+    } catch (err) {
+      console.error(`[S3] Delete failed for ${filePath}: ${err.message}`);
+      return {
+        success: false,
+        error: "Failed to delete the stored file. It is still available — please try again.",
+      };
+    }
 
-  deleteIfExists(filePath);
+    deleteIfExists(filePath);
 
-  // Update meta to remove the file reference
-  const meta = JSON.parse(fs.readFileSync(paths.meta, "utf8"));
-  if (subfolder === "processed" && meta.files.processed) {
-    meta.files.processed = meta.files.processed.filter((f) => f !== filename);
-  } else if (subfolder === "corrections" && meta.files.corrections) {
-    meta.files.corrections = meta.files.corrections.filter((f) => f !== filename);
-  } else if (subfolder === "source" && meta.files.source) {
-    meta.files.source = meta.files.source.filter((f) => f !== filename);
-    if (meta.sourceFile === filename) meta.sourceFile = null;
-  }
-  meta.updatedAt = Date.now();
-  atomicWriteFileSync(paths.meta, JSON.stringify(meta, null, 2));
-  mirrorDatasetMeta(uid, datasetId, meta);
+    // Update meta to remove the file reference
+    const meta = JSON.parse(fs.readFileSync(paths.meta, "utf8"));
+    if (subfolder === "processed" && meta.files.processed) {
+      meta.files.processed = meta.files.processed.filter((f) => f !== filename);
+    } else if (subfolder === "corrections" && meta.files.corrections) {
+      meta.files.corrections = meta.files.corrections.filter((f) => f !== filename);
+    } else if (subfolder === "source" && meta.files.source) {
+      meta.files.source = meta.files.source.filter((f) => f !== filename);
+      if (meta.sourceFile === filename) meta.sourceFile = null;
+    }
+    meta.updatedAt = Date.now();
+    atomicWriteFileSync(paths.meta, JSON.stringify(meta, null, 2));
+    mirrorDatasetMeta(uid, datasetId, meta);
 
-  return { success: true, deletedFile: filename };
+    return { success: true, deletedFile: filename };
+  }); // end withDatasetLock
 }
 
 /**
@@ -5148,14 +5183,21 @@ async function buildUserFileInventory(user, hydratedJobs = {}) {
     } catch { /* skip unreadable datasets folder */ }
   }
 
-  if (inventory.length === 0 && fileBackend?.isS3 && Object.keys(hydratedJobs).length > 0) {
+  // H-6: In S3 mode the local paths above return nothing — files live in the
+  // bucket.  Supplement the inventory from the job store (uploads + outputs) and
+  // Firebase dataset metadata so quota is always accurate, even for users whose
+  // jobs have been pruned.  Both sections are deduplicated against entries that
+  // the local-path scan may have found (e.g. in a mixed dev setup).
+  if (fileBackend?.isS3) {
     for (const [jobId, job] of Object.entries(hydratedJobs)) {
       if (!job) continue;
       if (job.uploadName) {
         const encodedName = encodeURIComponent(job.uploadName);
         const displayName = job.filename || job.uploadName;
+        const entryId = buildStorageFileId("uploads", job.uploadName);
+        if (inventory.some(e => e.id === entryId)) continue;
         inventory.push({
-          id: buildStorageFileId("uploads", job.uploadName),
+          id: entryId,
           bucket: "uploads",
           kind: "uploads",
           storageName: job.uploadName,
@@ -5189,8 +5231,10 @@ async function buildUserFileInventory(user, hydratedJobs = {}) {
       if (job.outputFilename && job.status !== "error") {
         const encodedOut = encodeURIComponent(job.outputFilename);
         const bucket = job.correctionMeta ? "corrected" : "processed";
+        const outId = buildStorageFileId(bucket, job.outputFilename);
+        if (inventory.some(e => e.id === outId)) continue;
         inventory.push({
-          id: buildStorageFileId(bucket, job.outputFilename),
+          id: outId,
           bucket,
           kind: bucket,
           storageName: job.outputFilename,
@@ -6011,7 +6055,7 @@ async function runConvert(jobId, variants, outputPath, threads = 4, spatialFilte
 
       if (currentJob.datasetId && currentJob.outputFilename) {
         try {
-          addFileToDataset(currentJob.uid, currentJob.datasetId, "processed", currentJob.outputFilename);
+          await addFileToDataset(currentJob.uid, currentJob.datasetId, "processed", currentJob.outputFilename);
           console.log(`[DATASET] Added output ${currentJob.outputFilename} to dataset ${currentJob.datasetId}`);
         } catch (e) {
           console.error(`[DATASET] Failed to update dataset:`, e.message);
@@ -8882,10 +8926,11 @@ async function requireAdmin(req, res, next) {
     const role = normalizeAdminRoleValue(profile.role);
 
     // Grant admin if email is in ADMIN_EMAILS list OR if role is already admin.
-    // Requires Firebase-verified email to prevent impersonation via unverified
-    // Email/Password signups.
-const emailIsAdmin = ADMIN_EMAILS.includes(userEmail) && user.emailVerified === true;
-if (emailIsAdmin || role === "admin") {
+    // Both paths require a Firebase-verified email to prevent impersonation via
+    // unverified Email/Password signups (H-4).
+    const emailIsAdmin = ADMIN_EMAILS.includes(userEmail) && user.emailVerified === true;
+    const roleIsAdmin  = role === "admin" && user.emailVerified === true;
+    if (emailIsAdmin || roleIsAdmin) {
       req.user = user;
       req.profile = { ...profile, role };
 
@@ -9626,60 +9671,68 @@ app.get("/api/admin/disk", requireAdmin, async (req, res) => {
   }));
 
   if (fileBackend?.isS3) {
-    let usedBytes = 0;
-    let userCount = 0;
-    let totalQuotaBytes = 0; // bucket-level quota from MinIO admin API
+    const userCount = (() => { try { return loadAllProfiles().length; } catch { return 0; } })();
 
-    // Actual bytes used across all user files
-    try {
-      const allProfiles = loadAllProfiles();
-      userCount = allProfiles.length;
-      for (const profile of allProfiles) {
-        usedBytes += await getUserStorageUsage({ uid: profile.uid });
-      }
-    } catch { /* fallback to 0 */ }
+    // Sign a MinIO admin API request using AWS Signature V4 (built-in crypto only)
+    const signMinioAdmin = async (path, qs = "") => {
+      const { createHmac, createHash } = await import("node:crypto");
+      const endpoint = new URL(S3_ENDPOINT);
+      const host = endpoint.port ? `${endpoint.hostname}:${endpoint.port}` : endpoint.hostname;
+      const region = S3_REGION || "us-east-1";
+      const now = new Date();
+      const datestamp = now.toISOString().slice(0, 10).replace(/-/g, "");
+      const amzdate = now.toISOString().replace(/[:\-]|\.\d{3}/g, "").slice(0, 15) + "Z";
+      const emptyHash = "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855";
+      const canonicalHeaders = `host:${host}\nx-amz-content-sha256:${emptyHash}\nx-amz-date:${amzdate}\n`;
+      const signedHeaders = "host;x-amz-content-sha256;x-amz-date";
+      const canonicalRequest = `GET\n${path}\n${qs}\n${canonicalHeaders}\n${signedHeaders}\n${emptyHash}`;
+      const credentialScope = `${datestamp}/${region}/s3/aws4_request`;
+      const stringToSign = `AWS4-HMAC-SHA256\n${amzdate}\n${credentialScope}\n${createHash("sha256").update(canonicalRequest).digest("hex")}`;
+      const hmac = (key, msg) => createHmac("sha256", key).update(msg).digest();
+      const signingKey = hmac(hmac(hmac(hmac(`AWS4${S3_SECRET_KEY}`, datestamp), region), "s3"), "aws4_request");
+      const signature = createHmac("sha256", signingKey).update(stringToSign).digest("hex");
+      return {
+        url: `${S3_ENDPOINT}${path}${qs ? "?" + qs : ""}`,
+        headers: {
+          host,
+          "x-amz-date": amzdate,
+          "x-amz-content-sha256": emptyHash,
+          authorization: `AWS4-HMAC-SHA256 Credential=${S3_ACCESS_KEY}/${credentialScope}, SignedHeaders=${signedHeaders}, Signature=${signature}`,
+        },
+      };
+    };
 
-    // 1. Env var override — admin sets S3_BUCKET_QUOTA_BYTES in .env to match `mc admin quota set`
-    if (S3_BUCKET_QUOTA_BYTES > 0) {
-      totalQuotaBytes = S3_BUCKET_QUOTA_BYTES;
-    } else {
-      // 2. Try MinIO Admin API (requires root/admin credentials)
-      try {
-        const { SignatureV4 } = await import("@smithy/signature-v4");
-        const { Sha256 } = await import("@smithy/core/checksum");
-        const endpoint = new URL(S3_ENDPOINT);
-        const adminPath = "/minio/admin/v3/get-bucket-quota";
-        const region = S3_REGION || "us-east-1";
-        const host = endpoint.port ? `${endpoint.hostname}:${endpoint.port}` : endpoint.hostname;
-
-        const signer = new SignatureV4({
-          credentials: { accessKeyId: S3_ACCESS_KEY, secretAccessKey: S3_SECRET_KEY },
-          region,
-          service: "s3",
-          sha256: Sha256,
-        });
-
-        const signed = await signer.sign({
-          method: "GET",
-          headers: { host },
-          path: adminPath,
-          query: { bucket: S3_BUCKET },
-          hostname: endpoint.hostname,
-          protocol: endpoint.protocol.replace(":", ""),
-          port: endpoint.port ? Number(endpoint.port) : undefined,
-          body: undefined,
-        }, { signingDate: new Date() });
-
-        const quotaRes = await fetch(
-          `${S3_ENDPOINT}${adminPath}?bucket=${encodeURIComponent(S3_BUCKET)}`,
-          { method: "GET", headers: signed.headers }
-        );
-        if (quotaRes.ok) {
-          const qdata = await quotaRes.json();
-          totalQuotaBytes = Number(qdata?.quota?.quotasize ?? qdata?.quotasize ?? 0);
-        }
-      } catch { /* admin API not accessible — show "Not set" in UI */ }
-    }
+    // Fetch bucket usage + quota in parallel from MinIO admin API
+    const [usedBytes, totalQuotaBytes] = await Promise.all([
+      // datausage: total bytes stored in the bucket
+      (async () => {
+        if (!S3_ACCESS_KEY) return 0;
+        try {
+          const { url, headers } = await signMinioAdmin("/minio/admin/v3/datausage");
+          const res = await fetch(url, { method: "GET", headers, signal: AbortSignal.timeout(5000) });
+          const body = await res.text();
+          log.info({ status: res.status, body: body.slice(0, 300) }, "MinIO datausage response");
+          if (!res.ok) return 0;
+          const d = JSON.parse(body);
+          return Number(d?.buckets?.[S3_BUCKET]?.size ?? d?.objectsTotalSize ?? 0);
+        } catch (e) { log.warn({ err: e?.message }, "MinIO datausage unavailable"); return 0; }
+      })(),
+      // quota: bucket-level hard quota (or env var override)
+      (async () => {
+        if (S3_BUCKET_QUOTA_BYTES > 0) return S3_BUCKET_QUOTA_BYTES;
+        if (!S3_ACCESS_KEY) return 0;
+        try {
+          const qs = `bucket=${encodeURIComponent(S3_BUCKET)}`;
+          const { url, headers } = await signMinioAdmin("/minio/admin/v3/get-bucket-quota", qs);
+          const res = await fetch(url, { method: "GET", headers, signal: AbortSignal.timeout(5000) });
+          const body = await res.text();
+          log.info({ status: res.status, body: body.slice(0, 300) }, "MinIO quota response");
+          if (!res.ok) return 0;
+          const d = JSON.parse(body);
+          return Number(d?.quota ?? d?.quotasize ?? 0);
+        } catch (e) { log.warn({ err: e?.message }, "MinIO quota unavailable"); return 0; }
+      })(),
+    ]);
 
     const availableBytes = totalQuotaBytes > 0 ? Math.max(0, totalQuotaBytes - usedBytes) : 0;
     const usedPct = totalQuotaBytes > 0 ? parseFloat(((usedBytes / totalQuotaBytes) * 100).toFixed(1)) : 0;
@@ -10594,7 +10647,7 @@ app.post("/api/datasets/:datasetId/processed", requireAuth, async (req, res) => 
     return;
   }
 
-  const meta = addFileToDataset(req.user.uid, safeDatasetId, "processed", filename);
+  const meta = await addFileToDataset(req.user.uid, safeDatasetId, "processed", filename);
   if (!meta) {
     res.status(404).json({ error: "Dataset not found." });
     return;
@@ -10624,7 +10677,7 @@ app.post("/api/datasets/:datasetId/corrections", requireAuth, async (req, res) =
     return;
   }
 
-  const meta = addFileToDataset(req.user.uid, safeDatasetId, "corrections", filename);
+  const meta = await addFileToDataset(req.user.uid, safeDatasetId, "corrections", filename);
   if (!meta) {
     res.status(404).json({ error: "Dataset not found." });
     return;
@@ -11822,7 +11875,7 @@ app.post("/api/corrections/apply", requireAuth, enforceStorageQuota, largeJson, 
         const sourceName = sourceContext?.sourceDisplayName || "Output";
         const freq = frequency || "hourly";
 
-        const files = (result.files || []).map((f, idx) => {
+        const files = await Promise.all((result.files || []).map(async (f, idx) => {
  // Use the meaningful name from Python output (e.g. Output_Monthly.csv, Output_Daily_E30.csv)
  // Sanitize: keep basename only, strip path traversal, ensure .csv extension
  let finalName = path.basename(f.name || "");
@@ -11847,8 +11900,9 @@ app.post("/api/corrections/apply", requireAuth, enforceStorageQuota, largeJson, 
             console.error(`[PIPELINE_FILE_GEN] ERROR: Source file NOT FOUND on disk!`);
           }
 
-          // Track file in dataset
-          addFileToDataset(user.uid, targetDatasetId, "corrections", finalName);
+          // Track file in dataset (await so the lock is held until the meta write
+          // completes — prevents a concurrent deleteDatasetFile from clobbering it).
+          await addFileToDataset(user.uid, targetDatasetId, "corrections", finalName);
 
           const token = generateDownloadToken(runId, finalName, req.user.uid);
 
@@ -11859,7 +11913,7 @@ app.post("/api/corrections/apply", requireAuth, enforceStorageQuota, largeJson, 
             downloadUrl: `/api/corrections/result/${runId}/${encodeURIComponent(finalName)}?t=${token}`,
             previewUrl: `/api/corrections/preview/${runId}/${encodeURIComponent(finalName)}?t=${token}`
           };
-        });
+        }));
 
         // ── PERSIST AS JOB (FOR REQUESTS TAB) ──────────────────────────────
         const jobId = `correction-${runId}`;
