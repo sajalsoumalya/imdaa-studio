@@ -5103,6 +5103,16 @@ body.tui-body {
 .settings-metric-icon { font-size: 0.7rem; color: var(--fg-dark); }
 .settings-metric-label { font-size: 0.6rem; text-transform: uppercase; letter-spacing: 0.05em; color: var(--fg-dim); }
 .settings-metric-value { font-size: 0.8rem; font-family: "JetBrains Mono", monospace; font-weight: 700; color: var(--fg); line-height: 1.1; }
+.settings-metric-sub { font-size: 0.54rem; font-family: "JetBrains Mono", monospace; color: var(--fg-dim); opacity: 0.55; margin-top: 2px; }
+
+/* Inline progress bar inside a settings-metric card */
+.srv-inline-bar {
+  height: 3px;
+  background: var(--admin-panel-edge);
+  border-radius: 2px;
+  overflow: hidden;
+  margin-top: 6px;
+}
 
 /* ── Infrastructure Page Redesign ─────────────────────────────────────────── */
 .infra-page-header { margin-bottom: 18px; }

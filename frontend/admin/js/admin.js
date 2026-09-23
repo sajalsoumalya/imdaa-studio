@@ -1613,8 +1613,10 @@ async function renderServerConfig() {
         <span>${isOk ? "● HEALTHY" : "● DEGRADED"} — ${escapeHtml(d.version || "v?")} · uptime ${uptimeFmt(d.uptime || 0)}</span>
       </div>
 
-      <!-- Static runtime info -->
+      <!-- 3×3 metric grid: row1=runtime, row2=live utilisation, row3=infra -->
       <div class="settings-metric-grid">
+
+        <!-- Row 1: runtime info -->
         <div class="settings-metric">
           <span class="settings-metric-icon"><i class="fa-brands fa-node-js"></i></span>
           <span class="settings-metric-label">Node.js</span>
@@ -1626,15 +1628,32 @@ async function renderServerConfig() {
           <span class="settings-metric-value">${escapeHtml((d.python || "—").replace("Python ", ""))}</span>
         </div>
         <div class="settings-metric">
-          <span class="settings-metric-icon"><i class="fa-solid fa-microchip"></i></span>
-          <span class="settings-metric-label">CPU Cores</span>
-          <span class="settings-metric-value">${escapeHtml(String(d.cores || "—"))}</span>
-        </div>
-        <div class="settings-metric">
           <span class="settings-metric-icon"><i class="fa-solid fa-memory"></i></span>
           <span class="settings-metric-label">Heap / RSS</span>
           <span class="settings-metric-value">${d.memory?.heapUsedMB || 0} / ${d.memory?.rssMB || 0} MB</span>
         </div>
+
+        <!-- Row 2: CPU (with live load bar), RAM (live), Nodes -->
+        <div class="settings-metric">
+          <span class="settings-metric-icon"><i class="fa-solid fa-microchip"></i></span>
+          <span class="settings-metric-label">CPU · ${escapeHtml(String(d.cores || "—"))} cores</span>
+          <span class="settings-metric-value" id="srvCpuValue">—</span>
+          <div class="srv-inline-bar"><div class="srv-live-bar-fill" id="srvCpuBar" style="width:0%"></div></div>
+        </div>
+        <div class="settings-metric">
+          <span class="settings-metric-icon"><i class="fa-solid fa-server"></i></span>
+          <span class="settings-metric-label">RAM</span>
+          <span class="settings-metric-value" id="srvRamValue">—</span>
+          <div class="srv-inline-bar"><div class="srv-live-bar-fill" id="srvRamBar" style="width:0%"></div></div>
+        </div>
+        <div class="settings-metric">
+          <span class="settings-metric-icon"><i class="fa-solid fa-circle-nodes"></i></span>
+          <span class="settings-metric-label">Nodes</span>
+          <span class="settings-metric-value" style="color:var(--admin-green)">Primary</span>
+          <span class="settings-metric-sub">PID ${escapeHtml(String(d.pid || "—"))} · no cluster</span>
+        </div>
+
+        <!-- Row 3: storage, auth -->
         <div class="settings-metric">
           <span class="settings-metric-icon"><i class="fa-brands fa-aws"></i></span>
           <span class="settings-metric-label">Storage</span>
@@ -1645,32 +1664,12 @@ async function renderServerConfig() {
           <span class="settings-metric-label">Auth</span>
           <span class="settings-metric-value" style="color:${d.authConfigured ? "var(--admin-green)" : "var(--admin-yellow)"}">${d.authConfigured ? "Firebase ✓" : "Not Ready"}</span>
         </div>
-      </div>
-
-      <!-- Live utilisation tiles (updated by renderSystemHealth) -->
-      <div class="srv-section-label">Live Utilisation</div>
-      <div class="srv-live-grid">
-        <div class="srv-live-tile">
-          <div class="srv-live-tile-header">
-            <span class="srv-live-tile-label"><i class="fa-solid fa-gauge-high"></i> CPU LOAD</span>
-            <span class="srv-live-tile-value" id="srvCpuValue">—</span>
-          </div>
-          <div class="srv-live-bar-track"><div class="srv-live-bar-fill" id="srvCpuBar" style="width:0%"></div></div>
+        <div class="settings-metric" style="opacity:0.35">
+          <span class="settings-metric-icon"><i class="fa-solid fa-network-wired"></i></span>
+          <span class="settings-metric-label">Cluster</span>
+          <span class="settings-metric-value">N/A</span>
         </div>
-        <div class="srv-live-tile">
-          <div class="srv-live-tile-header">
-            <span class="srv-live-tile-label"><i class="fa-solid fa-memory"></i> RAM</span>
-            <span class="srv-live-tile-value" id="srvRamValue">—</span>
-          </div>
-          <div class="srv-live-bar-track"><div class="srv-live-bar-fill" id="srvRamBar" style="width:0%"></div></div>
-        </div>
-      </div>
 
-      <!-- Nodes -->
-      <div class="srv-section-label">Nodes</div>
-      <div class="srv-nodes-row">
-        <span class="srv-node-chip ok"><i class="fa-solid fa-circle-dot"></i> Primary · PID ${escapeHtml(String(d.pid || "—"))}</span>
-        <span class="srv-node-chip na"><i class="fa-solid fa-minus"></i> Cluster — N/A</span>
       </div>
 
       ${storageIsS3 ? `<div class="srv-bucket-line"><i class="fa-solid fa-bucket"></i> ${escapeHtml(d.storage?.bucket || "")} @ ${escapeHtml(d.storage?.endpoint || "")}</div>` : ""}
