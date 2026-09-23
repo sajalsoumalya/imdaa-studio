@@ -1,4 +1,19 @@
 /* Admin Console Theme */
+
+/* Shared CSS sets .card + .card { margin-top: 12px } for public stacked lists.
+   Inside admin grid cells cards are siblings too, so that margin pushes them
+   down inside their cell. Zero it out globally within the admin layout. */
+.admin-canvas .card + .card,
+.system-grid .card + .card,
+.configs-grid .card + .card,
+.settings-page-grid .card + .card,
+.policies-grid .card + .card,
+.analytics-detail-grid .card + .card,
+.mw-heatmap-cols .card + .card,
+.system-dual-health-row .card + .card,
+.system-details-grid .card + .card {
+    margin-top: 0;
+}
 :root[data-theme="light"] {
     color-scheme: light;
     --admin-sidebar-w: 258px;
