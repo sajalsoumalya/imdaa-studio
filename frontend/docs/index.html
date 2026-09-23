@@ -285,7 +285,6 @@
           <a href="/docs/unit-conversion" class="doc-nav-item" data-page="pageUnits"><i class="fa-solid fa-arrows-rotate"></i> Unit Conversion</a>
           <a href="/docs/era5-reanalysis" class="doc-nav-item" data-page="pageERA5"><i class="fa-solid fa-cloud-sun"></i> ERA5 Reanalysis</a>
           <a href="/docs/google-earth-engine" class="doc-nav-item" data-page="pageGEE"><i class="fa-brands fa-google"></i> Google Earth Engine</a>
-          <a href="/docs/compute-nodes" class="doc-nav-item" data-page="pageNodes"><i class="fa-solid fa-network-wired"></i> Compute Nodes</a>
         </div>
         <div class="doc-nav-group">
           <div class="doc-nav-group-title">DATA SOURCES</div>
@@ -300,8 +299,12 @@
           <div class="doc-nav-group-title">REFERENCE</div>
           <a href="/docs/scientific-modules" class="doc-nav-item" data-page="pageModules"><i class="fa-solid fa-microscope"></i> Scientific Modules</a>
           <a href="/docs/build-custom-engines" class="doc-nav-item" data-page="pageBuild"><i class="fa-solid fa-hammer"></i> Build Custom Engines</a>
-          <a href="/docs/developer-reference" class="doc-nav-item" data-page="pageDevRef"><i class="fa-solid fa-code"></i> Developer Reference</a>
           <a href="/docs/faq" class="doc-nav-item" data-page="pageFaq"><i class="fa-solid fa-circle-question"></i> FAQ</a>
+        </div>
+        <div class="doc-nav-group doc-nav-group-admin">
+          <div class="doc-nav-group-title"><i class="fa-solid fa-lock" style="font-size:0.7em;margin-right:4px;opacity:0.7"></i> ADMINISTRATION</div>
+          <a href="/docs/compute-nodes" class="doc-nav-item doc-nav-item-admin" data-page="pageNodes"><i class="fa-solid fa-network-wired"></i> Compute Nodes <span class="doc-nav-badge-lock"><i class="fa-solid fa-lock"></i></span></a>
+          <a href="/docs/developer-reference" class="doc-nav-item doc-nav-item-admin" data-page="pageDevRef"><i class="fa-solid fa-code"></i> Developer Reference <span class="doc-nav-badge-lock"><i class="fa-solid fa-lock"></i></span></a>
         </div>
       </nav>
       <div class="doc-sidebar-footer">
@@ -1568,6 +1571,38 @@ AGGREGATION_SCHEMA = {
       if (backLink) backLink.href = 'https://' + window.location.hostname.replace(/^docs?\./, '');
     }
 
+    // ── Admin-only page gate (defined first — used by navTo and activateFromUrl) ──
+    const ADMIN_PAGES = new Set(['pageNodes', 'pageDevRef']);
+    let _adminVerified = null; // null=unknown, true=admin, false=not-admin
+
+    async function checkIsAdmin() {
+      if (_adminVerified !== null) return _adminVerified;
+      try {
+        const r = await fetch('/api/admin/verify', { credentials: 'include' });
+        _adminVerified = r.ok;
+      } catch { _adminVerified = false; }
+      document.querySelectorAll('.doc-nav-item-admin').forEach(el => {
+        el.classList.toggle('doc-nav-item-admin-unlocked', _adminVerified);
+      });
+      return _adminVerified;
+    }
+
+    function showAdminWall(pageId) {
+      const page = document.getElementById(pageId);
+      if (!page || page.querySelector('.doc-admin-wall')) return;
+      const wall = document.createElement('div');
+      wall.className = 'doc-admin-wall';
+      wall.innerHTML = `
+        <div class="doc-admin-wall-icon"><i class="fa-solid fa-lock"></i></div>
+        <h2>Admin Access Required</h2>
+        <p>This documentation is restricted to administrators. Sign in with an admin account to view this page.</p>
+        <a href="/admin" class="doc-admin-wall-btn"><i class="fa-solid fa-user-shield"></i> Go to Admin Panel</a>
+      `;
+      page.innerHTML = '';
+      page.appendChild(wall);
+    }
+
+    // ── Base navTo (raw page switcher, no gate) ──
     function navTo(pageId, skipPush) {
       document.querySelectorAll('.doc-page').forEach(p => { p.classList.remove('active'); p.setAttribute('aria-hidden', 'true'); });
       document.querySelectorAll('.doc-nav-item').forEach(n => n.classList.remove('active'));
@@ -1596,22 +1631,46 @@ AGGREGATION_SCHEMA = {
       }
     }
 
-    function activateFromUrl() {
+    // Gated navTo — wrap the raw switcher with admin check for restricted pages
+    const _origNavTo = navTo;
+    window.navTo = async function(pageId, skipPush) {
+      if (ADMIN_PAGES.has(pageId)) {
+        _origNavTo(pageId, skipPush);
+        const isAdmin = await checkIsAdmin();
+        if (!isAdmin) { showAdminWall(pageId); return; }
+        if (pageId === 'pageDevRef') setTimeout(loadDevReference, 100);
+        return;
+      }
+      _origNavTo(pageId, skipPush);
+    };
+
+    async function activateFromUrl() {
       const slug = window.location.pathname.replace(/^\/docs\/?/, '').replace(/^\//, '').replace(/\/$/, '');
       const entry = PAGE_ORDER.find(e => e.slug === slug);
-      navTo(entry ? entry.id : 'pageWelcome', true);
+      const pageId = entry ? entry.id : 'pageWelcome';
+      if (ADMIN_PAGES.has(pageId)) {
+        _origNavTo(pageId, true);
+        const ok = await checkIsAdmin();
+        if (!ok) showAdminWall(pageId);
+        else if (pageId === 'pageDevRef') loadDevReference();
+      } else {
+        _origNavTo(pageId, true);
+      }
     }
 
     document.querySelectorAll('.doc-nav-item').forEach(link => {
       link.addEventListener('click', (e) => {
         e.preventDefault();
-        navTo(link.dataset.page);
+        window.navTo(link.dataset.page);
       });
     });
 
     window.addEventListener('popstate', activateFromUrl);
     buildPageExtras();
     activateFromUrl();
+
+    // Pre-fetch admin status so sidebar lock icons update immediately
+    checkIsAdmin();
 
     // ── Copy-to-clipboard for code blocks ──
     document.querySelectorAll('.doc-code').forEach(block => {
@@ -1627,7 +1686,7 @@ AGGREGATION_SCHEMA = {
       });
       block.appendChild(btn);
     });
-  
+
     // Load Developer Reference markdown from API
     async function loadDevReference() {
       const container = document.getElementById('devRefContent');
@@ -1665,18 +1724,9 @@ AGGREGATION_SCHEMA = {
       }
     }
     
-    // Load dev reference when page is shown
-    const originalNavTo = window.navTo;
-    window.navTo = function(pageId) {
-      originalNavTo(pageId);
-      if (pageId === 'pageDevRef') {
-        setTimeout(loadDevReference, 100);
-      }
-    };
-    
-    // Load immediately if already on dev reference page
+    // Load immediately if already on dev reference page AND admin confirmed
     if (document.getElementById('pageDevRef')?.classList.contains('active')) {
-      loadDevReference();
+      checkIsAdmin().then(ok => { if (ok) loadDevReference(); else showAdminWall('pageDevRef'); });
     }
   </script>
   <script src="../shared/js/fa-fallback.js?v=20260818-01"></script>
