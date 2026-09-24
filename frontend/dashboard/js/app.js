@@ -5034,8 +5034,8 @@ window.resumePeekedJob = async (id) => {
   selectedRemoteArchives = [];
   selectedFiles = [];
 
-  // Navigate to home/conversion page
-  navigateTo("pageHome", "/");
+  // M-37: Navigate to /dashboard instead of /
+  navigateTo("pageHome", "/dashboard");
 
   // Show the file as chosen
   const label = job.filename || "Saved Archive";
@@ -5932,21 +5932,25 @@ init().then(async () => {
 
   // "input" rather than "change" so the estimate and the Next button track
   // typing — a bbox typed and not blurred would otherwise look invalid.
+  // M-38: Debounce expensive bboxEstimate and homeWizard.updateUI calls
+  let bboxDebounceTimer = null;
+  const debouncedBboxUpdate = () => {
+    clearTimeout(bboxDebounceTimer);
+    bboxDebounceTimer = setTimeout(() => {
+      updateBboxEstimate();
+      if (homeWizard) homeWizard.updateUI();
+    }, 150); // 150ms debounce
+  };
+
   REGION_BBOX_EDGES.forEach((edge) => {
     const el = document.getElementById(
       "inputBbox" + edge.charAt(0).toUpperCase() + edge.slice(1)
     );
-    if (el) el.addEventListener("input", () => {
-      updateBboxEstimate();
-      if (homeWizard) homeWizard.updateUI();
-    });
+    if (el) el.addEventListener("input", debouncedBboxUpdate);
   });
 
   const gridStepEl = document.getElementById("inputGridStep");
-  if (gridStepEl) gridStepEl.addEventListener("input", () => {
-    updateBboxEstimate();
-    if (homeWizard) homeWizard.updateUI();
-  });
+  if (gridStepEl) gridStepEl.addEventListener("input", debouncedBboxUpdate);
 
   const btnBboxFromGrid = document.getElementById("btnBboxFromGrid");
   if (btnBboxFromGrid) btnBboxFromGrid.addEventListener("click", () => {

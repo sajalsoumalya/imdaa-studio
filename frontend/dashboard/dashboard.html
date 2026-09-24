@@ -476,7 +476,8 @@
                 </div>
               </div>
 
-              <div class="drop-zone" id="dropZone" tabindex="0">
+              <!-- M-33: Added role="button" and aria-label for accessibility -->
+              <div class="drop-zone" id="dropZone" tabindex="0" role="button" aria-label="Upload NetCDF archive - click or drag files here">
                 <div class="dz-icon">📦</div>
                 <div class="dz-msg">DROP_ARCHIVES_HERE OR <span>BROWSE</span></div>
                 <!-- Placeholder only: renderUploadLimitHint() replaces this with the
