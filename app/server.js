@@ -2471,7 +2471,7 @@ app.use((req, res, next) => {
     origin(origin, callback) {
       if (!origin) return callback(null, true);
       if (ALLOWED_ORIGINS.includes(origin)) return callback(null, true);
-      if (origin.match(/^https?:\/\/localhost(:\d+)?$/)) return callback(null, true);
+      if (origin.match(/^https?:\/\/(([^./]+\.)?localhost)(:\d+)?$/)) return callback(null, true);
       // Allow any subdomain of the same root domain as the inbound Host header.
       // This makes CORS work even when PUBLIC_BASE_URL is not set.
       try {
