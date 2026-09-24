@@ -42,6 +42,8 @@ RUN cd app && npm cache clean --force && (npm ci --omit=dev --no-audit --prefer-
 COPY app/ ./app/
 COPY python/ ./python/
 COPY correction/ ./correction/
+COPY scripts/ ./scripts/
+COPY docs/ ./docs/
 COPY units.json ./
 
 # Create non-root user
