@@ -1596,6 +1596,35 @@ function renderMembershipConfigurations() {
     `).join("")
     : '<div class="empty-state">No membership plans are configured yet.</div>';
 
+  // ── Enrollment stats strip (top of Plans tab) ────────────────────────────
+  const enrollment = membershipOverview?.enrollmentByPlan || {};
+  const enrollmentEl = document.getElementById("membershipEnrollmentStats");
+  if (enrollmentEl) {
+    if (plans.length === 0) {
+      enrollmentEl.innerHTML = "";
+    } else {
+      const PLAN_COLORS = { FREE: "var(--green)", PRO: "var(--cyan)", MAX: "var(--magenta)", ENTERPRISE: "var(--yellow)", RESEARCHER: "var(--yellow)" };
+      const chips = plans.map(plan => {
+        const counts = enrollment[plan.id] || { total: 0, active: 0 };
+        const color = PLAN_COLORS[plan.id] || "var(--admin-fg)";
+        const tooltip = plan.id === "FREE"
+          ? `Active = logged in within the last 30 days`
+          : `Active = membership state ACTIVE`;
+        return `
+          <div class="enrollment-stat-chip" title="${escapeHtml(tooltip)}">
+            <div class="enrollment-stat-plan" style="color:${color};">${escapeHtml(plan.id)}</div>
+            <div class="enrollment-stat-ratio">
+              <span class="enrollment-active">${counts.active}</span>
+              <span class="enrollment-sep">/</span>
+              <span class="enrollment-total">${counts.total}</span>
+            </div>
+            <div class="enrollment-stat-label">${plan.id === "FREE" ? "active (30d) / total" : "active / total"}</div>
+          </div>`;
+      }).join("");
+      enrollmentEl.innerHTML = `<div class="enrollment-stats-row">${chips}</div>`;
+    }
+  }
+
   // Populate pageMemberships elements
   if (membershipConfigOverview) membershipConfigOverview.innerHTML = configHtml;
   if (membershipPlanGrid) membershipPlanGrid.innerHTML = planHtml;
@@ -1811,108 +1840,84 @@ function renderMembershipAdmin() {
     .filter(request => String(request.status || "").toUpperCase() === "PENDING")
     .sort((a, b) => Number(b.createdAt || 0) - Number(a.createdAt || 0));
 
-  const approvalPageCount = Math.max(pendingRequests.length, 1);
-  membershipApprovalPage = Math.min(Math.max(membershipApprovalPage, 1), approvalPageCount);
-  const activeApproval = pendingRequests[membershipApprovalPage - 1] || null;
-
-  if (membershipApprovalSection) {
-    membershipApprovalSection.classList.toggle("hidden", pendingRequests.length === 0);
-  }
   if (membershipApprovalPageInfo) {
-    membershipApprovalPageInfo.textContent = `< ${pendingRequests.length === 0 ? "0/0" : `${membershipApprovalPage}/${pendingRequests.length}`} >`;
-  }
-  if (btnPrevMembershipApproval) {
-    btnPrevMembershipApproval.disabled = pendingRequests.length <= 1 || membershipApprovalPage <= 1;
-  }
-  if (btnNextMembershipApproval) {
-    btnNextMembershipApproval.disabled = pendingRequests.length <= 1 || membershipApprovalPage >= pendingRequests.length;
+    membershipApprovalPageInfo.textContent = pendingRequests.length > 0
+      ? `${pendingRequests.length} pending`
+      : "";
   }
 
   if (membershipApprovalList) {
-    membershipApprovalList.innerHTML = activeApproval
-      ? `
-        <article class="membership-request-card">
-          <div class="membership-request-head">
-            <div>
-              <strong>${escapeHtml(activeApproval.fullName || activeApproval.email || activeApproval.uid || "User")}</strong>
-              <span>${escapeHtml(activeApproval.requestedPlanLabel || activeApproval.requestedPlanId || "Membership")} / ${escapeHtml(activeApproval.email || "—")}</span>
+    if (pendingRequests.length === 0) {
+      membershipApprovalList.innerHTML = `
+        <div class="empty-state-full">
+          <i class="fa-solid fa-check-double"></i>
+          <p>No pending approvals — queue is clear.</p>
+        </div>`;
+    } else {
+      membershipApprovalList.innerHTML = pendingRequests.map(req => `
+        <article class="approval-request-card" data-request-id="${escapeHtml(req.id)}">
+          <div class="approval-card-top">
+            <div class="approval-card-avatar"><i class="fa-solid fa-user"></i></div>
+            <div class="approval-card-identity">
+              <strong class="approval-card-name">${escapeHtml(req.fullName || req.email || req.uid || "User")}</strong>
+              <span class="approval-card-email">${escapeHtml(req.email || "—")}</span>
+              <span class="approval-card-plan badge badge-blue">${escapeHtml(req.requestedPlanLabel || req.requestedPlanId || "Membership")}</span>
             </div>
-            <span class="badge ${getMembershipStateBadgeClass(activeApproval.status)}">${escapeHtml(String(activeApproval.status || "PENDING").toUpperCase())}</span>
-          </div>
-          <div class="membership-request-copy">
-            ${escapeHtml(activeApproval.phone || "No phone")} / ${escapeHtml(activeApproval.priceLabel || "Price pending")}
-          </div>
-          <div class="membership-meta-grid">
-            <div class="membership-meta-card">
-              <span>Storage Request</span>
-              <strong>${escapeHtml(activeApproval.requestedStorageLimitGb ? `${activeApproval.requestedStorageLimitGb}GB` : "Discussion")}</strong>
-            </div>
-            <div class="membership-meta-card">
-              <span>Thread Request</span>
-              <strong>${escapeHtml(Number.isFinite(Number(activeApproval.requestedThreadLimit)) && Number(activeApproval.requestedThreadLimit) > 0 ? String(activeApproval.requestedThreadLimit) : "Custom")}</strong>
-            </div>
-            <div class="membership-meta-card">
-              <span>Background</span>
-              <strong>${escapeHtml(activeApproval.background || "—")}</strong>
-            </div>
-            <div class="membership-meta-card">
-              <span>Submitted</span>
-              <strong>${escapeHtml(formatRequestDate(activeApproval.createdAt))}</strong>
+            <div class="approval-card-actions">
+              <button class="approval-action-btn approval-approve" title="Approve" type="button"
+                data-membership-action="approve-request" data-request-id="${escapeHtml(req.id)}">
+                <i class="fa-solid fa-check"></i>
+              </button>
+              <button class="approval-action-btn approval-reject" title="Decline" type="button"
+                data-membership-action="decline-request" data-request-id="${escapeHtml(req.id)}">
+                <i class="fa-solid fa-xmark"></i>
+              </button>
             </div>
           </div>
-          <div class="membership-request-copy">${escapeHtml(activeApproval.purpose || "No research purpose provided.")}</div>
-          <div class="membership-inline-actions">
-            <button class="btn btn-primary" type="button" data-membership-action="approve-request" data-request-id="${escapeHtml(activeApproval.id)}">Approve</button>
-            <button class="btn btn-danger-soft" type="button" data-membership-action="decline-request" data-request-id="${escapeHtml(activeApproval.id)}">Decline</button>
+          <div class="approval-card-meta">
+            <span><i class="fa-solid fa-phone"></i> ${escapeHtml(req.phone || "—")}</span>
+            <span><i class="fa-solid fa-calendar"></i> ${escapeHtml(formatRequestDate(req.createdAt))}</span>
+            <span><i class="fa-solid fa-hard-drive"></i> ${escapeHtml(req.requestedStorageLimitGb ? `${req.requestedStorageLimitGb} GB` : "Default")}</span>
           </div>
-        </article>
-      `
-      : '<div class="empty-state">No membership approvals are waiting.</div>';
-  }
-
-  const visibleUsers = getMembershipUsersByFilter();
-
-  if (membershipUserList) {
-    membershipUserList.innerHTML = visibleUsers.length > 0
-      ? visibleUsers.map(user => `
-        <article class="membership-user-card">
-          <div class="membership-user-head">
-            <div>
-              <strong>${escapeHtml(user.displayName || user.email || user.uid || "User")}</strong>
-              <span>${escapeHtml(user.membershipLabel || user.subscription || "Membership")} / ${escapeHtml(user.email || "—")}</span>
+          <button class="approval-details-toggle" type="button" data-toggle-details="${escapeHtml(req.id)}">
+            <i class="fa-solid fa-chevron-down"></i> View full request
+          </button>
+          <div class="approval-details-panel" id="approvalDetails_${escapeHtml(req.id)}" hidden>
+            <div class="approval-details-grid">
+              <div class="approval-detail-row">
+                <span>Background</span>
+                <p>${escapeHtml(req.background || "Not provided")}</p>
+              </div>
+              <div class="approval-detail-row">
+                <span>Research Purpose</span>
+                <p>${escapeHtml(req.purpose || "Not provided")}</p>
+              </div>
+              <div class="approval-details-meta-row">
+                <div><span>Requested Storage</span><strong>${escapeHtml(req.requestedStorageLimitGb ? `${req.requestedStorageLimitGb} GB` : "Plan Default")}</strong></div>
+                <div><span>Requested Threads</span><strong>${escapeHtml(Number.isFinite(Number(req.requestedThreadLimit)) && Number(req.requestedThreadLimit) > 0 ? String(req.requestedThreadLimit) : "Plan Default")}</strong></div>
+                <div><span>Price</span><strong>${escapeHtml(req.priceLabel || "—")}</strong></div>
+                <div><span>Request ID</span><strong style="font-size:0.7rem;">${escapeHtml(req.id)}</strong></div>
+              </div>
             </div>
-            <span class="badge ${getMembershipStateBadgeClass(user.membershipStatus)}">${escapeHtml(String(user.membershipStatus || "NONE").toUpperCase())}</span>
-          </div>
-          <div class="membership-meta-grid">
-            <div class="membership-meta-card">
-              <span>Expires</span>
-              <strong>${escapeHtml(getMembershipExpiryLabel(user))}</strong>
-            </div>
-            <div class="membership-meta-card">
-              <span>Allowance</span>
-              <strong>${escapeHtml(`${formatStorageLimit(user.storageLimit)} / ${user.threadLimit || 0} thread${(user.threadLimit || 0) === 1 ? "" : "s"}`)}</strong>
-            </div>
-            <div class="membership-meta-card">
-              <span>Phone</span>
-              <strong>${escapeHtml(user.phone || "—")}</strong>
-            </div>
-          </div>
-          <div class="membership-inline-actions">
-            <button class="btn btn-ghost" type="button" data-user-action="inspect" data-uid="${escapeHtml(user.uid)}">Inspect User</button>
-            ${String(user.membershipStatus || "").toUpperCase() === "ACTIVE"
-              ? `<button class="btn btn-danger-soft" type="button" data-membership-action="expire-user" data-uid="${escapeHtml(user.uid)}">Expire Now</button>`
-              : `<button class="btn btn-ghost" type="button" data-membership-action="approve-request" data-request-id="${escapeHtml(user.membershipRequestId || "")}" ${user.membershipRequestId ? "" : "disabled"}>Review Request</button>`}
           </div>
         </article>
-      `).join("")
-      : '<div class="empty-state">No approved membership records yet.</div>';
+      `).join("");
+
+      // Wire expand/collapse for detail panels
+      membershipApprovalList.querySelectorAll("[data-toggle-details]").forEach(btn => {
+        btn.addEventListener("click", () => {
+          const id = btn.dataset.toggleDetails;
+          const panel = document.getElementById(`approvalDetails_${id}`);
+          if (!panel) return;
+          const open = !panel.hidden;
+          panel.hidden = open;
+          btn.querySelector("i").className = open ? "fa-solid fa-chevron-down" : "fa-solid fa-chevron-up";
+          btn.innerHTML = btn.innerHTML.replace(/View full request|Hide details/, open ? "View full request" : "Hide details");
+        });
+      });
+    }
   }
 
-  if (membershipUserCardsMobile) {
-    membershipUserCardsMobile.innerHTML = visibleUsers.length > 0
-      ? visibleUsers.map(buildMembershipUserMobileCard).join("")
-      : '<div class="empty-state">No approved membership records yet.</div>';
-  }
 }
 
 function renderSystemHealth() {
@@ -3612,22 +3617,6 @@ document.getElementById("btnNextQueue")?.addEventListener("click", () => {
   }
 });
 
-btnPrevMembershipApproval?.addEventListener("click", () => {
-  if (membershipApprovalPage > 1) {
-    membershipApprovalPage -= 1;
-    renderMembershipAdmin();
-  }
-});
-
-btnNextMembershipApproval?.addEventListener("click", () => {
-  const pendingCount = Array.isArray(membershipOverview?.requests)
-    ? membershipOverview.requests.filter(request => String(request.status || "").toUpperCase() === "PENDING").length
-    : 0;
-  if (membershipApprovalPage < pendingCount) {
-    membershipApprovalPage += 1;
-    renderMembershipAdmin();
-  }
-});
 
 [
   userSearch,
@@ -3648,19 +3637,6 @@ btnNextMembershipApproval?.addEventListener("click", () => {
   input?.addEventListener("change", () => renderRequests());
 });
 
-membershipExpiryFilter?.addEventListener("input", () => renderMembershipAdmin());
-membershipExpiryFilter?.addEventListener("change", () => renderMembershipAdmin());
-
-document.querySelectorAll(".membership-tab").forEach(tab => {
-  tab.addEventListener("click", () => {
-    document.querySelectorAll(".membership-tab").forEach(t => t.classList.remove("active"));
-    document.querySelectorAll(".membership-tab-content").forEach(c => c.classList.add("hidden"));
-    tab.classList.add("active");
-    const tabId = tab.dataset.tab;
-    const content = document.getElementById(`membershipTab${tabId.charAt(0).toUpperCase() + tabId.slice(1)}`);
-    if (content) content.classList.remove("hidden");
-  });
-});
 
 document.getElementById("btnCloseUserDetail")?.addEventListener("click", () => {
   document.getElementById("userDetailPanel")?.classList.add("hidden");
@@ -3712,7 +3688,7 @@ userCardsMobile?.addEventListener("click", async event => {
   await handleUserTableAction(action, uid, button, button.dataset.nextStatus || "");
 });
 
-[membershipPlanGrid, membershipApprovalList, membershipUserList, membershipUserCardsMobile].forEach(container => {
+[membershipPlanGrid, membershipApprovalList].forEach(container => {
   container?.addEventListener("click", async event => {
     const button = event.target.closest("[data-membership-action]");
     if (!button) return;
@@ -3745,17 +3721,6 @@ userCardsMobile?.addEventListener("click", async event => {
       }
     }
   });
-});
-
-membershipUserCardsMobile?.addEventListener("click", async event => {
-  const button = event.target.closest("[data-user-action]");
-  if (!button) return;
-
-  const action = button.dataset.userAction;
-  const uid = button.dataset.uid;
-  if (!action || !uid) return;
-
-  await handleUserTableAction(action, uid, button, button.dataset.nextStatus || "");
 });
 
 btnEditMembershipConfig?.addEventListener("click", () => openAddPlanDialog());

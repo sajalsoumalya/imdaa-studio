@@ -9744,12 +9744,33 @@ function buildMembershipOverview() {
   const activeUsers = users.filter(user => user.membershipStatus === "ACTIVE");
   const expiredUsers = users.filter(user => user.membershipStatus === "EXPIRED");
 
+  // Per-plan enrollment: total = all users ever assigned that plan; active definition differs by tier.
+  // FREE → active means logged in within last 30 days (engagement proxy).
+  // Paid plans → active means membership state is still ACTIVE.
+  const THIRTY_DAYS_MS = 30 * 24 * 60 * 60 * 1000;
+  const nowMs = Date.now();
+  const enrollmentByPlan = {};
+  users.forEach(user => {
+    const planId = user.membershipPlanId;
+    if (!planId) return;
+    if (!enrollmentByPlan[planId]) enrollmentByPlan[planId] = { total: 0, active: 0 };
+    enrollmentByPlan[planId].total++;
+    if (planId === "FREE") {
+      if (user.membershipStatus === "ACTIVE" && user.lastActivityAt && (nowMs - user.lastActivityAt) < THIRTY_DAYS_MS) {
+        enrollmentByPlan[planId].active++;
+      }
+    } else if (user.membershipStatus === "ACTIVE") {
+      enrollmentByPlan[planId].active++;
+    }
+  });
+
   return {
     plans: buildPublicMembershipCatalog(),
     config: getMembershipConfig(),
     requests: requests.map(serializeMembershipRequestForClient),
     activeUsers,
     expiredUsers,
+    enrollmentByPlan,
     summary: {
       pending: requests.filter(request => request.status === "PENDING").length,
       approved: requests.filter(request => request.status === "APPROVED").length,

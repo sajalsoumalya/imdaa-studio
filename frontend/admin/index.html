@@ -513,98 +513,37 @@
 
                 <!-- Memberships Page -->
                 <section id="pageMemberships" class="admin-page hidden">
-                    <div class="membership-tabs">
-                        <button class="membership-tab active" data-tab="pending">
-                            <i class="fa-solid fa-clock"></i>
-                            Pending Approvals
-                            <span class="tab-badge" id="membershipPendingBadge">0</span>
-                        </button>
-                        <button class="membership-tab" data-tab="active">
-                            <i class="fa-solid fa-check-circle"></i>
-                            Active Members
-                        </button>
-                        <button class="membership-tab" data-tab="expired">
-                            <i class="fa-solid fa-calendar-xmark"></i>
-                            Expired
-                        </button>
-                        <button class="membership-tab" data-tab="plans">
-                            <i class="fa-solid fa-tags"></i>
-                            Plans
-                        </button>
-                    </div>
-
-                    <div class="membership-tab-content active" id="membershipTabPending">
-                        <div class="membership-approval-wizard">
-                            <div class="card">
-                                <div class="card-header card-header-split">
-                                    <div>
-                                        <h2>Approval Queue</h2>
-                                        <p class="section-copy">Review membership requests one at a time</p>
-                                    </div>
-                                    <div class="pagination-controls">
-                                        <button id="btnPrevMembershipApproval" class="btn btn-ghost btn-sm" disabled><i class="fa-solid fa-chevron-left"></i></button>
-                                        <span id="membershipApprovalPageInfo" class="page-note">&lt; 0/0 &gt;</span>
-                                        <button id="btnNextMembershipApproval" class="btn btn-ghost btn-sm" disabled><i class="fa-solid fa-chevron-right"></i></button>
-                                    </div>
-                                </div>
-                                <div id="membershipApprovalList" class="membership-approval-detail">
-                                    <div class="empty-state-full">
-                                        <i class="fa-solid fa-check-double"></i>
-                                        <p>No pending approvals — queue is clear.</p>
-                                    </div>
-                                </div>
+                    <!-- Approval Queue -->
+                    <div class="card" style="margin-bottom: 16px;">
+                        <div class="card-header card-header-split">
+                            <div>
+                                <h2>Approval Queue</h2>
+                                <p class="section-copy">Review and act on pending membership requests</p>
+                            </div>
+                            <span id="membershipApprovalPageInfo" class="page-note"></span>
+                        </div>
+                        <div id="membershipApprovalList" class="approval-card-grid">
+                            <div class="empty-state-full">
+                                <i class="fa-solid fa-check-double"></i>
+                                <p>No pending approvals — queue is clear.</p>
                             </div>
                         </div>
                     </div>
 
-                    <div class="membership-tab-content hidden" id="membershipTabActive">
-                        <div class="membership-users-layout">
-                            <div class="card">
-                                <div class="card-header card-header-split">
-                                    <div>
-                                        <h2>Active Members</h2>
-                                        <p class="section-copy">Currently active membership holders</p>
-                                    </div>
-                                    <select id="membershipExpiryFilter" class="tui-input input-compact">
-                                        <option value="">All Members</option>
-                                        <option value="EXPIRING_5">Expiring Soon</option>
-                                        <option value="ACTIVE">Active Only</option>
-                                    </select>
-                                </div>
-                                <div id="membershipUserList" class="membership-users-table">
-                                    <div class="empty-state">No active members</div>
-                                </div>
+                    <!-- Plans & Configuration -->
+                    <div class="card">
+                        <div class="card-header card-header-split">
+                            <div>
+                                <h2>Membership Plans</h2>
+                                <p class="section-copy">Configure available membership tiers</p>
                             </div>
-                            <div id="membershipUserCardsMobile" class="admin-mobile-card-list"></div>
+                            <button id="btnEditMembershipConfig" class="btn btn-primary btn-sm">
+                                <i class="fa-solid fa-plus"></i> Add Plan
+                            </button>
                         </div>
-                    </div>
-
-                    <div class="membership-tab-content hidden" id="membershipTabExpired">
-                        <div class="card">
-                            <div class="card-header">
-                                <h2>Expired Members</h2>
-                                <p class="section-copy">Members whose subscription has expired</p>
-                            </div>
-                            <div id="membershipExpiredList" class="membership-users-table">
-                                <div class="empty-state">No expired members</div>
-                            </div>
-                        </div>
-                    </div>
-
-                    <div class="membership-tab-content hidden" id="membershipTabPlans">
-                        <div class="card">
-                            <div class="card-header card-header-split">
-                                <div>
-                                    <h2>Membership Plans</h2>
-                                    <p class="section-copy">Configure available membership tiers</p>
-                                </div>
-                                <button id="btnEditMembershipConfig" class="btn btn-primary btn-sm">
-                                    <i class="fa-solid fa-plus"></i> Add Plan
-                                </button>
-                            </div>
-                            <div id="membershipConfigOverview" class="membership-plans-grid"></div>
-                            <div id="membershipPlanGrid" class="membership-plans-list"></div>
-                        </div>
+                        <div id="membershipEnrollmentStats" class="membership-enrollment-stats"></div>
+                        <div id="membershipConfigOverview" class="membership-plans-grid"></div>
+                        <div id="membershipPlanGrid" class="membership-plans-list"></div>
                     </div>
                 </section>
 
