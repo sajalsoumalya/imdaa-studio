@@ -1525,34 +1525,37 @@ AGGREGATION_SCHEMA = {
         var loading = document.getElementById('plan-table-loading');
         if (!table || !plans || !plans.length) return;
 
-        var headerCells = '<th style="text-align:left; padding: 10px 12px; border-bottom: 2px solid var(--border);">Feature</th>';
+        var TH_BASE = 'padding: 10px 16px; font-size: 0.72rem; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; border-bottom: 1px solid var(--border);';
+        var headerCells = '<th style="' + TH_BASE + ' text-align:left; color: var(--fg-dim);">Feature</th>';
         plans.forEach(function (p) {
           var color = PLAN_COLORS[p.id] || 'var(--fg)';
-          headerCells += '<th style="text-align:center; padding: 10px 12px; border-bottom: 2px solid var(--border); color:' + color + ';">' + p.id + '</th>';
+          headerCells += '<th style="' + TH_BASE + ' text-align:center; color:' + color + ';">' + p.id + '</th>';
         });
 
         var rowDefs = [
-          { label: 'Plan name',               fn: function (p) { return p.label || p.id; } },
-          { label: 'Cloud storage',            fn: function (p) { return fmtStorage(p.storageLimitGb); } },
-          { label: 'Processing threads',       fn: function (p) { return fmtThreads(p.threadLimit); } },
-          { label: 'Max upload size',          fn: function (p) { return fmtUpload(p.uploadLimitMb); } },
-          { label: 'Monthly price',            fn: function (p) { return p.priceLabel || (p.monthlyPriceInr ? 'Rs. ' + p.monthlyPriceInr : 'Free'); } },
-          { label: 'All correction modules',   fn: function ()  { return '✓'; } },
-          { label: 'Google Earth Engine',      fn: function (p) { return hasSource(p, 'era5') || p.discussionRequired ? '✓' : '—'; } },
-          { label: 'Priority queue',           fn: function (p) { return p.id === 'FREE' ? '—' : '✓'; } },
-          { label: 'Dedicated compute nodes',  fn: function (p) { return p.discussionRequired ? '✓' : '—'; } },
+          { label: 'Cloud storage',           fn: function (p) { return fmtStorage(p.storageLimitGb); } },
+          { label: 'Processing threads',      fn: function (p) { return fmtThreads(p.threadLimit); } },
+          { label: 'Max upload size',         fn: function (p) { return fmtUpload(p.uploadLimitMb); } },
+          { label: 'All 7 correction modules',fn: function ()  { return '<span class="plan-check">✓</span>'; } },
+          { label: 'Google Earth Engine',     fn: function (p) { return (hasSource(p, 'era5') || p.discussionRequired) ? '<span class="plan-check">✓</span>' : '<span class="plan-dash">—</span>'; } },
+          { label: 'Priority queue',          fn: function (p) { return p.id === 'FREE' ? '<span class="plan-dash">—</span>' : '<span class="plan-check">✓</span>'; } },
+          { label: 'Dedicated compute nodes', fn: function (p) { return p.discussionRequired ? '<span class="plan-check">✓</span>' : '<span class="plan-dash">—</span>'; } },
         ];
 
+        var TD_LABEL = 'padding: 11px 16px; font-size: 0.82rem; color: var(--fg); border-bottom: 1px solid var(--border-subtle, var(--border));';
+        var TD_VAL   = 'padding: 11px 16px; font-size: 0.82rem; text-align: center; border-bottom: 1px solid var(--border-subtle, var(--border));';
         var rows = rowDefs.map(function (row, i) {
-          var border = i < rowDefs.length - 1 ? '1px solid var(--border)' : '';
-          var tds = '<td style="padding: 8px 12px; border-bottom: ' + border + ';">' + row.label + '</td>';
+          var isLast = i === rowDefs.length - 1;
+          var labelStyle = isLast ? TD_LABEL.replace('border-bottom: 1px solid var(--border-subtle, var(--border));', 'border-bottom: none;') : TD_LABEL;
+          var valStyle   = isLast ? TD_VAL.replace('border-bottom: 1px solid var(--border-subtle, var(--border));', 'border-bottom: none;') : TD_VAL;
+          var tds = '<td style="' + labelStyle + '">' + row.label + '</td>';
           plans.forEach(function (p) {
-            tds += '<td style="text-align:center; padding: 8px 12px; border-bottom: ' + border + ';">' + row.fn(p) + '</td>';
+            tds += '<td style="' + valStyle + '">' + row.fn(p) + '</td>';
           });
           return '<tr>' + tds + '</tr>';
         }).join('');
 
-        table.innerHTML = '<thead><tr style="background: var(--bg2);">' + headerCells + '</tr></thead><tbody>' + rows + '</tbody>';
+        table.innerHTML = '<thead><tr>' + headerCells + '</tr></thead><tbody>' + rows + '</tbody>';
         table.style.display = '';
         if (loading) loading.style.display = 'none';
       }

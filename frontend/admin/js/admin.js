@@ -1591,6 +1591,7 @@ function renderMembershipConfigurations() {
         <div class="membership-request-copy">${escapeHtml(plan.description || "No public description configured.")}</div>
         <div class="membership-plan-actions">
           <button class="btn btn-ghost btn-sm" type="button" data-membership-action="edit-plan" data-plan-id="${escapeHtml(plan.id)}">Edit Plan</button>
+          <button class="btn btn-danger-soft btn-sm" type="button" data-membership-action="delete-plan" data-plan-id="${escapeHtml(plan.id)}">Delete Plan</button>
         </div>
       </article>
     `).join("")
@@ -3698,6 +3699,25 @@ userCardsMobile?.addEventListener("click", async event => {
 
     if (action === "edit-plan") {
       await openMembershipPlanEditor(button.dataset.planId || "");
+      return;
+    }
+    if (action === "delete-plan") {
+      const planId = button.dataset.planId || "";
+      if (!planId) return;
+      const confirmed = await askConfirm({
+        eyebrow: "MEMBERSHIP PLANS",
+        title: `Delete ${planId} plan?`,
+        message: `This will hide the ${planId} plan from the docs page and block new applications. Existing users are unaffected.`,
+        confirmLabel: "Delete Plan",
+      });
+      if (!confirmed) return;
+      try {
+        await fetchAdminJSON(`/api/admin/membership/plans/${encodeURIComponent(planId)}`, { method: "DELETE" });
+        window.toast(`${planId} plan deleted.`, "success");
+        await loadOverviewData();
+      } catch (err) {
+        window.toast(err.message || "Failed to delete plan.", "error");
+      }
       return;
     }
     if (action === "approve-request") {

@@ -9261,6 +9261,17 @@ app.put("/api/admin/membership/plans/:planId", requireAdmin, (req, res) => {
   res.json({ ok: true, plan: serializeMembershipPlan(nextPlan) });
 });
 
+app.delete("/api/admin/membership/plans/:planId", requireAdmin, (req, res) => {
+  const planId = normalizeMembershipPlanId(req.params.planId);
+  if (!planId) return res.status(404).json({ error: "Membership plan not found." });
+  if (planId === "FREE") return res.status(400).json({ error: "The FREE plan cannot be deleted." });
+  const current = getMembershipPlan(planId) || DEFAULT_MEMBERSHIP_CATALOG[planId];
+  sysSettings.memberships.plans[planId] = normalizeMembershipPlanRecord(planId, { ...current, active: false });
+  saveSettings();
+  logAdminAction(req, "membership.plan.update", { planId, deleted: true });
+  res.json({ ok: true });
+});
+
 app.put("/api/admin/membership/config", requireAdmin, (req, res) => {
   const parsedTermDays = Number(req.body?.defaultTermDays);
   sysSettings.memberships.config = {

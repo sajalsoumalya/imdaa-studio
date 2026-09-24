@@ -254,3 +254,9 @@ code.doc-inline {
   .doc-main { margin-left: 0; padding: 24px 16px 80px; }
   .doc-mobile-toggle { display: block; }
 }
+
+/* ── Plan comparison table ────────────────────────────────────────────── */
+#plan-table { font-family: 'JetBrains Mono', monospace; }
+#plan-table thead th { background: transparent; }
+.plan-check { color: var(--green, #3fb950); font-weight: 600; }
+.plan-dash   { color: var(--fg-dim, #888); }
