@@ -951,7 +951,11 @@ function refreshJobViews() {
 
   renderDashboard(dashboardJobs);
   updateTrackBanner(dashboardJobs);
-  renderFileManager();
+  // M-24: Only renderFileManager if Files tab is visible
+  const filesTab = document.querySelector("[data-tab='files']");
+  if (filesTab && filesTab.classList.contains("active")) {
+    renderFileManager();
+  }
 }
 
 function getReusableArchives() {
@@ -2192,6 +2196,10 @@ function addLog(msg, type = "info") {
   el.innerHTML = `<span style="color:var(--fg-dark)">[${time}s]</span> ${prefix} ${escapeHtml(msg.toUpperCase())}`;
 
   tuiLog.appendChild(el);
+  // M-26: Limit TUI log to 500 entries to prevent unbounded DOM growth
+  while (tuiLog.children.length > 500) {
+    tuiLog.removeChild(tuiLog.firstChild);
+  }
   tuiLog.scrollTop = tuiLog.scrollHeight;
   if (logStatus) logStatus.textContent = type.toUpperCase();
 }
@@ -2205,7 +2213,8 @@ threadRange?.addEventListener("input", () => {
   renderThreadPolicyState();
 });
 
-function showCard(card) {
+// M-27: showCard function is dead - never called. Removed.
+// function showCard(card) { ... }
   [cardUpload, cardPeek, cardVariants].forEach(c => {
     if (c) c.classList.toggle("hidden", c !== card && c !== cardUpload);
   });
@@ -2583,9 +2592,12 @@ function handleFiles(files) {
     return;
   }
 
+  // M-22: Use plan-specific upload limit instead of hardcoded 3 GB
+  const uploadLimit = Number(userPolicy.uploadLimit) || 0;
   const totalSize = validFiles.reduce((s, f) => s + f.size, 0);
-  if (totalSize > 3221225472) {
-    toast("Combined size exceeds the 3 GB upload limit. Split the archive into smaller batches.", "warn", 6000);
+  if (uploadLimit > 0 && totalSize > uploadLimit) {
+    const limitGb = (uploadLimit / (1024 ** 3)).toFixed(1);
+    toast(`Combined size exceeds your ${limitGb} GB upload limit. Split the archive into smaller batches.`, "warn", 6000);
     return;
   }
 
@@ -4646,6 +4658,10 @@ btnConvert.addEventListener("click", async () => {
 });
 
 function resetHomeForNewJob() {
+  // M-23: Clear CMIP6 selections from previous run
+  cmip6SelectedVars.clear();
+  cmip6SelectedModels.clear();
+  cmip6SelectedModels.add("ACCESS-CM2"); // Default model
   selectedFiles = [];
   selectedRemoteArchive = null;
   selectedRemoteArchives = [];

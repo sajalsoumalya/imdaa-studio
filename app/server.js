@@ -246,14 +246,15 @@ function atomicWriteFileSync(filePath, data, options = {}) {
 }
 
 // ── Global Server Secret ───────────────────────────────────────────────────
-const SERVER_SECRET = process.env.SERVER_SECRET || randomBytes(32).toString("hex");
+// SERVER_SECRET is mandatory for session signing, download tokens, and credential encryption.
+// It must be set in all environments (development, staging, production).
 if (!process.env.SERVER_SECRET) {
-  if (process.env.NODE_ENV === "production") {
-    console.error("FATAL: SERVER_SECRET env var is required. Refusing to start with an ephemeral secret.");
-    process.exit(1);
-  }
-  console.warn("\u26a0\ufe0f SERVER_SECRET not set. Using ephemeral secret (dev only). Download tokens will not survive restarts.");
+  console.error("FATAL: SERVER_SECRET environment variable is required.");
+  console.error("Generate a secure secret with: node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"");
+  console.error("Then set it in your .env file: SERVER_SECRET=<your-secret>");
+  process.exit(1);
 }
+const SERVER_SECRET = process.env.SERVER_SECRET;
 
 // ── Copernicus Climate Data Store ─────────────────────────────────────────
 // Overridable so a deployment can point at the ADS or a mirror without a code
@@ -7681,6 +7682,7 @@ app.post("/api/reuse-batch", requireAuth, async (req, res) => {
 app.get(["/api/files", "/api/files/:uid", "/api/jobs"], requireAuth, async (req, res) => {
   try {
     const payload = await buildUserDashboardPayload(req.user);
+    console.log(`[DEBUG /api/jobs] uid=${req.user.uid} files=${payload.files.length} quota.used=${payload.quota.used}`);
     res.json({ ok: true, ...payload });
   } catch (err) {
     console.error("Failed to build job inventory:", err.message);
@@ -9589,6 +9591,63 @@ app.post("/api/admin/membership/requests/:requestId/decline", requireAdmin, asyn
   }
 });
 
+// M-20: Bulk approve/decline membership requests
+app.post("/api/admin/membership/requests/bulk-approve", requireAdmin, async (req, res) => {
+  try {
+    const { requestIds, approval = {} } = req.body;
+    if (!Array.isArray(requestIds) || requestIds.length === 0) {
+      return res.status(400).json({ error: "requestIds array is required." });
+    }
+    if (requestIds.length > 50) {
+      return res.status(400).json({ error: "Maximum 50 requests per bulk action." });
+    }
+
+    const results = { approved: [], failed: [] };
+    for (const requestId of requestIds) {
+      try {
+        const request = await approveMembershipRequest(requestId, approval, req.user);
+        logAdminAction(req, "membership.request.approve", { requestId, uid: request.uid, bulk: true });
+        pushPolicyToUser(request.uid);
+        results.approved.push({ requestId, uid: request.uid });
+      } catch (err) {
+        results.failed.push({ requestId, error: err.message });
+      }
+    }
+
+    res.json({ ok: true, ...results });
+  } catch (err) {
+    res.status(500).json({ error: err.message || "Bulk approve failed." });
+  }
+});
+
+app.post("/api/admin/membership/requests/bulk-decline", requireAdmin, async (req, res) => {
+  try {
+    const { requestIds, adminNote = "" } = req.body;
+    if (!Array.isArray(requestIds) || requestIds.length === 0) {
+      return res.status(400).json({ error: "requestIds array is required." });
+    }
+    if (requestIds.length > 50) {
+      return res.status(400).json({ error: "Maximum 50 requests per bulk action." });
+    }
+
+    const results = { declined: [], failed: [] };
+    for (const requestId of requestIds) {
+      try {
+        const request = await declineMembershipRequest(requestId, adminNote, req.user);
+        logAdminAction(req, "membership.request.decline", { requestId, uid: request.uid, bulk: true });
+        pushPolicyToUser(request.uid);
+        results.declined.push({ requestId, uid: request.uid });
+      } catch (err) {
+        results.failed.push({ requestId, error: err.message });
+      }
+    }
+
+    res.json({ ok: true, ...results });
+  } catch (err) {
+    res.status(500).json({ error: err.message || "Bulk decline failed." });
+  }
+});
+
 app.post("/api/admin/membership/users/:uid/expire", requireAdmin, async (req, res) => {
   try {
     const membership = await expireMembershipForUser(req.params.uid, req.body?.adminNote || "", req.user?.uid || "");
@@ -10256,6 +10315,10 @@ app.get("/api/admin/disk", requireAdmin, async (req, res) => {
 });
 
 app.get("/api/admin/users", requireAdmin, (req, res) => {
+  // M-21: Pagination support
+  const limit = Math.min(Math.max(1, Number(req.query.limit) || 100), 500);
+  const offset = Math.max(0, Number(req.query.offset) || 0);
+
   const requests = listAdminRequestRecords();
   const requestsByUser = new Map();
 
@@ -10266,7 +10329,7 @@ app.get("/api/admin/users", requireAdmin, (req, res) => {
     requestsByUser.set(request.uid, bucket);
   });
 
-  const users = collectAdminUserIds()
+  const allUsers = collectAdminUserIds()
     .map(uid => buildAdminUserView(uid, requestsByUser.get(uid) || []))
     .sort((a, b) => {
       const activityDelta = (b.lastActivityAt || 0) - (a.lastActivityAt || 0);
@@ -10274,7 +10337,10 @@ app.get("/api/admin/users", requireAdmin, (req, res) => {
       return String(a.displayName || a.uid).localeCompare(String(b.displayName || b.uid));
     });
 
-  res.json(users);
+  const total = allUsers.length;
+  const users = allUsers.slice(offset, offset + limit);
+
+  res.json({ ok: true, total, offset, limit, users });
 });
 
 app.get("/api/admin/users/:uid", requireAdmin, (req, res) => {
