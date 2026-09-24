@@ -37,6 +37,8 @@ NC='\033[0m'
 # Default values
 NETCDF_STUDIO_VERSION="latest"
 NODE_MIN_VERSION="18.0.0"
+GITHUB_REPO="https://github.com/soumalya997/imdaa-studio.git"
+GITHUB_BRANCH="main"
 CONFIG_DIR=""
 LOG_DIR=""
 SERVER_URL=""
@@ -308,16 +310,32 @@ install_netcdf_studio() {
         fi
     fi
 
-    # Install
-    if [[ "$NETCDF_STUDIO_VERSION" == "latest" ]]; then
-        npm install -g netcdf-studio-node
+    # Install from GitHub repository
+    log_info "Installing from GitHub repository..."
+    local TEMP_DIR
+    TEMP_DIR=$(mktemp -d)
+
+    if git clone --depth 1 --branch "$GITHUB_BRANCH" "$GITHUB_REPO" "$TEMP_DIR/repo" 2>/dev/null; then
+        cd "$TEMP_DIR/repo/node-agent"
+
+        # Install dependencies
+        npm install --production
+
+        # Link globally
+        npm link
+
+        cd - > /dev/null
+        rm -rf "$TEMP_DIR"
+
+        log_success "Installed from GitHub ($GITHUB_BRANCH branch)"
     else
-        npm install -g "netcdf-studio-node@$NETCDF_STUDIO_VERSION"
+        rm -rf "$TEMP_DIR"
+        error_exit "Failed to clone repository. Check your internet connection and repository access."
     fi
 
     # Verify
     if command -v netcdf-studio-node &> /dev/null; then
-        log_success "netcdf-studio-node $(netcdf-studio-node --version 2>/dev/null || echo '') installed"
+        log_success "netcdf-studio-node installed successfully"
     else
         error_exit "Failed to install netcdf-studio-node"
     fi
