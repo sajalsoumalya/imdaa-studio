@@ -383,12 +383,6 @@
                                     <i class="fa-solid fa-magnifying-glass"></i>
                                     <input type="text" id="userSearch" placeholder="Search by name or email...">
                                 </div>
-                                <select id="userStatusFilter" class="filter-select">
-                                    <option value="">All Status</option>
-                                    <option value="ACTIVE">Active</option>
-                                    <option value="SUSPENDED">Suspended</option>
-                                    <option value="REVIEW">Review</option>
-                                </select>
                                 <select id="userRoleFilter" class="filter-select">
                                     <option value="">All Roles</option>
                                     <option value="ADMIN">Admin</option>
@@ -399,6 +393,7 @@
                                 </button>
                             </div>
                         </div>
+                        <div id="userStatusPills" class="user-status-pills"></div>
                         <div class="table-container">
                             <table class="users-table" id="userTable">
                                 <thead>

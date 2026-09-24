@@ -167,6 +167,7 @@ const ACTIVITY_PAGE_SIZE = 50;
 let allRequests = [];
 let allUsers = [];
 let allAdminAuditEntries = [];
+let activeUserStatusFilter = "";
 let refreshHandle = null;
 let lastRefreshAt = 0;
 let dialogResolver = null;
@@ -1257,15 +1258,65 @@ async function loadUsers(force = false) {
   }
 }
 
+const USER_STATUS_PILLS = [
+  { key: "",          label: "All" },
+  { key: "ACTIVE",    label: "Active" },
+  { key: "EXPIRED",   label: "Expired" },
+  { key: "SUSPENDED", label: "Suspended" },
+  { key: "INACTIVE",  label: "Inactive" },
+  { key: "PENDING",   label: "Pending" },
+];
+
+const THIRTY_DAYS_MS = 30 * 24 * 60 * 60 * 1000;
+
+function matchesUserStatusFilter(user, key) {
+  if (!key) return true;
+  const ms = String(user.membershipStatus || "NONE").toUpperCase();
+  const st = String(user.status || "ACTIVE").toUpperCase();
+  // Active = has a live paid membership
+  if (key === "ACTIVE")    return ms === "ACTIVE";
+  // Expired = membership ran out
+  if (key === "EXPIRED")   return ms === "EXPIRED";
+  // Suspended = admin suspended the account
+  if (key === "SUSPENDED") return st === "SUSPENDED";
+  // Pending = waiting for membership approval
+  if (key === "PENDING")   return ms === "PENDING";
+  // Inactive = has membership but hasn't logged in within last 30 days
+  if (key === "INACTIVE") {
+    if (ms === "NONE" || ms === "EXPIRED" || ms === "PENDING") return false;
+    const lastActive = Number(user.lastActivityAt || 0);
+    return lastActive === 0 || (Date.now() - lastActive) > THIRTY_DAYS_MS;
+  }
+  return true;
+}
+
+function renderUserStatusPills() {
+  const container = document.getElementById("userStatusPills");
+  if (!container) return;
+  const html = USER_STATUS_PILLS.map(pill => {
+    const count = pill.key === "" ? allUsers.length : allUsers.filter(u => matchesUserStatusFilter(u, pill.key)).length;
+    const active = activeUserStatusFilter === pill.key;
+    return `<button class="user-status-pill${active ? " active" : ""}" data-status-key="${escapeHtml(pill.key)}">
+      ${escapeHtml(pill.label)}<span class="user-status-pill-count">${count}</span>
+    </button>`;
+  }).join("");
+  container.innerHTML = html;
+  container.querySelectorAll(".user-status-pill").forEach(btn => {
+    btn.addEventListener("click", () => {
+      activeUserStatusFilter = btn.dataset.statusKey || "";
+      renderUserStatusPills();
+      renderUsers();
+    });
+  });
+}
+
 function getFilteredUsers() {
   const query = userSearch?.value.trim().toLowerCase() || "";
-  const status = userStatusFilter?.value || "";
   const role = userRoleFilter?.value || "";
 
   return allUsers.filter(user => {
-    if (status && String(user.status || "").toUpperCase() !== status) return false;
+    if (!matchesUserStatusFilter(user, activeUserStatusFilter)) return false;
     if (role && String(user.role || "").toUpperCase() !== role) return false;
-
     if (!query) return true;
     const haystack = [
       user.uid,
@@ -1273,10 +1324,10 @@ function getFilteredUsers() {
       user.email,
       user.subscription,
       user.status,
+      user.membershipStatus,
       user.role,
       user.background,
     ].join(" ").toLowerCase();
-
     return haystack.includes(query);
   });
 }
@@ -1373,6 +1424,7 @@ function buildUserMobileCard(user) {
 }
 
 function renderUsers() {
+  renderUserStatusPills();
   if (!userBody) return;
 
   const filteredUsers = getFilteredUsers();

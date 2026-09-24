@@ -5737,3 +5737,46 @@ body.tui-body {
   text-align: center;
   letter-spacing: 0.03em;
 }
+
+/* ── User status filter pills ─────────────────────────────────────────── */
+.user-status-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding: 12px 20px 0;
+}
+.user-status-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 12px;
+  border-radius: 999px;
+  border: 1px solid var(--admin-border);
+  background: transparent;
+  color: var(--fg-dim);
+  font-size: 0.75rem;
+  font-weight: 500;
+  cursor: pointer;
+  transition: background 0.15s, border-color 0.15s, color 0.15s;
+  white-space: nowrap;
+}
+.user-status-pill:hover {
+  background: var(--admin-surface2, var(--admin-surface));
+  color: var(--admin-text);
+  border-color: var(--admin-border-strong);
+}
+.user-status-pill.active {
+  background: var(--admin-text);
+  color: var(--admin-bg);
+  border-color: var(--admin-text);
+}
+.user-status-pill-count {
+  font-size: 0.7rem;
+  font-weight: 700;
+  background: rgba(128,128,128,0.15);
+  border-radius: 999px;
+  padding: 1px 6px;
+}
+.user-status-pill.active .user-status-pill-count {
+  background: rgba(255,255,255,0.2);
+}
