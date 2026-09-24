@@ -1556,46 +1556,68 @@ function renderMembershipConfigurations() {
     </div>
   `;
 
-  const planHtml = plans.length > 0
-    ? plans.map(plan => `
-      <article class="membership-plan-card">
-        <div class="membership-plan-head">
-          <div>
-            <strong>${escapeHtml(plan.label || plan.id || "Membership")}</strong>
-            <span>${escapeHtml(plan.headline || plan.description || "Plan configuration")}</span>
-          </div>
-          <div class="membership-price">${escapeHtml(formatPlanPrice(plan))}</div>
+  const PLAN_COLORS_TABLE = { FREE: "var(--green)", PRO: "var(--cyan)", MAX: "var(--magenta)", ENTERPRISE: "var(--yellow)", RESEARCHER: "var(--yellow)" };
+  function fmtStorageAdmin(plan) {
+    const gb = plan.storageLimitGb;
+    if (gb === null || gb === undefined) return "Negotiated";
+    return Number(gb) >= 1 ? `${gb} GB` : `${Math.round(Number(gb) * 1024)} MB`;
+  }
+  function fmtUploadAdmin(plan) {
+    const mb = plan.uploadLimitMb;
+    if (mb === null || mb === undefined) return "Negotiated";
+    return Number(mb) >= 1024 ? `${(Number(mb) / 1024).toFixed(1)} GB` : `${mb} MB`;
+  }
+
+  let planHtml;
+  if (plans.length === 0) {
+    planHtml = '<div class="empty-state">No membership plans are configured yet.</div>';
+  } else {
+    const rowDefs = [
+      { label: "Price",         fn: p => escapeHtml(formatPlanPrice(p)) },
+      { label: "Cloud storage", fn: p => escapeHtml(fmtStorageAdmin(p)) },
+      { label: "Threads",       fn: p => escapeHtml(Number.isFinite(Number(p.threadLimit)) && Number(p.threadLimit) > 0 ? String(p.threadLimit) : "Custom") },
+      { label: "Max upload",    fn: p => escapeHtml(fmtUploadAdmin(p)) },
+      { label: "Visibility",    fn: p => p.active === false ? '<span style="color:var(--admin-red)">Hidden</span>' : '<span style="color:var(--green)">Public</span>' },
+      { label: "Approval",      fn: p => escapeHtml(p.discussionRequired ? "Discussion" : "Auto-approve") },
+      { label: "Data sources",  fn: p => escapeHtml((p.allowedSources || ["upload"]).join(", ")) },
+    ];
+
+    const thBase = `padding: 12px 14px; font-size: 0.72rem; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; border-bottom: 1px solid var(--admin-border);`;
+    const headerCols = plans.map(p => {
+      const color = PLAN_COLORS_TABLE[p.id] || "var(--admin-fg)";
+      return `<th style="${thBase} text-align:center; color:${color}; min-width:120px;">
+        <div>${escapeHtml(p.id)}</div>
+        <div style="margin-top:6px; display:flex; gap:6px; justify-content:center;">
+          <button class="btn btn-ghost btn-xs" type="button" data-membership-action="edit-plan" data-plan-id="${escapeHtml(p.id)}" title="Edit">
+            <i class="fa-solid fa-pen"></i>
+          </button>
+          ${p.id !== "FREE" ? `<button class="btn btn-danger-soft btn-xs" type="button" data-membership-action="delete-plan" data-plan-id="${escapeHtml(p.id)}" title="Delete">
+            <i class="fa-solid fa-trash"></i>
+          </button>` : ""}
         </div>
-        <div class="membership-meta-grid">
-          <div class="membership-meta-card">
-            <span>Storage</span>
-            <strong>${escapeHtml(plan.storageLimitGb ? `${plan.storageLimitGb} GB` : "Custom")}</strong>
-          </div>
-          <div class="membership-meta-card">
-            <span>Threads</span>
-            <strong>${escapeHtml(Number.isFinite(Number(plan.threadLimit)) && Number(plan.threadLimit) > 0 ? String(plan.threadLimit) : "Custom")}</strong>
-          </div>
-          <div class="membership-meta-card">
-            <span>Visibility</span>
-            <strong>${escapeHtml(plan.active === false ? "Hidden" : "Public")}</strong>
-          </div>
-          <div class="membership-meta-card">
-            <span>Approval</span>
-            <strong>${escapeHtml(plan.discussionRequired ? "Discussion" : "Auto-approve")}</strong>
-          </div>
-          <div class="membership-meta-card membership-meta-card-wide">
-            <span>Data Sources</span>
-            <strong>${escapeHtml((plan.allowedSources || ["upload"]).join(", "))}</strong>
-          </div>
-        </div>
-        <div class="membership-request-copy">${escapeHtml(plan.description || "No public description configured.")}</div>
-        <div class="membership-plan-actions">
-          <button class="btn btn-ghost btn-sm" type="button" data-membership-action="edit-plan" data-plan-id="${escapeHtml(plan.id)}">Edit Plan</button>
-          <button class="btn btn-danger-soft btn-sm" type="button" data-membership-action="delete-plan" data-plan-id="${escapeHtml(plan.id)}">Delete Plan</button>
-        </div>
-      </article>
-    `).join("")
-    : '<div class="empty-state">No membership plans are configured yet.</div>';
+      </th>`;
+    }).join("");
+
+    const tdLabel = `padding: 11px 14px; font-size: 0.78rem; color: var(--fg-dim); border-bottom: 1px solid var(--admin-border);`;
+    const tdVal   = `padding: 11px 14px; font-size: 0.82rem; text-align: center; border-bottom: 1px solid var(--admin-border);`;
+    const rows = rowDefs.map((row, i) => {
+      const isLast = i === rowDefs.length - 1;
+      const lb = isLast ? tdLabel.replace("border-bottom: 1px solid var(--admin-border);", "border-bottom:none;") : tdLabel;
+      const vb = isLast ? tdVal.replace("border-bottom: 1px solid var(--admin-border);", "border-bottom:none;") : tdVal;
+      const vals = plans.map(p => `<td style="${vb}">${row.fn(p)}</td>`).join("");
+      return `<tr><td style="${lb}">${escapeHtml(row.label)}</td>${vals}</tr>`;
+    }).join("");
+
+    planHtml = `<div style="overflow-x:auto;">
+      <table style="width:100%; border-collapse:collapse; font-size:0.82rem;">
+        <thead><tr>
+          <th style="${thBase} text-align:left; color:var(--admin-fg-dim);">Feature</th>
+          ${headerCols}
+        </tr></thead>
+        <tbody>${rows}</tbody>
+      </table>
+    </div>`;
+  }
 
   // ── Enrollment stats strip (top of Plans tab) ────────────────────────────
   const enrollment = membershipOverview?.enrollmentByPlan || {};
