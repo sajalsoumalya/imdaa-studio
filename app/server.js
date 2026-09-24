@@ -770,6 +770,39 @@ const LOCAL_SETTINGS_STORE_PRESENT = isPopulatedJsonFile(SETTINGS_PATH);
 const LOCAL_MEMBERSHIP_REQUESTS_PRESENT = isPopulatedJsonFile(MEMBERSHIP_REQUESTS_PATH);
 
 const PYTHON_BIN = process.env.PYTHON_BIN || "python3";
+
+// M-10: Warn if GEE OAuth env vars are missing (no runtime validation)
+const GEE_CLIENT_ID = process.env.GEE_CLIENT_ID || "";
+const GEE_CLIENT_SECRET = process.env.GEE_CLIENT_SECRET || "";
+const GEE_REDIRECT_URI = process.env.GEE_REDIRECT_URI || "";
+if (GEE_CLIENT_ID || GEE_CLIENT_SECRET || GEE_REDIRECT_URI) {
+  // At least one is set; validate all three are present
+  if (!GEE_CLIENT_ID || !GEE_CLIENT_SECRET || !GEE_REDIRECT_URI) {
+    console.warn("⚠️  GEE OAuth partially configured: GEE_CLIENT_ID, GEE_CLIENT_SECRET, and GEE_REDIRECT_URI must all be set. GEE integration will be disabled.");
+  }
+}
+
+// M-11: Startup check for PYTHON_BIN and worker files
+const PYTHON_WORKER_ENTRY = path.join(ROOT, "python", "worker_entry.py");
+const PYTHON_CONVERT = path.join(ROOT, "python", "convert.py");
+if (!fs.existsSync(PYTHON_WORKER_ENTRY)) {
+  console.error(`❌  Python worker entry not found: ${PYTHON_WORKER_ENTRY}. Job submission will fail.`);
+}
+if (!fs.existsSync(PYTHON_CONVERT)) {
+  console.error(`❌  Python convert script not found: ${PYTHON_CONVERT}. Conversion jobs will fail.`);
+}
+(async () => {
+  try {
+    const { spawn } = await import("child_process");
+    const check = spawn(PYTHON_BIN, ["--version"], { stdio: "ignore" });
+    check.on("error", (err) => {
+      console.error(`❌  PYTHON_BIN "${PYTHON_BIN}" not found or not executable. Job submission will fail: ${err.message}`);
+    });
+  } catch (e) {
+    console.error(`❌  Failed to verify PYTHON_BIN: ${e.message}`);
+  }
+})();
+
 const WORKER_PY = path.join(ROOT, "python", "worker_entry.py");
 const MODULE_EXEC_PY = path.join(ROOT, "python", "execute_module.py");
 const INSPECT_MODULE_PY = path.join(ROOT, "python", "inspect_module.py");
@@ -1774,45 +1807,43 @@ async function restorePersistentStoresFromFirebase(attempt = 1) {
   try {
     console.log(`☁️  Restoring persistent stores from Firebase (attempt ${attempt})...`);
 
-    if (!LOCAL_PROFILE_STORE_PRESENT || Object.keys(localProfileStore).length === 0) {
-      const remoteProfiles = await readFirebaseStore(FIREBASE_STORE_PATHS.profiles);
-      if (isObjectLike(remoteProfiles) && Object.keys(remoteProfiles).length > 0) {
-        replaceObjectContents(localProfileStore, remoteProfiles);
-        saveLocalProfileStore({ skipFirebase: true });
-        const activeCount = Object.values(localProfileStore).filter(p => p?.membershipStatus === "ACTIVE").length;
-        console.log(`☁️  Restored ${Object.keys(localProfileStore).length} profile(s) from Firebase (${activeCount} active memberships).`);
-      } else {
-        console.warn("⚠️  No profile data found in Firebase.");
-      }
-    } else {
+    // Firebase is authoritative source when present, even if local file exists
+    // (e.g., after disk replacement, Firebase has newer data)
+    const remoteProfiles = await readFirebaseStore(FIREBASE_STORE_PATHS.profiles);
+    if (isObjectLike(remoteProfiles) && Object.keys(remoteProfiles).length > 0) {
+      replaceObjectContents(localProfileStore, remoteProfiles);
+      saveLocalProfileStore({ skipFirebase: true });
+      const activeCount = Object.values(localProfileStore).filter(p => p?.membershipStatus === "ACTIVE").length;
+      console.log(`☁️  Restored ${Object.keys(localProfileStore).length} profile(s) from Firebase (${activeCount} active memberships).`);
+    } else if (Object.keys(localProfileStore).length > 0) {
       console.log(`☁️  Profiles: using ${Object.keys(localProfileStore).length} local record(s).`);
+    } else {
+      console.warn("⚠️  No profile data found in Firebase or local store.");
     }
 
-    if (!LOCAL_JOB_STORE_PRESENT || Object.keys(localJobStore).length === 0) {
-      const remoteJobs = await readFirebaseStore(FIREBASE_STORE_PATHS.jobs);
-      if (isObjectLike(remoteJobs) && Object.keys(remoteJobs).length > 0) {
-        const normalizedRemoteJobs = normalizeLoadedJobStore(remoteJobs).store;
-        replaceObjectContents(localJobStore, normalizedRemoteJobs);
-        saveLocalJobStore({ skipFirebase: true });
-        console.log(`☁️  Restored ${Object.keys(localJobStore).length} job bucket(s) from Firebase.`);
-      }
+    const remoteJobs = await readFirebaseStore(FIREBASE_STORE_PATHS.jobs);
+    if (isObjectLike(remoteJobs) && Object.keys(remoteJobs).length > 0) {
+      const normalizedRemoteJobs = normalizeLoadedJobStore(remoteJobs).store;
+      replaceObjectContents(localJobStore, normalizedRemoteJobs);
+      saveLocalJobStore({ skipFirebase: true });
+      console.log(`☁️  Restored ${Object.keys(localJobStore).length} job bucket(s) from Firebase.`);
+    } else if (Object.keys(localJobStore).length > 0) {
+      console.log(`☁️  Jobs: using ${Object.keys(localJobStore).length} local bucket(s).`);
     }
 
-    if (!LOCAL_MEMBERSHIP_REQUESTS_PRESENT || Object.keys(membershipRequestStore).length === 0) {
-      const remoteMembershipRequests = await readFirebaseStore(FIREBASE_STORE_PATHS.membershipRequests);
-      if (isObjectLike(remoteMembershipRequests) && Object.keys(remoteMembershipRequests).length > 0) {
-        replaceObjectContents(membershipRequestStore, remoteMembershipRequests);
-        saveMembershipRequestStore({ skipFirebase: true });
-        console.log(`☁️  Restored ${Object.keys(membershipRequestStore).length} membership request(s) from Firebase.`);
-      }
+    const remoteMembershipRequests = await readFirebaseStore(FIREBASE_STORE_PATHS.membershipRequests);
+    if (isObjectLike(remoteMembershipRequests) && Object.keys(remoteMembershipRequests).length > 0) {
+      replaceObjectContents(membershipRequestStore, remoteMembershipRequests);
+      saveMembershipRequestStore({ skipFirebase: true });
+      console.log(`☁️  Restored ${Object.keys(membershipRequestStore).length} membership request(s) from Firebase.`);
+    } else if (Object.keys(membershipRequestStore).length > 0) {
+      console.log(`☁️  Membership requests: using ${Object.keys(membershipRequestStore).length} local record(s).`);
     }
 
-    if (!LOCAL_SETTINGS_STORE_PRESENT) {
-      const remoteSettings = await readFirebaseStore(FIREBASE_STORE_PATHS.settings);
-      if (isObjectLike(remoteSettings) && Object.keys(remoteSettings).length > 0) {
-        replaceObjectContents(sysSettings, normalizeMembershipSettings(remoteSettings));
-        console.log("☁️  Restored settings store from Firebase.");
-      }
+    const remoteSettings = await readFirebaseStore(FIREBASE_STORE_PATHS.settings);
+    if (isObjectLike(remoteSettings) && Object.keys(remoteSettings).length > 0) {
+      replaceObjectContents(sysSettings, normalizeMembershipSettings(remoteSettings));
+      console.log("☁️  Restored settings store from Firebase.");
     }
   } catch (err) {
     console.warn(`⚠️  Firebase restore failed (attempt ${attempt}):`, err.message);
@@ -9357,7 +9388,6 @@ function logAdminAction(req, action, details = {}) {
   const entry = {
     ts: Date.now(),
     uid: req.user?.uid || "unknown",
-    email: req.user?.email || "unknown",
     action,
     details,
     ip: req.ip,
@@ -9366,7 +9396,8 @@ function logAdminAction(req, action, details = {}) {
   if (adminAuditLog.length > ADMIN_AUDIT_LOG_LIMIT) {
     adminAuditLog.splice(0, adminAuditLog.length - ADMIN_AUDIT_LOG_LIMIT);
   }
-  log.system.info({ adminAudit: entry }, `[ADMIN_AUDIT] ${action}`);
+  // Omit email from stdout logs (GDPR/PII concern); uid is sufficient for tracing
+  log.system.info({ adminAudit: { ...entry, uid: entry.uid } }, `[ADMIN_AUDIT] ${action}`);
 }
 
 // ── Admin APIs ────────────────────────────────────────────────────────────
@@ -10718,7 +10749,7 @@ app.get("/api/storage/download/:bucket/:filename", requireAuth, async (req, res)
   }
 });
 
-app.get("/api/storage/inventory", identifyUser, async (req, res) => {
+app.get("/api/storage/inventory", requireAuth, async (req, res) => {
   try {
     const user = req.user;
     const hydratedJobs = await loadHydratedUserJobsMap(user);
@@ -11753,8 +11784,17 @@ app.delete("/api/settings/units/:id", requireAuth, async (req, res) => {
   const user = req.user;
 
   const unit = sysSettings.units.find(u => u.id === id);
-  if (unit && unit.ownerUid && unit.ownerUid !== user.uid) {
-    return res.status(403).json({ error: "FORBIDDEN", message: "Only the owner can delete this unit definition." });
+  // M-12: null ownerUid should NOT bypass the ownership check
+  // Allow delete only if:
+  //   1) Unit exists AND
+  //   2) (ownerUid is set AND matches user) OR (ownerUid is unset AND user is admin)
+  if (!unit) {
+    return res.status(404).json({ error: "NOT_FOUND", message: "Unit definition not found." });
+  }
+  const isOwner = unit.ownerUid && unit.ownerUid === user.uid;
+  const isAdminUser = user.uid === ADMIN_UID;
+  if (!isOwner && !isAdminUser) {
+    return res.status(403).json({ error: "FORBIDDEN", message: "Only the owner or an admin can delete this unit definition." });
   }
 
   sysSettings.units = sysSettings.units.filter(u => u.id !== id);
