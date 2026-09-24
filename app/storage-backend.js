@@ -105,19 +105,27 @@ class LocalBackend {
     const dir = this.toPath(prefix);
     if (!fs.existsSync(dir)) return [];
     const results = [];
-    const entries = fs.readdirSync(dir, { withFileTypes: true });
-    for (const e of entries) {
-      if (!e.isFile()) continue;
-      const full = path.join(dir, e.name);
-      try {
-        const s = fs.statSync(full);
-        results.push({
-          key: path.join(prefix, e.name),
-          size: s.size,
-          lastModified: s.mtime,
-        });
-      } catch { /* skip unreadable */ }
+    // Recursive walk to match S3Backend's Prefix-based listing
+    function walk(currentDir, currentPrefix) {
+      const entries = fs.readdirSync(currentDir, { withFileTypes: true });
+      for (const e of entries) {
+        const entryKey = currentPrefix ? `${currentPrefix}/${e.name}` : e.name;
+        const entryPath = path.join(currentDir, e.name);
+        if (e.isDirectory()) {
+          walk(entryPath, entryKey);
+        } else if (e.isFile()) {
+          try {
+            const s = fs.statSync(entryPath);
+            results.push({
+              key: entryKey,
+              size: s.size,
+              lastModified: s.mtime,
+            });
+          } catch { /* skip unreadable */ }
+        }
+      }
     }
+    walk(dir, prefix);
     return results;
   }
 

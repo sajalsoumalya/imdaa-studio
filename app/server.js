@@ -7576,6 +7576,27 @@ app.post("/api/reuse-batch", requireAuth, async (req, res) => {
   const totalUploadSize = allNewZipFiles.reduce((sum, f) => sum + (f.size || 0), 0)
     || sourceJobs.reduce((sum, { job: sj }) => sum + (sj.uploadSize || 0), 0);
 
+  // Enforce quota — same rules as enforceStorageQuota middleware
+  const fmt = (b) => b >= 1073741824 ? (b / 1073741824).toFixed(2) + "GB" : b >= 1048576 ? (b / 1048576).toFixed(2) + "MB" : (b / 1024).toFixed(2) + "KB";
+  const policy = getUserPolicySnapshot(req.user);
+  const uploadLimit = policy.uploadLimit || 0;
+  if (uploadLimit > 0 && totalUploadSize > uploadLimit) {
+    return res.status(413).json({
+      error: `Batch too large (${fmt(totalUploadSize)}). Your ${policy.membership?.label || "current"} plan allows up to ${fmt(uploadLimit)} per upload.`,
+      code: "upload_limit_exceeded",
+    });
+  }
+  const storageLimit = policy.storageLimit || 0;
+  const usedStorage = await getUserStorageUsage(req.user);
+  const availableStorage = storageLimit - usedStorage;
+  const maxSize = Math.floor(availableStorage * 0.8);
+  if (maxSize > 0 && totalUploadSize > maxSize) {
+    return res.status(413).json({
+      error: `Not enough storage for this batch (need ${fmt(totalUploadSize)}, have ${fmt(maxSize)} available).`,
+      code: "storage_exhausted",
+    });
+  }
+
   // Use individual file names in label when files were individually selected
   const firstFileName = sourceJobs[0].fileIndex !== null
     ? (sourceJobs[0].job.allZips?.[sourceJobs[0].fileIndex]?.name || firstJob.filename)
@@ -7712,9 +7733,12 @@ app.post("/api/convert/:jobId", requireAuth, async (req, res) => {
   // Normalize the spatial scope once. `region` is the new contract; the legacy
   // spatialFilters/distanceThreshold fields still work and are synthesized into
   // points mode by normalizeRegion().
+  // Clamp distanceThreshold to schema bounds (0.1–5000 km) to avoid insane values
+  const rawDistanceThreshold = Number(req.body.distanceThreshold) || 50;
+  const distanceThreshold = Math.max(0.1, Math.min(rawDistanceThreshold, 5000));
   const region = normalizeRegion(req.body.region, {
     spatialFilters: req.body.spatialFilters,
-    distanceThreshold: req.body.distanceThreshold,
+    distanceThreshold,
   });
   // No maxBboxAreaDeg2 here, deliberately. On an uploaded archive a bounding box
   // can only ever SHRINK the output relative to mode "all", and the upload
@@ -7734,7 +7758,7 @@ app.post("/api/convert/:jobId", requireAuth, async (req, res) => {
     threads: allocatedThreads,
     variants,
     spatialFilters: req.body.spatialFilters,
-    distanceThreshold: req.body.distanceThreshold,
+    distanceThreshold,
     region,
     // Opt-out of source reclaim. Default false: after a successful conversion
     // the archive is dead weight, and on a 100 GB volume keeping every one
@@ -11369,12 +11393,14 @@ function archiveFileToNode(uid, bucket, filename, nodeId) {
 
     const timer = setTimeout(() => {
       agentNamespace.off(`archive:${transferId}`, onDone);
+      pendingArchiveReads.delete(transferId);
       reject(new Error("Storage node did not confirm the transfer in time."));
     }, 10 * 60 * 1000);
 
     function onDone(payload) {
       clearTimeout(timer);
       agentNamespace.off(`archive:${transferId}`, onDone);
+      pendingArchiveReads.delete(transferId);
       if (!payload?.ok) return reject(new Error(payload?.error || "Node refused the file."));
 
       // Only now is the local copy removed. Deleting before the node confirms
@@ -12192,6 +12218,37 @@ app.post("/api/corrections/apply", requireAuth, enforceStorageQuota, largeJson, 
   let runId = null;
   let runDir = null;
   if (!moduleId || !csvData) return res.status(400).json({ error: "Missing moduleId or csvData." });
+
+  // Validate mappings[].colIndex — must be non-negative integer
+  if (Array.isArray(mappings)) {
+    for (let i = 0; i < mappings.length; i++) {
+      const colIndex = mappings[i]?.colIndex;
+      if (typeof colIndex !== "number" || !Number.isInteger(colIndex) || colIndex < 0 || colIndex > 1000) {
+        return res.status(400).json({ error: `mappings[${i}].colIndex must be a non-negative integer (0–1000).` });
+      }
+    }
+  }
+
+  // Validate aggregations schema — must be array of objects with known temporal values
+  const VALID_TEMPORAL = ["none", "hourly", "daily", "monthly", "yearly"];
+  const rawAggregations = req.body.aggregations;
+  if (rawAggregations !== undefined) {
+    if (!Array.isArray(rawAggregations)) {
+      return res.status(400).json({ error: "aggregations must be an array." });
+    }
+    for (let i = 0; i < rawAggregations.length; i++) {
+      const agg = rawAggregations[i];
+      if (!agg || typeof agg !== "object") {
+        return res.status(400).json({ error: `aggregations[${i}] must be an object.` });
+      }
+      if (agg.temporal && !VALID_TEMPORAL.includes(agg.temporal)) {
+        return res.status(400).json({ error: `aggregations[${i}].temporal must be one of: ${VALID_TEMPORAL.join(", ")}.` });
+      }
+      if (agg.types !== undefined && !Array.isArray(agg.types)) {
+        return res.status(400).json({ error: `aggregations[${i}].types must be an array.` });
+      }
+    }
+  }
 
   // Check request size against user's available storage (80% of quota)
   const csvSizeBytes = Buffer.byteLength(csvData, "utf8");
