@@ -277,10 +277,15 @@ const COPERNICUS_ATTRIBUTION =
 // Absolute origin a remote compute node can reach us on. Nodes live on other
 // machines, so a relative path is meaningless to them — without this they
 // cannot fetch job input or return output, and remote dispatch stays disabled.
-const PUBLIC_BASE_URL = String(
-  process.env.PUBLIC_BASE_URL ||
-  (process.env.APP_DOMAIN ? `https://${process.env.APP_DOMAIN}` : "")
-).replace(/\/+$/, "");
+const PUBLIC_BASE_URL = (() => {
+  let raw = String(
+    process.env.PUBLIC_BASE_URL ||
+    (process.env.APP_DOMAIN ? `https://${process.env.APP_DOMAIN}` : "")
+  ).replace(/\/+$/, "");
+  // Ensure the value has a scheme so it is usable as an absolute URL origin.
+  if (raw && !raw.match(/^https?:\/\//)) raw = `https://${raw}`;
+  return raw;
+})();
 
 // Docs subdomain URL — used to rewrite %%DOC_URL%% placeholders in landing HTML.
 const DOC_URL = process.env.DOC_DOMAIN

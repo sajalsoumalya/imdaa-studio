@@ -1501,7 +1501,11 @@ AGGREGATION_SCHEMA = {
   <script>
     // Dynamic membership plan table — fetches live data from the admin-configured catalog
     (function () {
-      const APP_URL = '%%APP_URL%%';
+      // Validate APP_URL is an absolute origin; fall back to same-origin relative fetch if not.
+      const APP_URL = (function() {
+        var raw = '%%APP_URL%%';
+        try { var u = new URL(raw); return u.origin !== 'null' ? u.origin : ''; } catch (_) { return ''; }
+      })();
       const PLAN_COLORS = { FREE: 'var(--green)', PRO: 'var(--cyan)', MAX: 'var(--magenta)', ENTERPRISE: 'var(--yellow)', RESEARCHER: 'var(--yellow)' };
 
       function fmtStorage(gb) {
