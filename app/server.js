@@ -2428,6 +2428,7 @@ app.use("/api/sources/cmip6/request",        heavyLimiter);
 app.use("/api/sources/cmip6/gee/request",    heavyLimiter);
 app.use("/api/sources/esgf/request",         heavyLimiter);
 app.use("/api/sources/aws/request",          heavyLimiter);
+// Note: /api/corrections/execute route does not exist (was never implemented)
 app.use("/api/", apiLimiter);
 
 // Derive allowed origins dynamically from PUBLIC_BASE_URL so domain
