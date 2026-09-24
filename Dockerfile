@@ -43,7 +43,10 @@ COPY app/ ./app/
 COPY python/ ./python/
 COPY correction/ ./correction/
 COPY scripts/ ./scripts/
+<<<<<<< HEAD
 COPY docs/ ./docs/
+=======
+>>>>>>> c3946eba044c525bfc5d6eee9e21c67bdcbca30b
 COPY units.json ./
 
 # Create non-root user
