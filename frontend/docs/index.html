@@ -1276,69 +1276,9 @@ AGGREGATION_SCHEMA = {
           tier automatically. Upgrades to paid tiers require an admin-approved membership application.
         </p>
 
-        <div style="overflow-x: auto; margin: 16px 0;">
-          <table style="width: 100%; border-collapse: collapse; font-size: 0.82rem; min-width: 520px;">
-            <thead>
-              <tr style="background: var(--bg2);">
-                <th style="text-align:left; padding: 10px 12px; border-bottom: 2px solid var(--border);">Feature</th>
-                <th style="text-align:center; padding: 10px 12px; border-bottom: 2px solid var(--border); color: var(--green);">FREE</th>
-                <th style="text-align:center; padding: 10px 12px; border-bottom: 2px solid var(--border); color: var(--cyan);">PRO</th>
-                <th style="text-align:center; padding: 10px 12px; border-bottom: 2px solid var(--border); color: var(--magenta);">MAX</th>
-                <th style="text-align:center; padding: 10px 12px; border-bottom: 2px solid var(--border); color: var(--yellow);">ENTERPRISE</th>
-              </tr>
-            </thead>
-            <tbody>
-              <tr>
-                <td style="padding: 8px 12px; border-bottom: 1px solid var(--border);">Cloud storage</td>
-                <td style="text-align:center; padding: 8px 12px; border-bottom: 1px solid var(--border);">1.5 GB</td>
-                <td style="text-align:center; padding: 8px 12px; border-bottom: 1px solid var(--border);">10 GB</td>
-                <td style="text-align:center; padding: 8px 12px; border-bottom: 1px solid var(--border);">20 GB</td>
-                <td style="text-align:center; padding: 8px 12px; border-bottom: 1px solid var(--border);">Negotiated</td>
-              </tr>
-              <tr>
-                <td style="padding: 8px 12px; border-bottom: 1px solid var(--border);">Processing threads</td>
-                <td style="text-align:center; padding: 8px 12px; border-bottom: 1px solid var(--border);">1</td>
-                <td style="text-align:center; padding: 8px 12px; border-bottom: 1px solid var(--border);">3</td>
-                <td style="text-align:center; padding: 8px 12px; border-bottom: 1px solid var(--border);">5</td>
-                <td style="text-align:center; padding: 8px 12px; border-bottom: 1px solid var(--border);">Dedicated nodes</td>
-              </tr>
-              <tr>
-                <td style="padding: 8px 12px; border-bottom: 1px solid var(--border);">Max upload size</td>
-                <td style="text-align:center; padding: 8px 12px; border-bottom: 1px solid var(--border);">500 MB</td>
-                <td style="text-align:center; padding: 8px 12px; border-bottom: 1px solid var(--border);">2 GB</td>
-                <td style="text-align:center; padding: 8px 12px; border-bottom: 1px solid var(--border);">2 GB</td>
-                <td style="text-align:center; padding: 8px 12px; border-bottom: 1px solid var(--border);">Negotiated</td>
-              </tr>
-              <tr>
-                <td style="padding: 8px 12px; border-bottom: 1px solid var(--border);">All 7 correction modules</td>
-                <td style="text-align:center; padding: 8px 12px; border-bottom: 1px solid var(--border);">✓</td>
-                <td style="text-align:center; padding: 8px 12px; border-bottom: 1px solid var(--border);">✓</td>
-                <td style="text-align:center; padding: 8px 12px; border-bottom: 1px solid var(--border);">✓</td>
-                <td style="text-align:center; padding: 8px 12px; border-bottom: 1px solid var(--border);">✓</td>
-              </tr>
-              <tr>
-                <td style="padding: 8px 12px; border-bottom: 1px solid var(--border);">Google Earth Engine</td>
-                <td style="text-align:center; padding: 8px 12px; border-bottom: 1px solid var(--border);">—</td>
-                <td style="text-align:center; padding: 8px 12px; border-bottom: 1px solid var(--border);">✓</td>
-                <td style="text-align:center; padding: 8px 12px; border-bottom: 1px solid var(--border);">✓</td>
-                <td style="text-align:center; padding: 8px 12px; border-bottom: 1px solid var(--border);">✓</td>
-              </tr>
-              <tr>
-                <td style="padding: 8px 12px; border-bottom: 1px solid var(--border);">Priority queue</td>
-                <td style="text-align:center; padding: 8px 12px; border-bottom: 1px solid var(--border);">—</td>
-                <td style="text-align:center; padding: 8px 12px; border-bottom: 1px solid var(--border);">✓</td>
-                <td style="text-align:center; padding: 8px 12px; border-bottom: 1px solid var(--border);">✓</td>
-                <td style="text-align:center; padding: 8px 12px; border-bottom: 1px solid var(--border);">✓</td>
-              </tr>
-              <tr>
-                <td style="padding: 8px 12px;">Dedicated compute nodes</td>
-                <td style="text-align:center; padding: 8px 12px;">—</td>
-                <td style="text-align:center; padding: 8px 12px;">—</td>
-                <td style="text-align:center; padding: 8px 12px;">—</td>
-                <td style="text-align:center; padding: 8px 12px;">✓</td>
-              </tr>
-            </tbody>
-          </table>
+        <div id="plan-table-wrap" style="overflow-x: auto; margin: 16px 0;">
+          <div id="plan-table-loading" style="padding: 20px; color: var(--fg-dim); font-size: 0.82rem;">Loading plan details…</div>
+          <table id="plan-table" style="display:none; width: 100%; border-collapse: collapse; font-size: 0.82rem; min-width: 520px;"></table>
         </div>
 
         <h2>Membership Application</h2>
@@ -1557,6 +1497,82 @@ AGGREGATION_SCHEMA = {
       block.appendChild(btn);
     });
 
+  </script>
+  <script>
+    // Dynamic membership plan table — fetches live data from the admin-configured catalog
+    (function () {
+      const APP_URL = '%%APP_URL%%';
+      const PLAN_COLORS = { FREE: 'var(--green)', PRO: 'var(--cyan)', MAX: 'var(--magenta)', ENTERPRISE: 'var(--yellow)', RESEARCHER: 'var(--yellow)' };
+
+      function fmtStorage(gb) {
+        if (gb === null || gb === undefined) return 'Negotiated';
+        return Number(gb) >= 1 ? gb + ' GB' : Math.round(Number(gb) * 1024) + ' MB';
+      }
+      function fmtUpload(mb) {
+        if (mb === null || mb === undefined) return 'Negotiated';
+        return Number(mb) >= 1024 ? (Number(mb) / 1024).toFixed(1) + ' GB' : mb + ' MB';
+      }
+      function fmtThreads(n) {
+        if (n === null || n === undefined) return 'Dedicated';
+        return String(n);
+      }
+      function hasSource(plan, src) {
+        return Array.isArray(plan.allowedSources) && plan.allowedSources.includes(src);
+      }
+
+      function renderPlanTable(plans) {
+        var table = document.getElementById('plan-table');
+        var loading = document.getElementById('plan-table-loading');
+        if (!table || !plans || !plans.length) return;
+
+        var headerCells = '<th style="text-align:left; padding: 10px 12px; border-bottom: 2px solid var(--border);">Feature</th>';
+        plans.forEach(function (p) {
+          var color = PLAN_COLORS[p.id] || 'var(--fg)';
+          headerCells += '<th style="text-align:center; padding: 10px 12px; border-bottom: 2px solid var(--border); color:' + color + ';">' + p.id + '</th>';
+        });
+
+        var rowDefs = [
+          { label: 'Plan name',               fn: function (p) { return p.label || p.id; } },
+          { label: 'Cloud storage',            fn: function (p) { return fmtStorage(p.storageLimitGb); } },
+          { label: 'Processing threads',       fn: function (p) { return fmtThreads(p.threadLimit); } },
+          { label: 'Max upload size',          fn: function (p) { return fmtUpload(p.uploadLimitMb); } },
+          { label: 'Monthly price',            fn: function (p) { return p.priceLabel || (p.monthlyPriceInr ? 'Rs. ' + p.monthlyPriceInr : 'Free'); } },
+          { label: 'All correction modules',   fn: function ()  { return '✓'; } },
+          { label: 'Google Earth Engine',      fn: function (p) { return hasSource(p, 'era5') || p.discussionRequired ? '✓' : '—'; } },
+          { label: 'Priority queue',           fn: function (p) { return p.id === 'FREE' ? '—' : '✓'; } },
+          { label: 'Dedicated compute nodes',  fn: function (p) { return p.discussionRequired ? '✓' : '—'; } },
+        ];
+
+        var rows = rowDefs.map(function (row, i) {
+          var border = i < rowDefs.length - 1 ? '1px solid var(--border)' : '';
+          var tds = '<td style="padding: 8px 12px; border-bottom: ' + border + ';">' + row.label + '</td>';
+          plans.forEach(function (p) {
+            tds += '<td style="text-align:center; padding: 8px 12px; border-bottom: ' + border + ';">' + row.fn(p) + '</td>';
+          });
+          return '<tr>' + tds + '</tr>';
+        }).join('');
+
+        table.innerHTML = '<thead><tr style="background: var(--bg2);">' + headerCells + '</tr></thead><tbody>' + rows + '</tbody>';
+        table.style.display = '';
+        if (loading) loading.style.display = 'none';
+      }
+
+      function loadPlans() {
+        var url = (APP_URL || '') + '/api/membership/catalog';
+        fetch(url, { cache: 'no-store' })
+          .then(function (r) { return r.ok ? r.json() : null; })
+          .then(function (data) { if (data && data.plans) renderPlanTable(data.plans); })
+          .catch(function () {});
+      }
+
+      if (document.readyState === 'loading') {
+        document.addEventListener('DOMContentLoaded', loadPlans);
+      } else {
+        loadPlans();
+      }
+
+      setInterval(loadPlans, 30000);
+    })();
   </script>
   <script src="../shared/js/fa-fallback.js?v=20260818-01"></script>
 </body>

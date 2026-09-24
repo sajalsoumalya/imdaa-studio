@@ -3326,7 +3326,10 @@ async function deleteRemoteObject(localPath) {
 function sendTemplatedLanding(res, filePath) {
   fs.readFile(filePath, "utf8", (err, html) => {
     if (err) return res.status(err.code === "ENOENT" ? 404 : 500).end();
-    res.type("html").send(html.replaceAll("%%DOC_URL%%", DOC_URL));
+    res.type("html").send(
+      html.replaceAll("%%DOC_URL%%", DOC_URL)
+          .replaceAll("%%APP_URL%%", PUBLIC_BASE_URL)
+    );
   });
 }
 
@@ -12334,7 +12337,15 @@ app.use((req, res, next) => {
     // API routes must not be intercepted on the docs subdomain either.
     if (req.path.startsWith("/api/") || req.path.startsWith("/socket.io")) return next();
     const reqPath = req.path.replace(/^\/docs\/?/, "");
-    return serveFromDir(res, DOCS_DIR, reqPath, "index.html");
+    const cleaned = String(reqPath || "").replace(/^[\\/]+/, "");
+    const docsBase = path.resolve(DOCS_DIR);
+    if (cleaned) {
+      const target = path.resolve(docsBase, cleaned);
+      if ((target === docsBase || target.startsWith(docsBase + path.sep)) && fs.existsSync(target) && fs.statSync(target).isFile()) {
+        return res.sendFile(target);
+      }
+    }
+    return sendTemplatedLanding(res, path.join(DOCS_DIR, "index.html"));
   }
   next();
 });
@@ -12398,12 +12409,20 @@ app.get("/admin/:subdir/:file", (req, res) => {
 
 // Clean docs URLs: /docs, /docs/compute-nodes, etc.
 app.get("/docs", (req, res) => {
-  return res.sendFile(path.join(DOCS_DIR, "index.html"));
+  return sendTemplatedLanding(res, path.join(DOCS_DIR, "index.html"));
 });
 
 app.get("/docs/*", (req, res) => {
-  // Try serving as an asset first (css, js, images); serveFromDir guards `..`.
-  return serveFromDir(res, DOCS_DIR, req.path.replace(/^\/docs\/?/, ""), "index.html");
+  const relPath = req.path.replace(/^\/docs\/?/, "");
+  const cleaned = String(relPath || "").replace(/^[\\/]+/, "");
+  const docsBase = path.resolve(DOCS_DIR);
+  if (cleaned) {
+    const target = path.resolve(docsBase, cleaned);
+    if ((target === docsBase || target.startsWith(docsBase + path.sep)) && fs.existsSync(target) && fs.statSync(target).isFile()) {
+      return res.sendFile(target);
+    }
+  }
+  return sendTemplatedLanding(res, path.join(DOCS_DIR, "index.html"));
 });
 
 // Explicit manifest route to ensure correct MIME type (must be before static middleware)
@@ -12457,7 +12476,7 @@ app.get("*", (req, res, next) => {
   }
   // ── Subdomain Routing: Docs Portal ──
   if (host.startsWith("doc.")) {
-    return res.sendFile(path.join(DOCS_DIR, "index.html"));
+    return sendTemplatedLanding(res, path.join(DOCS_DIR, "index.html"));
   }
 
   const publicRoutes = new Set(["/", "/login", "/signup", "/membership"]);
