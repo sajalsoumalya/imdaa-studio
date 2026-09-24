@@ -4,7 +4,8 @@
   "description": "Compute node agent for NetCDF Studio — lends this machine's CPU to a NetCDF Studio server over WebSocket.",
   "type": "module",
   "bin": {
-    "netcdf-studio-node": "./agent.js"
+    "netcdf-studio-node": "./agent.js",
+    "netcdf-node": "./cli.js"
   },
   "engines": {
     "node": ">=18"

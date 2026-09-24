@@ -539,32 +539,11 @@ show_status() {
 
     echo ""
     echo -e "${CYAN}Management Commands:${NC}"
-
-    case $OS_TYPE in
-        linux)
-            if [[ -f /etc/systemd/system/netcdf-studio-node.service ]]; then
-                echo "  Status  : systemctl status netcdf-studio-node"
-                echo "  Stop    : sudo systemctl stop netcdf-studio-node"
-                echo "  Restart : sudo systemctl restart netcdf-studio-node"
-                echo "  Logs    : tail -f $LOG_DIR/service.log"
-            else
-                echo "  Manual start : $CONFIG_DIR/start-node.sh"
-                echo "  Manual stop  : pkill -f netcdf-studio-node"
-                echo "  Logs         : tail -f $LOG_DIR/service.log"
-            fi
-            ;;
-        macos)
-            echo "  Status  : launchctl list com.netcdf.studio.node"
-            echo "  Stop    : launchctl unload ~/Library/LaunchAgents/com.netcdf.studio.node.plist"
-            echo "  Restart : launchctl load ~/Library/LaunchAgents/com.netcdf.studio.node.plist"
-            echo "  Logs    : tail -f $LOG_DIR/service.log"
-            ;;
-        *)
-            echo "  Manual start : $CONFIG_DIR/start-node.sh"
-            echo "  Manual stop  : pkill -f netcdf-studio-node"
-            echo "  Logs         : tail -f $LOG_DIR/service.log"
-            ;;
-    esac
+    echo "  Status  : netcdf-node status"
+    echo "  Start   : netcdf-node start"
+    echo "  Stop    : netcdf-node stop"
+    echo "  Restart : netcdf-node restart"
+    echo "  Logs    : netcdf-node logs"
 
     echo ""
 }
