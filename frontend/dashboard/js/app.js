@@ -2618,7 +2618,14 @@ function handleFiles(files) {
   }
 }
 
+const _CHUNK_SIZE = 50 * 1024 * 1024;        // 50 MB per chunk
+const _CHUNK_THRESHOLD = 20 * 1024 * 1024;  // use chunked upload above 20 MB
+
 async function uploadFiles(files) {
+  // Use chunked upload for single large files to avoid proxy timeouts
+  if (files.length === 1 && files[0].size > _CHUNK_THRESHOLD) {
+    return uploadFileChunked(files[0]);
+  }
   return new Promise((resolve, reject) => {
     (async () => {
       const formData = new FormData();
@@ -2626,10 +2633,10 @@ async function uploadFiles(files) {
 
       const xhr = new XMLHttpRequest();
       xhr.open("POST", `${API_BASE}/api/upload`);
-      xhr.timeout = 0; // Disable client-side timeout for massive uploads
+      xhr.timeout = 0;
 
-      const headers = await buildAuthHeaders({ 
-        "x-filename": files.length > 1 ? "multiple_archives" : files[0].name 
+      const headers = await buildAuthHeaders({
+        "x-filename": files.length > 1 ? "multiple_archives" : files[0].name
       });
       headers.forEach((value, key) => xhr.setRequestHeader(key, value));
 
@@ -2658,6 +2665,62 @@ async function uploadFiles(files) {
       xhr.send(formData);
     })().catch(err => reject(err));
   });
+}
+
+async function uploadFileChunked(file) {
+  const uploadId = crypto.randomUUID();
+  const totalChunks = Math.ceil(file.size / _CHUNK_SIZE);
+  const authHeaders = await buildAuthHeaders({});
+
+  if (uploadProgress) uploadProgress.classList.remove("hidden");
+  if (btnPeek) btnPeek.disabled = true;
+
+  let lastResult = null;
+
+  for (let i = 0; i < totalChunks; i++) {
+    const start = i * _CHUNK_SIZE;
+    const end = Math.min(start + _CHUNK_SIZE, file.size);
+    const chunkBlob = file.slice(start, end);
+
+    const formData = new FormData();
+    formData.append("chunkIndex", String(i));
+    formData.append("totalChunks", String(totalChunks));
+    formData.append("filename", file.name);
+    formData.append("fileSize", String(file.size));
+    formData.append("chunk", chunkBlob, file.name);
+
+    lastResult = await new Promise((resolve, reject) => {
+      const xhr = new XMLHttpRequest();
+      xhr.open("POST", `${API_BASE}/api/upload/chunk/${encodeURIComponent(uploadId)}`);
+      xhr.timeout = 0;
+      authHeaders.forEach((value, key) => xhr.setRequestHeader(key, value));
+
+      xhr.upload.onprogress = (e) => {
+        if (e.lengthComputable) {
+          const overall = Math.round(((i + e.loaded / e.total) / totalChunks) * 100);
+          if (uploadBar) uploadBar.style.width = `${overall}%`;
+          if (uploadPctText) uploadPctText.textContent = `${overall}%`;
+        }
+      };
+
+      xhr.onload = () => {
+        if (xhr.status >= 200 && xhr.status < 300) {
+          try { resolve(JSON.parse(xhr.responseText)); }
+          catch (_e) { reject(new Error("Invalid server response")); }
+        } else {
+          try { reject(new Error(JSON.parse(xhr.responseText || "{}").error || "Chunk upload failed")); }
+          catch (_e) { reject(new Error(`Server error: ${xhr.status}`)); }
+        }
+      };
+
+      xhr.onerror = () => reject(new Error("Network connection lost"));
+      xhr.send(formData);
+    });
+
+    if (lastResult && lastResult.jobId) break;
+  }
+
+  return lastResult;
 }
 
 // ── Peek ─────────────────────────────────────────────────────────────────

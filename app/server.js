@@ -1599,6 +1599,35 @@ const upload = multer({
   },
 });
 
+// ── Chunked-upload session tracking ─────────────────────────────────────────
+const _chunkSessions = new Map();
+setInterval(() => {
+  const cutoff = Date.now() - 3600000; // 1 hour
+  for (const [id, session] of _chunkSessions) {
+    if (session.createdAt < cutoff) {
+      try { fs.rmSync(session.chunkDir, { recursive: true, force: true }); } catch (_) {}
+      _chunkSessions.delete(id);
+    }
+  }
+}, 300000); // prune every 5 minutes
+
+const _chunkUpload = (() => {
+  const _m = multerPkg.default || multerPkg;
+  return _m({
+    storage: _m.diskStorage({
+      destination: (req, _file, cb) => {
+        const uploadId = (req.params.uploadId || "").replace(/[^a-zA-Z0-9_-]/g, "");
+        if (!uploadId) return cb(new Error("Missing uploadId"));
+        const dir = path.join(os.tmpdir(), "netcdf-chunks", uploadId);
+        fs.mkdirSync(dir, { recursive: true });
+        cb(null, dir);
+      },
+      filename: (_req, _file, cb) => cb(null, `tmp-${Date.now()}-${Math.random().toString(36).slice(2)}`),
+    }),
+    limits: { fileSize: 60 * 1024 * 1024 }, // 60 MB max per chunk
+  });
+})();
+
 // ── Settings Management ───────────────────────────────────────────────────
 
 
@@ -7217,6 +7246,193 @@ app.post("/api/upload", requireAuth, enforceStorageQuota, async (req, res) => {
       });
     }
   });
+});
+
+// ── Chunked upload: receive one chunk ────────────────────────────────────────
+// Each chunk is a separate POST. The final chunk triggers assembly + job creation
+// and returns the same { jobId, job, quota } shape as /api/upload.
+app.post("/api/upload/chunk/:uploadId", requireAuth, (req, res, next) => {
+  _chunkUpload.single("chunk")(req, res, (err) => {
+    if (err) return res.status(400).json({ error: err.message });
+    next();
+  });
+}, async (req, res) => {
+  const user = req.user;
+  const uploadId = (req.params.uploadId || "").replace(/[^a-zA-Z0-9_-]/g, "");
+  const chunkIndex = parseInt(req.body.chunkIndex, 10);
+  const totalChunks = parseInt(req.body.totalChunks, 10);
+  const filename = (req.body.filename || "upload.zip").replace(/[^\w.\- ]/g, "_").slice(0, 255);
+  const fileSize = parseInt(req.body.fileSize, 10) || 0;
+
+  if (!uploadId || !req.file || isNaN(chunkIndex) || isNaN(totalChunks) || totalChunks < 1) {
+    if (req.file) try { fs.unlinkSync(req.file.path); } catch (_) {}
+    return res.status(400).json({ error: "Invalid chunk request." });
+  }
+
+  const chunkDir = path.join(os.tmpdir(), "netcdf-chunks", uploadId);
+  const chunkPath = path.join(chunkDir, `chunk-${String(chunkIndex).padStart(6, "0")}`);
+  try {
+    fs.renameSync(req.file.path, chunkPath);
+  } catch (e) {
+    return res.status(500).json({ error: "Failed to store chunk." });
+  }
+
+  // First chunk: validate quota against total file size
+  if (!_chunkSessions.has(uploadId)) {
+    const policy = getUserPolicySnapshot(user);
+    const uploadLimit = policy.uploadLimit || 0;
+    if (uploadLimit > 0 && fileSize > uploadLimit) {
+      try { fs.rmSync(chunkDir, { recursive: true, force: true }); } catch (_) {}
+      return res.status(413).json({ error: `File too large for your plan (limit ${(uploadLimit / 1048576).toFixed(0)} MB).` });
+    }
+    const storageUsed = await getUserStorageUsage(user);
+    const storageLimit = policy.storageLimit || 0;
+    const available = storageLimit - storageUsed;
+    if (available > 0 && fileSize > Math.floor(available * 0.8)) {
+      try { fs.rmSync(chunkDir, { recursive: true, force: true }); } catch (_) {}
+      return res.status(413).json({ error: "Not enough storage space for this file." });
+    }
+    _chunkSessions.set(uploadId, {
+      uid: user.uid,
+      filename,
+      fileSize,
+      totalChunks,
+      chunkDir,
+      receivedCount: 0,
+      storageUsed,
+      createdAt: Date.now(),
+    });
+  }
+
+  const session = _chunkSessions.get(uploadId);
+  if (session.uid !== user.uid) {
+    return res.status(403).json({ error: "Forbidden." });
+  }
+
+  session.receivedCount++;
+
+  if (session.receivedCount < totalChunks) {
+    return res.json({ received: true, chunkIndex, remaining: totalChunks - session.receivedCount });
+  }
+
+  // All chunks received — assemble then run the normal upload pipeline
+  try {
+    const assembledPath = path.join(chunkDir, "assembled");
+    await new Promise((resolve, reject) => {
+      const ws = fs.createWriteStream(assembledPath);
+      ws.on("error", reject);
+      (async () => {
+        for (let i = 0; i < totalChunks; i++) {
+          const cp = path.join(chunkDir, `chunk-${String(i).padStart(6, "0")}`);
+          await new Promise((res2, rej2) => {
+            const rs = fs.createReadStream(cp);
+            rs.on("error", rej2);
+            rs.on("end", res2);
+            rs.pipe(ws, { end: false });
+          });
+        }
+        ws.end();
+      })().catch(reject);
+      ws.on("finish", resolve);
+    });
+
+    const jobId = uuidv4();
+    const datasetId = uuidv4();
+    const createdAt = now();
+    const totalSize = fileSize || fs.statSync(assembledPath).size;
+    const datasetPaths = getDatasetPaths(user.uid, datasetId);
+    const movedFiles = [];
+
+    if (fileBackend?.isS3) {
+      const safeName = session.filename.replace(/[^\w.-]/g, "_");
+      const destFilename = `${Date.now()}-${safeName}`;
+      const s3Key = `users/${user.uid}/datasets/${datasetId}/source/${destFilename}`;
+      await fileBackend.put(s3Key, assembledPath);
+      movedFiles.push({
+        path: fileBackend.toPath(s3Key),
+        name: session.filename,
+        storageName: destFilename,
+        size: totalSize,
+      });
+    } else {
+      [datasetPaths.source, datasetPaths.processed, datasetPaths.corrections].forEach(dir => {
+        if (!fs.existsSync(dir)) fs.mkdirSync(dir, { recursive: true });
+      });
+      const safeName = session.filename.replace(/[^\w.-]/g, "_");
+      const destFilename = `${Date.now()}-${safeName}`;
+      const destPath = path.join(datasetPaths.source, destFilename);
+      fs.renameSync(assembledPath, destPath);
+      movedFiles.push({ path: destPath, name: session.filename, storageName: destFilename, size: totalSize });
+    }
+
+    try { fs.rmSync(chunkDir, { recursive: true, force: true }); } catch (_) {}
+    _chunkSessions.delete(uploadId);
+
+    const firstMoved = movedFiles[0];
+    const datasetMeta = {
+      id: datasetId,
+      name: session.filename.replace(/\.\w+$/, ""),
+      createdAt,
+      updatedAt: createdAt,
+      sourceFile: firstMoved.storageName,
+      jobId,
+      files: { source: movedFiles.map(f => f.storageName), processed: [], corrections: [] },
+      relationships: { sourceToProcessed: [], sourceToCorrections: [] },
+    };
+
+    if (fileBackend?.isS3) {
+      const metaKey = fileBackend.toKey(datasetPaths.meta);
+      await putJsonToS3(metaKey, datasetMeta);
+    } else {
+      atomicWriteFileSync(datasetPaths.meta, JSON.stringify(datasetMeta, null, 2));
+    }
+    mirrorDatasetMeta(user.uid, datasetId, datasetMeta);
+
+    jobs[jobId] = {
+      id: jobId,
+      uid: user.uid,
+      authType: user.authType,
+      deviceId: user.deviceId || null,
+      filename: session.filename,
+      outputFilename: sanitizeOutputFilename(null, session.filename),
+      status: "uploaded",
+      mode: "online",
+      timestamp: createdAt,
+      updatedAt: createdAt,
+      zipFiles: movedFiles,
+      uploadName: firstMoved.storageName,
+      allZips: movedFiles.map(f => ({ name: f.name, storage: f.storageName })),
+      uploadExt: path.extname(session.filename) || ".zip",
+      uploadSize: totalSize,
+      outputPath: getOutputPath(jobId),
+      datasetId,
+      percent: 0,
+      done: 0,
+      total: 0,
+      size: 0,
+      errors: [],
+      columns: [],
+      variants: [],
+      peekRows: null,
+      diagnosticCols: [],
+      sourceJobId: null,
+    };
+
+    await persistJobSnapshot(jobId);
+    emitJobUpdate(jobId);
+
+    const policy = getUserPolicySnapshot(user);
+    res.json({
+      jobId,
+      job: serializeJob(jobId, jobs[jobId]),
+      quota: { used: session.storageUsed + totalSize, limit: policy.storageLimit },
+    });
+  } catch (err) {
+    console.error("Chunk assembly failed:", err);
+    try { fs.rmSync(chunkDir, { recursive: true, force: true }); } catch (_) {}
+    _chunkSessions.delete(uploadId);
+    res.status(500).json({ error: err.message || "Assembly failed." });
+  }
 });
 
 // ── Reuse an existing uploaded ZIP as a fresh job ────────────────────────
