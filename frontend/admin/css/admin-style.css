@@ -5722,3 +5722,18 @@ body.tui-body {
   color: var(--fg-dim);
 }
 .approval-details-meta-row strong { font-size: 0.8rem; color: var(--admin-fg); }
+
+/* ── Approval queue pagination nav ───────────────────────────────────── */
+.approval-queue-nav {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.approval-queue-counter {
+  font-size: 0.78rem;
+  font-weight: 600;
+  color: var(--fg-dim);
+  min-width: 48px;
+  text-align: center;
+  letter-spacing: 0.03em;
+}

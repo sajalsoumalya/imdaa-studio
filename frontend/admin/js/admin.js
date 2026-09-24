@@ -1863,21 +1863,31 @@ function renderMembershipAdmin() {
     .filter(request => String(request.status || "").toUpperCase() === "PENDING")
     .sort((a, b) => Number(b.createdAt || 0) - Number(a.createdAt || 0));
 
-  if (membershipApprovalPageInfo) {
-    membershipApprovalPageInfo.textContent = pendingRequests.length > 0
-      ? `${pendingRequests.length} pending`
-      : "";
-  }
+  // ── Approval Queue card: hide when empty, paginate when multiple ─────────
+  const queueCard   = document.getElementById("approvalQueueCard");
+  const approvalNav = document.getElementById("membershipApprovalNav");
+  const btnPrev     = document.getElementById("btnApprovalPrev");
+  const btnNext     = document.getElementById("btnApprovalNext");
+  const pageInfo    = document.getElementById("membershipApprovalPageInfo");
 
-  if (membershipApprovalList) {
-    if (pendingRequests.length === 0) {
+  if (queueCard) queueCard.style.display = pendingRequests.length === 0 ? "none" : "";
+
+  if (pendingRequests.length > 0 && membershipApprovalList) {
+    // Clamp current index in case the queue shrank after an approve/decline
+    if (typeof renderMembershipAdmin._idx !== "number") renderMembershipAdmin._idx = 0;
+    renderMembershipAdmin._idx = Math.max(0, Math.min(renderMembershipAdmin._idx, pendingRequests.length - 1));
+
+    const showCard = (idx) => {
+      renderMembershipAdmin._idx = idx;
+      const req = pendingRequests[idx];
+      const total = pendingRequests.length;
+
+      if (pageInfo) pageInfo.textContent = total > 1 ? `${idx + 1} of ${total}` : "";
+      if (approvalNav) approvalNav.style.display = total > 1 ? "" : "none";
+      if (btnPrev) btnPrev.disabled = idx === 0;
+      if (btnNext) btnNext.disabled = idx === total - 1;
+
       membershipApprovalList.innerHTML = `
-        <div class="empty-state-full">
-          <i class="fa-solid fa-check-double"></i>
-          <p>No pending approvals — queue is clear.</p>
-        </div>`;
-    } else {
-      membershipApprovalList.innerHTML = pendingRequests.map(req => `
         <article class="approval-request-card" data-request-id="${escapeHtml(req.id)}">
           <div class="approval-card-top">
             <div class="approval-card-avatar"><i class="fa-solid fa-user"></i></div>
@@ -1923,22 +1933,32 @@ function renderMembershipAdmin() {
               </div>
             </div>
           </div>
-        </article>
-      `).join("");
+        </article>`;
 
-      // Wire expand/collapse for detail panels
-      membershipApprovalList.querySelectorAll("[data-toggle-details]").forEach(btn => {
-        btn.addEventListener("click", () => {
-          const id = btn.dataset.toggleDetails;
-          const panel = document.getElementById(`approvalDetails_${id}`);
-          if (!panel) return;
-          const open = !panel.hidden;
-          panel.hidden = open;
-          btn.querySelector("i").className = open ? "fa-solid fa-chevron-down" : "fa-solid fa-chevron-up";
-          btn.innerHTML = btn.innerHTML.replace(/View full request|Hide details/, open ? "View full request" : "Hide details");
-        });
+      membershipApprovalList.querySelector("[data-toggle-details]")?.addEventListener("click", (e) => {
+        const btn = e.currentTarget;
+        const panel = document.getElementById(`approvalDetails_${btn.dataset.toggleDetails}`);
+        if (!panel) return;
+        const open = !panel.hidden;
+        panel.hidden = open;
+        btn.querySelector("i").className = open ? "fa-solid fa-chevron-down" : "fa-solid fa-chevron-up";
+        btn.innerHTML = btn.innerHTML.replace(/View full request|Hide details/, open ? "View full request" : "Hide details");
       });
+    };
+
+    // Wire nav buttons (replace old listeners by cloning)
+    if (btnPrev) {
+      const freshPrev = btnPrev.cloneNode(true);
+      btnPrev.replaceWith(freshPrev);
+      freshPrev.addEventListener("click", () => showCard(Math.max(0, renderMembershipAdmin._idx - 1)));
     }
+    if (btnNext) {
+      const freshNext = btnNext.cloneNode(true);
+      btnNext.replaceWith(freshNext);
+      freshNext.addEventListener("click", () => showCard(Math.min(pendingRequests.length - 1, renderMembershipAdmin._idx + 1)));
+    }
+
+    showCard(renderMembershipAdmin._idx);
   }
 
 }

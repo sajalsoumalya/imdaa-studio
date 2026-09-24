@@ -514,20 +514,19 @@
                 <!-- Memberships Page -->
                 <section id="pageMemberships" class="admin-page hidden">
                     <!-- Approval Queue -->
-                    <div class="card" style="margin-bottom: 16px;">
+                    <div id="approvalQueueCard" class="card" style="margin-bottom: 16px; display:none;">
                         <div class="card-header card-header-split">
                             <div>
                                 <h2>Approval Queue</h2>
                                 <p class="section-copy">Review and act on pending membership requests</p>
                             </div>
-                            <span id="membershipApprovalPageInfo" class="page-note"></span>
-                        </div>
-                        <div id="membershipApprovalList" class="approval-card-grid">
-                            <div class="empty-state-full">
-                                <i class="fa-solid fa-check-double"></i>
-                                <p>No pending approvals — queue is clear.</p>
+                            <div id="membershipApprovalNav" class="approval-queue-nav" style="display:none;">
+                                <button id="btnApprovalPrev" class="btn btn-ghost btn-xs" type="button" aria-label="Previous"><i class="fa-solid fa-chevron-left"></i></button>
+                                <span id="membershipApprovalPageInfo" class="approval-queue-counter"></span>
+                                <button id="btnApprovalNext" class="btn btn-ghost btn-xs" type="button" aria-label="Next"><i class="fa-solid fa-chevron-right"></i></button>
                             </div>
                         </div>
+                        <div id="membershipApprovalList" class="approval-card-grid"></div>
                     </div>
 
                     <!-- Plans & Configuration -->
@@ -542,7 +541,6 @@
                             </button>
                         </div>
                         <div id="membershipEnrollmentStats" class="membership-enrollment-stats"></div>
-                        <div id="membershipConfigOverview" class="membership-plans-grid"></div>
                         <div id="membershipPlanGrid" class="membership-plans-list"></div>
                     </div>
                 </section>
