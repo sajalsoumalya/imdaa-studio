@@ -1125,15 +1125,45 @@
         </div>
       </div>
 
-      <!-- Storage Quota -->
-      <div class="card" style="padding: 16px; margin-bottom: 24px;">
-        <div id="fmQuotaSection" style="padding: 12px; background: var(--surface); border: 1px solid var(--border);">
-          <div style="display: flex; justify-content: space-between; font-size: 0.72rem; margin-bottom: 8px;">
-            <span style="color: var(--fg-dim); font-weight: 700;">[ Archive Space ]</span>
-            <span id="fmQuotaText" style="color: var(--magenta); font-weight: 700;">0 / 10 GB</span>
+      <!-- Storage Utilization -->
+      <div class="card" style="padding: 18px 20px; margin-bottom: 24px;">
+        <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:14px;">
+          <div>
+            <div style="font-size:0.62rem; font-weight:800; letter-spacing:1.5px; color:var(--fg-dim); margin-bottom:3px;">YOUR STORAGE</div>
+            <div id="fmPlanLabel" style="font-size:0.72rem; font-weight:700; color:var(--fg);">—</div>
           </div>
-          <div class="prog-bar-bg" style="height: 8px;">
-            <div id="fmQuotaBar" class="prog-bar-fill" style="width: 0%; background: var(--magenta);"></div>
+          <div style="text-align:right;">
+            <div style="font-size:0.62rem; color:var(--fg-dim); margin-bottom:2px;">Used / Allocated</div>
+            <div id="fmQuotaText" style="font-size:0.85rem; font-weight:800; color:var(--magenta); font-family:var(--font-mono,monospace);">— / —</div>
+          </div>
+        </div>
+
+        <div class="prog-bar-bg" style="height:10px; border-radius:5px; margin-bottom:10px; overflow:hidden; display:flex; gap:2px;" id="fmStackedBar">
+          <div id="fmBarUploads"  style="height:100%; background:var(--orange); width:0%; transition:width 0.4s;"></div>
+          <div id="fmBarProcessed" style="height:100%; background:var(--cyan);   width:0%; transition:width 0.4s;"></div>
+          <div id="fmBarCorrected" style="height:100%; background:var(--green);  width:0%; transition:width 0.4s;"></div>
+        </div>
+        <!-- fallback single bar (hidden when stacked bar is active) -->
+        <div id="fmQuotaBar" style="display:none;"></div>
+
+        <div style="display:flex; gap:16px; flex-wrap:wrap; margin-top:4px;">
+          <div style="display:flex; align-items:center; gap:6px; font-size:0.65rem;">
+            <span style="width:8px;height:8px;border-radius:2px;background:var(--orange);display:inline-block;"></span>
+            <span style="color:var(--fg-dim);">Archives</span>
+            <span id="fmSizeUploads" style="font-weight:700; color:var(--fg); font-family:var(--font-mono,monospace);">0 B</span>
+          </div>
+          <div style="display:flex; align-items:center; gap:6px; font-size:0.65rem;">
+            <span style="width:8px;height:8px;border-radius:2px;background:var(--cyan);display:inline-block;"></span>
+            <span style="color:var(--fg-dim);">Processed</span>
+            <span id="fmSizeProcessed" style="font-weight:700; color:var(--fg); font-family:var(--font-mono,monospace);">0 B</span>
+          </div>
+          <div style="display:flex; align-items:center; gap:6px; font-size:0.65rem;">
+            <span style="width:8px;height:8px;border-radius:2px;background:var(--green);display:inline-block;"></span>
+            <span style="color:var(--fg-dim);">Corrected</span>
+            <span id="fmSizeCorrected" style="font-weight:700; color:var(--fg); font-family:var(--font-mono,monospace);">0 B</span>
+          </div>
+          <div style="margin-left:auto; font-size:0.65rem; color:var(--fg-dim);">
+            <span id="fmQuotaRemain" style="color:var(--fg); font-weight:700; font-family:var(--font-mono,monospace);">—</span> free
           </div>
         </div>
       </div>

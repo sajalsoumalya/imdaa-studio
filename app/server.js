@@ -62,6 +62,19 @@ import { createStorage } from "./storage-backend.js";
 let _multerS3Module = null;
 let _uploadS3Client = null;
 if (S3_ENABLED) {
+  // Security: Validate S3 credentials are not hardcoded or empty
+  if (!S3_ACCESS_KEY || !S3_SECRET_KEY) {
+    console.error("FATAL: S3_ENABLED but S3_ACCESS_KEY or S3_SECRET_KEY is missing");
+    console.error("Set S3_ACCESS_KEY and S3_SECRET_KEY environment variables");
+    process.exit(1);
+  }
+
+  // Security: Warn if credentials appear to be hardcoded in source
+  if (S3_ACCESS_KEY.startsWith("AKIA") && S3_SECRET_KEY.length < 40) {
+    console.warn("⚠️  WARNING: S3_SECRET_KEY appears to be hardcoded or too short");
+    console.warn("   Use environment variables for credentials");
+  }
+
   const { S3Client } = await import("@aws-sdk/client-s3");
   _uploadS3Client = new S3Client({
     endpoint: S3_ENDPOINT,
@@ -70,6 +83,10 @@ if (S3_ENABLED) {
     credentials: { accessKeyId: S3_ACCESS_KEY, secretAccessKey: S3_SECRET_KEY },
   });
   _multerS3Module = (await import("multer-s3")).default;
+
+  console.log(`[S3] Client initialized for bucket: ${S3_BUCKET}`);
+  console.log(`[S3] Endpoint: ${S3_ENDPOINT}`);
+  console.log(`[S3] Region: ${S3_REGION}`);
 }
 
 /**
@@ -245,12 +262,26 @@ function atomicWriteFileSync(filePath, data, options = {}) {
   }
 }
 
+// ── Production-Safe Error Helper ───────────────────────────────────────────
+/**
+ * Sanitize error messages for production to avoid leaking internal details.
+ * In development, return full error for debugging.
+ */
+function safeErrorMessage(error, fallback = "An error occurred") {
+  if (process.env.NODE_ENV !== "production") {
+    return error?.message || fallback;
+  }
+  // In production, return generic message and log the actual error
+  console.error("[ERROR]", error?.message || error);
+  return fallback;
+}
+
 // ── Global Server Secret ───────────────────────────────────────────────────
 // SERVER_SECRET is mandatory for session signing, download tokens, and credential encryption.
 // It must be set in all environments (development, staging, production).
 if (!process.env.SERVER_SECRET) {
   console.error("FATAL: SERVER_SECRET environment variable is required.");
-  console.error("Generate a secure secret with: node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"");
+  console.error("Generate a secure secret with: node -e \"console.log(require('crypto').randomBytes(32).toString('hex'))\"");
   console.error("Then set it in your .env file: SERVER_SECRET=<your-secret>");
   process.exit(1);
 }
@@ -978,12 +1009,7 @@ try {
 }
 
   if (serviceAccount) {
-    console.log(`[FIREBASE] Service account loaded:`);
-    console.log(`[FIREBASE]   Project ID  : ${serviceAccount.project_id}`);
-    console.log(`[FIREBASE]   Client Email: ${serviceAccount.client_email || "(missing)"}`);
-    console.log(`[FIREBASE]   Private Key : ${serviceAccount.private_key ? "present (" + serviceAccount.private_key.length + " chars)" : "MISSING"}`);
-    console.log(`[FIREBASE]   Source      : ${serviceAccountRaw ? "FIREBASE_SERVICE_ACCOUNT_JSON env" : "firebase-service-key.json file"}`);
-
+    // Service account loaded successfully - avoid logging sensitive details
     const databaseURL =
       process.env.FIREBASE_DATABASE_URL?.trim() ||
       serviceAccount.databaseURL ||
@@ -1715,6 +1741,20 @@ function bootstrapScientificModules(creatorUid = "system-admin") {
 
       if (pyFile) {
         const pyPath = path.join(pPath, pyFile);
+
+        // Security: Validate Python file path is within correction directory
+        const resolvedPyPath = path.resolve(pyPath);
+        const correctionRootResolved = path.resolve(path.join(ROOT, "correction"));
+        if (!resolvedPyPath.startsWith(correctionRootResolved + path.sep)) {
+          console.error(`[SECURITY] Python file outside correction directory: ${pyPath}`);
+          continue;
+        }
+
+        if (pyPath.includes('..') || pyPath.includes('\0')) {
+          console.error(`[SECURITY] Invalid Python path (traversal attempt): ${pyPath}`);
+          continue;
+        }
+
         // moduleId is the folder name, lowercase, with optional _pipeline suffix removed
         const moduleId = pipeline.toLowerCase().replace(/_pipeline$/, "");
         activeIds.add(moduleId);
@@ -2345,7 +2385,47 @@ process.on("unhandledRejection", (reason, promise) => {
 // ── App setup ─────────────────────────────────────────────────────────────
 const app = express();
 app.use(helmet({
-  contentSecurityPolicy: false,
+  contentSecurityPolicy: {
+    directives: {
+      defaultSrc: ["'self'"],
+      scriptSrc: [
+        "'self'",
+        "'unsafe-inline'", // Required for inline scripts in templates
+        "https://www.gstatic.com", // Firebase UI
+        "https://www.googleapis.com", // Firebase
+        "https://apis.google.com", // Google Identity Services
+      ],
+      styleSrc: [
+        "'self'",
+        "'unsafe-inline'", // Required for inline styles
+        "https://fonts.googleapis.com",
+      ],
+      fontSrc: [
+        "'self'",
+        "https://fonts.gstatic.com",
+      ],
+      imgSrc: [
+        "'self'",
+        "data:", // Base64 encoded images
+        "https:", // External images (maps, etc.)
+      ],
+      connectSrc: [
+        "'self'",
+        "https://www.googleapis.com", // Firebase
+        "https://identitytoolkit.googleapis.com", // Firebase Auth
+        "https://securetoken.googleapis.com", // Firebase Auth
+        "https://firestore.googleapis.com", // Firestore
+        "*.firebaseio.com", // Firebase Realtime Database
+        "https://www.gstatic.com", // Firebase source maps
+      ],
+      frameSrc: [
+        "'self'",
+        "https://accounts.google.com", // Google Sign-In
+      ],
+      objectSrc: ["'none'"],
+      upgradeInsecureRequests: [],
+    },
+  },
   crossOriginEmbedderPolicy: false,
   crossOriginOpenerPolicy: false, // required for Firebase signInWithPopup (popup needs window.opener)
   hsts: { maxAge: 31536000, includeSubDomains: true, preload: true },
@@ -2415,6 +2495,16 @@ const heavyLimiter = rateLimit({
   keyGenerator: (req) => ipKeyGenerator(req.user?.uid || req.ip)
 });
 
+// Admin operations limiter - tighter control for sensitive admin actions
+const adminLimiter = rateLimit({
+  windowMs: 60 * 1000, // 1 minute
+  max: 30, // 30 admin operations per minute
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: { error: "Too many admin requests. Please slow down.", code: "RATE_LIMITED" },
+  keyGenerator: (req) => ipKeyGenerator(req.user?.uid || req.ip)
+});
+
 // Apply limiters
 app.use("/api/auth/", authLimiter);
 app.use("/api/membership/request", authLimiter);
@@ -2424,6 +2514,9 @@ app.use("/api/convert",                      heavyLimiter);
 app.use("/api/corrections/apply",            heavyLimiter);
 app.use("/api/datasets",                     heavyLimiter); // /api/datasets/:id/corrections
 app.use("/api/jobs/restart",                 heavyLimiter);
+// Admin operations - stricter rate limiting
+app.use("/api/admin/users",                  adminLimiter);
+app.use("/api/admin/settings",               adminLimiter);
 app.use("/api/sources/era5/request",         heavyLimiter);
 app.use("/api/sources/cmip6/request",        heavyLimiter);
 app.use("/api/sources/cmip6/gee/request",    heavyLimiter);
@@ -2445,6 +2538,10 @@ if (_publicOrigin) {
     _publicHost = _publicOrigin.replace(/^https?:\/\//, "").split(/[/:]/)[0];
   }
 }
+// CORS allowed origins - expliciant allowlist of domains
+// Security Note: All subdomains (app, admin, docs, doc) are automatically trusted.
+// If any subdomain is compromised, it could make authenticated requests to other subdomains.
+// Consider using explicit subdomain allowlist in high-security deployments.
 const ALLOWED_ORIGINS = [
   ...(  _publicOrigin ? [
     _publicOrigin,
@@ -2555,6 +2652,9 @@ app.use(cookieSession({
   httpOnly: true,
   secure: process.env.NODE_ENV === "production",
   sameSite: "lax",
+  // Note: sameSite: "strict" would be more secure but breaks cross-site navigation
+  // from email links and external references. "lax" provides good CSRF protection
+  // while maintaining usability. For admin sessions, consider separate strict cookies.
 }));
 
 // Request logging ring buffer (powers /api/admin/middleware/logs)
@@ -3269,6 +3369,29 @@ function resolveModuleTheoryPath(metadata) {
 
 function inspectModuleAggregationSchema(modulePath) {
   if (!modulePath || !fs.existsSync(modulePath)) return null;
+
+  // Security: Validate module path is within allowed directories
+  const resolvedPath = path.resolve(modulePath);
+  const allowedRoots = [
+    path.join(ROOT, "correction"),
+    STORAGE_ROOT,
+  ];
+
+  const isAllowed = allowedRoots.some(root => {
+    const resolvedRoot = path.resolve(root);
+    return resolvedPath.startsWith(resolvedRoot + path.sep);
+  });
+
+  if (!isAllowed) {
+    console.error(`[SECURITY] Module path outside allowed directories: ${modulePath}`);
+    return null;
+  }
+
+  // Security: Ensure path doesn't contain traversal attempts
+  if (modulePath.includes('..') || modulePath.includes('\0')) {
+    console.error(`[SECURITY] Invalid module path (traversal attempt): ${modulePath}`);
+    return null;
+  }
 
   try {
     const stat = fs.statSync(modulePath);
@@ -4815,7 +4938,15 @@ function isValidUuid(str) {
 function isSafePathComponent(str) {
   if (typeof str !== "string" || !str.trim()) return false;
   // Must not contain path separators, parent directory traversal, or null bytes
-  return !str.includes("/") && !str.includes("\\") && !str.includes("..") && !str.includes("\0");
+  if (str.includes("/") || str.includes("\\") || str.includes("..") || str.includes("\0")) {
+    return false;
+  }
+  // Additional protection against URL-encoded traversal attempts
+  const decoded = decodeURIComponent(str);
+  if (decoded.includes("/") || decoded.includes("\\") || decoded.includes("..") || decoded.includes("\0")) {
+    return false;
+  }
+  return true;
 }
 
 // ── Input Validation Middleware ─────────────────────────────────────────────
@@ -5298,6 +5429,9 @@ async function buildUserFileInventory(user, hydratedJobs = {}) {
               // Map to existing bucket types for frontend compatibility
               const bucketType = subFolder === "source" ? "uploads" : (subFolder === "processed" ? "processed" : "corrected");
 
+              // Skip if already counted by the old-bucket scan (different id, same file)
+              if (inventory.some(e => e.storageName === fileName && e.bucket === bucketType)) continue;
+
               inventory.push({
                 id: `dataset_${datasetId}_${subFolder}_${fileName}`,
                 bucket: bucketType, // Use existing bucket types for frontend compatibility
@@ -5430,7 +5564,7 @@ async function buildUserFileInventory(user, hydratedJobs = {}) {
           for (const fileName of fileList) {
             if (!fileName || typeof fileName !== "string") continue;
             const entryId = `dataset_${dsId}_${subFolder}_${fileName}`;
-            if (inventory.some(e => e.id === entryId)) continue;
+            if (inventory.some(e => e.id === entryId || (e.storageName === fileName && e.bucket === bucketType))) continue;
             inventory.push({
               id: entryId,
               bucket: bucketType,
@@ -7119,7 +7253,7 @@ app.get("/api/admin/services/health", requireAdmin, async (_req, res) => {
     const services = await checkServicesHealth();
     res.json({ ok: true, services, checkedAt: new Date().toISOString() });
   } catch (err) {
-    res.status(500).json({ ok: false, error: err.message });
+    res.status(500).json({ ok: false, error: safeErrorMessage(err, "Health check failed") });
   }
 });
 
@@ -7316,6 +7450,8 @@ app.post("/api/upload/chunk/:uploadId", requireAuth, (req, res, next) => {
   }
 
   // First chunk: validate quota against total file size
+  // Note: Chunk size is also validated by multer at 60 MB per chunk (line 1692)
+  // This provides consistent validation across both chunked and regular uploads
   if (!_chunkSessions.has(uploadId)) {
     const policy = getUserPolicySnapshot(user);
     const uploadLimit = policy.uploadLimit || 0;
@@ -7469,7 +7605,7 @@ app.post("/api/upload/chunk/:uploadId", requireAuth, (req, res, next) => {
     console.error("Chunk assembly failed:", err);
     try { fs.rmSync(chunkDir, { recursive: true, force: true }); } catch (_) {}
     _chunkSessions.delete(uploadId);
-    res.status(500).json({ error: err.message || "Assembly failed." });
+    res.status(500).json({ error: safeErrorMessage(err, "Assembly failed.") });
   }
 });
 
@@ -7687,6 +7823,53 @@ app.get(["/api/files", "/api/files/:uid", "/api/jobs"], requireAuth, async (req,
   } catch (err) {
     console.error("Failed to build job inventory:", err.message);
     res.status(500).json({ error: "Failed to load your files." });
+  }
+});
+
+// ── Node Installation Scripts ─────────────────────────────────────────────
+// Universal auto-installer (recommended)
+app.get("/netcdf-studio-node.sh", (req, res) => {
+  const scriptPath = path.join(__dirname, "..", "scripts", "netcdf-studio-node.sh");
+  if (fs.existsSync(scriptPath)) {
+    res.setHeader("Content-Type", "text/plain; charset=utf-8");
+    res.setHeader("Content-Disposition", 'inline; filename="netcdf-studio-node.sh"');
+    fs.createReadStream(scriptPath).pipe(res);
+  } else {
+    res.status(404).send("Installation script not found");
+  }
+});
+
+// Legacy scripts (still available)
+app.get("/install-node.sh", (req, res) => {
+  const scriptPath = path.join(__dirname, "..", "scripts", "install-node.sh");
+  if (fs.existsSync(scriptPath)) {
+    res.setHeader("Content-Type", "text/plain; charset=utf-8");
+    res.setHeader("Content-Disposition", 'inline; filename="install-node.sh"');
+    fs.createReadStream(scriptPath).pipe(res);
+  } else {
+    res.status(404).send("Installation script not found");
+  }
+});
+
+app.get("/install-node-quick.sh", (req, res) => {
+  const scriptPath = path.join(__dirname, "..", "scripts", "install-node-quick.sh");
+  if (fs.existsSync(scriptPath)) {
+    res.setHeader("Content-Type", "text/plain; charset=utf-8");
+    res.setHeader("Content-Disposition", 'inline; filename="install-node-quick.sh"');
+    fs.createReadStream(scriptPath).pipe(res);
+  } else {
+    res.status(404).send("Quick installation script not found");
+  }
+});
+
+app.get("/verify-node.sh", (req, res) => {
+  const scriptPath = path.join(__dirname, "..", "scripts", "verify-node.sh");
+  if (fs.existsSync(scriptPath)) {
+    res.setHeader("Content-Type", "text/plain; charset=utf-8");
+    res.setHeader("Content-Disposition", 'inline; filename="verify-node.sh"');
+    fs.createReadStream(scriptPath).pipe(res);
+  } else {
+    res.status(404).send("Verification script not found");
   }
 });
 
@@ -8257,7 +8440,7 @@ except Exception as e:
       totalBytes,
     });
   } catch (err) {
-    res.status(500).json({ error: err.message || "Resolution failed." });
+    res.status(500).json({ error: safeErrorMessage(err, "Resolution failed.") });
   }
 });
 
@@ -8427,7 +8610,7 @@ except Exception as e:
       totalBytes,
     });
   } catch (err) {
-    res.status(500).json({ error: err.message || "Resolution failed." });
+    res.status(500).json({ error: safeErrorMessage(err, "Resolution failed.") });
   }
 });
 
@@ -9356,7 +9539,7 @@ async function requireAdmin(req, res, next) {
 
     // Grant admin if email is in ADMIN_EMAILS list OR if role is already admin.
     // Both paths require a Firebase-verified email to prevent impersonation via
-    // unverified Email/Password signups (H-4).
+    // unverified Email/Password signups.
     const emailIsAdmin = ADMIN_EMAILS.includes(userEmail) && user.emailVerified === true;
     const roleIsAdmin  = role === "admin" && user.emailVerified === true;
     if (emailIsAdmin || roleIsAdmin) {
@@ -9366,14 +9549,35 @@ async function requireAdmin(req, res, next) {
       if (shouldLogAdminAuthAttempt(user.uid, userEmail)) {
         console.log(`[ADMIN_AUTH] Verified admin access for: ${userEmail} (UID: ${user.uid})`);
       }
-      
-      if (role !== "admin") {
-          console.log(`[ADMIN_AUTH] Promoting user ${userEmail} to Super Admin.`);
+
+      // Auto-promotion from ADMIN_EMAILS (requires audit trail)
+      if (role !== "admin" && emailIsAdmin) {
+          const promotionEvent = {
+            ts: Date.now(),
+            type: "auto_promotion",
+            reason: "ADMIN_EMAILS_match",
+            ip: req.ip || "unknown",
+            userAgent: req.get("user-agent") || "unknown",
+          };
+
+          console.warn(`[ADMIN_AUTH] ⚠️  AUTO-PROMOTION: ${userEmail} promoted to admin via ADMIN_EMAILS`);
+          console.warn(`[ADMIN_AUTH] Promoted by: ${promotionEvent.ip} at ${new Date().toISOString()}`);
+
           profile.role = "admin";
           profile.status = normalizeAdminStatusValue(profile.status);
-          // Ensure email is stored in profile for future reference
           profile.email = userEmail;
+
+          // Store promotion history for audit trail
+          if (!profile.adminPromotions) profile.adminPromotions = [];
+          profile.adminPromotions.push(promotionEvent);
+
           saveLocalProfileStore();
+
+          // Log to admin audit log
+          logAdminAction({ user, ip: req.ip }, "auto_promotion", {
+            email: userEmail,
+            reason: "ADMIN_EMAILS_match",
+          });
       }
       return next();
     }
@@ -9616,7 +9820,7 @@ app.post("/api/admin/membership/requests/bulk-approve", requireAdmin, async (req
 
     res.json({ ok: true, ...results });
   } catch (err) {
-    res.status(500).json({ error: err.message || "Bulk approve failed." });
+    res.status(500).json({ error: safeErrorMessage(err, "Bulk approve failed.") });
   }
 });
 
@@ -9644,7 +9848,7 @@ app.post("/api/admin/membership/requests/bulk-decline", requireAdmin, async (req
 
     res.json({ ok: true, ...results });
   } catch (err) {
-    res.status(500).json({ error: err.message || "Bulk decline failed." });
+    res.status(500).json({ error: safeErrorMessage(err, "Bulk decline failed.") });
   }
 });
 
@@ -10365,8 +10569,41 @@ async function handleAdminUserUpdate(req, res) {
     return res.status(404).json({ error: "User not found." });
   }
 
-  const profile = await persistAdminProfileChanges(uid, req.body || {});
-  logAdminAction(req, "user.update", { targetUid: uid, fields: Object.keys(req.body || {}) });
+  const oldProfile = localProfileStore[uid] || {};
+  const updates = req.body || {};
+
+  // Security: Enhanced audit logging for sensitive field changes
+  const sensitiveFields = ["role", "status"];
+  const changedSensitiveFields = sensitiveFields.filter(field =>
+    updates[field] !== undefined && updates[field] !== oldProfile[field]
+  );
+
+  if (changedSensitiveFields.length > 0) {
+    const previousValues = {};
+    const newValues = {};
+    changedSensitiveFields.forEach(field => {
+      previousValues[field] = oldProfile[field] || "none";
+      newValues[field] = updates[field];
+    });
+
+    console.warn(`[ADMIN_AUDIT] ⚠️  Sensitive profile update by admin ${req.user?.email || "unknown"} (UID: ${req.user?.uid})`);
+    console.warn(`[ADMIN_AUDIT] Target user: ${uid}`);
+    console.warn(`[ADMIN_AUDIT] Changed fields: ${changedSensitiveFields.join(", ")}`);
+    console.warn(`[ADMIN_AUDIT] Previous values:`, previousValues);
+    console.warn(`[ADMIN_AUDIT] New values:`, newValues);
+    console.warn(`[ADMIN_AUDIT] IP: ${req.ip}, User-Agent: ${req.get("user-agent") || "unknown"}`);
+
+    logAdminAction(req, "user.sensitive_update", {
+      targetUid: uid,
+      fields: changedSensitiveFields,
+      previousValues,
+      newValues,
+      ip: req.ip,
+    });
+  }
+
+  const profile = await persistAdminProfileChanges(uid, updates);
+  logAdminAction(req, "user.update", { targetUid: uid, fields: Object.keys(updates) });
   pushPolicyToUser(uid);
   const requests = listAdminRequestRecords().filter(request => request.uid === uid);
   const user = buildAdminUserView(uid, requests);
@@ -11704,7 +11941,7 @@ app.get("/api/membership/status", requireAuth, async (req, res) => {
       config: getMembershipConfig(),
     });
   } catch (err) {
-    res.status(500).json({ error: err.message || "Failed to load membership status." });
+    res.status(500).json({ error: safeErrorMessage(err, "Failed to load membership status.") });
   }
 });
 
@@ -12016,7 +12253,7 @@ app.delete("/api/settings/modules/:id", requireAuth, async (req, res) => {
     saveSettings();
     res.json({ ok: true });
   } catch (err) {
-    res.status(500).json({ error: err.message });
+    res.status(500).json({ error: safeErrorMessage(err) });
   }
 });
 
@@ -12057,7 +12294,7 @@ app.post("/api/admin/bootstrap-modules", requireAdmin, async (req, res) => {
     logAdminAction(req, "modules.bootstrap", {});
     res.json({ message: "Bootstrap successful", registered: sysSettings.corrections.map(c => c.id) });
   } catch (err) {
-    res.status(500).json({ error: err.message });
+    res.status(500).json({ error: safeErrorMessage(err) });
   }
 });
 
@@ -12112,7 +12349,7 @@ app.post("/api/admin/users/invite", requireAdmin, async (req, res) => {
     res.json({ ok: true, uid, passwordResetLink: link, message: `Invitation link generated for ${normalizedEmail}.` });
   } catch (err) {
     log.system.error({ err: err.message }, "Admin invite failed");
-    res.status(500).json({ error: err.message || "Failed to create user." });
+    res.status(500).json({ error: safeErrorMessage(err, "Failed to create user.") });
   }
 });
 
@@ -12220,7 +12457,7 @@ app.post("/api/designer/generate", requireAdmin, async (req, res) => {
 
         res.json(aiResponse);
     } catch (err) {
-        res.status(500).json({ error: err.message });
+        res.status(500).json({ error: safeErrorMessage(err) });
     }
 });
 
@@ -12281,7 +12518,7 @@ except Exception as e:
 
         res.json({ success, logs, error });
     } catch (err) {
-        res.status(500).json({ error: err.message });
+        res.status(500).json({ error: safeErrorMessage(err) });
     } finally {
         setTimeout(() => fs.rmSync(testDir, { recursive: true, force: true }), 5000);
     }
@@ -12307,7 +12544,7 @@ app.post("/api/designer/deploy", requireAdmin, async (req, res) => {
 
         res.json({ success: true, moduleId: safeName });
     } catch (err) {
-        res.status(500).json({ error: err.message });
+        res.status(500).json({ error: safeErrorMessage(err) });
     }
 });
 
@@ -12612,7 +12849,7 @@ app.post("/api/corrections/apply", requireAuth, enforceStorageQuota, largeJson, 
       } catch (err) {
         console.error("Module result processing error:", err.message);
         try {
-          if (!res.headersSent) res.status(500).json({ error: "Failed to process results.", details: err.message });
+          if (!res.headersSent) res.status(500).json({ error: "Failed to process results." });
         } catch { /* socket already gone — nothing to send */ }
       } finally {
         activeCorrectionRuns.delete(runId);
@@ -12626,7 +12863,7 @@ app.post("/api/corrections/apply", requireAuth, enforceStorageQuota, largeJson, 
     if (runDir) {
       fs.rmSync(runDir, { recursive: true, force: true });
     }
-    res.status(500).json({ error: "Server error during module execution.", details: err.message });
+    res.status(500).json({ error: "Server error during module execution." });
   }
 });
 

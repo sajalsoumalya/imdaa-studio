@@ -38,11 +38,18 @@
     }
 
     async function fetchSettings() {
+        // Wait for apiFetch to be available (app.js might not have loaded yet)
+        if (typeof window.apiFetch !== "function") {
+            console.warn("apiFetch not ready, retrying...");
+            setTimeout(fetchSettings, 100);
+            return;
+        }
+
         try {
             const res = await window.apiFetch("/api/settings");
             const data = await res.json();
             renderUnits(data.settings?.units || []);
-            
+
             // Broadcast to unit-converter if it's listening
             window.dispatchEvent(new CustomEvent("settingsUpdated", { detail: data.settings }));
         } catch (err) { console.error("Fetch settings failed:", err); }

@@ -1240,7 +1240,8 @@ async function loadUsers(force = false) {
   }
 
   try {
-    allUsers = await fetchAdminJSON("/api/admin/users");
+    const usersResp = await fetchAdminJSON("/api/admin/users");
+    allUsers = Array.isArray(usersResp) ? usersResp : (usersResp?.users ?? []);
     renderUsers();
     renderSettingsOverview();
     renderSystemHealth();
@@ -3340,6 +3341,8 @@ function switchPage(pageId, title, updateUrl = true) {
     void renderDiskAnalytics();
   } else if (pageId === "pageDisk") {
     void renderDiskAnalytics();
+  } else if (pageId === "pageGuideNodes") {
+    try { updateNodeGuide(); } catch(e) { console.error("updateNodeGuide error:", e); }
   } else if (pageId === "pageMiddleware") {
     mwState.offset = 0;
     void renderMiddlewareLogs();
@@ -3595,7 +3598,10 @@ document.getElementById("btnEnrolNode")?.addEventListener("click", () => {
           if (coresVal > 0) body.cores = coresVal;
           if (storage) { body.storageQuotaGB = storageGB; body.storagePath = storagePath; }
           const res = await fetchAdminJSON("/api/admin/nodes", { method: "POST", body });
-          const cmd = `netcdf-studio-node --server ${window.location.origin} --token ${res.token}`;
+          const token = res.token;
+          const serverUrl = window.location.origin;
+          const cmd = `netcdf-studio-node --server ${serverUrl} --token ${token}`;
+          const curlCmd = `curl -fsSL ${serverUrl}/netcdf-studio-node.sh | bash -s -- --server ${serverUrl} --token ${token}`;
 
           closeDialog(false);
           showDialog({
@@ -3606,18 +3612,31 @@ document.getElementById("btnEnrolNode")?.addEventListener("click", () => {
                 <div class="dialog-note" style="color:var(--yellow);border-color:var(--yellow);">
                   Token shown <strong>once only</strong> — it cannot be recovered. Copy and run on <strong>${escapeHtml(name)}</strong>.
                 </div>
+
+                <h4 style="font-size:0.85rem;font-weight:700;margin:16px 0 8px;">⚡ One-Liner Auto-Install (Recommended)</h4>
+                <div class="enrol-token-block" style="position:relative;">
+                  <pre style="margin:0;white-space:pre-wrap;word-break:break-all;">${escapeHtml(curlCmd)}</pre>
+                  <button id="btnCopyCurl" class="btn btn-ghost btn-sm" style="position:absolute;top:8px;right:8px;"><i class="fa-regular fa-copy"></i></button>
+                </div>
+                <p style="font-size:0.72rem;color:var(--muted);margin:6px 0;">Auto-installs Node.js, netcdf-studio-node, configures, and starts as a service</p>
+
+                <h4 style="font-size:0.85rem;font-weight:700;margin:16px 0 8px;">Manual Command</h4>
                 <div class="enrol-token-block">${escapeHtml(cmd)}</div>
                 <div class="enrol-token-copy">
-                  <button id="btnCopyNodeToken" class="btn btn-ghost btn-sm"><i class="fa-regular fa-copy"></i> Copy Command</button>
+                  <button id="btnCopyNodeToken" class="btn btn-ghost btn-sm"><i class="fa-regular fa-copy"></i> Copy Manual Command</button>
                 </div>
+
                 <div class="dialog-actions">
                   <button type="button" id="btnTokenDone" class="btn btn-primary">I've copied it</button>
                 </div>
               </div>
             `,
             onMount(r) {
+              r.querySelector("#btnCopyCurl")?.addEventListener("click", () => {
+                navigator.clipboard.writeText(curlCmd).then(() => window.toast("One-liner copied!", "success"));
+              });
               r.querySelector("#btnCopyNodeToken")?.addEventListener("click", () => {
-                navigator.clipboard.writeText(cmd).then(() => window.toast("Copied to clipboard!", "success"));
+                navigator.clipboard.writeText(cmd).then(() => window.toast("Manual command copied!", "success"));
               });
               r.querySelector("#btnTokenDone")?.addEventListener("click", () => closeDialog(false));
             },
@@ -4816,3 +4835,15 @@ async function loadAdminDevReference() {
     container.innerHTML = `<p style="color:var(--red);">Failed to load specification: ${err.message}</p>`;
   }
 }
+
+// ── Guide: Compute Nodes - Update server URL in quick install ─────────────────────
+function updateNodeGuide() {
+  const quickInstallEl = document.getElementById("quickInstallCommand");
+  if (!quickInstallEl) return;
+
+  const serverUrl = window.location.origin;
+  const installCmd = `curl -fsSL ${serverUrl}/netcdf-studio-node.sh | bash -s -- --server ${serverUrl} --token YOUR_API_TOKEN`;
+
+  quickInstallEl.textContent = installCmd;
+}
+

@@ -2214,14 +2214,6 @@ threadRange?.addEventListener("input", () => {
 });
 
 // M-27: showCard function is dead - never called. Removed.
-// function showCard(card) { ... }
-  [cardUpload, cardPeek, cardVariants].forEach(c => {
-    if (c) c.classList.toggle("hidden", c !== card && c !== cardUpload);
-  });
-  if (card !== cardUpload) {
-    cardUpload.classList.add("hidden");
-  }
-}
 
 // Online-only web studio: connect to the cloud backend and show the workspace.
 async function enterStudio() {
@@ -4819,14 +4811,32 @@ function updateQuotaBar(totalBytes) {
     ? `${fmtSize(totalBytes)} / ${fmtSize(limit)}`
     : `${fmtSize(totalBytes)} / Membership required`;
 
+  // Home page quota bar
   if (quotaBar) { quotaBar.style.width = `${pct}%`; }
   if (quotaText) { quotaText.textContent = label; }
-  if (fmQuotaBar) { fmQuotaBar.style.width = `${pct}%`; }
-  if (fmQuotaText) { fmQuotaText.textContent = label; }
-
   const color = pct > 90 ? "var(--error)" : pct > 70 ? "var(--warn)" : "var(--accent)";
   if (quotaBar) quotaBar.style.background = color;
-  if (fmQuotaBar) fmQuotaBar.style.background = color;
+
+  // Files page — stacked breakdown by bucket
+  const uploadsBytes   = fileInventory.filter(f => f.bucket === "uploads").reduce((s, f) => s + (f.size || 0), 0);
+  const processedBytes = fileInventory.filter(f => f.bucket === "processed").reduce((s, f) => s + (f.size || 0), 0);
+  const correctedBytes = fileInventory.filter(f => f.bucket === "corrected").reduce((s, f) => s + (f.size || 0), 0);
+
+  const setText = (id, v) => { const el = document.getElementById(id); if (el) el.textContent = v; };
+  const setW   = (id, w) => { const el = document.getElementById(id); if (el) el.style.width = w; };
+
+  setText("fmQuotaText", label);
+  setText("fmPlanLabel", userPolicy?.membership?.label || "Free Tier");
+  setText("fmSizeUploads",   fmtSize(uploadsBytes));
+  setText("fmSizeProcessed", fmtSize(processedBytes));
+  setText("fmSizeCorrected", fmtSize(correctedBytes));
+  setText("fmQuotaRemain",   limit > 0 ? fmtSize(Math.max(0, limit - totalBytes)) : "—");
+
+  if (limit > 0) {
+    setW("fmBarUploads",   `${Math.min(100, (uploadsBytes   / limit) * 100).toFixed(2)}%`);
+    setW("fmBarProcessed", `${Math.min(100, (processedBytes / limit) * 100).toFixed(2)}%`);
+    setW("fmBarCorrected", `${Math.min(100, (correctedBytes / limit) * 100).toFixed(2)}%`);
+  }
 }
 
 function calculateQuotaBytes(jobMap) {

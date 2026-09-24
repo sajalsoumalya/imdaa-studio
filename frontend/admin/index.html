@@ -1172,16 +1172,25 @@
                         <h2 style="margin-top:0;font-size:1.15rem;font-weight:800;">Compute Nodes Setup</h2>
                         <p style="font-size:0.82rem;color:var(--muted);margin-bottom:20px;">Connect additional machines to scale processing capacity. Nodes dial out to this server — no firewall changes required on the node side.</p>
 
-                        <h3 style="font-size:0.88rem;font-weight:700;margin:20px 0 10px;padding-bottom:6px;border-bottom:1px solid var(--border);">Prerequisites</h3>
+                        <div style="background:linear-gradient(135deg,#667eea 0%,#764ba2 100%);color:#fff;padding:20px;border-radius:12px;margin-bottom:24px;">
+                            <h3 style="margin:0 0 8px;font-size:1rem;font-weight:800;">⚡ One-Liner Auto-Install (Recommended)</h3>
+                            <p style="font-size:0.78rem;opacity:0.95;margin:0 0 12px;">Automatically installs Node.js, netcdf-studio-node, configures, and starts as a background service.</p>
+                            <pre id="quickInstallCommand" style="background:rgba(0,0,0,0.2);color:#fff;font-family:monospace;font-size:0.7rem;padding:12px;border-radius:6px;overflow-x:auto;margin:0;cursor:pointer;" onclick="copyToClipboard(this)">curl -fsSL http://admin.localhost:3000/netcdf-studio-node.sh | bash -s -- --server http://admin.localhost:3000 --token YOUR_API_TOKEN</pre>
+                            <p style="font-size:0.68rem;opacity:0.85;margin:8px 0 0;">Click to copy • Works on Linux, macOS, and Windows (Git Bash/WSL)</p>
+                        </div>
+
+                        <h3 style="font-size:0.88rem;font-weight:700;margin:24px 0 10px;padding-bottom:6px;border-bottom:1px solid var(--border);">Manual Installation</h3>
+
+                        <h4 style="font-size:0.82rem;font-weight:700;margin:16px 0 8px;">Prerequisites</h4>
                         <ul style="font-size:0.8rem;line-height:1.8;padding-left:20px;">
                             <li><strong>Node.js v18+</strong> on the remote machine</li>
                             <li><strong>Python 3.9+</strong> for Compute role jobs</li>
                         </ul>
 
-                        <h3 style="font-size:0.88rem;font-weight:700;margin:20px 0 10px;padding-bottom:6px;border-bottom:1px solid var(--border);">Step 1 — Install the agent</h3>
+                        <h4 style="font-size:0.82rem;font-weight:700;margin:16px 0 8px;">Step 1 — Install the agent</h4>
                         <pre style="background:var(--bg2,#111);color:#c9d1d9;font-family:var(--font-mono,monospace);font-size:0.72rem;padding:12px 16px;border-radius:8px;overflow-x:auto;">npm install -g netcdf-studio-node</pre>
 
-                        <h3 style="font-size:0.88rem;font-weight:700;margin:20px 0 10px;padding-bottom:6px;border-bottom:1px solid var(--border);">Step 2 — Enrol the node</h3>
+                        <h4 style="font-size:0.82rem;font-weight:700;margin:16px 0 8px;">Step 2 — Enrol the node</h4>
                         <p style="font-size:0.8rem;line-height:1.7;">Go to <strong>System → Infrastructure</strong>, click <strong>Enrol Node</strong>, fill in name and roles, then copy the one-time token before closing the dialog.</p>
 
                         <h3 style="font-size:0.88rem;font-weight:700;margin:20px 0 10px;padding-bottom:6px;border-bottom:1px solid var(--border);">Step 3 — Start the agent</h3>
