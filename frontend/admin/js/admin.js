@@ -3599,7 +3599,7 @@ document.getElementById("btnEnrolNode")?.addEventListener("click", () => {
           if (storage) { body.storageQuotaGB = storageGB; body.storagePath = storagePath; }
           const res = await fetchAdminJSON("/api/admin/nodes", { method: "POST", body });
           const token = res.token;
-          const serverUrl = window.location.origin;
+          const serverUrl = getPrimaryDomainUrl();
           const cmd = `netcdf-studio-node --server ${serverUrl} --token ${token}`;
           const curlCmd = `curl -fsSL ${serverUrl}/netcdf-studio-node.sh | bash -s -- --server ${serverUrl} --token ${token}`;
 
@@ -4836,12 +4836,21 @@ async function loadAdminDevReference() {
   }
 }
 
+// ── Helper: Get primary domain URL (strip admin/app subdomain) ─────────────────────
+function getPrimaryDomainUrl() {
+  const origin = window.location.origin;
+  // Remove admin. or app. prefix if present
+  return origin.replace(/^https?:\/\/(admin|app)\./, (match, subdomain) => {
+    return match.replace(subdomain + ".", "");
+  });
+}
+
 // ── Guide: Compute Nodes - Update server URL in quick install ─────────────────────
 function updateNodeGuide() {
   const quickInstallEl = document.getElementById("quickInstallCommand");
   if (!quickInstallEl) return;
 
-  const serverUrl = window.location.origin;
+  const serverUrl = getPrimaryDomainUrl();
   const installCmd = `curl -fsSL ${serverUrl}/netcdf-studio-node.sh | bash -s -- --server ${serverUrl} --token YOUR_API_TOKEN`;
 
   quickInstallEl.textContent = installCmd;
