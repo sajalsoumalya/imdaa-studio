@@ -12971,9 +12971,11 @@ app.use((req, res, next) => {
   // Pattern-match on subdomain prefix only — no Set lookup so this works even
   // when PUBLIC_BASE_URL is not configured in the deployment environment.
   if (host.startsWith("admin.")) {
-    // API routes and socket.io must NOT be intercepted — they fall through to
+    // API routes, socket.io, and installation scripts must NOT be intercepted — they fall through to
     // the actual route handlers so admin.js API calls get real JSON responses.
-    if (req.path.startsWith("/api/") || req.path.startsWith("/socket.io")) return next();
+    if (req.path.startsWith("/api/") ||
+        req.path.startsWith("/socket.io") ||
+        req.path.endsWith(".sh")) return next();
     // Strip leading /admin/ if present (avoids double-admin path when accessed via both subdomain + path prefix)
     const reqPath = req.path.replace(/^\/admin\/?/, "");
     return serveFromDir(res, ADMIN_DIR, reqPath, "index.html");
