@@ -54,6 +54,9 @@ RUN groupadd --gid 1001 appuser && \
 RUN mkdir -p /app/app/storage/settings /app/app/storage/users /app/app/storage/global && \
     chown -R appuser:appuser /app
 
+# Persist node registrations, settings, and user data across container restarts
+VOLUME ["/app/app/storage"]
+
 ENV PORT=3000
 ENV PYTHON_BIN=python3
 

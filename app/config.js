@@ -45,7 +45,7 @@ const _localRoot =
 // needs no writable volume mount.  All files are pushed to S3; local copies
 // are purely transient (worker output staging, checkpoint scratch).
 export const STORAGE_ROOT = _s3Active
-  ? path.join(os.tmpdir(), "imdaa-storage")
+  ? (process.env.S3_SETTINGS_DIR || "/app/app/storage")
   : _localRoot;
 
 // Ensure base dirs exist (safe no-op on local mode; creates temp tree for S3 mode)
