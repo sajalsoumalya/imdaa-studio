@@ -37,7 +37,7 @@ NC='\033[0m'
 # Default values
 NETCDF_STUDIO_VERSION="latest"
 NODE_MIN_VERSION="18.0.0"
-GITHUB_REPO="https://github.com/soumalya997/imdaa-studio.git"
+GITHUB_REPO="https://github.com/netcdf-studio/netcdf-node.git"
 GITHUB_BRANCH="main"
 CONFIG_DIR=""
 LOG_DIR=""
