@@ -17,12 +17,13 @@ if [ -d "$STORAGE_DIR" ]; then
     mkdir -p "$STORAGE_DIR/users"
     mkdir -p "$STORAGE_DIR/global"
     mkdir -p "$STORAGE_DIR/tmp"
+    mkdir -p "$STORAGE_DIR/db-backups"
 
-    # Set ownership to appuser (UID 1001)
-    chown -R 1001:1001 "$STORAGE_DIR" 2>/dev/null || true
+    # Set ownership to appuser (UID 1001) and appuser group
+    chown -R appuser:appuser "$STORAGE_DIR" 2>/dev/null || chown -R 1001:1001 "$STORAGE_DIR" 2>/dev/null || true
 
-    # Set permissions to allow read/write
-    chmod -R 755 "$STORAGE_DIR" 2>/dev/null || true
+    # Set permissions to allow read/write for all
+    chmod -R 775 "$STORAGE_DIR" 2>/dev/null || chmod -R u+rwx,g+rwx,o+rx "$STORAGE_DIR" 2>/dev/null || true
 
     echo "[ENTRYPOINT] Storage directory ready: $(ls -la "$STORAGE_DIR")"
 else
@@ -30,4 +31,6 @@ else
 fi
 
 echo "[ENTRYPOINT] Starting application..."
+echo "[DEBUG] About to execute node /app/app/server.js"
+
 exec node "/app/app/server.js" "$@"
