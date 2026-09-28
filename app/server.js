@@ -4163,6 +4163,11 @@ function logicalOutputName(filePath) {
   return base.endsWith(GZ_SUFFIX) ? base.slice(0, -GZ_SUFFIX.length) : base;
 }
 
+/**
+ * Get the output path for a job.
+ * In S3 mode, returns the local staging path (which is where the job expects output).
+ * The actual output may be in S3 - use getOutputFileSize() for actual file stats.
+ */
 function getOutputPath(jobId, jobLike = {}) {
   const declared = resolveStoredFile(jobLike.outputPath);
   if (declared) return declared;
@@ -4176,10 +4181,6 @@ function getOutputPath(jobId, jobLike = {}) {
     if (datasetPaths) {
       const finalName = jobLike.outputFilename || `${jobId}_wide.csv`;
       const datasetOutputPath = path.join(datasetPaths.processed, finalName);
-      // Ensure processed dir exists
-      if (!fs.existsSync(datasetPaths.processed)) {
-        fs.mkdirSync(datasetPaths.processed, { recursive: true });
-      }
       return resolveStoredFile(datasetOutputPath) || datasetOutputPath;
     }
   }
@@ -5357,9 +5358,10 @@ async function buildUserFileInventory(user, hydratedJobs = {}) {
   const userPaths = getStoragePaths(user.uid);
   if (!userPaths) return [];
 
-  // In S3 mode, skip local directory listing — files are stored in S3 bucket.
-  // Dashboard file list will be empty or show S3-stored files separately.
-  if (isLocalStorageMode()) return [];
+  // In S3 mode, skip local directory listing — files are stored in S3 bucket
+  // and will be listed via job metadata and S3 stat calls later.
+  // In local mode, list from local directories.
+  if (!isLocalStorageMode()) return [];
 
   const bucketSequence = ["uploads", "processed", "corrected"];
   const inventory = [];

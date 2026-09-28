@@ -51,11 +51,16 @@ RUN groupadd --gid 1001 appuser && \
     useradd --uid 1001 --gid appuser --shell /bin/sh --create-home appuser
 
 # Create storage directories and hand ownership to appuser
-RUN mkdir -p /app/app/storage/settings /app/app/storage/users /app/app/storage/global && \
+RUN mkdir -p /app/app/storage/settings /app/app/storage/users /app/app/storage/global /app/app/storage/tmp && \
     chown -R appuser:appuser /app
 
 # Persist node registrations, settings, and user data across container restarts
 VOLUME ["/app/app/storage"]
+
+# Create an entrypoint script to ensure proper permissions on mounted volumes
+COPY docker-entrypoint.sh /docker-entrypoint.sh
+RUN chmod +x /docker-entrypoint.sh
+ENTRYPOINT ["/docker-entrypoint.sh"]
 
 ENV PORT=3000
 ENV PYTHON_BIN=python3
