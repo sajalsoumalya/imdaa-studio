@@ -413,14 +413,30 @@ function getDatasetPaths(uid, datasetId) {
 }
 
 /**
- * Create dataset directories ONLY in local storage mode.
- * In S3 mode, this is a no-op - files go directly to S3.
+ * Check if local filesystem operations are allowed.
+ * In S3 mode, all files should be stored in S3 bucket - no local directories needed.
+ * Returns true only when S3 is NOT enabled (i.e., local storage mode).
  */
-function ensureDatasetDirs(paths) {
-  if (fileBackend?.isS3) return; // Skip in S3 mode
-  [paths.source, paths.processed, paths.corrections].forEach(dir => {
-    if (!fs.existsSync(dir)) fs.mkdirSync(dir, { recursive: true });
-  });
+function isLocalStorageMode() {
+  return !fileBackend?.isS3;
+}
+
+/**
+ * Ensure directories exist ONLY in local storage mode.
+ * In S3 mode, this is a no-op - files go directly to S3 bucket.
+ * Safe to call from any code path that might touch local filesystem.
+ */
+function safeMkdir(dirPath) {
+  if (!isLocalStorageMode()) return;
+  if (!fs.existsSync(dirPath)) {
+    try {
+      fs.mkdirSync(dirPath, { recursive: true });
+    } catch (err) {
+      if (err.code !== "EACCES") {
+        console.error(`[STORAGE] Failed to create directory ${dirPath}:`, err.message);
+      }
+    }
+  }
 }
 
 /**
@@ -5340,6 +5356,10 @@ function resolveRootSourceJob(job, hydratedJobs = {}) {
 async function buildUserFileInventory(user, hydratedJobs = {}) {
   const userPaths = getStoragePaths(user.uid);
   if (!userPaths) return [];
+
+  // In S3 mode, skip local directory listing — files are stored in S3 bucket.
+  // Dashboard file list will be empty or show S3-stored files separately.
+  if (isLocalStorageMode()) return [];
 
   const bucketSequence = ["uploads", "processed", "corrected"];
   const inventory = [];
