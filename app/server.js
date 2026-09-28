@@ -4059,7 +4059,28 @@ async function clearCdsToken(uid, session) {
   if (session) delete session.cdsToken;
 }
 
-// GEE is now server-managed via service account — no per-user credential helpers needed.
+// ── GEE per-user OAuth credentials ─────────────────────────────────────────
+
+async function storeGeeCredentials(uid, clientId, clientSecret, refreshToken, project, asset) {
+  const store = await readCredentials(uid);
+  store.gee = {
+    clientId,
+    clientSecret,
+    refreshToken,
+    project: project || null,
+    asset: asset || null,
+    updatedAt: now(),
+  };
+  await writeCredentials(uid, store);
+}
+
+async function clearGeeCredentials(uid) {
+  const store = await readCredentials(uid);
+  delete store.gee;
+  await writeCredentials(uid, store);
+}
+
+// GEE credential helpers end here.
 
 function getZipPaths(jobId, jobLike = {}) {
   const paths = getStoragePaths(jobLike.uid);
@@ -6963,11 +6984,28 @@ async function runCmip6GeeDownload(jobId, payload = {}) {
       "--threads", String(Math.max(1, Number(threads) || 1)),
     ];
 
+    // Determine GEE credentials to use: per-user OAuth if available, else server service account
+    const jobCredentials = await readCredentials(job.uid);
+    const hasUserGee = Boolean(
+      jobCredentials?.gee?.clientId &&
+      jobCredentials?.gee?.clientSecret &&
+      jobCredentials?.gee?.refreshToken
+    );
+
     const extraEnv = {
-      GEE_SERVICE_ACCOUNT_EMAIL: serviceAccount.client_email,
-      GEE_SERVICE_ACCOUNT_KEY: serviceAccount.private_key,
       GEE_PROJECT: FIREBASE_PROJECT_ID || "",
     };
+
+    if (hasUserGee) {
+      // Use user's OAuth credentials
+      extraEnv.GEE_CLIENT_ID = jobCredentials.gee.clientId;
+      extraEnv.GEE_CLIENT_SECRET = jobCredentials.gee.clientSecret;
+      extraEnv.GEE_REFRESH_TOKEN = jobCredentials.gee.refreshToken;
+    } else if (serviceAccount?.client_email && serviceAccount?.private_key) {
+      // Fallback to server's service account
+      extraEnv.GEE_SERVICE_ACCOUNT_EMAIL = serviceAccount.client_email;
+      extraEnv.GEE_SERVICE_ACCOUNT_KEY = serviceAccount.private_key;
+    }
 
     const result = await runWorker(
       pythonArgs,
@@ -11669,16 +11707,68 @@ app.delete("/api/credentials/cds", requireAuth, async (req, res) => {
   }
 });
 
-// ── Google Earth Engine — server-managed status ───────────────────────────
-// GEE is handled via the server's Firebase service account. No per-user OAuth.
-app.get("/api/credentials/gee", requireAuth, (req, res) => {
+// ── Google Earth Engine — per-user OAuth credentials ─────────────────────
+// Users can provide their own GEE OAuth credentials for CMIP6 downloads.
+// If not provided, the server's service account is used as fallback.
+
+app.get("/api/credentials/gee", requireAuth, async (req, res) => {
   const configured = Boolean(serviceAccount?.client_email && serviceAccount?.private_key);
+  const record = await readCredentials(req.user.uid);
+  const hasUserCredentials = Boolean(
+    record?.gee?.clientId &&
+    record?.gee?.clientSecret &&
+    record?.gee?.refreshToken
+  );
+
   res.json({
     ok: true,
     connected: configured,
     project: configured ? FIREBASE_PROJECT_ID : null,
     serverManaged: true,
+    userCredentials: hasUserCredentials,
   });
+});
+
+app.put("/api/credentials/gee", requireAuth, async (req, res) => {
+  const { clientId, clientSecret, refreshToken, project, asset } = req.body || {};
+
+  // Validate required fields for user OAuth
+  if (!clientId || !clientSecret || !refreshToken) {
+    res.status(400).json({
+      error: "GEE OAuth credentials required. Please provide clientId, clientSecret, and refreshToken."
+    });
+    return;
+  }
+
+  if (clientId.length > 512 || clientSecret.length > 512 || refreshToken.length > 2048) {
+    res.status(400).json({
+      error: "Invalid credentials format."
+    });
+    return;
+  }
+
+  try {
+    // Store user GEE credentials (encrypted)
+    await storeGeeCredentials(req.user.uid, clientId, clientSecret, refreshToken, project, asset);
+    res.json({
+      ok: true,
+      userCredentials: true,
+      message: "GEE credentials saved successfully."
+    });
+  } catch (err) {
+    log.system.error(`[CREDENTIALS] Failed to store GEE credentials: ${err.message}`);
+    res.status(500).json({ error: "Could not save your GEE credentials." });
+  }
+});
+
+app.delete("/api/credentials/gee", requireAuth, async (req, res) => {
+  try {
+    await clearGeeCredentials(req.user.uid);
+    res.json({ ok: true, userCredentials: false });
+  } catch (err) {
+    log.system.error(`[CREDENTIALS] Failed to clear GEE credentials: ${err.message}`);
+    res.status(500).json({ error: "Could not remove your GEE credentials." });
+  }
 });
 
 // ── Node job data transfer ────────────────────────────────────────────────

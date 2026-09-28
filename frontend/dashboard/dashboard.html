@@ -1492,13 +1492,46 @@
               <div class="step-num">2</div>
               <div>
                 <div class="step-title">CMIP6 via Google Earth Engine</div>
-                <div class="step-sub">Server-managed service account</div>
+                <div class="step-sub">User OAuth credentials (optional)</div>
               </div>
             </div>
 
-            <div id="geeProjectStatus"
-              style="padding: 12px; border: 1px solid var(--border); font-size: 0.7rem; color: var(--fg-dim); line-height: 1.7;">
-              Checking GEE status...
+            <div id="geeCredentialsStatus"
+              style="padding: 12px; border: 1px solid var(--border); font-size: 0.7rem; color: var(--fg-dim); line-height: 1.7; margin-bottom: 14px;">
+              Checking your GEE credentials...
+            </div>
+
+            <div style="display:grid; gap:12px; margin-bottom:14px;">
+              <div>
+                <label class="input-label" for="inputGeeClientId">GEE OAuth Client ID</label>
+                <input type="text" id="inputGeeClientId" class="tui-input" style="width:100%" placeholder="Enter your OAuth client ID" autocomplete="off" spellcheck="false">
+              </div>
+              <div>
+                <label class="input-label" for="inputGeeClientSecret">GEE OAuth Client Secret</label>
+                <input type="password" id="inputGeeClientSecret" class="tui-input" style="width:100%" placeholder="Enter your OAuth client secret" autocomplete="off" spellcheck="false">
+              </div>
+              <div>
+                <label class="input-label" for="inputGeeRefreshToken">GEE OAuth Refresh Token</label>
+                <input type="password" id="inputGeeRefreshToken" class="tui-input" style="width:100%" placeholder="Enter your OAuth refresh token" autocomplete="off" spellcheck="false">
+              </div>
+            </div>
+
+            <div style="font-size: 0.65rem; color: var(--fg-dark); margin-bottom: 14px; line-height: 1.7;">
+              <p style="margin:0 0 8px 0;">To configure:</p>
+              <ol style="margin:0 0 8px 16px; padding:0; color: var(--fg); line-height:1.6;">
+                <li>Open the <a href="https://console.cloud.google.com/" target="_blank" rel="noopener noreferrer" style="color:var(--cyan);">Google Cloud Console</a></li>
+                <li>Create a project or select an existing one</li>
+                <li>Enable the <strong>Earth Engine API</strong></li>
+                <li>Create OAuth 2.0 credentials (Application type: Web application)</li>
+                <li>Copy the Client ID and Client Secret</li>
+                <li>Run <code style="background:rgba(0,0,0,0.3);padding:2px 4px;border-radius:3px;">earthengine authenticate</code> with your browser to obtain a refresh token</li>
+              </ol>
+              <p style="margin:8px 0 0 0;">Your credentials are encrypted on our server and never written to logs.</p>
+            </div>
+
+            <div style="display:flex; gap:8px; margin-top:14px; flex-wrap:wrap;">
+              <button class="btn btn-primary" id="btnSaveGeeCredentials">Save Credentials</button>
+              <button class="btn btn-ghost" id="btnRemoveGeeCredentials">REMOVE</button>
             </div>
           </div>
         </div>

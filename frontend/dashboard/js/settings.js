@@ -7,6 +7,17 @@
 
 (function() {
     const $ = id => document.getElementById(id);
+
+    // escapeHtml: escape HTML special characters for safe rendering
+    function escapeHtml(value) {
+        return String(value ?? "—").replace(/[&<>"']/g, char => ({
+            "&": "&amp;",
+            "<": "&lt;",
+            ">": "&gt;",
+            "\"": "&quot;",
+            "'": "&#39;",
+        })[char]);
+    }
     
     // Tab switching
     const setTabs = document.querySelectorAll("[data-set-tab]");
@@ -476,12 +487,91 @@
         }
     }
 
+    // ── GEE OAuth Credentials ──────────────────────────────────────────────
+    // Users can provide their own OAuth credentials for CMIP6 downloads.
+    const geeStatusBox2 = $("geeCredentialsStatus");
+    const geeClientIdInput     = $("inputGeeClientId");
+    const geeClientSecretInput = $("inputGeeClientSecret");
+    const geeRefreshTokenInput = $("inputGeeRefreshToken");
+    const btnSaveGee   = $("btnSaveGeeCredentials");
+    const btnRemoveGee = $("btnRemoveGeeCredentials");
+
+    async function refreshGeeCredentialsStatus() {
+        if (!geeStatusBox2) return;
+        try {
+            const res = await window.apiFetch("/api/credentials/gee");
+            const data = await res.json();
+            if (!res.ok) {
+                geeStatusBox2.innerHTML = `<span style="color: var(--red)">✗</span> Could not check your GEE credentials: ${escapeHtml(data?.error || res.status)}`;
+                return;
+            }
+            if (data?.userCredentials) {
+                geeStatusBox2.innerHTML = `<span style="color: var(--green)">✓</span> GEE OAuth credentials on file. CMIP6 will use your user account.`;
+            } else if (data?.connected) {
+                geeStatusBox2.innerHTML = `<span style="color: var(--cyan)">○</span> Server-managed service account active.`;
+            } else {
+                geeStatusBox2.innerHTML = `<span style="color: var(--fg-dark)">○</span> No GEE credentials configured.`;
+            }
+        } catch {
+            geeStatusBox2.textContent = "Could not check GEE credentials.";
+        }
+    }
+
+    if (btnSaveGee) {
+        btnSaveGee.addEventListener("click", async () => {
+            const clientId = geeClientIdInput?.value?.trim() || "";
+            const clientSecret = geeClientSecretInput?.value?.trim() || "";
+            const refreshToken = geeRefreshTokenInput?.value?.trim() || "";
+
+            if (!clientId || !clientSecret || !refreshToken) {
+                window.toast?.("Please provide all three GEE OAuth credentials.", "error");
+                return;
+            }
+
+            try {
+                const res = await window.apiFetch("/api/credentials/gee", {
+                    method: "PUT",
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify({ clientId, clientSecret, refreshToken }),
+                });
+                const data = await res.json().catch(() => ({}));
+                if (!res.ok) throw new Error(data?.error || "Could not save credentials.");
+                window.toast?.("GEE credentials saved.", "success");
+                await refreshGeeCredentialsStatus();
+                // Clear the form
+                geeClientIdInput.value = "";
+                geeClientSecretInput.value = "";
+                geeRefreshTokenInput.value = "";
+            } catch (err) {
+                window.toast?.(err.message, "error");
+            }
+        });
+    }
+
+    if (btnRemoveGee) {
+        btnRemoveGee.addEventListener("click", async () => {
+            if (!confirm("Remove your GEE OAuth credentials?")) return;
+            try {
+                const res = await window.apiFetch("/api/credentials/gee", { method: "DELETE" });
+                if (!res.ok) { const d = await res.json().catch(() => ({})); throw new Error(d?.error || "Could not remove credentials."); }
+                window.toast?.("GEE credentials removed.", "success");
+                await refreshGeeCredentialsStatus();
+                // Clear the form
+                geeClientIdInput.value = "";
+                geeClientSecretInput.value = "";
+                geeRefreshTokenInput.value = "";
+            } catch (err) {
+                window.toast?.(err.message, "error");
+            }
+        });
+    }
+
     let cdsLoaded = false;
     document.querySelector('[data-set-tab="credentials"]')?.addEventListener("click", () => {
         if (cdsLoaded) return;
         cdsLoaded = true;
         void refreshCdsStatus();
-        void refreshGeeProjectStatus();
+        void refreshGeeCredentialsStatus();
     });
 
 })();

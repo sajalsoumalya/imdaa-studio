@@ -3826,7 +3826,10 @@ async function refreshGeeStatus() {
   try {
     const res = await apiFetch("/api/credentials/gee");
     const data = await res.json().catch(() => ({}));
-    geeServerReady = Boolean(data.connected);
+    // GEE is ready if either:
+    // 1. Server has service account configured (data.connected), OR
+    // 2. User has provided OAuth credentials (data.userCredentials)
+    geeServerReady = Boolean(data.connected || data.userCredentials);
   } catch {
     geeServerReady = false;
   }

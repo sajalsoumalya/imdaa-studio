@@ -54,22 +54,63 @@ GEE_COLLECTION = "NASA/NEX-GDDP-CMIP6"
 # ── Helpers ───────────────────────────────────────────────────────────────────
 
 def _get_credentials():
-    """Build Earth Engine credentials from service account env vars."""
-    sa_email = os.environ.get("GEE_SERVICE_ACCOUNT_EMAIL", "")
-    sa_key = os.environ.get("GEE_SERVICE_ACCOUNT_KEY", "")
+    """
+    Build Earth Engine credentials from user OAuth or service account.
+
+    User OAuth mode (preferred):
+    - GEE_CLIENT_ID: OAuth client ID
+    - GEE_CLIENT_SECRET: OAuth client secret
+    - GEE_REFRESH_TOKEN: User's refresh token
+
+    Service account mode (fallback):
+    - GEE_SERVICE_ACCOUNT_EMAIL: Service account email
+    - GEE_SERVICE_ACCOUNT_KEY: Private key (JSON format)
+    """
+    client_id = os.environ.get("GEE_CLIENT_ID", "").strip()
+    client_secret = os.environ.get("GEE_CLIENT_SECRET", "").strip()
+    refresh_token = os.environ.get("GEE_REFRESH_TOKEN", "").strip()
+
+    if client_id and client_secret and refresh_token:
+        try:
+            import ee
+            import google.oauth2.credentials
+            import google.auth.transport.requests
+        except ImportError as exc:
+            raise GeeError(
+                "earthengine-api and google-auth-oauthlib required. "
+                "Run: pip install earthengine-api google-auth-oauthlib"
+            ) from exc
+
+        print("[GEE] Using user OAuth authentication", flush=True)
+        # Build credentials from refresh token
+        creds = google.oauth2.credentials.Credentials(
+            token=None,
+            refresh_token=refresh_token,
+            client_id=client_id,
+            client_secret=client_secret,
+            scopes=["https://www.googleapis.com/auth/earthengine"],
+        )
+        # Refresh the token (this also populates the access token)
+        request = google.auth.transport.requests.Request()
+        creds.refresh(request)
+        return creds
+
+    # Fallback to service account
+    sa_email = os.environ.get("GEE_SERVICE_ACCOUNT_EMAIL", "").strip()
+    sa_key = os.environ.get("GEE_SERVICE_ACCOUNT_KEY", "").strip()
 
     if not sa_email or not sa_key:
         raise GeeError(
-            "Earth Engine service account is not configured on this server. "
-            "Set GEE_SERVICE_ACCOUNT_EMAIL and GEE_SERVICE_ACCOUNT_KEY."
+            "Earth Engine credentials not configured. "
+            "For user auth: set GEE_CLIENT_ID, GEE_CLIENT_SECRET, GEE_REFRESH_TOKEN. "
+            "For service account: set GEE_SERVICE_ACCOUNT_EMAIL, GEE_SERVICE_ACCOUNT_KEY."
         )
 
     try:
         import ee
     except ImportError as exc:
         raise GeeError(
-            "earthengine-api is not installed in this Python environment. "
-            "Ask the server administrator to run: pip install earthengine-api"
+            "earthengine-api is not installed. Run: pip install earthengine-api"
         ) from exc
 
     return ee.ServiceAccountCredentials(sa_email, key_data=sa_key)
