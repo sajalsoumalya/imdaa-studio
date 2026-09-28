@@ -2449,7 +2449,9 @@ app.use(helmet({
       frameSrc: [
         "'self'",
         "https://accounts.google.com", // Google Sign-In
+        "https://*.firebaseapp.com", // Firebase authentication popups
       ],
+      workerSrc: ["'self'"], // For Firebase workers
       objectSrc: ["'none'"],
       upgradeInsecureRequests: [],
     },
