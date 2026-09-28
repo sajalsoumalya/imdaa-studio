@@ -8,6 +8,12 @@ import { describe, it, before, after } from "node:test";
 import assert from "node:assert/strict";
 import supertest from "supertest";
 
+// Set required environment variables before importing server
+process.env.IMDAA_TEST_MODE = "1";
+if (!process.env.SERVER_SECRET) {
+  process.env.SERVER_SECRET = "test-secret-key-for-smoke-tests-32-bytes-hex";
+}
+
 // Importing server.js in IMDAA_TEST_MODE skips server.listen; we get `app`
 // directly for supertest to bind to an ephemeral port.
 const { app } = await import("../app/server.js");
@@ -17,7 +23,7 @@ const req = supertest(app);
 // ── /api/health ──────────────────────────────────────────────────────────────
 
 describe("/api/health", () => {
-  it("returns 200 or 503 with expected shape", async () => {
+  it("returns 200 or 503 with expected shape (public endpoint)", async () => {
     const res = await req.get("/api/health");
     assert.ok(
       res.status === 200 || res.status === 503,
@@ -26,7 +32,12 @@ describe("/api/health", () => {
     assert.ok(typeof res.body.ok === "boolean", "body.ok must be boolean");
     assert.ok(typeof res.body.version === "string", "body.version must be string");
     assert.ok(typeof res.body.uptime === "number", "body.uptime must be number");
-    assert.ok(res.body.memory && typeof res.body.memory.heapUsedMB === "number");
+    // Public endpoint should NOT expose infrastructure details
+    assert.ok(!res.body.node, "body.node should NOT be exposed on public endpoint");
+    assert.ok(!res.body.python, "body.python should NOT be exposed on public endpoint");
+    assert.ok(!res.body.storage, "body.storage should NOT be exposed on public endpoint");
+    assert.ok(!res.body.pid, "body.pid should NOT be exposed on public endpoint");
+    assert.ok(!res.body.memory, "body.memory should NOT be exposed on public endpoint");
   });
 });
 

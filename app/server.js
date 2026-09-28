@@ -7109,7 +7109,24 @@ if (S3_ENABLED) {
   setInterval(() => refreshMinioStorageCache(), MINIO_CACHE_TTL_MS).unref?.();
 }
 
+// Public health endpoint - minimal info for load balancers and monitoring
 app.get("/api/health", async (_req, res) => {
+  const memUsage = process.memoryUsage();
+  const heapUsedMB = Math.round(memUsage.heapUsed / 1024 / 1024);
+  const storageAvailable = fs.existsSync(STORAGE_ROOT);
+  const isHealthy = storageAvailable && heapUsedMB < 2048; // 2GB heap limit
+
+  res.status(isHealthy ? 200 : 503).json({
+    ok: isHealthy,
+    status: isHealthy ? "healthy" : "degraded",
+    version: "2.0.0",
+    uptime: Math.floor(process.uptime()),
+    timestamp: new Date().toISOString()
+  });
+});
+
+// Detailed health endpoint - requires authentication to prevent info disclosure
+app.get("/api/admin/system/health", requireAdmin, async (_req, res) => {
   let pyVersion = _cachedPyVersion || "Unknown";
   if (!_cachedPyVersion) {
     try {
@@ -7124,11 +7141,9 @@ app.get("/api/health", async (_req, res) => {
   const memUsage = process.memoryUsage();
   const heapUsedMB = Math.round(memUsage.heapUsed / 1024 / 1024);
   const storageAvailable = fs.existsSync(STORAGE_ROOT);
-  const isHealthy = storageAvailable && heapUsedMB < 2048; // 2GB heap limit
 
-  res.status(isHealthy ? 200 : 503).json({
-    ok: isHealthy,
-    status: isHealthy ? "healthy" : "degraded",
+  res.json({
+    ok: storageAvailable && heapUsedMB < 2048,
     mode: "online",
     version: "2.0.0",
     node: process.version,

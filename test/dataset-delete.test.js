@@ -89,10 +89,12 @@ function makeDeleters(fileBackend, storageRoot) {
       function atomicWriteFileSync(file, data) { fs.writeFileSync(file, data); }
       function mirrorDatasetMeta() {}
       function deleteDatasetMetaFromFirebase() {}
+      function readDatasetMetaFromFirebase() { return null; }
       function withDatasetLock(uid, datasetId, fn) { return fn(); }
       function deleteIfExists(filePath) {
         try { if (filePath && fs.existsSync(filePath)) fs.unlinkSync(filePath); } catch {}
       }
+      ${grab("loadDatasetMeta")}
       ${grab("deleteFromS3")}
       ${grab("deleteRemoteObject")}
       ${grab("deleteDataset")}

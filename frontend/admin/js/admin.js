@@ -1714,8 +1714,8 @@ async function renderServerConfig() {
   const el = document.getElementById("serverConfigOverview");
   if (!el) return;
   try {
-    const r = await fetch("/api/health");
-    const d = await r.json();
+    const r = await fetchAdminJSON("/api/admin/system/health");
+    const d = r;
     const uptimeFmt = (s) => {
       if (s < 60) return `${s}s`;
       if (s < 3600) return `${Math.floor(s/60)}m ${s%60}s`;
