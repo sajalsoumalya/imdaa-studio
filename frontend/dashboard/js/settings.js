@@ -8,6 +8,13 @@
 (function() {
     const $ = id => document.getElementById(id);
 
+    // Check query parameter to show/hide GEE config section after OAuth
+    const urlParams = new URLSearchParams(window.location.search);
+    if (urlParams.get("gee") === "connected") {
+        const geeConfigSection = $("geeConfigSection");
+        if (geeConfigSection) geeConfigSection.style.display = "block";
+    }
+
     // escapeHtml: escape HTML special characters for safe rendering
     function escapeHtml(value) {
         return String(value ?? "—").replace(/[&<>"']/g, char => ({
@@ -490,9 +497,6 @@
     // ── GEE OAuth Credentials ──────────────────────────────────────────────
     // Users can provide their own OAuth credentials for CMIP6 downloads.
     const geeStatusBox2 = $("geeCredentialsStatus");
-    const geeClientIdInput     = $("inputGeeClientId");
-    const geeClientSecretInput = $("inputGeeClientSecret");
-    const geeRefreshTokenInput = $("inputGeeRefreshToken");
     const btnSaveGee   = $("btnSaveGeeCredentials");
     const btnRemoveGee = $("btnRemoveGeeCredentials");
 
@@ -505,26 +509,35 @@
                 geeStatusBox2.innerHTML = `<span style="color: var(--red)">✗</span> Could not check your GEE credentials: ${escapeHtml(data?.error || res.status)}`;
                 return;
             }
+            // Check ifgeeConfigSection exists and show/hide based on credentials
+            const geeConfigSection = $("geeConfigSection");
             if (data?.userCredentials) {
                 geeStatusBox2.innerHTML = `<span style="color: var(--green)">✓</span> GEE OAuth credentials on file. CMIP6 will use your user account.`;
+                if (geeConfigSection) geeConfigSection.style.display = "block";
             } else if (data?.connected) {
                 geeStatusBox2.innerHTML = `<span style="color: var(--cyan)">○</span> Server-managed service account active.`;
             } else {
                 geeStatusBox2.innerHTML = `<span style="color: var(--fg-dark)">○</span> No GEE credentials configured.`;
+                if (geeConfigSection) geeConfigSection.style.display = "none";
             }
         } catch {
             geeStatusBox2.textContent = "Could not check GEE credentials.";
         }
     }
 
+    // Get GEE Project and Asset inputs
+    const geeProjectInput = $("inputGeeProject");
+    const geeAssetInput = $("inputGeeAsset");
+
     if (btnSaveGee) {
         btnSaveGee.addEventListener("click", async () => {
-            const clientId = geeClientIdInput?.value?.trim() || "";
-            const clientSecret = geeClientSecretInput?.value?.trim() || "";
-            const refreshToken = geeRefreshTokenInput?.value?.trim() || "";
+            const project = geeProjectInput?.value?.trim() || "";
+            const asset = geeAssetInput?.value?.trim() || "";
 
-            if (!clientId || !clientSecret || !refreshToken) {
-                window.toast?.("Please provide all three GEE OAuth credentials.", "error");
+            // For OAuth flow, only Project ID and Asset Path are required
+            // OAuth tokens are automatically handled via the OAuth flow
+            if (!project || !asset) {
+                window.toast?.("Please provide GEE Project ID and Asset Path.", "error");
                 return;
             }
 
@@ -532,16 +545,13 @@
                 const res = await window.apiFetch("/api/credentials/gee", {
                     method: "PUT",
                     headers: { "Content-Type": "application/json" },
-                    body: JSON.stringify({ clientId, clientSecret, refreshToken }),
+                    body: JSON.stringify({ project, asset }),
                 });
                 const data = await res.json().catch(() => ({}));
                 if (!res.ok) throw new Error(data?.error || "Could not save credentials.");
                 window.toast?.("GEE credentials saved.", "success");
                 await refreshGeeCredentialsStatus();
-                // Clear the form
-                geeClientIdInput.value = "";
-                geeClientSecretInput.value = "";
-                geeRefreshTokenInput.value = "";
+                // Keep Project/Asset values - user may need them for verification
             } catch (err) {
                 window.toast?.(err.message, "error");
             }
@@ -556,13 +566,119 @@
                 if (!res.ok) { const d = await res.json().catch(() => ({})); throw new Error(d?.error || "Could not remove credentials."); }
                 window.toast?.("GEE credentials removed.", "success");
                 await refreshGeeCredentialsStatus();
-                // Clear the form
-                geeClientIdInput.value = "";
-                geeClientSecretInput.value = "";
-                geeRefreshTokenInput.value = "";
+                // Clear the form and hide config section
+                geeProjectInput.value = "";
+                geeAssetInput.value = "";
+                const geeConfigSection = $("geeConfigSection");
+                if (geeConfigSection) geeConfigSection.style.display = "none";
             } catch (err) {
                 window.toast?.(err.message, "error");
             }
+        });
+    }
+
+    // ── Validate Button ────────────────────────────────────────────────────
+    const btnValidateGee = $("btnValidateGeeCredentials");
+    if (btnValidateGee) {
+        btnValidateGee.addEventListener("click", async () => {
+            const project = geeProjectInput?.value?.trim() || "";
+            const asset = geeAssetInput?.value?.trim() || "";
+
+            if (!project || !asset) {
+                window.toast?.("Please enter GEE Project ID and Asset Path first.", "error");
+                return;
+            }
+
+            btnValidateGee.textContent = "Validating...";
+            btnValidateGee.disabled = true;
+            try {
+                const res = await window.apiFetch("/api/credentials/gee/validate", {
+                    method: "POST",
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify({ project, asset }),
+                });
+                const data = await res.json().catch(() => ({}));
+                if (!res.ok) throw new Error(data?.error || "Validation failed.");
+
+                if (data?.valid) {
+                    const msg = data?.warning ? `Warning: ${data.warning}` : "Project and Asset path are valid.";
+                    window.toast?.(msg, "success");
+                } else {
+                    window.toast?.(data?.error || "Validation failed.", "error");
+                }
+            } catch (err) {
+                window.toast?.(err.message, "error");
+            } finally {
+                btnValidateGee.textContent = "Validate";
+                btnValidateGee.disabled = false;
+            }
+        });
+    }
+
+    // ── OAuth Connect Button ───────────────────────────────────────────────
+    const btnConnectGeeOAuth = $("btnConnectGeeOAuth");
+    if (btnConnectGeeOAuth) {
+        btnConnectGeeOAuth.addEventListener("click", async () => {
+            window.toast?.("Starting Google OAuth flow...", "info");
+            try {
+                const res = await window.apiFetch("/api/credentials/gee/oauth/start");
+                const data = await res.json();
+                if (!res.ok) throw new Error(data?.error || "Failed to start OAuth flow.");
+                if (data?.url) {
+                    // Store project/asset in session for callback to use
+                    sessionStorage.setItem("geeOAuthProject", geeProjectInput?.value?.trim() || "");
+                    sessionStorage.setItem("geeOAuthAsset", geeAssetInput?.value?.trim() || "");
+                    // Redirect to OAuth URL
+                    window.location.href = data.url;
+                } else {
+                    window.toast?.("No OAuth URL received.", "error");
+                }
+            } catch (err) {
+                window.toast?.(err.message, "error");
+            }
+        });
+    }
+
+    // ── GEE Project/Asset Validation ───────────────────────────────────────
+    function validateGeeProjectAsset(project, asset) {
+        const errors = [];
+        // Project ID: should be alphanumeric, no spaces
+        if (!project || !/^[a-z][a-z0-9-]*[a-z0-9]$/i.test(project)) {
+            errors.push("Project ID must be a valid Google Cloud project ID (alphanumeric, hyphens allowed).");
+        }
+        // Asset path: should start with projects/ and contain /assets/
+        if (!asset || !/^projects\/[^\/]+\/assets\/.+$/.test(asset)) {
+            errors.push("Asset path must follow format: projects/PROJECT/assets/ASSET");
+        }
+        return errors;
+    }
+
+    // Add validation handler for project/asset inputs
+    if (geeProjectInput) {
+        geeProjectInput.addEventListener("blur", () => {
+            const val = geeProjectInput.value.trim();
+            if (val && !/^[a-z][a-z0-9-]*$/i.test(val)) {
+                geeProjectInput.style.borderColor = "var(--red)";
+            } else {
+                geeProjectInput.style.borderColor = "var(--border)";
+            }
+        });
+        geeProjectInput.addEventListener("focus", () => {
+            geeProjectInput.style.borderColor = "var(--border)";
+        });
+    }
+
+    if (geeAssetInput) {
+        geeAssetInput.addEventListener("blur", () => {
+            const val = geeAssetInput.value.trim();
+            if (val && !/^projects\/[^\/]+\/assets\/.+$/.test(val)) {
+                geeAssetInput.style.borderColor = "var(--red)";
+            } else {
+                geeAssetInput.style.borderColor = "var(--border)";
+            }
+        });
+        geeAssetInput.addEventListener("focus", () => {
+            geeAssetInput.style.borderColor = "var(--border)";
         });
     }
 

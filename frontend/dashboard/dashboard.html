@@ -1501,35 +1501,63 @@
               Checking your GEE credentials...
             </div>
 
-            <div style="display:grid; gap:12px; margin-bottom:14px;">
-              <div>
-                <label class="input-label" for="inputGeeClientId">GEE OAuth Client ID</label>
-                <input type="text" id="inputGeeClientId" class="tui-input" style="width:100%" placeholder="Enter your OAuth client ID" autocomplete="off" spellcheck="false">
+            <!-- OAuth Connect Button -->
+            <div style="padding: 16px; background: rgba(0, 123, 189, 0.08); border: 1px solid var(--cyan); border-radius: 6px; margin-bottom: 14px;">
+              <div style="display:flex; align-items:center; gap:10px; margin-bottom:10px;">
+                <span style="width:24px; height:24px; background:var(--cyan); border-radius:50%; display:flex; align-items:center; justify-content:center; color:#fff; font-size:14px;">GO</span>
+                <strong id="oauthBtnLabel">Connect with Google</strong>
               </div>
-              <div>
-                <label class="input-label" for="inputGeeClientSecret">GEE OAuth Client Secret</label>
-                <input type="password" id="inputGeeClientSecret" class="tui-input" style="width:100%" placeholder="Enter your OAuth client secret" autocomplete="off" spellcheck="false">
+              <p style="margin:0 0 12px 34px; font-size:0.75rem; color:var(--fg);">
+                Click below to authenticate your Google Earth Engine account via OAuth.
+                Your credentials will be stored securely and <strong>automatically fetched</strong>.
+              </p>
+              <button id="btnConnectGeeOAuth" class="btn btn-primary" style="margin-left:34px;">Connect with Google</button>
+            </div>
+            <p style="margin-top:16px; font-size:0.65rem; color:var(--fg-dim);">
+              After connecting, enter your GEE Project ID and Asset path below.
+            </p>
+
+            <!-- Project ID and Asset Path (hidden by default, shown after OAuth success) -->
+            <div id="geeConfigSection" style="display:none; margin-top:14px; padding: 16px; background: rgba(255,255,255,0.02); border: 1px solid var(--border); border-radius: 6px;">
+              <div style="display:grid; gap:12px; margin-bottom:14px;">
+                <div>
+                  <label class="input-label" for="inputGeeProject">GEE Project ID</label>
+                  <input type="text" id="inputGeeProject" class="tui-input" style="width:100%" placeholder="e.g., sajalsoumalya" autocomplete="off" spellcheck="false">
+                </div>
+                <div>
+                  <label class="input-label" for="inputGeeAsset">GEE Asset Path</label>
+                  <input type="text" id="inputGeeAsset" class="tui-input" style="width:100%" placeholder="e.g., projects/sajalsoumalya/assets/UK" autocomplete="off" spellcheck="false">
+                </div>
               </div>
-              <div>
-                <label class="input-label" for="inputGeeRefreshToken">GEE OAuth Refresh Token</label>
-                <input type="password" id="inputGeeRefreshToken" class="tui-input" style="width:100%" placeholder="Enter your OAuth refresh token" autocomplete="off" spellcheck="false">
+
+              <div style="font-size: 0.65rem; color: var(--fg-dark); line-height: 1.7;">
+                <ol style="margin:0 0 8px 16px; padding:0; color: var(--fg); line-height:1.6;">
+                  <li><strong>GEE Project ID:</strong> Your Google Cloud project where Earth Engine is enabled</li>
+                  <li><strong>GEE Asset Path:</strong> Your CMIP6 data asset path (format: <code>projects/PROJECT/assets/ASSET</code>)</li>
+                </ol>
+                <p style="margin:8px 0 0 0;">Your credentials are encrypted on our server and never written to logs.</p>
+              </div>
+
+              <div style="display:flex; gap:8px; margin-top:14px; flex-wrap:wrap;">
+                <button class="btn btn-ghost" id="btnValidateGeeCredentials">Validate</button>
+                <button class="btn btn-primary" id="btnSaveGeeCredentials">Save Credentials</button>
+                <button class="btn btn-ghost" id="btnRemoveGeeCredentials">REMOVE</button>
               </div>
             </div>
 
             <div style="font-size: 0.65rem; color: var(--fg-dark); margin-bottom: 14px; line-height: 1.7;">
-              <p style="margin:0 0 8px 0;">To configure:</p>
+              <p style="margin:0 0 8px 0;">Configuration:</p>
               <ol style="margin:0 0 8px 16px; padding:0; color: var(--fg); line-height:1.6;">
-                <li>Open the <a href="https://console.cloud.google.com/" target="_blank" rel="noopener noreferrer" style="color:var(--cyan);">Google Cloud Console</a></li>
-                <li>Create a project or select an existing one</li>
-                <li>Enable the <strong>Earth Engine API</strong></li>
-                <li>Create OAuth 2.0 credentials (Application type: Web application)</li>
-                <li>Copy the Client ID and Client Secret</li>
-                <li>Run <code style="background:rgba(0,0,0,0.3);padding:2px 4px;border-radius:3px;">earthengine authenticate</code> with your browser to obtain a refresh token</li>
+                <li>For OAuth flow: Click "Connect with Google" above</li>
+                <li>For manual entry: Get your OAuth credentials from Google Cloud Console</li>
+                <li><strong>GEE Project ID:</strong> Your Google Cloud project where Earth Engine is enabled</li>
+                <li><strong>GEE Asset Path:</strong> Your CMIP6 data asset path (format: <code>projects/PROJECT/assets/ASSET</code>)</li>
               </ol>
               <p style="margin:8px 0 0 0;">Your credentials are encrypted on our server and never written to logs.</p>
             </div>
 
             <div style="display:flex; gap:8px; margin-top:14px; flex-wrap:wrap;">
+              <button class="btn btn-ghost" id="btnValidateGeeCredentials">Validate</button>
               <button class="btn btn-primary" id="btnSaveGeeCredentials">Save Credentials</button>
               <button class="btn btn-ghost" id="btnRemoveGeeCredentials">REMOVE</button>
             </div>

@@ -11707,10 +11707,135 @@ app.delete("/api/credentials/cds", requireAuth, async (req, res) => {
   }
 });
 
-// ── Google Earth Engine — per-user OAuth credentials ─────────────────────
-// Users can provide their own GEE OAuth credentials for CMIP6 downloads.
-// If not provided, the server's service account is used as fallback.
+// ── Google Earth Engine — per-user OAuth flow ─────────────────────────────
+// Users can provide their own GEE OAuth credentials via web consent flow
+// The server uses a service account as fallback.
 
+// GEE OAuth configuration from environment (already defined above)
+const GEE_AUTH_URI = "https://accounts.google.com/o/oauth2/auth";
+const GEE_TOKEN_URI = "https://oauth2.googleapis.com/token";
+
+// ─── GEE OAuth Redirect (start OAuth flow) ────────────────────────────────
+app.get("/api/credentials/gee/oauth/start", requireAuth, (req, res) => {
+  if (!GEE_CLIENT_ID || !GEE_CLIENT_SECRET || !GEE_REDIRECT_URI) {
+    return res.status(500).json({
+      error: "GEE OAuth not configured. Please contact the administrator.",
+    });
+  }
+
+  // Generate state for CSRF protection
+  const state = crypto.randomBytes(16).toString("hex");
+  req.session.geeOAuthState = state;
+  req.session.geeUserId = req.user.uid;
+
+  const params = new URLSearchParams({
+    client_id: GEE_CLIENT_ID,
+    redirect_uri: GEE_REDIRECT_URI,
+    response_type: "code",
+    scope: "https://www.googleapis.com/auth/earthengine",
+    access_type: "offline",
+    prompt: "consent",
+    state: state,
+  });
+
+  res.json({ url: `${GEE_AUTH_URI}?${params.toString()}` });
+});
+
+// ─── GEE OAuth Callback (handle OAuth response) ───────────────────────────
+// This exchanges the authorization code for tokens, then calls Python to
+// authenticate with Earth Engine using ee.Authenticate() which saves the
+// credentials to ~/.config/earthengine/credentials for that user.
+app.get("/api/credentials/gee/oauth/callback", async (req, res) => {
+  // Validate state
+  const state = req.query.state;
+  const sessionState = req.session.geeOAuthState;
+  if (!state || !sessionState || state !== sessionState) {
+    return res.status(400).json({ error: "Invalid OAuth state (CSRF protection)" });
+  }
+
+  const userId = req.session.geeUserId;
+  if (!userId) {
+    return res.status(400).json({ error: "No user session found" });
+  }
+
+  const code = req.query.code;
+  if (!code) {
+    return res.status(400).json({ error: "No authorization code received" });
+  }
+
+  try {
+    // Exchange authorization code for tokens
+    const response = await fetch(GEE_TOKEN_URI, {
+      method: "POST",
+      headers: { "Content-Type": "application/x-www-form-urlencoded" },
+      body: new URLSearchParams({
+        code: code,
+        client_id: GEE_CLIENT_ID,
+        client_secret: GEE_CLIENT_SECRET,
+        redirect_uri: GEE_REDIRECT_URI,
+        grant_type: "authorization_code",
+      }),
+    });
+
+    if (!response.ok) {
+      const errData = await response.json().catch(() => ({}));
+      throw new Error(errData.error_description || errData.error || "Token exchange failed");
+    }
+
+    const tokens = await response.json();
+
+    // Store the tokens for future use (refresh for long-lived sessions)
+    await storeGeeCredentials(userId, GEE_CLIENT_ID, GEE_CLIENT_SECRET, tokens.refresh_token);
+
+    // Now call Python to authenticate with Earth Engine
+    // This saves credentials to ~/.config/earthengine/credentials for this user
+    const authResult = await runGeeAuthenticate(userId, GEE_CLIENT_ID, GEE_CLIENT_SECRET, tokens.refresh_token);
+
+    // Delete session state
+    delete req.session.geeOAuthState;
+    delete req.session.geeUserId;
+
+    if (authResult.success) {
+      res.redirect("/dashboard?tab=settings#credentials&gee=connected");
+    } else {
+      console.error(`[GEE OAuth] Authentication failed: ${authResult.error}`);
+      res.redirect("/dashboard?tab=settings&gee=error");
+    }
+  } catch (err) {
+    console.error(`[GEE OAuth] Callback error: ${err.message}`);
+    res.redirect("/dashboard?tab=settings&gee=error");
+  }
+});
+
+// ─── Run GEE Authenticate (Python) ────────────────────────────────────────
+// Calls Python to run ee.Authenticate() which saves credentials to disk.
+async function runGeeAuthenticate(userId, clientId, clientSecret, refreshToken) {
+  const { spawnSync } = await import("child_process");
+  const path = await import("path");
+
+  const authScript = path.join(ROOT, "python", "gee_auth.py");
+
+  if (!fs.existsSync(authScript)) {
+    return { success: false, error: "gee_auth.py script not found" };
+  }
+
+  const result = spawnSync(
+    PYTHON_BIN,
+    [authScript, userId, clientId, clientSecret, refreshToken],
+    { env: { ...process.env, HOME: os.homedir() } }
+  );
+
+  if (result.error) {
+    return { success: false, error: result.error.message };
+  }
+  if (result.status !== 0) {
+    return { success: false, error: result.stderr ? result.stderr.toString() : "Python exited with error" };
+  }
+
+  return { success: true };
+}
+
+// ─── GEE OAuth status/check ───────────────────────────────────────────────
 app.get("/api/credentials/gee", requireAuth, async (req, res) => {
   const configured = Boolean(serviceAccount?.client_email && serviceAccount?.private_key);
   const record = await readCredentials(req.user.uid);
@@ -11726,21 +11851,46 @@ app.get("/api/credentials/gee", requireAuth, async (req, res) => {
     project: configured ? FIREBASE_PROJECT_ID : null,
     serverManaged: true,
     userCredentials: hasUserCredentials,
+    hasOAuthConfig: Boolean(GEE_CLIENT_ID && GEE_CLIENT_SECRET && GEE_REDIRECT_URI),
   });
 });
 
 app.put("/api/credentials/gee", requireAuth, async (req, res) => {
   const { clientId, clientSecret, refreshToken, project, asset } = req.body || {};
 
-  // Validate required fields for user OAuth
-  if (!clientId || !clientSecret || !refreshToken) {
+  // Check if user already has OAuth tokens stored (from OAuth callback)
+  const existing = await readCredentials(req.user.uid);
+  const hasStoredTokens = Boolean(
+    existing?.gee?.clientId &&
+    existing?.gee?.clientSecret &&
+    existing?.gee?.refreshToken
+  );
+
+  // If no tokens stored yet, require clientId/clientSecret/refreshToken
+  if (!hasStoredTokens && (!clientId || !clientSecret || !refreshToken)) {
     res.status(400).json({
-      error: "GEE OAuth credentials required. Please provide clientId, clientSecret, and refreshToken."
+      error: "GEE OAuth credentials required. Please provide clientId, clientSecret, and refreshToken, or connect via OAuth first."
     });
     return;
   }
 
-  if (clientId.length > 512 || clientSecret.length > 512 || refreshToken.length > 2048) {
+  // Validate project ID format
+  if (!project || !/^[a-z][a-z0-9-]*$/i.test(project)) {
+    res.status(400).json({
+      error: "Invalid GEE Project ID. Must be a valid Google Cloud project ID (alphanumeric, hyphens allowed)."
+    });
+    return;
+  }
+
+  // Validate asset path format: projects/PROJECT/assets/ASSET
+  if (!asset || !/^projects\/[^\/]+\/assets\/.+$/.test(asset)) {
+    res.status(400).json({
+      error: "Invalid GEE Asset Path. Must follow format: projects/PROJECT/assets/ASSET"
+    });
+    return;
+  }
+
+  if (clientId?.length > 512 || clientSecret?.length > 512 || refreshToken?.length > 2048) {
     res.status(400).json({
       error: "Invalid credentials format."
     });
@@ -11748,8 +11898,12 @@ app.put("/api/credentials/gee", requireAuth, async (req, res) => {
   }
 
   try {
+    // Use stored tokens or provided tokens
+    const finalClientId = clientId || existing.gee.clientId;
+    const finalClientSecret = clientSecret || existing.gee.clientSecret;
+    const finalRefreshToken = refreshToken || existing.gee.refreshToken;
     // Store user GEE credentials (encrypted)
-    await storeGeeCredentials(req.user.uid, clientId, clientSecret, refreshToken, project, asset);
+    await storeGeeCredentials(req.user.uid, finalClientId, finalClientSecret, finalRefreshToken, project, asset);
     res.json({
       ok: true,
       userCredentials: true,
@@ -11769,6 +11923,28 @@ app.delete("/api/credentials/gee", requireAuth, async (req, res) => {
     log.system.error(`[CREDENTIALS] Failed to clear GEE credentials: ${err.message}`);
     res.status(500).json({ error: "Could not remove your GEE credentials." });
   }
+});
+
+// ── GEE Project/Asset Validation Endpoint ───────────────────────────────────
+app.post("/api/credentials/gee/validate", requireAuth, async (req, res) => {
+  const { project, asset } = req.body || {};
+
+  if (!project || !asset) {
+    return res.json({ valid: false, error: "Project and Asset are required." });
+  }
+
+  // Basic format validation for Project ID and Asset Path
+  if (!/^[a-z][a-z0-9-]*$/i.test(project)) {
+    return res.json({ valid: false, error: "Invalid Project ID format. Must be alphanumeric with hyphens." });
+  }
+
+  if (!/^projects\/[^\/]+\/assets\/.+$/.test(asset)) {
+    return res.json({ valid: false, error: "Invalid Asset Path format. Must be: projects/PROJECT/assets/ASSET" });
+  }
+
+  // Credentials are stored via OAuth flow which already validates them
+  // This endpoint just checks the format of user inputs
+  res.json({ valid: true, message: "Project and Asset path formats are valid." });
 });
 
 // ── Node job data transfer ────────────────────────────────────────────────
@@ -13547,7 +13723,7 @@ export { app, server };
 // ── Start ─────────────────────────────────────────────────────────────────
 const PORT = process.env.PORT || 3000;
 
-if (!process.env.IMDAA_TEST_MODE) server.listen(PORT, "0.0.0.0", async () => {
+if (!process.env.IMDAA_TEST_MODE) server.listen(PORT, "localhost", async () => {
   // Storage backend — must be first so all routes and maintenance can use it.
   fileBackend = await createStorage();
 
