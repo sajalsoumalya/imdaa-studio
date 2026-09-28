@@ -413,6 +413,17 @@ function getDatasetPaths(uid, datasetId) {
 }
 
 /**
+ * Create dataset directories ONLY in local storage mode.
+ * In S3 mode, this is a no-op - files go directly to S3.
+ */
+function ensureDatasetDirs(paths) {
+  if (fileBackend?.isS3) return; // Skip in S3 mode
+  [paths.source, paths.processed, paths.corrections].forEach(dir => {
+    if (!fs.existsSync(dir)) fs.mkdirSync(dir, { recursive: true });
+  });
+}
+
+/**
  * Load dataset meta from disk; fall back to Firebase when in S3 mode and the
  * local file is absent. If the meta is fetched from Firebase it is written
  * back to disk so the rest of the caller can treat it as a normal local file.
@@ -425,13 +436,16 @@ async function loadDatasetMeta(uid, datasetId, paths) {
   if (!fileBackend?.isS3) return null;
   const remote = await readDatasetMetaFromFirebase(uid, datasetId);
   if (!remote) return null;
-  // Write it locally so the rest of the mutating flow can use atomicWriteFileSync.
-  try {
-    [paths.source, paths.processed, paths.corrections].forEach(d => {
-      if (!fs.existsSync(d)) fs.mkdirSync(d, { recursive: true });
-    });
-    atomicWriteFileSync(paths.meta, JSON.stringify(remote, null, 2));
-  } catch { /* best-effort; mutating operations will create as needed */ }
+  // In S3 mode, we do NOT create local directories - metadata lives in Firebase only
+  // Local file creation is skipped in pure S3 mode
+  if (!fileBackend?.isS3) {
+    try {
+      [paths.source, paths.processed, paths.corrections].forEach(d => {
+        if (!fs.existsSync(d)) fs.mkdirSync(d, { recursive: true });
+      });
+      atomicWriteFileSync(paths.meta, JSON.stringify(remote, null, 2));
+    } catch { /* best-effort; mutating operations will create as needed */ }
+  }
   return remote;
 }
 
@@ -442,10 +456,8 @@ function createDataset(uid, uploadFilename, metadata = {}) {
   const datasetId = uuidv4();
   const paths = getDatasetPaths(uid, datasetId);
 
-  // Create directory structure
-  [paths.source, paths.processed, paths.corrections].forEach(dir => {
-    if (!fs.existsSync(dir)) fs.mkdirSync(dir, { recursive: true });
-  });
+  // Create directory structure ONLY in local mode (not S3)
+  ensureDatasetDirs(paths);
 
   // Create meta.json
   const meta = {
