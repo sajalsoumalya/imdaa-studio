@@ -52,42 +52,49 @@ import {
 import * as nodeRegistry from "./nodes.js";
 import { middlewareLogs, MIDDLEWARE_LOG_LIMIT, adminAuditLog, ADMIN_AUDIT_LOG_LIMIT } from "./state.js";
 import {
-  ADMIN_EMAILS, S3_ENABLED, S3_ENDPOINT, S3_ACCESS_KEY, S3_SECRET_KEY,
+  ADMIN_EMAILS, S3_ENDPOINT, S3_ACCESS_KEY, S3_SECRET_KEY,
   S3_BUCKET, S3_REGION, S3_FORCE_PATH_STYLE, S3_BUCKET_QUOTA_BYTES,
-  STORAGE_ROOT, GLOBAL_DIR, SETTINGS_DIR, MODULES_DIR, PYTHON_TEMP_DIR,
+  STORAGE_ROOT, GLOBAL_DIR, MODULES_DIR, PYTHON_TEMP_DIR,
 } from "./config.js";
 import { createStorage } from "./storage-backend.js";
 
 // ── S3 direct-upload client (created early so multer-s3 storage can use it) ──
-let _multerS3Module = null;
-let _uploadS3Client = null;
-if (S3_ENABLED) {
-  // Security: Validate S3 credentials are not hardcoded or empty
-  if (!S3_ACCESS_KEY || !S3_SECRET_KEY) {
-    console.error("FATAL: S3_ENABLED but S3_ACCESS_KEY or S3_SECRET_KEY is missing");
-    console.error("Set S3_ACCESS_KEY and S3_SECRET_KEY environment variables");
-    process.exit(1);
-  }
-
-  // Security: Warn if credentials appear to be hardcoded in source
-  if (S3_ACCESS_KEY.startsWith("AKIA") && S3_SECRET_KEY.length < 40) {
-    console.warn("⚠️  WARNING: S3_SECRET_KEY appears to be hardcoded or too short");
-    console.warn("   Use environment variables for credentials");
-  }
-
-  const { S3Client } = await import("@aws-sdk/client-s3");
-  _uploadS3Client = new S3Client({
-    endpoint: S3_ENDPOINT,
-    region: S3_REGION,
-    forcePathStyle: S3_FORCE_PATH_STYLE,
-    credentials: { accessKeyId: S3_ACCESS_KEY, secretAccessKey: S3_SECRET_KEY },
-  });
-  _multerS3Module = (await import("multer-s3")).default;
-
-  console.log(`[S3] Client initialized for bucket: ${S3_BUCKET}`);
-  console.log(`[S3] Endpoint: ${S3_ENDPOINT}`);
-  console.log(`[S3] Region: ${S3_REGION}`);
+// S3 is the only file backend. Every failure below is fatal rather than a
+// fallback to disk: the container filesystem is wiped on redeploy, so a
+// silent downgrade to local storage would accept uploads and then lose them.
+if (!S3_ENDPOINT || !S3_ACCESS_KEY || !S3_SECRET_KEY) {
+  console.error(
+    "FATAL: S3 is required. Set S3_ENDPOINT, S3_ACCESS_KEY and S3_SECRET_KEY \u2014 " +
+    "all user files are stored in the bucket and nothing is written to local disk."
+  );
+  process.exit(1);
 }
+
+// Security: warn if credentials look like a hardcoded placeholder
+if (S3_ACCESS_KEY.startsWith("AKIA") && S3_SECRET_KEY.length < 40) {
+  console.warn("\u26a0\ufe0f  WARNING: S3_SECRET_KEY appears to be hardcoded or too short");
+  console.warn("   Use environment variables for credentials");
+}
+
+const { S3Client } = await import("@aws-sdk/client-s3");
+const _uploadS3Client = new S3Client({
+  endpoint: S3_ENDPOINT,
+  region: S3_REGION,
+  forcePathStyle: S3_FORCE_PATH_STYLE,
+  credentials: { accessKeyId: S3_ACCESS_KEY, secretAccessKey: S3_SECRET_KEY },
+});
+
+let _multerS3Module;
+try {
+  _multerS3Module = (await import("multer-s3")).default;
+} catch (err) {
+  console.error(`FATAL: multer-s3 could not be loaded (${err.message}). Uploads cannot be stored.`);
+  process.exit(1);
+}
+
+console.log(`[S3] Client initialized for bucket: ${S3_BUCKET}`);
+console.log(`[S3] Endpoint: ${S3_ENDPOINT}`);
+console.log(`[S3] Region: ${S3_REGION}`);
 
 /**
  * @typedef {Object} StoragePaths
@@ -342,21 +349,7 @@ function getStoragePaths(uid) {
     datasets: path.join(userRoot, "datasets"),
   };
 
-  // When S3 is the backend, local dirs are not used — skip creation
-  if (!S3_ENABLED) {
-    Object.values(paths).forEach(p => {
-      if (!fs.existsSync(p)) {
-        try {
-          fs.mkdirSync(p, { recursive: true });
-        } catch (err) {
-          if (err.code !== "EACCES") {
-            console.error(`[STORAGE] Failed to create directory ${p}:`, err.message);
-          }
-        }
-      }
-    });
-  }
-
+  // These are S3 key prefixes, not directories.  Nothing is created on disk.
   return paths;
 }
 
@@ -413,97 +406,24 @@ function getDatasetPaths(uid, datasetId) {
 }
 
 /**
- * Check if local filesystem operations are allowed.
- * In S3 mode, all files should be stored in S3 bucket - no local directories needed.
- * Returns true only when S3 is NOT enabled (i.e., local storage mode).
+ * Load dataset meta.  The Firebase Realtime Database is the only store for
+ * dataset metadata — nothing is cached on local disk, so a redeploy loses
+ * nothing.  Returns null when the dataset does not exist.
  */
-function isLocalStorageMode() {
-  return !fileBackend?.isS3;
-}
-
-/**
- * Ensure directories exist ONLY in local storage mode.
- * In S3 mode, this is a no-op - files go directly to S3 bucket.
- * Safe to call from any code path that might touch local filesystem.
- */
-function safeMkdir(dirPath) {
-  if (!isLocalStorageMode()) return;
-  if (!fs.existsSync(dirPath)) {
-    try {
-      fs.mkdirSync(dirPath, { recursive: true });
-    } catch (err) {
-      if (err.code !== "EACCES") {
-        console.error(`[STORAGE] Failed to create directory ${dirPath}:`, err.message);
-      }
-    }
-  }
-}
-
-/**
- * Load dataset meta from disk; fall back to Firebase when in S3 mode and the
- * local file is absent. If the meta is fetched from Firebase it is written
- * back to disk so the rest of the caller can treat it as a normal local file.
- * Returns null when the dataset does not exist in either store.
- */
-async function loadDatasetMeta(uid, datasetId, paths) {
-  if (fs.existsSync(paths.meta)) {
-    try { return JSON.parse(fs.readFileSync(paths.meta, "utf8")); } catch { /* fall through */ }
-  }
-  if (!fileBackend?.isS3) return null;
-  const remote = await readDatasetMetaFromFirebase(uid, datasetId);
-  if (!remote) return null;
-  // In S3 mode, we do NOT create local directories - metadata lives in Firebase only
-  // Local file creation is skipped in pure S3 mode
-  if (!fileBackend?.isS3) {
-    try {
-      [paths.source, paths.processed, paths.corrections].forEach(d => {
-        if (!fs.existsSync(d)) fs.mkdirSync(d, { recursive: true });
-      });
-      atomicWriteFileSync(paths.meta, JSON.stringify(remote, null, 2));
-    } catch { /* best-effort; mutating operations will create as needed */ }
-  }
-  return remote;
-}
-
-/**
- * Create a new dataset for an uploaded file
- */
-function createDataset(uid, uploadFilename, metadata = {}) {
-  const datasetId = uuidv4();
-  const paths = getDatasetPaths(uid, datasetId);
-
-  // Create directory structure ONLY in local mode (not S3)
-  ensureDatasetDirs(paths);
-
-  // Create meta.json
-  const meta = {
-    id: datasetId,
-    name: uploadFilename.replace(/\.\w+$/, ""),
-    createdAt: Date.now(),
-    updatedAt: Date.now(),
-    sourceFile: uploadFilename,
-    files: { source: [uploadFilename], processed: [], corrections: [] },
-    relationships: { sourceToProcessed: [], sourceToCorrections: [] },
-    ...metadata
-  };
-
-  atomicWriteFileSync(paths.meta, JSON.stringify(meta, null, 2));
-  mirrorDatasetMeta(uid, datasetId, meta);
-  return { datasetId, paths, meta };
+async function loadDatasetMeta(uid, datasetId, _paths) {
+  return readDatasetMetaFromFirebase(uid, datasetId);
 }
 
 /**
  * Update dataset metadata (e.g., after processing or correction)
  */
 function updateDatasetMeta(uid, datasetId, updates) {
-  return withDatasetLock(uid, datasetId, () => {
-    const paths = getDatasetPaths(uid, datasetId);
-    if (!fs.existsSync(paths.meta)) return null;
+  return withDatasetLock(uid, datasetId, async () => {
+    const meta = await readDatasetMetaFromFirebase(uid, datasetId);
+    if (!meta) return null;
 
-    const meta = JSON.parse(fs.readFileSync(paths.meta, "utf8"));
     const updated = { ...meta, ...updates, updatedAt: Date.now() };
-    atomicWriteFileSync(paths.meta, JSON.stringify(updated, null, 2));
-    mirrorDatasetMeta(uid, datasetId, updated);
+    await writeDatasetMeta(uid, datasetId, updated);
     return updated;
   });
 }
@@ -513,11 +433,10 @@ function updateDatasetMeta(uid, datasetId, updates) {
  * Returns a Promise<meta|null> — await at every call site.
  */
 function addFileToDataset(uid, datasetId, fileType, filename) {
-  return withDatasetLock(uid, datasetId, () => {
-    const paths = getDatasetPaths(uid, datasetId);
-    if (!fs.existsSync(paths.meta)) return null;
+  return withDatasetLock(uid, datasetId, async () => {
+    const meta = await readDatasetMetaFromFirebase(uid, datasetId);
+    if (!meta) return null;
 
-    const meta = JSON.parse(fs.readFileSync(paths.meta, "utf8"));
     if (!meta.files[fileType]) meta.files[fileType] = [];
     if (!meta.files[fileType].includes(filename)) {
       meta.files[fileType].push(filename);
@@ -539,8 +458,7 @@ function addFileToDataset(uid, datasetId, fileType, filename) {
       });
     }
 
-    atomicWriteFileSync(paths.meta, JSON.stringify(meta, null, 2));
-    mirrorDatasetMeta(uid, datasetId, meta);
+    await writeDatasetMeta(uid, datasetId, meta);
     return meta;
   });
 }
@@ -655,8 +573,7 @@ async function deleteSourceFromDataset(uid, datasetId) {
   meta.files.corrections = [];
   meta.relationships = { sourceToProcessed: [], sourceToCorrections: [] };
   meta.updatedAt = Date.now();
-  atomicWriteFileSync(paths.meta, JSON.stringify(meta, null, 2));
-  mirrorDatasetMeta(uid, datasetId, meta);
+  await writeDatasetMeta(uid, datasetId, meta);
 
   return { success: true, deletedFiles };
   }); // end withDatasetLock
@@ -713,8 +630,7 @@ async function deleteDatasetFile(uid, datasetId, subfolder, filename) {
       if (meta.sourceFile === filename) meta.sourceFile = null;
     }
     meta.updatedAt = Date.now();
-    atomicWriteFileSync(paths.meta, JSON.stringify(meta, null, 2));
-    mirrorDatasetMeta(uid, datasetId, meta);
+    await writeDatasetMeta(uid, datasetId, meta);
 
     return { success: true, deletedFile: filename };
   }); // end withDatasetLock
@@ -809,25 +725,6 @@ const DASHBOARD_DIR = path.join(FRONTEND_DIR, "dashboard");
 const ADMIN_DIR = path.join(FRONTEND_DIR, "admin");
 const DOCS_DIR = path.join(FRONTEND_DIR, "docs");
 const SHARED_DIR = path.join(FRONTEND_DIR, "shared");
-const JOB_STORE_PATH = path.join(SETTINGS_DIR, "job-store.json");
-const PROFILE_STORE_PATH = path.join(SETTINGS_DIR, "profile-store.json");
-const SETTINGS_PATH = path.join(SETTINGS_DIR, "settings.json");
-const MEMBERSHIP_REQUESTS_PATH = path.join(SETTINGS_DIR, "membership-requests.json");
-
-// ── Settings (must be loaded before bootstrap functions) ──────────────────────
-
-function isPopulatedJsonFile(filePath) {
-  try {
-    return fs.existsSync(filePath) && fs.readFileSync(filePath, "utf8").trim().length > 0;
-  } catch {
-    return false;
-  }
-}
-
-const LOCAL_JOB_STORE_PRESENT = isPopulatedJsonFile(JOB_STORE_PATH);
-const LOCAL_PROFILE_STORE_PRESENT = isPopulatedJsonFile(PROFILE_STORE_PATH);
-const LOCAL_SETTINGS_STORE_PRESENT = isPopulatedJsonFile(SETTINGS_PATH);
-const LOCAL_MEMBERSHIP_REQUESTS_PRESENT = isPopulatedJsonFile(MEMBERSHIP_REQUESTS_PATH);
 
 const PYTHON_BIN = process.env.PYTHON_BIN || "python3";
 
@@ -1081,8 +978,28 @@ const FIREBASE_STORE_PATHS = {
   jobs: "jobs",
   membershipRequests: "membershipRequests",
   settings: "settings",
+  nodes: "nodes",
 };
 let firebaseMirrorQueue = Promise.resolve();
+
+// The Realtime Database is the only state store — there is no local-disk
+// fallback to degrade into, so an unconfigured Firebase is a startup failure
+// rather than a warning that silently loses every write.
+if (!FIREBASE_ADMIN_READY) {
+  console.error(
+    "FATAL: Firebase Realtime Database is required. Set FIREBASE_SERVICE_ACCOUNT_JSON " +
+    "(and FIREBASE_DB_URL) — all application state is stored there and nothing is " +
+    "persisted to local disk."
+  );
+  process.exit(1);
+}
+
+/** Throw rather than silently no-op when a durable write has nowhere to go. */
+function requireFirebase() {
+  if (!FIREBASE_ADMIN_READY) {
+    throw new Error("Firebase Realtime Database is not available — cannot persist state.");
+  }
+}
 const ADMIN_AUTH_LOG_THROTTLE_MS = 60 * 1000;
 const adminAuthLogState = new Map();
 
@@ -1152,6 +1069,36 @@ function mirrorStoreToFirebase(pathName, payload, label) {
   void enqueueFirebaseMirror(() => db.ref(pathName).set(clonePlain(payload)), label);
 }
 
+/**
+ * Firebase RTDB does not store empty arrays or objects — it deletes the key.
+ * Rehydrate the shape every reader expects so callers can push/filter without
+ * null guards at every site.
+ */
+function normalizeDatasetMeta(meta) {
+  if (!isObjectLike(meta)) return null;
+  meta.files = isObjectLike(meta.files) ? meta.files : {};
+  for (const k of ["source", "processed", "corrections"]) {
+    if (!Array.isArray(meta.files[k])) meta.files[k] = [];
+  }
+  meta.relationships = isObjectLike(meta.relationships) ? meta.relationships : {};
+  for (const k of ["sourceToProcessed", "sourceToCorrections"]) {
+    if (!Array.isArray(meta.relationships[k])) meta.relationships[k] = [];
+  }
+  return meta;
+}
+
+/**
+ * Durable dataset-meta write.  Firebase is the only store, so this is awaited
+ * by every mutation — unlike the fire-and-forget mirror it replaces, a failure
+ * here must surface to the caller rather than silently lose the update.
+ */
+async function writeDatasetMeta(uid, datasetId, meta) {
+  if (!uid || !datasetId) throw new Error("writeDatasetMeta: uid and datasetId are required");
+  requireFirebase();
+  await db.ref(`datasets/${uid}/${datasetId}`).set(clonePlain(meta));
+  return meta;
+}
+
 function mirrorDatasetMeta(uid, datasetId, meta) {
   if (!FIREBASE_ADMIN_READY || !uid || !datasetId) return;
   void enqueueFirebaseMirror(
@@ -1176,6 +1123,14 @@ function mirrorRegionMeta(uid, regionId, meta) {
   );
 }
 
+/** Durable region-meta write — see writeDatasetMeta. */
+async function writeRegionMeta(uid, regionId, meta) {
+  if (!uid || !regionId) throw new Error("writeRegionMeta: uid and regionId are required");
+  requireFirebase();
+  await db.ref(`regions/${uid}/${regionId}`).set(clonePlain(meta));
+  return meta;
+}
+
 function deleteRegionMetaFromFirebase(uid, regionId) {
   if (!FIREBASE_ADMIN_READY || !uid || !regionId) return;
   void enqueueFirebaseMirror(
@@ -1188,7 +1143,7 @@ async function readDatasetMetaFromFirebase(uid, datasetId) {
   if (!FIREBASE_ADMIN_READY || !uid || !datasetId) return null;
   try {
     const snap = await db.ref(`datasets/${uid}/${datasetId}`).once("value");
-    return snap.exists() ? snap.val() : null;
+    return snap.exists() ? normalizeDatasetMeta(snap.val()) : null;
   } catch { return null; }
 }
 
@@ -1216,17 +1171,10 @@ async function listRegionMetaFromFirebase(uid) {
   } catch { return null; }
 }
 
+// The in-memory stores start empty and are hydrated from Firebase during
+// restorePersistentStoresFromFirebase() before the HTTP server binds.
 function loadLocalJobStore() {
-  try {
-    if (!fs.existsSync(JOB_STORE_PATH)) {
-      return {};
-    }
-    const raw = fs.readFileSync(JOB_STORE_PATH, "utf8");
-    return raw.trim() ? JSON.parse(raw) : {};
-  } catch (err) {
-    console.warn("⚠️  Failed to load local job store:", err.message);
-    return {};
-  }
+  return {};
 }
 
 function bytesFromGigabytes(gigabytes) {
@@ -1416,88 +1364,35 @@ const normalizedLocalJobStoreResult = normalizeLoadedJobStore(rawLocalJobStore);
 const localJobStore = normalizedLocalJobStoreResult.store;
 
 function loadLocalProfileStore() {
-  try {
-    if (!fs.existsSync(PROFILE_STORE_PATH)) {
-      return {};
-    }
-    const raw = fs.readFileSync(PROFILE_STORE_PATH, "utf8");
-    return raw.trim() ? JSON.parse(raw) : {};
-  } catch (err) {
-    console.warn("⚠️  Failed to load local profile store:", err.message);
-    return {};
-  }
+  return {};
 }
 
 const localProfileStore = loadLocalProfileStore();
 
 function loadMembershipRequestStore() {
-  try {
-    if (!fs.existsSync(MEMBERSHIP_REQUESTS_PATH)) {
-      return {};
-    }
-    const raw = fs.readFileSync(MEMBERSHIP_REQUESTS_PATH, "utf8");
-    return raw.trim() ? JSON.parse(raw) : {};
-  } catch (err) {
-    console.warn("⚠️  Failed to load membership request store:", err.message);
-    return {};
-  }
+  return {};
 }
 
 const membershipRequestStore = loadMembershipRequestStore();
 
+// ── Store persistence (Firebase Realtime Database only) ──────────────────────
+// Nothing is written to local disk.  The container filesystem is ephemeral and
+// is wiped on every redeploy, so disk would be a liability rather than a
+// backup: it would shadow Firebase with stale data on restart.
+
 function saveLocalProfileStore({ skipFirebase = false } = {}) {
-  if (!FIREBASE_ADMIN_READY) {
-    try {
-      atomicWriteFileSync(PROFILE_STORE_PATH, JSON.stringify(localProfileStore, null, 2));
-    } catch (err) {
-      console.error("Failed to save local profile store:", err.message);
-    }
-  }
   if (!skipFirebase) {
     mirrorStoreToFirebase(FIREBASE_STORE_PATHS.profiles, localProfileStore, "profiles");
   }
 }
 
-// Debounce the local disk write so rapid-fire calls (many jobs writing within the
-// same 2s throttle window) collapse into a single fsync. Firebase mirroring has
-// its own async queue and is unaffected. 500ms is short enough to be a durable
-// backup while eliminating the per-job synchronous write storm.
-let _jobStoreDiskTimer = null;
-function _flushJobStoreToDisk() {
-  _jobStoreDiskTimer = null;
-  try {
-    atomicWriteFileSync(JOB_STORE_PATH, JSON.stringify(localJobStore, null, 2));
-  } catch (err) {
-    console.error("Failed to save local job store:", err.message);
-  }
-}
-
-function saveLocalJobStore({ skipFirebase = false, immediate = false } = {}) {
-  // Always write to disk — serves as a crash-recovery backup regardless of
-  // whether Firebase is also syncing. Without this, a crash between Firebase
-  // writes loses all in-flight job state.
-  if (immediate) {
-    if (_jobStoreDiskTimer) { clearTimeout(_jobStoreDiskTimer); _jobStoreDiskTimer = null; }
-    _flushJobStoreToDisk();
-  } else {
-    if (!_jobStoreDiskTimer) {
-      _jobStoreDiskTimer = setTimeout(_flushJobStoreToDisk, 500);
-      if (typeof _jobStoreDiskTimer.unref === "function") _jobStoreDiskTimer.unref();
-    }
-  }
+function saveLocalJobStore({ skipFirebase = false, immediate: _immediate = false } = {}) {
   if (!skipFirebase) {
     mirrorStoreToFirebase(FIREBASE_STORE_PATHS.jobs, localJobStore, "jobs");
   }
 }
 
 function saveMembershipRequestStore({ skipFirebase = false } = {}) {
-  if (!FIREBASE_ADMIN_READY) {
-    try {
-      atomicWriteFileSync(MEMBERSHIP_REQUESTS_PATH, JSON.stringify(membershipRequestStore, null, 2));
-    } catch (err) {
-      console.error("Failed to save membership request store:", err.message);
-    }
-  }
   if (!skipFirebase) {
     mirrorStoreToFirebase(FIREBASE_STORE_PATHS.membershipRequests, membershipRequestStore, "membershipRequests");
   }
@@ -1645,36 +1540,19 @@ async function verifyFirebaseTokenWithPublicCerts(token) {
 
 const multer = multerPkg.default || multerPkg;
 
-const storage = (S3_ENABLED && _multerS3Module)
-  ? _multerS3Module({
-      s3: _uploadS3Client,
-      bucket: S3_BUCKET,
-      contentType: _multerS3Module.AUTO_CONTENT_TYPE,
-      key: function (req, file, cb) {
-        const uid = req.user?.uid;
-        if (!uid) return cb(new Error("Unauthorized"));
-        const datasetId = req._imdaaDatasetId;
-        const safeName = file.originalname.replace(/[^\w.-]/g, "_");
-        const filename = Date.now() + "-" + safeName;
-        cb(null, `users/${uid}/datasets/${datasetId}/source/${filename}`);
-      },
-    })
-  : multer.diskStorage({
-      destination: async function (req, file, cb) {
-        try {
-          const user = await resolveRequestUser(req);
-          if (!user || !user.uid) return cb(new Error("Unauthorized: Cannot determine user for upload."));
-          const paths = getStoragePaths(user.uid);
-          cb(null, paths.uploads);
-        } catch (err) {
-          cb(err);
-        }
-      },
-      filename: function (req, file, cb) {
-        const safeName = file.originalname.replace(/[^\w.-]/g, "_");
-        cb(null, Date.now() + "-" + safeName);
-      },
-    });
+const storage = _multerS3Module({
+  s3: _uploadS3Client,
+  bucket: S3_BUCKET,
+  contentType: _multerS3Module.AUTO_CONTENT_TYPE,
+  key: function (req, file, cb) {
+    const uid = req.user?.uid;
+    if (!uid) return cb(new Error("Unauthorized"));
+    const datasetId = req._imdaaDatasetId;
+    const safeName = file.originalname.replace(/[^\w.-]/g, "_");
+    const filename = Date.now() + "-" + safeName;
+    cb(null, `users/${uid}/datasets/${datasetId}/source/${filename}`);
+  },
+});
 
 const ALLOWED_UPLOAD_EXTENSIONS = new Set([".nc", ".nc4", ".nc3", ".hdf", ".hdf5", ".h5", ".grib", ".grib2", ".csv", ".zip", ".gz", ".tar", ".geojson", ".json", ".tif", ".tiff"]);
 const upload = multer({
@@ -1726,25 +1604,17 @@ const _chunkUpload = (() => {
 
 
 
+// Defaults only.  The persisted settings are pulled from Firebase during
+// restorePersistentStoresFromFirebase() and overwrite these in place.
 function loadSettings() {
-  try {
-    if (!fs.existsSync(SETTINGS_PATH)) {
-      const initial = normalizeMembershipSettings({
-        units: [
-          { id: uuidv4(), label: "Kelvin to Celsius", source: "K", target: "C", formula: "x - 273.15" },
-          { id: uuidv4(), label: "Fraction to %", source: "fraction", target: "%", formula: "x * 100" },
-          { id: uuidv4(), label: "m to mm", source: "m", target: "mm", formula: "x * 1000" }
-        ],
-        corrections: []
-      });
-      atomicWriteFileSync(SETTINGS_PATH, JSON.stringify(initial, null, 2));
-      return initial;
-    }
-    return normalizeMembershipSettings(JSON.parse(fs.readFileSync(SETTINGS_PATH, "utf8")));
-  } catch (err) {
-    console.error("Failed to load settings:", err.message);
-    return normalizeMembershipSettings({ units: [], corrections: [] });
-  }
+  return normalizeMembershipSettings({
+    units: [
+      { id: uuidv4(), label: "Kelvin to Celsius", source: "K", target: "C", formula: "x - 273.15" },
+      { id: uuidv4(), label: "Fraction to %", source: "fraction", target: "%", formula: "x * 100" },
+      { id: uuidv4(), label: "m to mm", source: "m", target: "mm", formula: "x * 1000" }
+    ],
+    corrections: []
+  });
 }
 
 function bootstrapScientificModules(creatorUid = "system-admin") {
@@ -1868,60 +1738,48 @@ function bootstrapUnits() {
 }
 
 async function restorePersistentStoresFromFirebase(attempt = 1) {
-  if (!FIREBASE_ADMIN_READY) {
-    console.warn("⚠️  Firebase Admin not ready — skipping store restore. Data from previous deploys will be lost.");
-    return;
-  }
-
   try {
-    console.log(`☁️  Restoring persistent stores from Firebase (attempt ${attempt})...`);
+    console.log(`☁️  Loading persistent stores from Firebase (attempt ${attempt})...`);
 
-    // Firebase is authoritative source when present, even if local file exists
-    // (e.g., after disk replacement, Firebase has newer data)
+    // Firebase is the only store. The in-memory stores start empty, so whatever
+    // is here becomes the entire application state for this process.
     const remoteProfiles = await readFirebaseStore(FIREBASE_STORE_PATHS.profiles);
     if (isObjectLike(remoteProfiles) && Object.keys(remoteProfiles).length > 0) {
       replaceObjectContents(localProfileStore, remoteProfiles);
-      saveLocalProfileStore({ skipFirebase: true });
       const activeCount = Object.values(localProfileStore).filter(p => p?.membershipStatus === "ACTIVE").length;
-      console.log(`☁️  Restored ${Object.keys(localProfileStore).length} profile(s) from Firebase (${activeCount} active memberships).`);
-    } else if (Object.keys(localProfileStore).length > 0) {
-      console.log(`☁️  Profiles: using ${Object.keys(localProfileStore).length} local record(s).`);
+      console.log(`☁️  Loaded ${Object.keys(localProfileStore).length} profile(s) (${activeCount} active memberships).`);
     } else {
-      console.warn("⚠️  No profile data found in Firebase or local store.");
+      console.log("☁️  No profiles stored yet — starting empty.");
     }
 
     const remoteJobs = await readFirebaseStore(FIREBASE_STORE_PATHS.jobs);
     if (isObjectLike(remoteJobs) && Object.keys(remoteJobs).length > 0) {
-      const normalizedRemoteJobs = normalizeLoadedJobStore(remoteJobs).store;
-      replaceObjectContents(localJobStore, normalizedRemoteJobs);
-      saveLocalJobStore({ skipFirebase: true });
-      console.log(`☁️  Restored ${Object.keys(localJobStore).length} job bucket(s) from Firebase.`);
-    } else if (Object.keys(localJobStore).length > 0) {
-      console.log(`☁️  Jobs: using ${Object.keys(localJobStore).length} local bucket(s).`);
+      replaceObjectContents(localJobStore, normalizeLoadedJobStore(remoteJobs).store);
+      console.log(`☁️  Loaded ${Object.keys(localJobStore).length} job bucket(s).`);
     }
 
     const remoteMembershipRequests = await readFirebaseStore(FIREBASE_STORE_PATHS.membershipRequests);
     if (isObjectLike(remoteMembershipRequests) && Object.keys(remoteMembershipRequests).length > 0) {
       replaceObjectContents(membershipRequestStore, remoteMembershipRequests);
-      saveMembershipRequestStore({ skipFirebase: true });
-      console.log(`☁️  Restored ${Object.keys(membershipRequestStore).length} membership request(s) from Firebase.`);
-    } else if (Object.keys(membershipRequestStore).length > 0) {
-      console.log(`☁️  Membership requests: using ${Object.keys(membershipRequestStore).length} local record(s).`);
+      console.log(`☁️  Loaded ${Object.keys(membershipRequestStore).length} membership request(s).`);
     }
 
     const remoteSettings = await readFirebaseStore(FIREBASE_STORE_PATHS.settings);
     if (isObjectLike(remoteSettings) && Object.keys(remoteSettings).length > 0) {
       replaceObjectContents(sysSettings, normalizeMembershipSettings(remoteSettings));
-      console.log("☁️  Restored settings store from Firebase.");
+      console.log("☁️  Loaded settings store.");
     }
   } catch (err) {
-    console.warn(`⚠️  Firebase restore failed (attempt ${attempt}):`, err.message);
+    console.warn(`⚠️  Firebase load failed (attempt ${attempt}):`, err.message);
     if (attempt < 3) {
-      console.log(`☁️  Retrying Firebase restore in ${attempt * 2}s...`);
+      console.log(`☁️  Retrying in ${attempt * 2}s...`);
       await new Promise(r => setTimeout(r, attempt * 2000));
       return restorePersistentStoresFromFirebase(attempt + 1);
     }
-    console.error("❌  Firebase restore exhausted retries. Membership/profile data may be missing until user re-authenticates.");
+    // Continuing with empty stores would present every existing user as brand
+    // new and let writes overwrite real data. Refuse to serve instead.
+    console.error("❌  Firebase is unreachable after 3 attempts. Refusing to start with empty state.");
+    process.exit(1);
   }
 }
 
@@ -2024,18 +1882,21 @@ function planPressureEviction(candidates, bytesToFree) {
   return chosen;
 }
 
-/** Disk usage for the storage volume, or null where statfs is unavailable. */
-function getDiskUsage(target = STORAGE_ROOT) {
-  try {
-    const st = fs.statfsSync?.(target);
-    if (!st) return null;
-    const total = st.blocks * st.bsize;
-    const free = st.bavail * st.bsize;
-    if (!total) return null;
-    return { total, free, used: total - free, usedPercent: ((total - free) / total) * 100 };
-  } catch {
-    return null;
-  }
+/**
+ * Object-storage usage for the bucket, or null when the quota is unknown.
+ *
+ * Reads the in-memory MinIO metrics cache rather than statfs: the container
+ * filesystem holds nothing but ephemeral scratch, so its free space says
+ * nothing about whether users are near capacity. These numbers are recomputed
+ * on a timer and are never persisted — they are derived state, and storing
+ * them would only give us a stale copy to disagree with.
+ */
+function getDiskUsage() {
+  const total = _minioStorageCache.totalBytes || S3_BUCKET_QUOTA_BYTES || 0;
+  const used = _minioStorageCache.usedBytes || 0;
+  if (!total) return null;
+  const free = Math.max(0, total - used);
+  return { total, free, used, usedPercent: (used / total) * 100 };
 }
 
 /**
@@ -2226,17 +2087,15 @@ async function runStorageMaintenance({ force = false } = {}) {
   return report;
 }
 
-/** UIDs that have a storage directory, whether or not they have job records. */
+/**
+ * Every UID the system knows about.
+ *
+ * Derived from the in-memory stores rather than by listing a users/ directory:
+ * there is no local user tree to walk, and enumerating S3 prefixes on every
+ * sweep would be a per-user round trip for no benefit.
+ */
 function listStorageUids() {
-  const usersRoot = path.join(STORAGE_ROOT, "users");
-  if (!fs.existsSync(usersRoot)) return [];
-  try {
-    return fs.readdirSync(usersRoot, { withFileTypes: true })
-      .filter((e) => e.isDirectory())
-      .map((e) => e.name);
-  } catch {
-    return [];
-  }
+  return [...new Set([...Object.keys(localJobStore), ...Object.keys(localProfileStore)])];
 }
 
 // Run at startup and then every 6 hours. More often than the old 24 h because
@@ -2360,19 +2219,10 @@ setInterval(() => {
 
 // Health check endpoint with detailed status
 function saveSettings() {
-  if (!FIREBASE_ADMIN_READY) {
-    try {
-      const redacted = JSON.parse(JSON.stringify(sysSettings));
-      atomicWriteFileSync(SETTINGS_PATH, JSON.stringify(redacted, null, 2));
-    } catch (err) {
-      console.error("Failed to save settings:", err.message);
-    }
-  }
   mirrorStoreToFirebase(FIREBASE_STORE_PATHS.settings, sysSettings, "settings");
 }
 
 function syncAllPersistentStoresToFirebase() {
-  if (!FIREBASE_ADMIN_READY) return;
   mirrorStoreToFirebase(FIREBASE_STORE_PATHS.profiles, localProfileStore, "profiles");
   mirrorStoreToFirebase(FIREBASE_STORE_PATHS.jobs, localJobStore, "jobs");
   mirrorStoreToFirebase(FIREBASE_STORE_PATHS.membershipRequests, membershipRequestStore, "membershipRequests");
@@ -2554,6 +2404,14 @@ app.use("/api/sources/esgf/request",         heavyLimiter);
 app.use("/api/sources/aws/request",          heavyLimiter);
 // Note: /api/corrections/execute route does not exist (was never implemented)
 app.use("/api/", apiLimiter);
+
+// N4: TRACE method rejected with 405 (Express default is 404, which leaks routing info)
+app.use((req, res, next) => {
+  if (req.method === "TRACE") {
+    return res.status(405).set("Allow", "GET, POST, PUT, DELETE, OPTIONS").end();
+  }
+  next();
+});
 
 // Derive allowed origins dynamically from PUBLIC_BASE_URL so domain
 // changes require only an env var update, not a code change.
@@ -3990,49 +3848,24 @@ function decryptSecret(blob) {
   }
 }
 
-function credentialsPath(uid) {
-  const paths = getStoragePaths(uid);
-  return paths ? path.join(paths.root, "credentials.json") : null;
-}
-
 async function readCredentials(uid) {
-  if (FIREBASE_ADMIN_READY) {
-    try {
-      const snap = await db.ref(`credentials/${uid}`).once("value");
-      const val = snap.val();
-      if (val && typeof val === "object") return val;
-    } catch (err) {
-      log.system.warn(`[CREDENTIALS] Firebase read failed for ${uid}: ${err.message}`);
-    }
-  }
-  const file = credentialsPath(uid);
-  if (!file || !fs.existsSync(file)) return {};
+  requireFirebase();
   try {
-    return JSON.parse(fs.readFileSync(file, "utf8")) || {};
+    const snap = await db.ref(`credentials/${uid}`).once("value");
+    const val = snap.val();
+    return val && typeof val === "object" ? val : {};
   } catch (err) {
-    log.system.warn(`[CREDENTIALS] Unreadable store for ${uid}: ${err.message}`);
+    log.system.warn(`[CREDENTIALS] Firebase read failed for ${uid}: ${err.message}`);
     return {};
   }
 }
 
+// Credentials are per-user secrets, so a silently dropped write is worse than a
+// visible failure: the user would be told they are connected while nothing was
+// stored. Let the error propagate to the route.
 async function writeCredentials(uid, store) {
-  if (FIREBASE_ADMIN_READY) {
-    try {
-      await db.ref(`credentials/${uid}`).set(store);
-    } catch (err) {
-      log.system.warn(`[CREDENTIALS] Firebase write failed for ${uid}: ${err.message}`);
-    }
-  }
-  if (!FIREBASE_ADMIN_READY) {
-    const file = credentialsPath(uid);
-    if (!file) throw new Error("No storage path for user.");
-    atomicWriteFileSync(file, JSON.stringify(store, null, 2), { mode: 0o600 });
-    try {
-      fs.chmodSync(file, 0o600);
-    } catch {
-      /* best effort — some volume drivers ignore chmod */
-    }
-  }
+  requireFirebase();
+  await db.ref(`credentials/${uid}`).set(store);
 }
 
 async function getCdsToken(uid, session) {
@@ -5381,10 +5214,9 @@ async function buildUserFileInventory(user, hydratedJobs = {}) {
   const userPaths = getStoragePaths(user.uid);
   if (!userPaths) return [];
 
-  // In S3 mode, skip local directory listing — files are stored in S3 bucket
-  // and will be listed via job metadata and S3 stat calls later.
-  // In local mode, list from local directories.
-  if (!isLocalStorageMode()) return [];
+  // Files live in S3, so there is no local directory to walk. The inventory is
+  // built from job metadata and S3 stat calls by the caller instead.
+  return [];
 
   const bucketSequence = ["uploads", "processed", "corrected"];
   const inventory = [];
@@ -7138,7 +6970,7 @@ const _minioStorageCache = { usedBytes: 0, totalBytes: 0, ts: 0 };
 const MINIO_CACHE_TTL_MS = 5 * 60 * 1000;
 
 async function refreshMinioStorageCache() {
-  if (!S3_ENABLED || !S3_ACCESS_KEY) return;
+  if (!S3_ACCESS_KEY) return;
   try {
     const { createHmac } = await import("node:crypto");
     const hdr = Buffer.from(JSON.stringify({ alg: "HS512", typ: "JWT" })).toString("base64url");
@@ -7178,17 +7010,26 @@ async function refreshMinioStorageCache() {
 }
 
 // Kick off an initial refresh shortly after boot, then every 5 minutes.
-if (S3_ENABLED) {
-  setTimeout(() => refreshMinioStorageCache(), 10_000);
-  setInterval(() => refreshMinioStorageCache(), MINIO_CACHE_TTL_MS).unref?.();
+setTimeout(() => refreshMinioStorageCache(), 10_000);
+setInterval(() => refreshMinioStorageCache(), MINIO_CACHE_TTL_MS).unref?.();
+
+// Readiness of the ephemeral scratch dir. Files live in S3 and state lives in
+// Firebase, but the Python worker still needs real file descriptors, so an
+// unwritable temp dir means no job can run.
+function isScratchWritable() {
+  try {
+    fs.accessSync(STORAGE_ROOT, fs.constants.W_OK);
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 // Public health endpoint - minimal info for load balancers and monitoring
 app.get("/api/health", async (_req, res) => {
   const memUsage = process.memoryUsage();
   const heapUsedMB = Math.round(memUsage.heapUsed / 1024 / 1024);
-  const storageAvailable = fs.existsSync(STORAGE_ROOT);
-  const isHealthy = storageAvailable && heapUsedMB < 2048; // 2GB heap limit
+  const isHealthy = isScratchWritable() && heapUsedMB < 2048; // 2GB heap limit
 
   res.status(isHealthy ? 200 : 503).json({
     ok: isHealthy,
@@ -7214,10 +7055,10 @@ app.get("/api/admin/system/health", requireAdmin, async (_req, res) => {
 
   const memUsage = process.memoryUsage();
   const heapUsedMB = Math.round(memUsage.heapUsed / 1024 / 1024);
-  const storageAvailable = fs.existsSync(STORAGE_ROOT);
+  const scratchWritable = isScratchWritable();
 
   res.json({
-    ok: storageAvailable && heapUsedMB < 2048,
+    ok: scratchWritable && heapUsedMB < 2048,
     mode: "online",
     version: "2.0.0",
     node: process.version,
@@ -7230,10 +7071,14 @@ app.get("/api/admin/system/health", requireAdmin, async (_req, res) => {
       rssMB: Math.round(memUsage.rss / 1024 / 1024),
       externalMB: Math.round(memUsage.external / 1024 / 1024)
     },
-    storage: S3_ENABLED
-      ? { backend: "s3", endpoint: process.env.S3_ENDPOINT || "S3", bucket: process.env.S3_BUCKET || "",
-          usedBytes: _minioStorageCache.usedBytes, totalBytes: _minioStorageCache.totalBytes }
-      : { backend: "local", root: STORAGE_ROOT, available: storageAvailable },
+    storage: {
+      backend: "s3",
+      endpoint: S3_ENDPOINT || "S3",
+      bucket: S3_BUCKET || "",
+      usedBytes: _minioStorageCache.usedBytes,
+      totalBytes: _minioStorageCache.totalBytes,
+    },
+    scratch: { root: STORAGE_ROOT, writable: scratchWritable },
     authConfigured:
       FIREBASE_ADMIN_READY ||
       FIREBASE_TOKEN_VERIFICATION_READY,
@@ -7249,15 +7094,15 @@ app.get("/api/admin/system/health", requireAdmin, async (_req, res) => {
 app.get("/api/ready", async (_req, res) => {
   const memUsage = process.memoryUsage();
   const heapUsedMB = Math.round(memUsage.heapUsed / 1024 / 1024);
-  const storageAvailable = fs.existsSync(STORAGE_ROOT);
+  const scratchWritable = isScratchWritable();
   const pythonAvailable = _cachedPyVersion !== null || await checkPythonAvailable();
   
-  const ready = storageAvailable && heapUsedMB < 2048 && pythonAvailable && !isShuttingDown;
+  const ready = scratchWritable && heapUsedMB < 2048 && pythonAvailable && !isShuttingDown;
   
   res.status(ready ? 200 : 503).json({
     ready,
     checks: {
-      storage: storageAvailable,
+      scratch: scratchWritable,
       memory: heapUsedMB < 2048,
       python: pythonAvailable,
       shuttingDown: isShuttingDown
@@ -7449,13 +7294,7 @@ app.post("/api/upload", requireAuth, enforceStorageQuota, async (req, res) => {
         files: { source: movedFiles.map(f => f.storageName), processed: [], corrections: [] },
         relationships: { sourceToProcessed: [], sourceToCorrections: [] },
       };
-      if (fileBackend?.isS3) {
-        const metaKey = fileBackend.toKey(datasetPaths.meta);
-        await putJsonToS3(metaKey, datasetMeta);
-      } else {
-        atomicWriteFileSync(datasetPaths.meta, JSON.stringify(datasetMeta, null, 2));
-      }
-      mirrorDatasetMeta(user.uid, datasetId, datasetMeta);
+      await writeDatasetMeta(user.uid, datasetId, datasetMeta);
 
       jobs[jobId] = {
         id: jobId,
@@ -7643,13 +7482,7 @@ app.post("/api/upload/chunk/:uploadId", requireAuth, (req, res, next) => {
       relationships: { sourceToProcessed: [], sourceToCorrections: [] },
     };
 
-    if (fileBackend?.isS3) {
-      const metaKey = fileBackend.toKey(datasetPaths.meta);
-      await putJsonToS3(metaKey, datasetMeta);
-    } else {
-      atomicWriteFileSync(datasetPaths.meta, JSON.stringify(datasetMeta, null, 2));
-    }
-    mirrorDatasetMeta(user.uid, datasetId, datasetMeta);
+    await writeDatasetMeta(user.uid, datasetId, datasetMeta);
 
     jobs[jobId] = {
       id: jobId,
@@ -9171,40 +9004,19 @@ app.post("/api/sources/cmip6/gee/request", requireAuth, requireSourceAccess("cmi
 const REGION_UPLOAD_MAX_BYTES = 20 * 1024 * 1024;
 const REGION_ALLOWED_EXTENSIONS = new Set([".geojson", ".json", ".zip"]);
 
-const regionStorage = (S3_ENABLED && _multerS3Module)
-  ? _multerS3Module({
-      s3: _uploadS3Client,
-      bucket: S3_BUCKET,
-      contentType: _multerS3Module.AUTO_CONTENT_TYPE,
-      key: function (req, file, cb) {
-        const uid = req.user?.uid;
-        if (!uid) return cb(new Error("Unauthorized"));
-        const regionId = req.generatedRegionId;
-        const ext = path.extname(file.originalname || "").toLowerCase();
-        const filename = ext === ".zip" ? "geometry.zip" : "geometry.geojson";
-        cb(null, `users/${uid}/regions/${regionId}/${filename}`);
-      },
-    })
-  : multer.diskStorage({
-      destination: async function (req, _file, cb) {
-        try {
-          const user = await resolveRequestUser(req);
-          if (!user || !user.uid) return cb(new Error("Unauthorized: cannot determine user for region upload."));
-          const regionId = req.generatedRegionId || uuidv4();
-          req.generatedRegionId = regionId;
-          const paths = getRegionPaths(user.uid, regionId);
-          if (!paths) return cb(new Error("Invalid region identifier."));
-          fs.mkdirSync(paths.root, { recursive: true });
-          cb(null, paths.root);
-        } catch (err) {
-          cb(err);
-        }
-      },
-      filename: function (_req, file, cb) {
-        const ext = path.extname(file.originalname || "").toLowerCase();
-        cb(null, ext === ".zip" ? "geometry.zip" : "geometry.geojson");
-      },
-    });
+const regionStorage = _multerS3Module({
+  s3: _uploadS3Client,
+  bucket: S3_BUCKET,
+  contentType: _multerS3Module.AUTO_CONTENT_TYPE,
+  key: function (req, file, cb) {
+    const uid = req.user?.uid;
+    if (!uid) return cb(new Error("Unauthorized"));
+    const regionId = req.generatedRegionId;
+    const ext = path.extname(file.originalname || "").toLowerCase();
+    const filename = ext === ".zip" ? "geometry.zip" : "geometry.geojson";
+    cb(null, `users/${uid}/regions/${regionId}/${filename}`);
+  },
+});
 
 const uploadRegion = multer({
   storage: regionStorage,
@@ -9318,13 +9130,7 @@ app.post(
         areaDeg2: info.areaDeg2 ?? null,
         uploadedAt: now(),
       };
-      if (fileBackend?.isS3) {
-        const metaKey = fileBackend.toKey(paths.meta);
-        await putJsonToS3(metaKey, meta);
-      } else {
-        atomicWriteFileSync(paths.meta, JSON.stringify(meta, null, 2));
-      }
-      mirrorRegionMeta(uid, regionId, meta);
+      await writeRegionMeta(uid, regionId, meta);
 
       res.json({
         ok: true,
@@ -9722,42 +9528,11 @@ function buildAdminStatsSnapshot() {
   let totalStorageUsed = 0;
   let storageTotalBytes = 0;
 
-  if (S3_ENABLED) {
-    // S3 mode: use the MinIO metrics cache for accurate bucket usage/quota
-    totalStorageUsed = _minioStorageCache.usedBytes || requests.reduce((acc, r) => acc + (Number(r.size) || 0), 0);
-    storageTotalBytes = _minioStorageCache.totalBytes || 0;
-  } else {
-    const storageRoot = STORAGE_ROOT;
-    if (fs.existsSync(storageRoot)) {
-      const calculateDirSize = (dirPath) => {
-        let size = 0;
-        try {
-          const files = fs.readdirSync(dirPath);
-          for (const file of files) {
-            const filePath = path.join(dirPath, file);
-            try {
-              const stat = fs.statSync(filePath);
-              if (stat.isFile()) {
-                size += stat.size;
-              } else if (stat.isDirectory()) {
-                size += calculateDirSize(filePath);
-              }
-            } catch { /* skip */ }
-          }
-        } catch { /* skip */ }
-        return size;
-      };
-      const usersDir = path.join(storageRoot, "users");
-      if (fs.existsSync(usersDir)) {
-        totalStorageUsed = calculateDirSize(usersDir);
-      }
-    }
-    // Disk capacity for bar percentage
-    try {
-      const vfs = fs.statfsSync(STORAGE_ROOT);
-      storageTotalBytes = vfs.blocks * vfs.bsize;
-    } catch { /* unavailable on some platforms */ }
-  }
+  // Bucket usage from the MinIO metrics cache. The request sizes are the
+  // fallback when the metrics endpoint is unreachable — they undercount shared
+  // objects but are better than reporting zero.
+  totalStorageUsed = _minioStorageCache.usedBytes || requests.reduce((acc, r) => acc + (Number(r.size) || 0), 0);
+  storageTotalBytes = _minioStorageCache.totalBytes || S3_BUCKET_QUOTA_BYTES || 0;
 
   const storageUsedGb = (totalStorageUsed / (1024 ** 3)).toFixed(2);
 
@@ -10575,36 +10350,9 @@ app.get("/api/admin/disk", requireAdmin, async (req, res) => {
     });
   }
 
-  // Local mode: system primary storage mount
-  const primary = getDiskUsage(STORAGE_ROOT);
-
-  let mounts = [];
-  try {
-    const { execFile } = await import("child_process");
-    const dfOutput = await new Promise((resolve, reject) => {
-      execFile("df", ["-P", "-k"], { timeout: 5000 }, (err, stdout) => {
-        if (err) reject(err); else resolve(stdout);
-      });
-    });
-    mounts = dfOutput
-      .split("\n")
-      .slice(1)
-      .filter(Boolean)
-      .map(line => {
-        const parts = line.trim().split(/\s+/);
-        const [filesystem, blocks1k, used1k, avail1k, pct, mountPoint] = parts;
-        const total = Number(blocks1k) * 1024;
-        const used  = Number(used1k) * 1024;
-        const free  = Number(avail1k) * 1024;
-        const usedPercent = total > 0 ? (used / total) * 100 : 0;
-        return { filesystem, mountPoint, total, used, free, usedPercent: parseFloat(usedPercent.toFixed(1)) };
-      })
-      .filter(m => m.total > 0);
-  } catch {
-    // df unavailable
-  }
-
-  res.json({ ok: true, primary, mounts, nodes: nodeDisk });
+  // Unreachable in practice: the S3 branch above always returns. Kept as an
+  // explicit answer rather than falling off the end of the handler.
+  return res.json({ ok: true, primary: null, mounts: [], nodes: nodeDisk });
 });
 
 app.get("/api/admin/users", requireAdmin, (req, res) => {
@@ -12302,7 +12050,7 @@ app.get("/api/settings/public", async (req, res) => {
   res.json(safe);
 });
 
-app.get("/api/settings", identifyUser, async (req, res) => {
+app.get("/api/settings", requireAuth, async (req, res) => {
   const user = req.user;
   const myUnits = (sysSettings.units || []).filter(u => u.isShared || u.ownerUid === user.uid);
   const myCorrections = (sysSettings.corrections || []).filter(c => canUserAccessModule(user, c));
@@ -12425,40 +12173,20 @@ app.delete("/api/settings/units/:id", requireAuth, async (req, res) => {
 });
 
 // ── Module Storage ────────────────────────────────────────────────────────
-const moduleStorage = (S3_ENABLED && _multerS3Module)
-  ? _multerS3Module({
-      s3: _uploadS3Client,
-      bucket: S3_BUCKET,
-      contentType: _multerS3Module.AUTO_CONTENT_TYPE,
-      key: (req, file, cb) => {
-        const uid = req.user?.uid;
-        if (!uid) return cb(new Error("Unauthorized"));
-        const moduleId = req.generatedModuleId || uuidv4();
-        const isShared = req.body.isShared === "true" || req.body.isShared === true;
-        const filename = `${moduleId}${path.extname(file.originalname)}`;
-        const prefix = isShared ? "global/modules" : `users/${uid}/corrected`;
-        cb(null, `${prefix}/${filename}`);
-      },
-    })
-  : multerPkg.diskStorage({
-      destination: async (req, _file, cb) => {
-        try {
-          const user = await resolveRequestUser(req);
-          const isShared = req.body.isShared === "true" || req.body.isShared === true;
-          if (isShared) {
-            cb(null, path.join(GLOBAL_DIR, "modules"));
-          } else {
-            cb(null, getStoragePaths(user.uid).corrected);
-          }
-        } catch (err) {
-          cb(err);
-        }
-      },
-      filename: (req, file, cb) => {
-        const id = req.generatedModuleId || uuidv4();
-        cb(null, `${id}${path.extname(file.originalname)}`);
-      },
-    });
+const moduleStorage = _multerS3Module({
+  s3: _uploadS3Client,
+  bucket: S3_BUCKET,
+  contentType: _multerS3Module.AUTO_CONTENT_TYPE,
+  key: (req, file, cb) => {
+    const uid = req.user?.uid;
+    if (!uid) return cb(new Error("Unauthorized"));
+    const moduleId = req.generatedModuleId || uuidv4();
+    const isShared = req.body.isShared === "true" || req.body.isShared === true;
+    const filename = `${moduleId}${path.extname(file.originalname)}`;
+    const prefix = isShared ? "global/modules" : `users/${uid}/corrected`;
+    cb(null, `${prefix}/${filename}`);
+  },
+});
 const uploadModule = multer({
   storage: moduleStorage,
   fileFilter: (_req, file, cb) => {
@@ -12525,7 +12253,7 @@ app.post("/api/settings/modules", requireAuth, (req, res, next) => {
 
 // ── Modules List ──
 
-app.get("/api/settings/modules", identifyUser, async (req, res) => {
+app.get("/api/settings/modules", requireAuth, async (req, res) => {
   const user = req.user;
   const modules = (sysSettings.corrections || []).filter(c => c.isShared || c.ownerUid === user.uid);
 
@@ -12534,7 +12262,7 @@ app.get("/api/settings/modules", identifyUser, async (req, res) => {
 
 // ── Theory Retrieval ──
 
-app.get("/api/settings/theory/:id", identifyUser, async (req, res) => {
+app.get("/api/settings/theory/:id", requireAuth, async (req, res) => {
   const { id } = req.params;
   const user = req.user;
 
@@ -13056,8 +12784,7 @@ app.post("/api/corrections/apply", requireAuth, enforceStorageQuota, largeJson, 
             files: { source: [], processed: [], corrections: [] },
             relationships: { sourceToProcessed: [], sourceToCorrections: [] }
           };
-          atomicWriteFileSync(targetDatasetPaths.meta, JSON.stringify(datasetMeta, null, 2));
-          mirrorDatasetMeta(user.uid, newDatasetId, datasetMeta);
+          await writeDatasetMeta(user.uid, newDatasetId, datasetMeta);
           targetDatasetId = newDatasetId;
           console.log(`[DATASET] Created new dataset for correction: ${newDatasetId}`);
         } else {
@@ -13724,14 +13451,24 @@ export { app, server };
 const PORT = process.env.PORT || 3000;
 
 if (!process.env.IMDAA_TEST_MODE) server.listen(PORT, "localhost", async () => {
-  // Storage backend — must be first so all routes and maintenance can use it.
-  fileBackend = await createStorage();
+  try {
+    // Storage backend — must be first so all routes and maintenance can use it.
+    fileBackend = await createStorage();
 
   // Node registry before the queue: a handler may dispatch remotely on its very
   // first job, and chooseNode() must not be consulted against an unloaded
   // registry (which would silently answer "no nodes" and run everything here).
-  const nodeState = nodeRegistry.initNodes({
-    storePath: path.join(SETTINGS_DIR, "nodes.json"),
+  const nodeState = await nodeRegistry.initNodes({
+    // Firebase is the durable store: the container disk does not survive a
+    // redeploy, and losing this registry would invalidate every enrolled
+    // node's token and orphan every offloaded file.
+    persistence: {
+      load: () => readFirebaseStore(FIREBASE_STORE_PATHS.nodes),
+      save: (registry) => enqueueFirebaseMirror(
+        () => db.ref(FIREBASE_STORE_PATHS.nodes).set(clonePlain(registry)),
+        "nodes"
+      ),
+    },
     secret: SERVER_SECRET,
     logger: { error: (m) => log.system.error(m), warn: (m) => log.system.warn(m), info: (m) => log.system.info(m) },
   });
@@ -13794,44 +13531,9 @@ if (!process.env.IMDAA_TEST_MODE) server.listen(PORT, "localhost", async () => {
   console.log(`   Queue       : ${isQueueEnabled() ? `redis (concurrency ${process.env.QUEUE_CONCURRENCY || 2})` : "direct-spawn (no redis)"}`);
   console.log(`   Upload      : timeout ${UPLOAD_TIMEOUT_MS / 3600000}h, limit ${USER_STORAGE_LIMIT / (1024 ** 3)} GB/user`);
   console.log(
-    `   Storage     : ${S3_ENABLED
-      ? `S3 (${S3_ENDPOINT || "default"}, bucket: ${S3_BUCKET || "—"}, region: ${S3_REGION || "—"})`
-      : `local (${STORAGE_ROOT})`
-    }`
+    `   Storage     : S3 (${S3_ENDPOINT || "default"}, bucket: ${S3_BUCKET || "—"}, region: ${S3_REGION || "—"})`
   );
-  if (!S3_ENABLED) {
-    // Detect whether STORAGE_ROOT sits on a container-ephemeral overlay
-    // filesystem. On Linux, /proc/mounts lists the mount type for each path;
-    // if the closest ancestor is an "overlay" mount the data will be lost on
-    // restart. We only print the warning — we do not abort — so deployments
-    // with a bind-mounted host path still start cleanly.
-    let storageIsEphemeral = false;
-    try {
-      const mounts = fs.readFileSync("/proc/mounts", "utf8");
-      const mountEntries = mounts.trim().split("\n").map(l => {
-        const [, mp, type] = l.split(" ");
-        return { mp, type };
-      });
-      // Find the longest prefix mount that covers STORAGE_ROOT.
-      const resolved = path.resolve(STORAGE_ROOT);
-      const best = mountEntries
-        .filter(e => resolved.startsWith(e.mp))
-        .sort((a, b) => b.mp.length - a.mp.length)[0];
-      if (best?.type === "overlay") storageIsEphemeral = true;
-    } catch { /* /proc/mounts not available (macOS dev) — skip */ }
-
-    if (storageIsEphemeral) {
-      console.warn("\n" + "!".repeat(72));
-      console.warn("  ⚠️  DATA LOSS RISK: S3_ENABLED=false but storage is on an");
-      console.warn(`     ephemeral container overlay filesystem (${STORAGE_ROOT}).`);
-      console.warn("     All uploaded files and CSVs will be LOST on container restart.");
-      console.warn("     Mount a persistent volume at /app/app/storage or set S3_ENABLED=true.");
-      console.warn("!".repeat(72) + "\n");
-    } else if (process.env.NODE_ENV === "production") {
-      console.warn(`⚠️  S3_ENABLED=false — using local disk (${STORAGE_ROOT}). Ensure a` +
-        " persistent volume is mounted; data is lost if the container filesystem is ephemeral.");
-    }
-  }
+  console.log(`   Scratch     : ${STORAGE_ROOT} (ephemeral — no persistent volume required)`);
   console.log(
     `   Auth        : ${FIREBASE_ADMIN_READY
       ? "firebase-admin (full)"
@@ -13867,4 +13569,9 @@ if (!process.env.IMDAA_TEST_MODE) server.listen(PORT, "localhost", async () => {
     console.log(`   Admins      : ⚠️  none configured (ADMIN_EMAILS)`);
   }
   console.log();
+  console.log(`\n✅ Server listening on http://localhost:${PORT}`);
+  } catch (err) {
+    console.error(`\n❌ Fatal error during server startup:`, err);
+    process.exit(1);
+  }
 }); // end server.listen
