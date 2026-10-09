@@ -1,8 +1,9 @@
 /**
- * Storage abstraction — LocalBackend (fs) or S3Backend (MinIO / AWS S3).
+ * Storage abstraction over S3 (MinIO / AWS S3).
  *
- * When S3_ENABLED=false (default), every method is a thin fs wrapper.
- * When S3_ENABLED=true, files are stored in S3 and local disk is staging only.
+ * S3 is the only backend. Local disk is staging only: files are streamed to a
+ * temp path so the Python worker has a real file descriptor, then pushed to the
+ * bucket. Nothing on local disk is authoritative or expected to survive.
  *
  * Usage:
  *   import { createStorage } from "./storage-backend.js";
@@ -15,7 +16,6 @@ import path from "path";
 import { pipeline } from "stream/promises";
 import {
   STORAGE_ROOT,
-  S3_ENABLED,
   S3_ENDPOINT,
   S3_ACCESS_KEY,
   S3_SECRET_KEY,
@@ -50,97 +50,6 @@ const MIME_MAP = {
 function guessMime(filePath) {
   const ext = path.extname(filePath).toLowerCase();
   return MIME_MAP[ext] || "application/octet-stream";
-}
-
-// ── LocalBackend ─────────────────────────────────────────────────────────────
-
-class LocalBackend {
-  constructor(storageRoot) {
-    this._root = storageRoot;
-  }
-
-  get isS3() { return false; }
-
-  toKey(absolutePath) {
-    return path.relative(this._root, absolutePath);
-  }
-
-  toPath(key) {
-    return path.join(this._root, key);
-  }
-
-  async put(key, localPath) {
-    const dest = this.toPath(key);
-    if (path.resolve(localPath) === path.resolve(dest)) return;
-    fs.mkdirSync(path.dirname(dest), { recursive: true });
-    fs.copyFileSync(localPath, dest);
-  }
-
-  async putBuffer(key, buffer, _contentType) {
-    const dest = this.toPath(key);
-    fs.mkdirSync(path.dirname(dest), { recursive: true });
-    fs.writeFileSync(dest, buffer);
-  }
-
-  async get(key) {
-    return fs.createReadStream(this.toPath(key));
-  }
-
-  async getRange(key, start, end) {
-    return fs.createReadStream(this.toPath(key), { start, end });
-  }
-
-  async exists(key) {
-    return fs.existsSync(this.toPath(key));
-  }
-
-  async stat(key) {
-    try {
-      const s = fs.statSync(this.toPath(key));
-      return { size: s.size, lastModified: s.mtime, contentType: guessMime(key) };
-    } catch { return null; }
-  }
-
-  async list(prefix) {
-    const dir = this.toPath(prefix);
-    if (!fs.existsSync(dir)) return [];
-    const results = [];
-    // Recursive walk to match S3Backend's Prefix-based listing
-    function walk(currentDir, currentPrefix) {
-      const entries = fs.readdirSync(currentDir, { withFileTypes: true });
-      for (const e of entries) {
-        const entryKey = currentPrefix ? `${currentPrefix}/${e.name}` : e.name;
-        const entryPath = path.join(currentDir, e.name);
-        if (e.isDirectory()) {
-          walk(entryPath, entryKey);
-        } else if (e.isFile()) {
-          try {
-            const s = fs.statSync(entryPath);
-            results.push({
-              key: entryKey,
-              size: s.size,
-              lastModified: s.mtime,
-            });
-          } catch { /* skip unreadable */ }
-        }
-      }
-    }
-    walk(dir, prefix);
-    return results;
-  }
-
-  async delete(key) {
-    try { fs.unlinkSync(this.toPath(key)); } catch { /* already gone */ }
-  }
-
-  async deletePrefix(prefix) {
-    const dir = this.toPath(prefix);
-    try { fs.rmSync(dir, { recursive: true, force: true }); } catch { /* ok */ }
-  }
-
-  async getSignedUrl(_key, _expiry) {
-    return null;
-  }
 }
 
 // ── S3Backend ────────────────────────────────────────────────────────────────
@@ -304,13 +213,10 @@ export function getS3Bucket() { return S3_BUCKET; }
 // ── Factory ──────────────────────────────────────────────────────────────────
 
 export async function createStorage() {
-  if (!S3_ENABLED) {
-    return new LocalBackend(STORAGE_ROOT);
-  }
-
   if (!S3_ENDPOINT || !S3_ACCESS_KEY || !S3_SECRET_KEY) {
     throw new Error(
-      "[FATAL] S3_ENABLED=true but S3_ENDPOINT, S3_ACCESS_KEY, or S3_SECRET_KEY is missing."
+      "[FATAL] S3_ENDPOINT, S3_ACCESS_KEY, or S3_SECRET_KEY is missing. S3 is the " +
+      "only supported file backend — there is no local-disk mode."
     );
   }
 

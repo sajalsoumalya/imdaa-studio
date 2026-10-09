@@ -34,27 +34,23 @@ export const GEE_CLIENT_SECRET = process.env.GEE_CLIENT_SECRET || "";
 export const GEE_REDIRECT_URI = process.env.GEE_REDIRECT_URI || "";
 export const GEE_DEFAULT_PROJECT = process.env.GEE_DEFAULT_PROJECT || "";
 
-// ── Storage paths ─────────────────────────────────────────────────────────────
-const STORAGE_MOUNT_CANDIDATES = ["/mnt/netcdf-storage", "/mnt/imdaa-storage"];
-const _s3Active = process.env.S3_ENABLED === "true";
-const _localRoot =
-  process.env.STORAGE_ROOT ||
-  STORAGE_MOUNT_CANDIDATES.find((p) => fs.existsSync(p)) ||
-  path.join(__dirname, "storage");
-// When S3 is the file backend, use an ephemeral temp dir so the container
-// needs no writable volume mount.  All files are pushed to S3; local copies
-// are purely transient (worker output staging, checkpoint scratch).
-export const STORAGE_ROOT = _s3Active
-  ? (process.env.S3_SETTINGS_DIR || "/app/app/storage")
-  : _localRoot;
+// ── Scratch paths ─────────────────────────────────────────────────────────────
+// There is NO local persistence in this deployment.  Files live in S3 and all
+// state lives in the Firebase Realtime Database.  Everything below is ephemeral
+// scratch space that exists only so the Python worker has real file descriptors
+// to read/write (xarray/netCDF4 cannot operate on object storage directly).
+// It is deliberately rooted in the OS temp dir so the container requires no
+// writable volume mount and survives redeploys with nothing to migrate.
+export const STORAGE_ROOT =
+  process.env.SCRATCH_ROOT || path.join(os.tmpdir(), "netcdf-studio");
 
-// Ensure base dirs exist (safe no-op on local mode; creates temp tree for S3 mode)
-for (const d of [STORAGE_ROOT, path.join(STORAGE_ROOT, "settings"), path.join(STORAGE_ROOT, "global", "modules")]) {
-  if (!fs.existsSync(d)) fs.mkdirSync(d, { recursive: true });
+// Ephemeral scratch tree.  Failure here is fatal: the worker cannot run without
+// a writable temp dir, but os.tmpdir() is writable in every sane container.
+for (const d of [STORAGE_ROOT, path.join(STORAGE_ROOT, "global", "modules")]) {
+  fs.mkdirSync(d, { recursive: true });
 }
 
 export const GLOBAL_DIR = path.join(STORAGE_ROOT, "global");
-export const SETTINGS_DIR = path.join(STORAGE_ROOT, "settings");
 export const MODULES_DIR = path.join(GLOBAL_DIR, "modules");
 export const PYTHON_TEMP_DIR =
   process.env.NETCDF_TEMP_DIR ||
@@ -68,10 +64,6 @@ export const ADMIN_DIR = path.join(FRONTEND_DIR, "admin");
 export const DOCS_DIR = path.join(FRONTEND_DIR, "docs");
 export const SHARED_DIR = path.join(FRONTEND_DIR, "shared");
 
-export const JOB_STORE_PATH = path.join(SETTINGS_DIR, "job-store.json");
-export const PROFILE_STORE_PATH = path.join(SETTINGS_DIR, "profile-store.json");
-export const SETTINGS_PATH = path.join(SETTINGS_DIR, "settings.json");
-export const MEMBERSHIP_REQUESTS_PATH = path.join(SETTINGS_DIR, "membership-requests.json");
 
 // ── Python worker ─────────────────────────────────────────────────────────────
 export const PYTHON_BIN = process.env.PYTHON_BIN || "python3";
@@ -157,10 +149,12 @@ export const FIREBASE_STORE_PATHS = {
   jobs: "jobs",
   membershipRequests: "membershipRequests",
   settings: "settings",
+  nodes: "nodes",
 };
 
-// ── S3 / MinIO Object Storage (optional) ─────────────────────────────────────
-export const S3_ENABLED = process.env.S3_ENABLED === "true";
+// ── S3 / MinIO Object Storage (required) ─────────────────────────────────────
+// S3 is the only file backend.  There is no local-disk mode to fall back to.
+export const S3_ENABLED = true;
 export const S3_ENDPOINT = process.env.S3_ENDPOINT || "";
 export const S3_ACCESS_KEY = process.env.S3_ACCESS_KEY || "";
 export const S3_SECRET_KEY = process.env.S3_SECRET_KEY || "";

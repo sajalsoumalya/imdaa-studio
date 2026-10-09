@@ -18,12 +18,17 @@
  * Transport and job relay live in server.js.
  *
  * TOKENS ARE STORED HASHED. Enrolment returns the plaintext token exactly once;
- * only an HMAC of it is persisted. A leaked nodes.json therefore cannot be used
+ * only an HMAC of it is persisted. A leaked registry therefore cannot be used
  * to impersonate a node, the same reasoning as password storage.
+ *
+ * PERSISTENCE IS INJECTED. This module never touches the filesystem: the caller
+ * supplies { load, save } so the registry lives wherever the deployment keeps
+ * its state (here: the Firebase Realtime Database). That matters because the
+ * container disk is ephemeral — a disk-backed registry would silently reset on
+ * every redeploy, invalidating every enrolled node's token and orphaning every
+ * offloaded file in `locations`.
  */
 
-import fs from "fs";
-import path from "path";
 import { createHmac, randomBytes, timingSafeEqual } from "crypto";
 
 const NODE_ROLES = ["compute", "storage"];
@@ -53,7 +58,7 @@ export const DEFAULT_NODE_POLICY = {
 };
 
 let store = { nodes: {}, policy: { ...DEFAULT_NODE_POLICY }, locations: {} };
-let storePath = null;
+let persistence = null;
 let secret = "";
 let logger = console;
 
@@ -61,26 +66,33 @@ let logger = console;
 // this process's open sockets, and a restart means nothing is connected.
 const runtime = new Map(); // nodeId -> { socketId, capabilities, activeJobs:Set, lastSeenAt }
 
-export function initNodes({ storePath: file, secret: hmacSecret, logger: log } = {}) {
-  storePath = file || null;
+/**
+ * @param {object} opts
+ * @param {{load: () => Promise<object|null>, save: (store: object) => any}} opts.persistence
+ *   Durable store adapter. `load` returns the persisted registry (or null when
+ *   none exists yet); `save` persists the whole registry.
+ */
+export async function initNodes({ persistence: adapter, secret: hmacSecret, logger: log } = {}) {
+  persistence = adapter || null;
   secret = hmacSecret || "";
   logger = log || console;
 
-  // Reset before loading. load() is a no-op when the file is absent, so without
-  // this an init against a fresh path would silently inherit the previous
-  // registry and — worse — the previous policy, meaning a disabled-nodes
-  // setting could outlive the store it came from.
+  // Reset before loading. load() is a no-op when nothing is persisted, so
+  // without this an init against a fresh store would silently inherit the
+  // previous registry and — worse — the previous policy, meaning a
+  // disabled-nodes setting could outlive the store it came from.
   store = { nodes: {}, policy: { ...DEFAULT_NODE_POLICY }, locations: {} };
   runtime.clear();
 
-  load();
+  await load();
   return { nodeCount: Object.keys(store.nodes).length };
 }
 
-function load() {
-  if (!storePath || !fs.existsSync(storePath)) return;
+async function load() {
+  if (!persistence?.load) return;
   try {
-    const raw = JSON.parse(fs.readFileSync(storePath, "utf8"));
+    const raw = await persistence.load();
+    if (!raw) return;
     store = {
       nodes: raw?.nodes && typeof raw.nodes === "object" ? raw.nodes : {},
       policy: { ...DEFAULT_NODE_POLICY, ...(raw?.policy || {}) },
@@ -89,17 +101,18 @@ function load() {
       locations: raw?.locations && typeof raw.locations === "object" ? raw.locations : {},
     };
   } catch (err) {
-    logger.error?.(`[NODES] Unreadable registry at ${storePath}: ${err.message}`);
+    logger.error?.(`[NODES] Failed to load registry: ${err.message}`);
   }
 }
 
 function save() {
-  if (!storePath) return;
+  if (!persistence?.save) return;
   try {
-    fs.mkdirSync(path.dirname(storePath), { recursive: true });
-    // 0600: contains token hashes. Hashes are not reversible, but there is no
-    // reason for anything else on the box to read them.
-    fs.writeFileSync(storePath, JSON.stringify(store, null, 2), { mode: 0o600 });
+    // The adapter owns serialization and error reporting; a rejected promise
+    // here must not take down the caller mid-mutation.
+    Promise.resolve(persistence.save(store)).catch((err) => {
+      logger.error?.(`[NODES] Failed to persist registry: ${err.message}`);
+    });
   } catch (err) {
     logger.error?.(`[NODES] Failed to persist registry: ${err.message}`);
   }
